@@ -1,0 +1,16 @@
+.godot/
+*.tmp
+
+# Bay 12 Games / original Dwarf Fortress assets — never publish these.
+# They may exist in a local working copy for reference; they are excluded
+# from this repository on purpose.
+assets/fonts/font.ttf
+assets/fonts/font.ttf.import
+assets/fonts/cp437_*.png
+assets/fonts/cp437_*.png.import
+assets/audio/fortress_theme.mp3
+assets/audio/fortress_theme.mp3.import
+data/intro_frames.json
+data/init/announcements.txt
+data/init/colors.txt
+data/init/init.txt

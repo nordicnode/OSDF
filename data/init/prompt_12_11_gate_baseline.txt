@@ -1,0 +1,70 @@
+# Prompt 12.11 Presentation Regression Gate Baseline
+# Single Send Order (U2): Prompt 12.11 gate passes BEFORE Prompt 12.10 sends; slot 12.9 stays unassigned.
+# Target: Classic Dwarf Fortress 0.47.05 (CP437 8x12, 80x25, 16 colours, black background, keyboard-first).
+
+## 1. 8-Row Pause/Box/Recentre State Machine Table
+  1. dismiss_keys | Enter: works (primary); Space: does-nothing [VERIFY]; Esc: does-nothing [VERIFY]; click: does-nothing [VERIFY] | VERIFY/PARTIAL (safe default: Enter works; Space, Esc, click do nothing; Prompt 12.14 register ID: VRF_12_11_DISMISS_KEYS)
+  2. queue_order | FIFO event order; 'More' advances when >1 box queued; 'Okay' closes on last box | VERIFY/PARTIAL (safe default: FIFO queue, 'More' when >1 queued, 'Okay' on last; Prompt 12.14 register ID: VRF_12_11_QUEUE_ORDER)
+  3. recentre_timing | before_box_opens (fires on event tick before BOX opens when R/RECENTER and has_location) [VERIFY vs after_dismissal / after_queue_drains] | VERIFY/PARTIAL (safe default: before_box_opens; Prompt 12.14 register ID: VRF_12_11_RECENTRE_TIMING)
+  4. pre_box_pause_restoration | Remains paused after dismissal across all label classes until player explicitly unpauses [VERIFY per label class] | VERIFY/PARTIAL (safe default: remains_paused for all label classes; Prompt 12.14 register ID: VRF_12_11_PRE_BOX_PAUSE)
+  5. cursor_mode_survival | Active cursor/designation/look/build/stockpile mode and cursor coordinates survive while BOX is open and after dismissal [VERIFY] | VERIFY/PARTIAL (safe default: active cursor mode survives intact; Prompt 12.14 register ID: VRF_12_11_CURSOR_SURVIVAL)
+  6. tab_arrow_survival | Tab and arrow keys do nothing (consumed by modal) while BOX is open; Tab arrangement and cursor/camera state preserved [VERIFY] | VERIFY/PARTIAL (safe default: does-nothing / consumed, preserving arrangement and cursor; Prompt 12.14 register ID: VRF_12_11_TAB_ARROW_SURVIVAL)
+  7. same_tick_order | ALERT_UCR -> PAUSE -> RECENTER (if has_location) -> BOX (FIFO queue, pauses play) [VERIFY] | VERIFY/PARTIAL (safe default: ALERT_UCR -> PAUSE -> RECENTER -> BOX; Prompt 12.14 register ID: VRF_12_11_SAME_TICK_ORDER)
+  8. next_keypress_delivery | Next keypress after Enter dismissal is NOT eaten; delivered immediately to main view / active mode (Prompt 11.4) | PINNED (Prompt 11.4; modal closes on Enter so subsequent keypress dispatches normally)
+
+## 2. 9-Label Wiki-Lead BOX Set Diff vs data/init/announcements.txt
+  ERA_CHANGE | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+  MADE_ARTIFACT | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+  MONARCH_ARRIVAL | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+  MOUNTAINHOME | present=true | BOX=present | P=absent | R=absent | VERIFY_NOT_BAKED (MOUNTAINHOME carries explicit VERIFY flag; excluded from T/shares)
+  MEGABEAST_ARRIVAL | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+  WEREBEAST_ARRIVAL | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+  UNDEAD_ATTACK | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+  DEITY_CURSE | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+  NEW_HOLDING | present=true | BOX=present | P=absent | R=absent | MATCH_WIKI_LEAD_VERIFY_047_INSTALL
+
+## 3. announcements.txt 8 Option Groups & UCR/UCR_A Recipient Table
+  1. D_D (D_D, D_DISPLAY) | PINNED
+  2. A_D (A_D, A_DISPLAY) | PINNED
+  3. P/PAUSE (P, PAUSE) | PINNED
+  4. R/RECENTER (R, RECENTER) | PINNED
+  5. BOX/DO_MEGA (BOX, DO_MEGA) | PINNED
+  6. UCR/UCR_A (UCR, UNIT_COMBAT_REPORT, UCR_A, UNIT_COMBAT_REPORT_ALL_ACTIVE) | PINNED_GRAMMAR_RECIPIENT_VERIFY
+  7. ALERT (ALERT) | PINNED
+  8. NONE (NONE) | PINNED
+  UCR / UNIT_COMBAT_REPORT | no_active=Creates a new active report of the event's kind (combat/hunting/sparring) and lights C/H/S flag. | VERIFY/PARTIAL (safe default: creates report for living on-map actor/target & lights C/H/S; register: VRF_12_11_UCR_RECIPIENTS)
+  UCR_A / UNIT_COMBAT_REPORT_ALL_ACTIVE | no_active=No report is created and no C/H/S report flag is lit (event is dropped from reports). | VERIFY/PARTIAL (safe default: append-only to existing active reports, never creates or lights C/H/S; register: VRF_12_11_UCR_A_RECIPIENTS)
+
+## 4. Plain Bottom Lines, BOX Modal, and Alert (A) vs Report (C/H/S) Indicators
+  run_regression_check: ok=true, checks=17
+  alert_A_at=(0,19) vs report_CHS_at=(0,0): distinct=true
+
+## 5. Machine Enforcement: Queue Order, Cursor/Tab/Arrow Survival, Same-Tick Order, Next Keypress
+  same_tick_order=["ALERT", "PAUSE", "RECENTER", "BOX"] | prompt_2=More -> prompt_1=Okay | cursor_survived=true | next_key_eaten=false
+
+## 6. `a` Announcements List Opened and Left with `z` (`a` -> `z`)
+  opened=announcements -> z -> landed=look at (24,21,Z13), paused_preserved=true
+
+## 7. Edit-and-Restart announcements.txt Matrix (label: AMBUSH_THIEF)
+  remove_P   | [AMBUSH_THIEF:A_D:D_D:R:ALERT]         | pause=false | recenter=true  | box=false | silent=false | ok=true
+  remove_R   | [AMBUSH_THIEF:A_D:D_D:P:ALERT]         | pause=true  | recenter=false | box=false | silent=false | ok=true
+  add_BOX    | [AMBUSH_THIEF:A_D:D_D:P:R:BOX:ALERT]   | pause=true  | recenter=true  | box=true  | silent=false | ok=true
+  set_NONE   | [AMBUSH_THIEF:NONE]                    | pause=false | recenter=false | box=false | silent=true  | ok=true
+
+## 8. Existing Invariants
+  AnnouncementCatalogue.validate_table_invariants(true): ok=true
+  VerifyRegister.diff_against_seed(): ok=true (rows=30)
+
+## 9. Iconic Catalogue Lines Verbatim Sampling (MOUNTAINHOME/SATISFIED_MONARCH excluded from counts)
+  D_MIGRANTS_ARRIVAL                         | "Some migrants have arrived." | match=true
+  AMBUSH_THIEF                               | "Thief! Protect the hoard from skulking filth!" | match=true
+  STRUCK_MINERAL(hematite)                   | "You have struck hematite!" | match=true
+  SEASON_SPRING                              | "Spring has arrived!" | match=true
+  FEATURE_DISCOVERY                          | "You have discovered an expansive cavern deep underground." | match=true
+  STRUCK_DEEP_METAL (repeat scope: VERIFY)   | "Raw adamantine! Praise the miners!" | match=true
+  Mood four (only [MADE_ARTIFACT:A_D:D_D:BOX] boxing): ok=true
+
+## Summary
+  GATE_STATUS: PASS
+  CHECKS_PASSED: 18
+  ERRORS: 0

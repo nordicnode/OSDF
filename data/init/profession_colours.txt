@@ -1,0 +1,27 @@
+# Profession colours Prompt 5.3. ROW_COUNT: 16 (14 groups + deceased + current-job text)
+# Eventual owners: 142/142.5/142.7 supersede 5.1/4.3; 142.6 owns status flashing outright.
+# Interim candidate/non-classic where unpinned; PARTIAL while VRF-5.3 rows open.
+# group|surface|fg|bg
+Miners|map glyph + unit list|LGRAY(7)|BLACK(0)
+Woodworkers|map glyph + unit list|YELLOW(14)|BLACK(0)
+Stoneworkers|map glyph + unit list|WHITE(15)|BLACK(0)
+Rangers|map glyph + unit list|GREEN(2)|BLACK(0)
+Metalsmiths|map glyph + unit list|DGRAY(8)|BLACK(0)
+Jewelers|map glyph + unit list|LGREEN(10)|BLACK(0)
+Craftsdwarfs|map glyph + unit list|LBLUE(9)|BLACK(0)
+Fishery|map glyph + unit list|BLUE(1)|BLACK(0)
+Farmers|map glyph + unit list|BROWN(6)|BLACK(0)
+Engineers|map glyph + unit list|LRED(12)|BLACK(0)
+Administrators|map glyph + unit list|MAGENTA(5)|BLACK(0)
+Peasants|map glyph + unit list|CYAN(3)|BLACK(0)
+Children|map glyph + unit list|RED(4)|BLACK(0)
+Monarchs|map glyph + unit list|LMAGENTA(13)|BLACK(0)
+Deceased|unit list text|LMAGENTA(13)|BLACK(0)
+CurrentJobText|current-job text surface|LCYAN(11)|BLACK(0)
+# FLASH interim period10 duty5/5 precedence exactly1 highest-rank lowest-index (VRF-5.3-status-flash-*)
+# status|glyph|fg|rank: berserk ! 12 100; on_fire glyph 12 95; tantrum ! 12 90; strange_mood ! 13 80;
+# unconscious X 15 70; injured_major + 12 65; stunned X 15 60; injured_minor + 14 40; thirsty down 9 35;
+# hungry down 6 30; drowsy down 8 25; sleeping Z 15 20; no_destination ? 14 15; no_job ? 15 10. Surface: map glyph.
+# DISCREPANCY vs 142.7: category set 19 vs 20 Doctor disputed vs 16 here; extra Other Jobs/Military/Broker/
+# Miscellaneous/Performance/Scholar absent; deceased=monarch LMAGENTA not distinct. All DISPUTED flagged,
+# both values recorded in ProfessionColours.DISCREPANCIES, resolve from 0.47.05 evidence, never v50 wiki.

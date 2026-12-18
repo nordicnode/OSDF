@@ -1,0 +1,10283 @@
+class_name Simulation
+extends RefCounted
+
+## Fixed-timestep deterministic fortress simulation core.
+## Completely decoupled from rendering and frame rate.
+## All systems (rendering, pathfinding, fluids, temperature, jobs, inspection)
+## share the single authoritative 3D SimWorld tile data model.
+## Fixed tick order:
+##   1) Drain queued player inputs
+##   2) Creatures (needs, hazards/death, edge traffic, pathfinding, jobs, hauling)
+##   3) Jobs
+##   4) Fluids (including map-edge river inflow and outflow)
+##   5) Temperature
+##   6) Events & Calendar (including edge spawns: wildlife, migrants, caravans, invaders)
+
+const SCHEMA_VERSION := 3
+const NumericLimits = preload("res://scripts/numeric_limits.gd")
+const CalendarBoundaryOwner = preload("res://scripts/calendar_boundary.gd") # Prompt 14.11
+## Calendar constants/months/date grammar owned by Prompt 14.15
+## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
+const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
+const HOURS_PER_DAY := TickPhaseCalendar.HOURS_PER_DAY
+const DAYS_PER_MONTH := TickPhaseCalendar.DAYS_PER_MONTH
+const TICKS_PER_WEEK := TickPhaseCalendar.TICKS_PER_WEEK
+const MONTHS: Array[String] = TickPhaseCalendar.MONTHS
+
+const PROFESSIONS: Array[Dictionary] = [
+	{"name": "Miner"},
+	{"name": "Woodcutter"},
+	{"name": "Mason"},
+	{"name": "Farmer"},
+	{"name": "Mechanic"},
+	{"name": "Jeweler"},
+	{"name": "Craftsdwarf"},
+	{"name": "Expedition Leader", "noble": true},
+	{"name": "Dwarven Child", "child": true},
+]
+
+const FIRST_NAMES: Array[String] = [
+	"Urist", "Kogan", "Doren", "Thikut", "Rith", "Mistem", "Bomrek",
+	"Zefon", "Asob", "Inod", "Kadol", "Lorbam", "Meng", "Nomal", "Onul", "Stukos",
+]
+
+const SURNAMES: Array[String] = [
+	"Ironpick", "Stonebeard", "Deepdelve", "Coppervein", "Granitehelm",
+	"Oakhall", "Ambercask", "Slatehammer", "Goldforge", "Coalhearth",
+]
+
+const INVADER_NAMES: Array[String] = [
+	"Goblin Lasher", "Goblin Spearman", "Goblin Bowman", "Goblin Pikeman",
+]
+
+const ENGRAVING_SUBJECTS: Array[String] = [
+	"A dwarf striking a vein of native gold.",
+	"A towering mountain fortress under stars.",
+	"A pickaxe crossed with a mason's mallet.",
+	"A river winding through pine-clad cliffs.",
+	"A magma forge glowing in deep obsidian.",
+]
+
+const MANDATE_ITEMS: Array[String] = [
+	"rock blocks",
+	"stone mugs",
+	"oak beds",
+	"iron shields",
+	"copper short swords",
+	"stone thrones",
+]
+
+const STRANGE_MOOD_KINDS: Array[String] = [
+	"fey",
+	"secretive",
+	"possessed",
+	"fell",
+	"macabre",
+]
+
+const ARTIFACT_NOUNS: Array[String] = [
+	"Crown",
+	"Battleaxe",
+	"Amulet",
+	"Goblet",
+	"Helm",
+	"Scepter",
+	"Pick",
+]
+
+const DIRS_4: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+]
+
+var world_seed: int = 1337
+var world_seed_str: String = "1337"
+var worldgen_params: Dictionary = {}
+var tick: int = 0
+var start_year: int = 251
+var fortress_name: String = "Granitehold"
+var group_name: String = "The Copperbeards"
+var world_name: String = "The Realm of Granite"
+var adventurer_name: String = "Urist Ironpick"
+var artifact_name: String = "Kogan-Ushrir, the Gleaming Crown"
+
+var rng_world: SeededRng
+var rng_creatures: SeededRng
+var rng_events: SeededRng
+var rng_names: SeededRng
+
+var world: SimWorld
+var creatures: Array[Dictionary] = []
+var deceased_units: Array[Dictionary] = []
+var items: Array[Dictionary] = []
+var buildings: Array[Dictionary] = []
+var jobs: Array[Dictionary] = []
+var notes: Array[Dictionary] = []
+var patrol_routes: Array[Dictionary] = []
+var squads: Array[Dictionary] = []
+var uniforms: Array[Dictionary] = []
+var burrows: Array[Dictionary] = []
+var stockpile_defs: Array[Dictionary] = []
+var zones: Array[Dictionary] = []
+var locations: Array[Dictionary] = []
+var work_orders: Array[Dictionary] = []
+var macros: Array[Dictionary] = []
+var legends_entries: Array[Dictionary] = []
+var legends_visited: Dictionary = {}
+
+var creatures_by_id: Dictionary = {}
+var items_by_id: Dictionary = {}
+var buildings_by_id: Dictionary = {}
+var notes_by_tile: Dictionary = {}
+var patrol_routes_by_id: Dictionary = {}
+var note_defaults: Dictionary = {
+	"symbol": NotesRoutes.DEFAULT_SYMBOL,
+	"fg": NotesRoutes.DEFAULT_FG,
+	"bg": NotesRoutes.DEFAULT_BG,
+}
+
+var next_job_id: int = 1
+var next_creature_id: int = 1
+var next_item_id: int = 1
+var next_building_id: int = 1
+var next_note_id: int = 1
+var next_route_id: int = 1
+var next_squad_id: int = 1
+var next_uniform_id: int = 1
+var next_burrow_id: int = 1
+var next_zone_id: int = 1
+var next_location_id: int = 1
+var next_work_order_id: int = 1
+var next_macro_id: int = 1
+var next_historical_figure_id: int = 1
+var next_site_id: int = 1
+var next_artifact_id: int = 1
+var macro_playback_state: Dictionary = {} # Prompt 14.16 boundary row
+var repath_count: int = 0
+
+# Live edge traffic & river counters
+var river_inflow_volume: int = 0
+var river_outflow_volume: int = 0
+var edge_arrivals: int = 0
+var edge_departures: int = 0
+
+var resources: Dictionary = {
+	"stone": 12,
+	"wood": 14,
+	"iron_ore": 4,
+	"gold_ore": 1,
+	"coal": 3,
+	"food": 30,
+	"drink": 36,
+}
+
+var game_mode: String = "fortress"
+## VERIFY-flagged retention limit for the in-memory `a` announcements list (Prompt 12.6).
+## Oldest entries drop cleanly when exceeded; `session_gamelog` retains the full session record.
+const MAX_ANNOUNCEMENT_LIST := AnnouncementPresentation.MAX_ANNOUNCEMENT_LIST
+
+var announcements: Array[Dictionary] = []
+var bottom_announcement_lines: Array[Dictionary] = []
+var announcement_queue_state: Dictionary = {}
+var time_controls_state: Dictionary = {} # Prompt 14 pause/caps
+var calendar_boundary_state: Dictionary = {} # Prompt 14.11 exactly-once markers
+var total_announcements_added: int = 0
+var announcement_seq: int = 0
+var _in_tick_phase: bool = false
+var _tick_staged_announcements: Array[Dictionary] = []
+var last_tick_committed_announcements: Array[Dictionary] = []
+var _scripted_tick_bursts: Array[Dictionary] = []
+var session_gamelog: Array[String] = []
+var reports: Array[Dictionary] = []
+var next_report_id: int = 1
+var next_report_event_id: int = 1
+var pending_report_flags: Dictionary = ReportsSystem.make_empty_flags()
+var active_report_flags: Dictionary = ReportsSystem.make_empty_flags()
+var last_report_degradation_tick: int = -1
+var report_degradation_eval_count: int = 0
+var report_mode_transition_discharged: Dictionary = {}
+var justice_knowledge: Dictionary = _make_empty_justice_knowledge()
+var unit_state_last_tick: Dictionary = {}
+var adventure_hour: int = 6
+var adventure_player_id: int = 0
+var adventure_companion_ids: Array[int] = []
+var adventure_pos: Vector3i = Vector3i(-1, -1, -1)
+var adventure_combat_feed: Array[Dictionary] = []
+var announcement_routing_overrides: Dictionary = {}
+var mandates: Array[Dictionary] = []
+var next_mandate_id: int = 1
+var petitions: Array[Dictionary] = []
+var next_petition_id: int = 1
+var known_trained_species: Dictionary = {}
+const SEASON_NAMES: Array[String] = ["Spring", "Summer", "Autumn", "Winter"]
+
+var siege_active: bool = false
+var last_season_idx: int = 0
+var last_announced_season_key: String = ""
+var embark_hemisphere: String = "north"
+var embark_is_tropical: bool = false
+var embark_is_evil: bool = false
+var current_weather: String = "clear"
+var food_warning_armed: bool = true
+var caravan_arrivals_count: int = 0
+var input_queue: Array[Dictionary] = []
+var input_history: Array[Dictionary] = []
+var fluid_queue: Array[int] = []
+var temp_queue: Array[int] = []
+var discovered_features: Dictionary = {}
+var last_determinism_report: Dictionary = {}
+var camera: CameraState
+var varied_ground_tiles: bool = true
+var job_cancel_filter: String = JobCancellationCatalogue.DEFAULT_FILTER
+var forbidden_area_tiles: Dictionary = {}
+var destroyed_items_log: Dictionary = {}
+var total_job_cancellations: int = 0
+var acceptance_scene_active: bool = false
+var acceptance_table: int = 0
+var acceptance_landmarks: Dictionary = {}
+var acceptance_biome_data: Dictionary = {}
+var verify_register_snapshot: Dictionary = {}
+var verify_register_diff: Dictionary = {}
+
+
+func _init(p_seed: int = 1337, p_worldgen_params: Dictionary = {}) -> void:
+	reset(p_seed, p_worldgen_params)
+
+
+func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
+	world_seed = p_seed
+	world_seed_str = str(p_worldgen_params.get("world_seed_str", str(world_seed)))
+	worldgen_params = p_worldgen_params.duplicate(true)
+	worldgen_params["world_seed"] = world_seed
+	if p_worldgen_params.has("start_year"):
+		start_year = maxi(1, int(p_worldgen_params.get("start_year", start_year)))
+	acceptance_scene_active = false
+	acceptance_table = 0
+	acceptance_biome_data.clear()
+	verify_register_snapshot.clear()
+	verify_register_diff.clear()
+	job_cancel_filter = JobCancellationCatalogue.DEFAULT_FILTER
+	forbidden_area_tiles.clear()
+	destroyed_items_log.clear()
+	total_job_cancellations = 0
+	tick = 0
+	last_season_idx = 0
+	embark_hemisphere = str(p_worldgen_params.get("hemisphere", "north")).strip_edges().to_lower()
+	if embark_hemisphere != "south":
+		embark_hemisphere = "north"
+	embark_is_tropical = bool(p_worldgen_params.get("tropical", false))
+	embark_is_evil = bool(p_worldgen_params.get("evil", false))
+	current_weather = "clear"
+	food_warning_armed = true
+	last_announced_season_key = _compute_current_season_state()["key"]
+	caravan_arrivals_count = 0
+	rng_world = SeededRng.new(world_seed, 101)
+	rng_creatures = SeededRng.new(world_seed, 202)
+	rng_events = SeededRng.new(world_seed, 303)
+	rng_names = SeededRng.new(world_seed, 404)
+
+	# Generate deterministic classic names from rng_names (honoring any embark-specified overrides)
+	var gen_fort: String = NameGenerator.generate_fortress_name(rng_names)
+	var gen_group: String = NameGenerator.generate_group_name(rng_names)
+	var gen_world: String = NameGenerator.generate_world_name(rng_names)
+	var gen_adv: String = NameGenerator.generate_dwarf_name(rng_names)
+	artifact_name = NameGenerator.generate_artifact_name(rng_names)
+
+	fortress_name = TextEntry.sanitize_for_field("fortress_name", str(p_worldgen_params.get("fortress_name", "")), gen_fort)
+	group_name = TextEntry.sanitize_for_field("group_name", str(p_worldgen_params.get("group_name", "")), gen_group)
+	world_name = TextEntry.sanitize_for_field("world_name", str(p_worldgen_params.get("world_name", "")), gen_world)
+	adventurer_name = TextEntry.sanitize_for_field("adventurer_name", str(p_worldgen_params.get("adventurer_name", "")), gen_adv)
+
+	world = SimWorld.new(worldgen_params)
+	world.world_seed = world_seed
+	worldgen_params = world.get_worldgen_params()
+	var gen_info: Dictionary = world.generate(rng_world)
+	camera = CameraState.new()
+	camera.reset_for_world(world)
+
+	creatures.clear()
+	deceased_units.clear()
+	items.clear()
+	buildings.clear()
+	jobs.clear()
+	notes.clear()
+	patrol_routes.clear()
+	squads.clear()
+	uniforms.clear()
+	burrows.clear()
+	stockpile_defs.clear()
+	zones.clear()
+	locations.clear()
+	work_orders.clear()
+	macros.clear()
+	legends_entries.clear()
+	legends_visited.clear()
+	creatures_by_id.clear()
+	items_by_id.clear()
+	buildings_by_id.clear()
+	notes_by_tile.clear()
+	patrol_routes_by_id.clear()
+	note_defaults = {
+		"symbol": NotesRoutes.DEFAULT_SYMBOL,
+		"fg": NotesRoutes.DEFAULT_FG,
+		"bg": NotesRoutes.DEFAULT_BG,
+	}
+	announcements.clear()
+	bottom_announcement_lines.clear()
+	announcement_queue_state = AnnouncementPresentation.make_empty_queue_state(game_mode)
+	total_announcements_added = 0
+	announcement_seq = 0
+	_in_tick_phase = false
+	_tick_staged_announcements.clear()
+	last_tick_committed_announcements.clear()
+	_scripted_tick_bursts.clear()
+	session_gamelog.clear()
+	reports.clear()
+	next_report_id = 1
+	next_report_event_id = 1
+	pending_report_flags = ReportsSystem.make_empty_flags()
+	active_report_flags = ReportsSystem.make_empty_flags()
+	last_report_degradation_tick = -1
+	report_degradation_eval_count = 0
+	report_mode_transition_discharged.clear()
+	justice_knowledge = _make_empty_justice_knowledge()
+	adventure_player_id = 0
+	adventure_companion_ids.clear()
+	adventure_pos = Vector3i(-1, -1, -1)
+	adventure_combat_feed.clear()
+	mandates.clear()
+	next_mandate_id = 1
+	petitions.clear()
+	next_petition_id = 1
+	known_trained_species.clear()
+	siege_active = false
+	input_queue.clear()
+	input_history.clear()
+	fluid_queue.clear()
+	temp_queue.clear()
+	discovered_features.clear()
+	next_job_id = 1
+	next_creature_id = 1
+	next_item_id = 1
+	next_building_id = 1
+	next_note_id = 1
+	next_route_id = 1
+	next_squad_id = 1
+	next_uniform_id = 1
+	next_burrow_id = 1
+	next_zone_id = 1
+	next_location_id = 1
+	next_work_order_id = 1
+	next_macro_id = 1
+	next_historical_figure_id = 1
+	next_site_id = 1
+	next_artifact_id = 1
+	macro_playback_state.clear()
+	repath_count = 0
+	river_inflow_volume = 0
+	river_outflow_volume = 0
+	edge_arrivals = 0
+	edge_departures = 0
+	resources = {
+		"stone": 12,
+		"wood": 14,
+		"iron_ore": 4,
+		"gold_ore": 1,
+		"coal": 3,
+		"food": 30,
+		"drink": 36,
+	}
+
+	# Seed initial named classic fortress entities (generated names, never "Squad 1")
+	add_squad("")
+	add_uniform("Metal Armor")
+	add_burrow("")
+	stockpile_defs = [
+		{"id": SimWorld.S_FOOD, "kind": "sp_food", "name": "Food Stockpile"},
+		{"id": SimWorld.S_STONE, "kind": "sp_stone", "name": "Stone Stockpile"},
+		{"id": SimWorld.S_WOOD, "kind": "sp_wood", "name": "Wood Stockpile"},
+		{"id": SimWorld.S_ORE, "kind": "sp_ore", "name": "Ore Stockpile"},
+	]
+	add_zone("Meeting Area")
+	add_location("", "Tavern")
+	add_work_order("Make rock blocks")
+	add_macro("Dig 3x3 Room")
+
+	# Register any starter buildings into authoritative tile occupant lists
+	var starter_blds: Array = gen_info.get("starter_buildings", [])
+	for sb in starter_blds:
+		spawn_building(
+			str(sb["kind"]),
+			str(sb["name"]),
+			int(sb["material"]),
+			int(sb["x"]),
+			int(sb["y"]),
+			int(sb["z"])
+		)
+
+	# Seed subterranean ore nugget in underground starter chamber (surface embark stays completely natural)
+	var cx: int = world.camp_x
+	var cy: int = world.camp_y
+	var sz: int = world.surface_z
+	spawn_item("ore", "Hematite Nugget", SimWorld.M_IRON_ORE, cx - 1, cy, world.z_soil_max)
+
+	# Seed river inflow & outflow tiles into fluid_queue (avoid dumping thousands of static magma tiles)
+	for p in world.river_inflow_tiles:
+		fluid_queue.append(world.idx(p.x, p.y, p.z))
+	for p in world.river_outflow_tiles:
+		fluid_queue.append(world.idx(p.x, p.y, p.z))
+
+	# Spawn starting expedition dwarves around the embark wagon (cx, cy - 2)
+	var spawn_offsets: Array[Vector2i] = [
+		Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, -1), Vector2i(2, -1),
+		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 0), Vector2i(-2, 0), Vector2i(2, 0),
+	]
+	for idx_p in range(PROFESSIONS.size()):
+		var prof: Dictionary = PROFESSIONS[idx_p]
+		var fname: String = str(rng_creatures.pick(FIRST_NAMES))
+		var sname: String = str(rng_creatures.pick(SURNAMES))
+		var off: Vector2i = spawn_offsets[idx_p % spawn_offsets.size()]
+		var sx: int = clampi(cx + off.x, 1, world.width - 2)
+		var sy: int = clampi(cy + off.y, 1, world.height - 2)
+		var cid: int = next_creature_id
+		next_creature_id += 1
+		var prof_name: String = str(prof["name"])
+		var c: Dictionary = {
+			"id": cid,
+			"species": "dwarf",
+			"name": "%s %s" % [fname, sname],
+			"nickname": "",
+			"custom_profession": "",
+			"profession": prof_name,
+			"faction": "fortress",
+			"glyph": CP437.G_SMILE_WHITE,
+			"color": CP437.CYAN,
+			"military": false,
+			"noble": bool(prof.get("noble", false)),
+			"child": bool(prof.get("child", false)),
+			"monarch": bool(prof.get("monarch", false)),
+			"x": sx,
+			"y": sy,
+			"z": sz,
+			"hp": 100,
+			"hunger": rng_creatures.next_int(5, 20),
+			"energy": rng_creatures.next_int(75, 100),
+			"mood": rng_creatures.next_int(65, 95),
+			"state": "Idle",
+			"ai_mode": "worker",
+			"stay_ticks": 0,
+			"exit_target": [],
+			"job_id": 0,
+			"carrying_item_id": 0,
+			"move_cd": rng_creatures.next_int(0, 2),
+			"work_prog": 0,
+			"path": [],
+			"path_rev": 0,
+		}
+		c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
+		creatures.append(c)
+		creatures_by_id[cid] = c
+		world.add_creature_occupant(sx, sy, sz, cid)
+
+	# Spawn classic embark animals (tame pets & livestock) near the wagon
+	var embark_animals: Array[Array] = [
+		["dog", "Dog", "Animal", Vector2i(-3, -2), {"tame": true}],
+		["cat", "Cat", "Animal", Vector2i(3, -2), {"tame": true}],
+		["cow", "Cow", "Livestock", Vector2i(-3, 1), {"tame": true}],
+		["horse", "Horse", "Livestock", Vector2i(3, 1), {"tame": true}],
+	]
+	for ea in embark_animals:
+		var aoff: Vector2i = ea[3]
+		var ax: int = clampi(cx + aoff.x, 1, world.width - 2)
+		var ay: int = clampi(cy + aoff.y, 1, world.height - 2)
+		var aextra: Dictionary = ea[4].duplicate(true)
+		aextra["state"] = "Grazing"
+		aextra["nickname"] = ""
+		spawn_creature(str(ea[0]), str(ea[1]), str(ea[2]), "fortress", "livestock", Vector3i(ax, ay, sz), aextra)
+
+	sync_legends()
+
+	# Reset startup dirty flags after seeding
+	world.consume_dirty_render()
+	world.consume_dirty_path()
+
+	# Embark arrival announcement existence/wording/routing is VERIFY against 0.47.05;
+	# emit no embark arrival announcement and seed no a-log entries until verified.
+
+
+func _seed_legends_entries() -> void:
+	sync_legends()
+
+
+## Rebuilds Legends entries directly from live authoritative entity names so Legends
+## always agrees with menus, announcements, and save/load. Dwarves always retain their
+## real historical name in Legends (nicknames do not replace real names in Legends).
+func sync_legends() -> void:
+	legends_entries.clear()
+	var leader_name: String = "Urist Ironpick"
+	var leader_prof: String = "Expedition Leader"
+	for c in creatures:
+		if bool(c.get("noble", false)):
+			leader_name = str(c["name"])
+			leader_prof = str(c["profession"])
+			break
+
+	legends_entries.append({
+		"id": "world_realm",
+		"title": "%s (World)" % world_name,
+		"kind": "world",
+		"summary": "Seed %s. Home to the fortress %s and the expedition %s." % [world_seed_str, fortress_name, group_name],
+		"figures": [
+			{"name": leader_name, "species": "dwarf", "faction": "fortress", "profession": leader_prof, "noble": true},
+			{"name": adventurer_name, "species": "dwarf", "faction": "fortress", "profession": "Adventurer"},
+		],
+	})
+	legends_entries.append({
+		"id": "site_fortress",
+		"title": "%s (Fortress Site)" % fortress_name,
+		"kind": "site",
+		"summary": "Founded in Year %d by %s in %s." % [start_year, group_name, world_name],
+		"figures": [
+			{"name": leader_name, "species": "dwarf", "faction": "fortress", "profession": leader_prof, "noble": true},
+			{"name": "King Thob Hammerdeep", "species": "dwarf", "faction": "fortress", "profession": "Monarch", "monarch": true},
+		],
+	})
+	legends_entries.append({
+		"id": "group_fortress",
+		"title": "%s (Fortress Group)" % group_name,
+		"kind": "entity",
+		"summary": "The founding dwarven group of %s." % fortress_name,
+		"figures": [
+			{"name": leader_name, "species": "dwarf", "faction": "fortress", "profession": leader_prof, "noble": true},
+		],
+	})
+	legends_entries.append({
+		"id": "fig_leader",
+		"title": "%s (%s)" % [leader_name, leader_prof],
+		"kind": "figure",
+		"summary": "Led %s to strike the earth at %s." % [group_name, fortress_name],
+		"figures": [
+			{"name": leader_name, "species": "dwarf", "faction": "fortress", "profession": leader_prof, "noble": true},
+		],
+	})
+	legends_entries.append({
+		"id": "fig_adventurer",
+		"title": "%s (Adventurer)" % adventurer_name,
+		"kind": "figure",
+		"summary": "Wandering hero recorded in the annals of %s." % world_name,
+		"figures": [
+			{"name": adventurer_name, "species": "dwarf", "faction": "fortress", "profession": "Adventurer"},
+		],
+	})
+	for sq in squads:
+		legends_entries.append({
+			"id": "squad_%d" % int(sq["id"]),
+			"title": "%s (Military Squad)" % str(sq["name"]),
+			"kind": "entity",
+			"summary": "Militia squad serving %s at %s." % [group_name, fortress_name],
+			"figures": [
+				{"name": leader_name, "species": "dwarf", "faction": "fortress", "profession": leader_prof, "noble": true},
+			],
+		})
+	for loc in locations:
+		legends_entries.append({
+			"id": "loc_%d" % int(loc["id"]),
+			"title": "%s (%s)" % [str(loc["name"]), str(loc.get("kind", "Location"))],
+			"kind": "site",
+			"summary": "A %s established within %s." % [str(loc.get("kind", "Location")).to_lower(), fortress_name],
+			"figures": [],
+		})
+	legends_entries.append({
+		"id": "fig_goblin_raider",
+		"title": "Stodir Darkfang (Goblin Lasher)",
+		"kind": "figure",
+		"summary": "Hostile raider prowling the border valleys near %s." % fortress_name,
+		"figures": [
+			{"name": "Stodir Darkfang", "species": "goblin", "faction": "invader", "profession": "Invader", "hostile": true},
+		],
+	})
+	legends_entries.append({
+		"id": "art_adamantine_crown",
+		"title": artifact_name,
+		"kind": "artifact",
+		"summary": "A legendary artifact forged of raw adamantine in the Mountainhomes.",
+		"figures": [
+			{"name": "King Thob Hammerdeep", "species": "dwarf", "faction": "fortress", "profession": "Monarch", "monarch": true},
+		],
+	})
+
+
+# --- Single-Source-of-Truth Naming & Entity Helpers ---
+
+func set_fortress_name(raw: String) -> String:
+	fortress_name = TextEntry.sanitize_for_field("fortress_name", raw, fortress_name)
+	sync_legends()
+	return fortress_name
+
+
+func set_group_name(raw: String) -> String:
+	group_name = TextEntry.sanitize_for_field("group_name", raw, group_name)
+	sync_legends()
+	return group_name
+
+
+func set_world_name(raw: String) -> String:
+	world_name = TextEntry.sanitize_for_field("world_name", raw, world_name)
+	sync_legends()
+	return world_name
+
+
+func set_adventurer_name(raw: String) -> String:
+	adventurer_name = TextEntry.sanitize_for_field("adventurer_name", raw, adventurer_name)
+	sync_legends()
+	return adventurer_name
+
+
+func set_creature_nickname(cid: int, raw: String) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var fid: String = "dwarf_nickname" if str(c.get("species", "")) == "dwarf" else "animal_name"
+	c["nickname"] = TextEntry.sanitize_for_field(fid, raw, str(c.get("nickname", "")))
+	return c
+
+
+func set_creature_custom_profession(cid: int, raw: String) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	c["custom_profession"] = TextEntry.sanitize_for_field("custom_profession", raw, str(c.get("custom_profession", "")))
+	return c
+
+
+func rename_building(bid: int, raw: String) -> Dictionary:
+	var b: Dictionary = get_building_by_id(bid)
+	if b.is_empty():
+		return {}
+	var cleaned: String = TextEntry.sanitize_for_field("building_name", raw, "")
+	b["custom_name"] = cleaned
+	if not cleaned.is_empty():
+		b["name"] = cleaned
+	elif not str(b.get("base_name", "")).is_empty():
+		b["name"] = str(b["base_name"])
+	return b
+
+
+func add_squad(p_name: String = "") -> Dictionary:
+	var sid: int = next_squad_id
+	next_squad_id += 1
+	var gen: String = NameGenerator.generate_squad_name(rng_names)
+	var final_name: String = TextEntry.sanitize_for_field("squad_name", p_name, gen)
+	var sq: Dictionary = {"id": sid, "name": final_name, "uniform_id": 1}
+	squads.append(sq)
+	sync_legends()
+	return sq
+
+
+func rename_squad(squad_id: int, raw: String) -> Dictionary:
+	for sq in squads:
+		if int(sq["id"]) == squad_id:
+			sq["name"] = TextEntry.sanitize_for_field("squad_name", raw, str(sq["name"]))
+			sync_legends()
+			return sq
+	return {}
+
+
+func add_uniform(p_name: String = "") -> Dictionary:
+	var uid: int = next_uniform_id
+	next_uniform_id += 1
+	var fallback_u: String = "Metal Armor" if uid == 1 else "Leather Kit"
+	var final_name: String = TextEntry.sanitize_for_field("uniform_name", p_name, fallback_u)
+	var u: Dictionary = {"id": uid, "name": final_name}
+	uniforms.append(u)
+	return u
+
+
+func rename_uniform(uniform_id: int, raw: String) -> Dictionary:
+	for u in uniforms:
+		if int(u["id"]) == uniform_id:
+			u["name"] = TextEntry.sanitize_for_field("uniform_name", raw, str(u["name"]))
+			return u
+	return {}
+
+
+func add_burrow(p_name: String = "") -> Dictionary:
+	var bid: int = next_burrow_id
+	next_burrow_id += 1
+	var gen: String = NameGenerator.generate_burrow_name(rng_names)
+	var final_name: String = TextEntry.sanitize_for_field("burrow_name", p_name, gen)
+	var b: Dictionary = {"id": bid, "name": final_name, "tiles": 0}
+	burrows.append(b)
+	return b
+
+
+func rename_burrow(burrow_id: int, raw: String) -> Dictionary:
+	for b in burrows:
+		if int(b["id"]) == burrow_id:
+			b["name"] = TextEntry.sanitize_for_field("burrow_name", raw, str(b["name"]))
+			return b
+	return {}
+
+
+func get_stockpile_def(kind_key: String) -> Dictionary:
+	for sp in stockpile_defs:
+		if str(sp.get("kind", "")) == kind_key:
+			return sp
+	return {}
+
+
+func rename_stockpile_def(kind_key: String, raw: String) -> Dictionary:
+	for sp in stockpile_defs:
+		if str(sp.get("kind", "")) == kind_key:
+			sp["name"] = TextEntry.sanitize_for_field("stockpile_name", raw, str(sp["name"]))
+			return sp
+	return {}
+
+
+func add_zone(p_name: String = "") -> Dictionary:
+	var zid: int = next_zone_id
+	next_zone_id += 1
+	var final_name: String = TextEntry.sanitize_for_field("zone_name", p_name, "Activity Zone")
+	var z: Dictionary = {"id": zid, "name": final_name, "kind": "Meeting Area"}
+	zones.append(z)
+	return z
+
+
+func rename_zone(zone_id: int, raw: String) -> Dictionary:
+	for z in zones:
+		if int(z["id"]) == zone_id:
+			z["name"] = TextEntry.sanitize_for_field("zone_name", raw, str(z["name"]))
+			return z
+	return {}
+
+
+func add_location(p_name: String = "", p_kind: String = "Tavern") -> Dictionary:
+	var lid: int = next_location_id
+	next_location_id += 1
+	var gen: String = NameGenerator.generate_location_name(rng_names)
+	var final_name: String = TextEntry.sanitize_for_field("location_name", p_name, gen)
+	var loc: Dictionary = {"id": lid, "name": final_name, "kind": p_kind}
+	locations.append(loc)
+	sync_legends()
+	return loc
+
+
+func rename_location(loc_id: int, raw: String) -> Dictionary:
+	for loc in locations:
+		if int(loc["id"]) == loc_id:
+			loc["name"] = TextEntry.sanitize_for_field("location_name", raw, str(loc["name"]))
+			sync_legends()
+			return loc
+	return {}
+
+
+func add_work_order(p_name: String = "") -> Dictionary:
+	var wid: int = next_work_order_id
+	next_work_order_id += 1
+	var final_name: String = TextEntry.sanitize_for_field("work_order_name", p_name, "Make rock blocks")
+	var wo: Dictionary = {"id": wid, "name": final_name, "qty": 10, "status": "Active"}
+	work_orders.append(wo)
+	return wo
+
+
+func rename_work_order(wo_id: int, raw: String) -> Dictionary:
+	for wo in work_orders:
+		if int(wo["id"]) == wo_id:
+			wo["name"] = TextEntry.sanitize_for_field("work_order_name", raw, str(wo["name"]))
+			return wo
+	return {}
+
+
+func add_macro(p_name: String = "") -> Dictionary:
+	var mid: int = next_macro_id
+	next_macro_id += 1
+	var final_name: String = TextEntry.sanitize_for_field("macro_name", p_name, "Fortress Macro")
+	var m: Dictionary = {"id": mid, "name": final_name, "steps": 0}
+	macros.append(m)
+	return m
+
+
+func rename_macro(macro_id: int, raw: String) -> Dictionary:
+	for m in macros:
+		if int(m["id"]) == macro_id:
+			m["name"] = TextEntry.sanitize_for_field("macro_name", raw, str(m["name"]))
+			return m
+	return {}
+
+
+static func parse_seed_string(raw: String, fallback_seed: int = 1337) -> int:
+	var trimmed: String = raw.strip_edges()
+	if trimmed.is_empty():
+		return fallback_seed
+	var all_digits: bool = true
+	for i in range(trimmed.length()):
+		var u: int = trimmed.unicode_at(i)
+		if u < 48 or u > 57:
+			all_digits = false
+			break
+	if all_digits:
+		return maxi(1, int(trimmed) & 0x7FFFFFFF)
+	var h: int = 2166136261
+	for i in range(trimmed.length()):
+		h = ((h ^ trimmed.unicode_at(i)) * 16777619) & 0x7FFFFFFF
+	return maxi(1, h)
+
+
+# --- Entity & Occupant Helpers ---
+
+func get_creature_by_id(cid: int) -> Dictionary:
+	var c: Variant = creatures_by_id.get(cid)
+	if c is Dictionary:
+		return c
+	return {}
+
+
+func get_item_by_id(iid: int) -> Dictionary:
+	var it: Variant = items_by_id.get(iid)
+	if it is Dictionary:
+		return it
+	return {}
+
+
+func get_building_by_id(bid: int) -> Dictionary:
+	var b: Variant = buildings_by_id.get(bid)
+	if b is Dictionary:
+		return b
+	return {}
+
+
+# --- Notes & Points API (Classic DF 0.47.05 N Menu) ---
+
+func has_note_at(x: int, y: int, z: int) -> bool:
+	if world == null or not world.in_bounds(x, y, z):
+		return false
+	return notes_by_tile.has(world.idx(x, y, z))
+
+
+func get_note_at(x: int, y: int, z: int) -> Dictionary:
+	if world == null or not world.in_bounds(x, y, z):
+		return {}
+	var n: Variant = notes_by_tile.get(world.idx(x, y, z))
+	if n is Dictionary:
+		return n
+	return {}
+
+
+func get_all_notes() -> Array[Dictionary]:
+	return notes.duplicate(true)
+
+
+func place_note(x: int, y: int, z: int, p_name: String = "", p_text: String = "", p_symbol: int = -1, p_fg: int = -1, p_bg: int = -1) -> Dictionary:
+	if world == null or not world.in_bounds(x, y, z):
+		return {}
+	var ti: int = world.idx(x, y, z)
+	if NotesRoutes.SINGLE_NOTE_PER_TILE and notes_by_tile.has(ti):
+		return {}
+	var nid: int = next_note_id
+	next_note_id += 1
+	var sym: int = (int(note_defaults.get("symbol", NotesRoutes.DEFAULT_SYMBOL)) if p_symbol < 0 else p_symbol) & 255
+	var fg: int = CP437.clamp_slot(int(note_defaults.get("fg", NotesRoutes.DEFAULT_FG)) if p_fg < 0 else p_fg)
+	var bg: int = CP437.clamp_slot(int(note_defaults.get("bg", NotesRoutes.DEFAULT_BG)) if p_bg < 0 else p_bg)
+	var note: Dictionary = {
+		"id": nid,
+		"x": x,
+		"y": y,
+		"z": z,
+		"name": NotesRoutes.normalize_note_name(p_name),
+		"text": NotesRoutes.normalize_note_text(p_text),
+		"symbol": sym,
+		"fg": fg,
+		"bg": bg,
+	}
+	notes.append(note)
+	notes_by_tile[ti] = note
+	world.mark_dirty_render(x, y, z)
+	return note
+
+
+func delete_note_at(x: int, y: int, z: int) -> bool:
+	if world == null or not world.in_bounds(x, y, z):
+		return false
+	var ti: int = world.idx(x, y, z)
+	if not notes_by_tile.has(ti):
+		return false
+	var note: Dictionary = notes_by_tile[ti]
+	var nid: int = int(note.get("id", 0))
+	notes_by_tile.erase(ti)
+	for i in range(notes.size()):
+		if int(notes[i].get("id", -1)) == nid:
+			notes.remove_at(i)
+			break
+	world.mark_dirty_render(x, y, z)
+	return true
+
+
+func set_note_name_at(x: int, y: int, z: int, new_name: String) -> Dictionary:
+	var note: Dictionary = get_note_at(x, y, z)
+	if note.is_empty():
+		return {}
+	note["name"] = NotesRoutes.normalize_note_name(new_name)
+	world.mark_dirty_render(x, y, z)
+	return note
+
+
+func set_note_text_at(x: int, y: int, z: int, new_text: String) -> Dictionary:
+	var note: Dictionary = get_note_at(x, y, z)
+	if note.is_empty():
+		return {}
+	note["text"] = NotesRoutes.normalize_note_text(new_text)
+	world.mark_dirty_render(x, y, z)
+	return note
+
+
+func modify_note_symbol_at(x: int, y: int, z: int, part: String, dir: int, is_large: bool) -> Dictionary:
+	var note: Dictionary = get_note_at(x, y, z)
+	if note.is_empty():
+		return {}
+	match part:
+		"symbol":
+			note["symbol"] = NotesRoutes.step_symbol_value("symbol", int(note["symbol"]), dir, is_large)
+		"forecolor":
+			note["fg"] = NotesRoutes.step_symbol_value("forecolor", int(note["fg"]), dir, is_large)
+		"backcolor":
+			note["bg"] = NotesRoutes.step_symbol_value("backcolor", int(note["bg"]), dir, is_large)
+	world.mark_dirty_render(x, y, z)
+	return note
+
+
+func modify_default_note_symbol(part: String, dir: int, is_large: bool) -> Dictionary:
+	match part:
+		"symbol":
+			note_defaults["symbol"] = NotesRoutes.step_symbol_value("symbol", int(note_defaults["symbol"]), dir, is_large)
+		"forecolor":
+			note_defaults["fg"] = NotesRoutes.step_symbol_value("forecolor", int(note_defaults["fg"]), dir, is_large)
+		"backcolor":
+			note_defaults["bg"] = NotesRoutes.step_symbol_value("backcolor", int(note_defaults["bg"]), dir, is_large)
+	return note_defaults.duplicate()
+
+
+## Adopts symbol/fg/bg as the default for subsequently placed notes ONLY.
+## Existing notes keep their own symbols and colours untouched.
+func adopt_note_defaults(sym: int, fg: int, bg: int) -> Dictionary:
+	note_defaults["symbol"] = sym & 255
+	note_defaults["fg"] = CP437.clamp_slot(fg)
+	note_defaults["bg"] = CP437.clamp_slot(bg)
+	return note_defaults.duplicate()
+
+
+func adopt_note_defaults_from_tile(x: int, y: int, z: int) -> Dictionary:
+	var note: Dictionary = get_note_at(x, y, z)
+	if note.is_empty():
+		return {}
+	return adopt_note_defaults(int(note["symbol"]), int(note["fg"]), int(note["bg"]))
+
+
+# --- Patrol Routes API (Classic DF 0.47.05 N -> r Submenu) ---
+# Exposed cleanly for future military patrol orders (Prompt 105.2 / Prompt 302.5).
+
+func get_patrol_routes() -> Array[Dictionary]:
+	return patrol_routes
+
+
+func get_patrol_route_by_id(route_id: int) -> Dictionary:
+	var r: Variant = patrol_routes_by_id.get(route_id)
+	if r is Dictionary:
+		return r
+	return {}
+
+
+func is_patrol_route_valid(route_id: int) -> bool:
+	return patrol_routes_by_id.has(route_id)
+
+
+## Safe lookup for future military patrol orders referencing a route ID.
+## Deleting a route leaves references in a stated, non-crashing "deleted_or_missing" state.
+func resolve_patrol_route_ref(route_id: int) -> Dictionary:
+	var r: Dictionary = get_patrol_route_by_id(route_id)
+	if r.is_empty():
+		return {
+			"valid": false,
+			"state": "deleted_or_missing",
+			"route_id": route_id,
+			"name": "",
+			"waypoints": [] as Array[Vector3i],
+		}
+	return {
+		"valid": true,
+		"state": "ok",
+		"route_id": int(r["id"]),
+		"name": str(r["name"]),
+		"waypoints": get_patrol_route_waypoints(route_id),
+	}
+
+
+## Returns the ordered pathable point list for a patrol route (preserving exact order & z-levels).
+func get_patrol_route_waypoints(route_id: int) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var r: Dictionary = get_patrol_route_by_id(route_id)
+	if r.is_empty():
+		return out
+	var wps: Array = r.get("waypoints", [])
+	for wp in wps:
+		if wp is Dictionary:
+			out.append(Vector3i(int(wp["x"]), int(wp["y"]), int(wp["z"])))
+	return out
+
+
+func add_patrol_route(p_name: String = "") -> Dictionary:
+	var rid: int = next_route_id
+	next_route_id += 1
+	var gen: String = NameGenerator.generate_patrol_route_name(rng_names)
+	var final_name: String = TextEntry.sanitize_for_field("patrol_route_name", p_name, gen)
+	var route: Dictionary = {
+		"id": rid,
+		"name": final_name,
+		"waypoints": [],
+	}
+	patrol_routes.append(route)
+	patrol_routes_by_id[rid] = route
+	return route
+
+
+func delete_patrol_route(route_id: int) -> bool:
+	if not patrol_routes_by_id.has(route_id):
+		return false
+	patrol_routes_by_id.erase(route_id)
+	for i in range(patrol_routes.size()):
+		if int(patrol_routes[i].get("id", -1)) == route_id:
+			patrol_routes.remove_at(i)
+			break
+	if world != null:
+		world.render_revision += 1
+	return true
+
+
+func rename_patrol_route(route_id: int, new_name: String) -> Dictionary:
+	var route: Dictionary = get_patrol_route_by_id(route_id)
+	if route.is_empty():
+		return {}
+	route["name"] = TextEntry.sanitize_for_field("patrol_route_name", new_name, str(route["name"]))
+	return route
+
+
+func add_route_waypoint(route_id: int, x: int, y: int, z: int) -> int:
+	if world == null or not world.in_bounds(x, y, z):
+		return -1
+	var route: Dictionary = get_patrol_route_by_id(route_id)
+	if route.is_empty():
+		return -1
+	var wps: Array = route["waypoints"]
+	wps.append({"x": x, "y": y, "z": z})
+	world.mark_dirty_render(x, y, z)
+	return wps.size() - 1
+
+
+func delete_route_waypoint(route_id: int, wp_idx: int) -> bool:
+	var route: Dictionary = get_patrol_route_by_id(route_id)
+	if route.is_empty():
+		return false
+	var wps: Array = route["waypoints"]
+	if wp_idx < 0 or wp_idx >= wps.size():
+		return false
+	var removed: Dictionary = wps[wp_idx]
+	wps.remove_at(wp_idx)
+	if world != null:
+		world.mark_dirty_render(int(removed["x"]), int(removed["y"]), int(removed["z"]))
+	return true
+
+
+func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
+	var iid: int = next_item_id
+	next_item_id += 1
+	var item: Dictionary = {
+		"id": iid,
+		"kind": kind,
+		"name": item_name,
+		"material": mat,
+		"x": x,
+		"y": y,
+		"z": z,
+		"carried_by": 0,
+	}
+	for k in extra.keys():
+		item[k] = extra[k]
+	items.append(item)
+	items_by_id[iid] = item
+	world.add_item_occupant(x, y, z, iid)
+	return item
+
+
+func pickup_item(c: Dictionary, item_id: int) -> bool:
+	var item: Dictionary = get_item_by_id(item_id)
+	if item.is_empty() or int(item["carried_by"]) != 0:
+		return false
+	world.remove_item_occupant(int(item["x"]), int(item["y"]), int(item["z"]), item_id)
+	item["carried_by"] = int(c["id"])
+	c["carrying_item_id"] = item_id
+	return true
+
+
+func drop_item(c: Dictionary, x: int, y: int, z: int) -> bool:
+	var item_id: int = int(c.get("carrying_item_id", 0))
+	if item_id <= 0:
+		return false
+	var item: Dictionary = get_item_by_id(item_id)
+	c["carrying_item_id"] = 0
+	if item.is_empty():
+		return false
+	item["carried_by"] = 0
+	item["x"] = x
+	item["y"] = y
+	item["z"] = z
+	world.add_item_occupant(x, y, z, item_id)
+	return true
+
+
+func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
+	var bid: int = next_building_id
+	next_building_id += 1
+	var b: Dictionary = {
+		"id": bid,
+		"kind": kind,
+		"name": b_name,
+		"base_name": b_name,
+		"custom_name": "",
+		"material": mat,
+		"x": x,
+		"y": y,
+		"z": z,
+	}
+	for k in extra.keys():
+		b[k] = extra[k]
+	var fp: Vector2i = GlyphTable.get_building_footprint(b)
+	b["w"] = fp.x
+	b["h"] = fp.y
+	buildings.append(b)
+	buildings_by_id[bid] = b
+	for dy in range(fp.y):
+		for dx in range(fp.x):
+			if world.in_bounds(x + dx, y + dy, z):
+				world.add_building_occupant(x + dx, y + dy, z, bid)
+	return b
+
+
+func remove_building_by_id(bid: int) -> bool:
+	if not buildings_by_id.has(bid):
+		return false
+	var b: Dictionary = buildings_by_id[bid]
+	var bx: int = int(b["x"])
+	var by: int = int(b["y"])
+	var bz: int = int(b["z"])
+	var bw: int = maxi(1, int(b.get("w", 1)))
+	var bh: int = maxi(1, int(b.get("h", 1)))
+	for dy in range(bh):
+		for dx in range(bw):
+			if world.in_bounds(bx + dx, by + dy, bz):
+				world.remove_building_occupant(bx + dx, by + dy, bz, bid)
+	buildings_by_id.erase(bid)
+	for i in range(buildings.size() - 1, -1, -1):
+		if int(buildings[i]["id"]) == bid:
+			buildings.remove_at(i)
+			break
+	add_announcement("Removed %s at (%d,%d,Z%d)." % [str(b.get("name", "Building")), bx, by, bz], CP437.YELLOW)
+	return true
+
+
+func get_items_in_building(bld: Dictionary) -> Array[Dictionary]:
+	var res: Array[Dictionary] = []
+	if bld.is_empty() or world == null:
+		return res
+	var bx: int = int(bld["x"])
+	var by: int = int(bld["y"])
+	var bz: int = int(bld["z"])
+	var bw: int = maxi(1, int(bld.get("w", 1)))
+	var bh: int = maxi(1, int(bld.get("h", 1)))
+	var seen: Dictionary = {}
+	for dy in range(bh):
+		for dx in range(bw):
+			if not world.in_bounds(bx + dx, by + dy, bz):
+				continue
+			for iid_v in world.get_items_at(bx + dx, by + dy, bz):
+				var iid: int = int(iid_v)
+				if seen.has(iid):
+					continue
+				seen[iid] = true
+				var it: Dictionary = get_item_by_id(iid)
+				if not it.is_empty():
+					res.append(it)
+	return res
+
+
+func _reveal_from_action(x: int, y: int, z: int, include_below: bool = false, include_above: bool = false, actor: Dictionary = {}) -> Dictionary:
+	var res: Dictionary = world.reveal_tile_and_neighbors(x, y, z, include_below, include_above, buildings_by_id)
+	var breached: Array = res.get("breached_biomes", [])
+	var ents: Array = []
+	if not actor.is_empty():
+		ents.append(_make_entity_ref(int(actor.get("id", 0)), str(actor.get("name", "Dwarf")), "creature"))
+	for bid_v in breached:
+		var bid: int = int(bid_v)
+		if discovered_features.has(bid):
+			continue
+		discovered_features[bid] = true
+		if bid == SimWorld.BIOME_CAVERN:
+			emit_catalogue_announcement("FEATURE_DISCOVERY", {}, Vector3i(x, y, z), ents)
+		elif bid == SimWorld.BIOME_MAGMA_SEA:
+			emit_catalogue_announcement("STRUCK_MAGMA", {}, Vector3i(x, y, z), ents)
+		elif bid == SimWorld.BIOME_UNDERWORLD:
+			emit_catalogue_announcement("UNDERWORLD_BREACH", {}, Vector3i(x, y, z), ents)
+	return res
+
+
+## Creature vision query: creatures can only see revealed tiles within vision range.
+func can_creature_see_tile(c: Dictionary, x: int, y: int, z: int, max_range: int = 16) -> bool:
+	if c.is_empty() or not world.in_bounds(x, y, z):
+		return false
+	if not world.is_revealed(x, y, z):
+		return false
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var dz: int = z - cz
+	if abs(dz) > 1:
+		return false
+	if dz == -1:
+		if not world.is_revealed(x, y, cz) or world.shape[world.idx(x, y, cz)] != SimWorld.SHAPE_OPEN_SPACE:
+			return false
+	elif dz == 1:
+		if world.shape[world.idx(x, y, z)] != SimWorld.SHAPE_OPEN_SPACE:
+			return false
+	return (abs(x - cx) + abs(y - cy)) <= max_range
+
+
+## Returns all other creatures visible to `c` (strictly respecting revealed state).
+func get_visible_creatures_for(c: Dictionary, max_range: int = 16) -> Array[Dictionary]:
+	var visible: Array[Dictionary] = []
+	if c.is_empty():
+		return visible
+	var self_id: int = int(c["id"])
+	for other in creatures:
+		if int(other["id"]) == self_id:
+			continue
+		if can_creature_see_tile(c, int(other["x"]), int(other["y"]), int(other["z"]), max_range):
+			visible.append(other)
+	return visible
+
+
+func _set_creature_pos(c: Dictionary, nx: int, ny: int, nz: int) -> void:
+	var ox: int = int(c["x"])
+	var oy: int = int(c["y"])
+	var oz: int = int(c["z"])
+	if ox == nx and oy == ny and oz == nz:
+		return
+	var cid: int = int(c["id"])
+	c["x"] = nx
+	c["y"] = ny
+	c["z"] = nz
+	world.move_creature_occupant(ox, oy, oz, nx, ny, nz, cid)
+	if str(c.get("faction", "fortress")) == "fortress":
+		var sh: int = world.shape[world.idx(nx, ny, nz)]
+		var see_below: bool = (sh == SimWorld.SHAPE_STAIRS_DOWN or sh == SimWorld.SHAPE_STAIRS_UPDOWN)
+		var see_above: bool = (sh == SimWorld.SHAPE_STAIRS_UP or sh == SimWorld.SHAPE_STAIRS_UPDOWN or sh == SimWorld.SHAPE_RAMP)
+		_reveal_from_action(nx, ny, nz, see_below, see_above, c)
+
+
+func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return false
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var sp_id: String = str(c.get("species", ""))
+	var faction: String = str(c.get("faction", "fortress"))
+	var owner_id: int = int(c.get("owner_id", 0))
+
+	if int(c.get("carrying_item_id", 0)) > 0:
+		drop_item(c, cx, cy, cz)
+
+	var jid: int = int(c["job_id"])
+	if jid > 0:
+		var job: Dictionary = _find_job(jid)
+		if not job.is_empty():
+			job["assigned_id"] = 0
+
+	world.remove_creature_occupant(cx, cy, cz, cid)
+	creatures_by_id.erase(cid)
+	for idx_c in range(creatures.size()):
+		if int(creatures[idx_c]["id"]) == cid:
+			creatures.remove_at(idx_c)
+			break
+
+	var corpse_item: Dictionary = spawn_item("corpse", "%s's Corpse" % cname, SimWorld.M_SOIL, cx, cy, cz)
+	corpse_item["deceased_id"] = cid
+	corpse_item["deceased_name"] = cname
+	corpse_item["deceased_profession"] = prof
+	corpse_item["deceased_species"] = sp_id
+	corpse_item["deceased_faction"] = faction
+	corpse_item["owner_id"] = owner_id
+	corpse_item["corpse_discovered"] = discovered
+	world.add_contaminant(cx, cy, cz, "blood", 3, CP437.RED)
+
+	var is_citizen: bool = (faction == "fortress" and sp_id == "dwarf")
+	var is_pet: bool = (owner_id > 0)
+	if is_citizen or is_pet:
+		var dead_rec: Dictionary = c.duplicate(true)
+		dead_rec["deceased"] = true
+		dead_rec["state"] = "Deceased (%s)" % cause
+		dead_rec["cause"] = cause
+		dead_rec["resolved_profession"] = prof
+		dead_rec["corpse_item_id"] = int(corpse_item["id"])
+		dead_rec["unaccounted_since_tick"] = tick
+		dead_rec["missing_announced"] = false
+		dead_rec["death_announced"] = discovered
+		dead_rec["is_pet"] = is_pet
+		deceased_units.append(dead_rec)
+
+	var loc_v: Vector3i = Vector3i(cx, cy, cz)
+	var ents: Array = [_make_entity_ref(cid, cname, "creature")]
+	if is_citizen:
+		if discovered:
+			var msg: String = AnnouncementCatalogue.format_citizen_death_text(cname, prof, false)
+			var col_slot: int = AnnouncementCatalogue.get_label_color_slot("CITIZEN_DEATH", CP437.LRED)
+			add_announcement(msg, col_slot, "CITIZEN_DEATH", loc_v, ents)
+			notify_pets_of_dead_owner(cid, cname, prof)
+	elif is_pet:
+		if discovered:
+			var owner: Dictionary = get_creature_by_id(owner_id)
+			var oname: String = str(owner.get("name", "Dwarf")) if not owner.is_empty() else "Dwarf"
+			var oprof: String = AnnouncementCatalogue.resolve_unit_profession(owner) if not owner.is_empty() else "Peasant"
+			emit_catalogue_announcement("PET_DEATH", {"pet": cname, "name": oname, "Profession": oprof}, loc_v, ents)
+	elif faction == "fortress" or bool(c.get("tame", false)):
+		emit_catalogue_announcement("ANIMAL_DEATH", {"animal": cname}, loc_v, ents)
+	else:
+		add_announcement(
+			"%s has perished (%s) at (%d,%d,Z%d)!" % [cname, cause, cx, cy, cz],
+			"death",
+			"DEATH",
+			loc_v,
+			ents
+		)
+	# Prompt 13.2 Req 5 & Prompt 13.4 Round-10: Death closes any active report for the deceased creature
+	# while preserving the record in `reports` with immutable recipient_id/recipient_name snapshot (zero orphan pointers).
+	handle_creature_report_lifecycle(cid, "death", cname)
+	return true
+
+
+## Prompt 13.4 Round-10 (r10-a-C10): Handles recipient lifecycle events (death, retired, emigrated, caged, unreachable).
+## Keeps every report owned by `unit_id` with immutable recipient_id/recipient_name snapshot and closes active status.
+## Never deletes reports or leaves orphaned pointers to removed creatures.
+func handle_creature_report_lifecycle(unit_id: int, event_kind: String, name_snapshot: String = "") -> int:
+	var ek: String = event_kind.strip_edges().to_lower()
+	var status_val: String = "deceased" if ek == "death" else ek
+	var snap: String = name_snapshot.strip_edges()
+	if snap.is_empty() and unit_id > 0:
+		var u: Dictionary = get_creature_by_id(unit_id)
+		if not u.is_empty():
+			snap = CreatureTable.format_creature_name(u)
+	var affected: int = 0
+	for rep in reports:
+		var rid_u: int = int(rep.get("recipient_id", rep.get("unit_id", 0)))
+		if rid_u != unit_id or unit_id <= 0:
+			continue
+		if not snap.is_empty() and str(rep.get("recipient_name", "")).is_empty():
+			rep["recipient_name"] = snap
+		rep["recipient_id"] = unit_id
+		rep["recipient_status"] = status_val
+		if bool(rep.get("active", false)):
+			rep["active"] = false
+			rep["closed_reason"] = ek
+		affected += 1
+	return affected
+
+
+## Retires a creature from the active roster while keeping its reports with immutable recipient snapshot.
+func retire_creature(cid: int) -> bool:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return false
+	var cname: String = CreatureTable.format_creature_name(c)
+	world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), cid)
+	creatures_by_id.erase(cid)
+	for idx_c in range(creatures.size()):
+		if int(creatures[idx_c]["id"]) == cid:
+			creatures.remove_at(idx_c)
+			break
+	handle_creature_report_lifecycle(cid, "retired", cname)
+	return true
+
+
+## Emigrates a creature off-map while keeping its reports with immutable recipient snapshot.
+func emigrate_creature(cid: int) -> bool:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return false
+	var cname: String = CreatureTable.format_creature_name(c)
+	world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), cid)
+	creatures_by_id.erase(cid)
+	for idx_c in range(creatures.size()):
+		if int(creatures[idx_c]["id"]) == cid:
+			creatures.remove_at(idx_c)
+			break
+	handle_creature_report_lifecycle(cid, "emigrated", cname)
+	return true
+
+
+## Discovers an undiscovered corpse item, emitting CITIZEN_DEATH ("has been found dead.")
+## or PET_DEATH exactly once. Never emits a separate found-dead label and never repeats.
+func discover_corpse(corpse_item_id: int) -> Dictionary:
+	var it: Dictionary = get_item_by_id(corpse_item_id)
+	if it.is_empty() or str(it.get("kind", "")) != "corpse":
+		return {}
+	if bool(it.get("corpse_discovered", true)):
+		return {}
+	it["corpse_discovered"] = true
+	var did: int = int(it.get("deceased_id", 0))
+	var dname: String = str(it.get("deceased_name", "Dwarf"))
+	var dprof: String = str(it.get("deceased_profession", "Peasant"))
+	var owner_id: int = int(it.get("owner_id", 0))
+	var loc_v: Vector3i = Vector3i(int(it["x"]), int(it["y"]), int(it["z"]))
+	for drec in deceased_units:
+		if int(drec.get("id", -1)) == did:
+			if bool(drec.get("death_announced", false)):
+				return {}
+			drec["death_announced"] = true
+			dprof = str(drec.get("resolved_profession", dprof))
+			break
+	var ents: Array = [_make_entity_ref(did, dname, "creature")]
+	if owner_id > 0:
+		var owner: Dictionary = get_creature_by_id(owner_id)
+		var oname: String = str(owner.get("name", "Dwarf")) if not owner.is_empty() else "Dwarf"
+		var oprof: String = AnnouncementCatalogue.resolve_unit_profession(owner) if not owner.is_empty() else "Peasant"
+		return emit_catalogue_announcement("PET_DEATH", {"pet": dname, "name": oname, "Profession": oprof}, loc_v, ents)
+	var msg: String = AnnouncementCatalogue.format_citizen_death_text(dname, dprof, true)
+	var col_slot: int = AnnouncementCatalogue.get_label_color_slot("CITIZEN_DEATH", CP437.LRED)
+	var rec: Dictionary = add_announcement(msg, col_slot, "CITIZEN_DEATH", loc_v, ents)
+	notify_pets_of_dead_owner(did, dname, dprof)
+	return rec
+
+
+## Checks unaccounted citizens/pets each tick:
+## - Fires CITIZEN_MISSING / PET_MISSING ONCE at exact TICKS_PER_WEEK (1680 ticks), never earlier and never after discovery.
+## - Automatically discovers any undiscovered corpse when a living fortress dwarf passes within 2 tiles.
+func _step_missing_and_corpses() -> void:
+	for drec in deceased_units:
+		if bool(drec.get("death_announced", false)):
+			continue
+		if not bool(drec.get("missing_announced", false)):
+			var since_tick: int = int(drec.get("unaccounted_since_tick", tick))
+			if (tick - since_tick) >= TICKS_PER_WEEK:
+				drec["missing_announced"] = true
+				var dname: String = str(drec.get("name", "Dwarf"))
+				var dprof: String = str(drec.get("resolved_profession", AnnouncementCatalogue.resolve_unit_profession(drec)))
+				var did: int = int(drec.get("id", 0))
+				var ents: Array = [_make_entity_ref(did, dname, "creature")]
+				if bool(drec.get("is_pet", false)):
+					var owner: Dictionary = get_creature_by_id(int(drec.get("owner_id", 0)))
+					var oname: String = str(owner.get("name", "Dwarf")) if not owner.is_empty() else "Dwarf"
+					var oprof: String = AnnouncementCatalogue.resolve_unit_profession(owner) if not owner.is_empty() else "Peasant"
+					emit_catalogue_announcement("PET_MISSING", {"pet": dname, "name": oname, "Profession": oprof}, null, ents)
+				else:
+					emit_catalogue_announcement("CITIZEN_MISSING", {"name": dname, "Profession": dprof}, null, ents)
+
+	# Auto-discover corpses when a living fortress dwarf is nearby on the same z-level
+	for it in items:
+		if str(it.get("kind", "")) != "corpse" or bool(it.get("corpse_discovered", true)):
+			continue
+		var ix: int = int(it["x"])
+		var iy: int = int(it["y"])
+		var iz: int = int(it["z"])
+		for c in creatures:
+			if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress":
+				if int(c["z"]) == iz and abs(int(c["x"]) - ix) <= 2 and abs(int(c["y"]) - iy) <= 2:
+					discover_corpse(int(it["id"]))
+					break
+
+
+# --- Map Edge Creature Entry & Departure ---
+
+func _pick_passable_edge_tile(rng: SeededRng, z: int) -> Vector3i:
+	for _attempt in range(48):
+		var side: int = rng.next_int(0, 3)
+		var ex: int = 0
+		var ey: int = 0
+		if side == 0: # North
+			ex = rng.next_int(1, world.width - 2)
+			ey = 0
+		elif side == 1: # South
+			ex = rng.next_int(1, world.width - 2)
+			ey = world.height - 1
+		elif side == 2: # West
+			ex = 0
+			ey = rng.next_int(1, world.height - 2)
+		else: # East
+			ex = world.width - 1
+			ey = rng.next_int(1, world.height - 2)
+		if world.is_passable(ex, ey, z, buildings_by_id):
+			return Vector3i(ex, ey, z)
+	# Deterministic fallback scan along west edge
+	for y in range(1, world.height - 1):
+		if world.is_passable(0, y, z, buildings_by_id):
+			return Vector3i(0, y, z)
+	return Vector3i(0, clampi(world.camp_y, 1, world.height - 2), z)
+
+
+func spawn_creature(species_id: String, cname: String, prof: String, faction: String, ai_mode: String, pos: Vector3i, extra: Dictionary = {}) -> Dictionary:
+	var cid: int = next_creature_id
+	next_creature_id += 1
+	var c: Dictionary = {
+		"id": cid,
+		"species": species_id,
+		"name": cname,
+		"profession": prof,
+		"faction": faction,
+		"glyph": CP437.G_SMILE_WHITE,
+		"color": CP437.LIGHT_GREY,
+		"x": pos.x,
+		"y": pos.y,
+		"z": pos.z,
+		"hp": 100,
+		"hunger": 15,
+		"energy": 95,
+		"mood": 75,
+		"state": "Idle",
+		"ai_mode": ai_mode,
+		"stay_ticks": 0,
+		"exit_target": [],
+		"job_id": 0,
+		"carrying_item_id": 0,
+		"move_cd": 1,
+		"work_prog": 0,
+		"path": [],
+		"path_rev": 0,
+	}
+	for k in extra.keys():
+		c[k] = extra[k]
+	var vis: Dictionary = CreatureTable.resolve_creature_visual(c)
+	c["glyph"] = int(vis["glyph"])
+	c["color"] = int(vis["fg"])
+	creatures.append(c)
+	creatures_by_id[cid] = c
+	world.add_creature_occupant(pos.x, pos.y, pos.z, cid)
+	return c
+
+
+func _spawn_edge_creature(species_id: String, faction: String, cname: String, prof: String, ai_mode: String, stay_ticks: int, pos: Vector3i, extra: Dictionary = {}) -> Dictionary:
+	var opts: Dictionary = extra.duplicate(true)
+	opts["state"] = str(opts.get("state", "Entering"))
+	opts["stay_ticks"] = stay_ticks
+	var c: Dictionary = spawn_creature(species_id, cname, prof, faction, ai_mode, pos, opts)
+	edge_arrivals += 1
+	return c
+
+
+func _depart_creature_at_edge(c: Dictionary) -> void:
+	var cid: int = int(c["id"])
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var cname: String = str(c["name"])
+	var faction: String = str(c.get("faction", "wildlife"))
+	var edge_lbl: String = world.get_edge_name(cx, cy)
+
+	world.remove_creature_occupant(cx, cy, cz, cid)
+	creatures_by_id.erase(cid)
+	for idx_c in range(creatures.size()):
+		if int(creatures[idx_c]["id"]) == cid:
+			creatures.remove_at(idx_c)
+			break
+
+	edge_departures += 1
+	var dep_ent: Array = [_make_entity_ref(cid, cname, "creature")]
+	var dep_civ: String = str(c.get("civ_name", "the Mountainhomes"))
+	if faction == "visitor":
+		# Prompt 12.2 Req 2: guest departure is strictly silent.
+		return
+	elif faction == "caravan":
+		emit_catalogue_announcement("CARAVAN_EMBARKED", {"civ": dep_civ}, Vector3i(cx, cy, cz), dep_ent)
+	elif faction == "liaison":
+		emit_catalogue_announcement("LIAISON_DEPARTED", {"civ": dep_civ}, Vector3i(cx, cy, cz), dep_ent)
+	elif faction == "diplomat":
+		var dep_lbl: String = "TRADE_DIPLOMAT_DEPARTED" if bool(c.get("is_trade_diplomat", false)) else "DIPLOMAT_DEPARTED"
+		emit_catalogue_announcement(dep_lbl, {"civ": dep_civ}, Vector3i(cx, cy, cz), dep_ent)
+	elif faction == "invader":
+		if _count_faction("invader") == 0:
+			siege_active = false
+		emit_catalogue_announcement("AMBUSH_DEFEATED", {}, null, dep_ent)
+	else:
+		add_announcement("Wildlife: %s left across the %s edge (%d,%d,Z%d)." % [cname, edge_lbl, cx, cy, cz], "wildlife", "WILDLIFE", Vector3i(cx, cy, cz), dep_ent)
+
+
+func _count_faction(faction: String) -> int:
+	var total: int = 0
+	for c in creatures:
+		if str(c.get("faction", "fortress")) == faction:
+			total += 1
+	return total
+
+
+## Queue a player command to be applied strictly at the next tick boundary.
+## Prompt 14.8: bound/coalescing via InputQuantisation; pause/step exempt,
+## camera coalesces to 1 pending entry, overflow refused visibly (returns
+## the verdict string; existing callers may ignore it).
+var input_queue_full_visible := false
+func queue_input(cmd: Dictionary) -> String:
+	var t := str(cmd.get("type", ""))
+	if t == "camera":
+		for i in input_queue.size():
+			if str(input_queue[i].get("type", "")) == "camera":
+				input_queue[i] = cmd.duplicate(true)
+				return "coalesced"
+	elif t not in ["pause", "step"]:
+		var pending := 0
+		for e in input_queue:
+			if str(e.get("type", "")) != "camera": pending += 1
+		if pending >= InputQuantisation.QUEUE_BOUND:
+			input_queue_full_visible = true
+			return "macro_suspended" if str(cmd.get("source", "")) == "macro" else "refused_visible"
+	input_queue.append(cmd.duplicate(true))
+	return "accepted"
+
+
+## Prompt 14.16: one cross-mode allocator per class, never reissue.
+func allocate_id(cls: String) -> int:
+	return RngInputIdContract.allocate(self, cls)
+
+
+## Drains queued inputs immediately (used when paused for live tile-edit feedback).
+func drain_inputs_now() -> void:
+	_step_1_drain_inputs()
+
+
+func get_date_dict_for_tick(p_tick: int) -> Dictionary:
+	return TickPhaseCalendar.date_dict_for_tick(p_tick, start_year)
+
+
+func get_date_string_for_tick(p_tick: int) -> String:
+	# Exact captured form (refs 16/17): "4th Hematite, 1053", no "of".
+	return TickPhaseCalendar.format_date_for_tick(p_tick, start_year)
+
+
+func get_date_dict() -> Dictionary:
+	return get_date_dict_for_tick(tick)
+
+
+func get_date_string() -> String:
+	return get_date_string_for_tick(tick)
+
+
+func set_start_year(new_year: int) -> void:
+	start_year = maxi(1, new_year)
+	if tick == 0:
+		last_announced_season_key = _compute_current_season_state()["key"]
+	for i in range(announcements.size()):
+		var a: Dictionary = announcements[i]
+		var expected_date: String = get_date_string_for_tick(int(a.get("tick", 0)))
+		a["date_str"] = expected_date
+		a["date"] = expected_date
+	sync_legends()
+
+
+static func _make_entity_ref(ent_id: int, ent_name: String, ent_kind: String = "creature") -> Dictionary:
+	return {
+		"id": ent_id,
+		"name": ent_name,
+		"kind": ent_kind,
+	}
+
+
+static func _infer_event_type(label: String) -> String:
+	var u: String = label.strip_edges().to_upper()
+	if AnnouncementCatalogue.has_label(u):
+		return u
+	match label:
+		"birth": return "BIRTH"
+		"death": return "DEATH"
+		"migrants": return "D_MIGRANTS_ARRIVAL"
+		"caravan": return "CARAVAN_ARRIVAL"
+		"ambush": return "AMBUSH_AMBUSHER"
+		"mood", "artifact_claimed", "artifact_created", "legendary": return "MOOD"
+		"mandate": return "MANDATE"
+		"discovery", "discovery_cavern": return "FEATURE_DISCOVERY"
+		"discovery_magma": return "STRUCK_MAGMA"
+		"discovery_underworld": return "UNDERWORLD_BREACH"
+		"cave_in": return "CAVE_IN"
+		"job_cancel": return "JOB_CANCEL"
+		"combat": return "COMBAT"
+		"combat_strike": return "COMBAT_STRIKE"
+		"combat_detail": return "COMBAT_DETAIL"
+		"hunting_event": return "HUNTING_EVENT"
+		"sparring_event": return "SPARRING_EVENT"
+		"dig", "dig_stone": return "DIG"
+		"strike_ore", "strike_gold": return "STRUCK_MINERAL"
+		"build", "construction": return "BUILD"
+		"wildlife": return "WILDLIFE"
+		"season": return "SEASON_CHANGE"
+		"arrival": return "EMBARK_ARRIVAL"
+		_: return "SYSTEM"
+
+
+static func _infer_report_kind(ev_type: String, label: String) -> String:
+	var ev_u: String = ev_type.strip_edges().to_upper()
+	var lbl_l: String = label.strip_edges().to_lower()
+	if ev_u in ["HUNTING_EVENT", "HUNTING_KILL", "HUNTING_SHOT"] or lbl_l in ["hunting", "hunting_event", "hunting_kill", "hunting_shot"]:
+		return "hunting"
+	if ev_u in ["SPARRING_EVENT", "SPARRING_STRIKE", "SPARRING_DODGE"] or lbl_l in ["sparring", "sparring_event", "sparring_strike", "sparring_dodge"]:
+		return "sparring"
+	if ev_u.begins_with("MISSION_") or lbl_l == "mission":
+		return "mission"
+	if ev_u.begins_with("INTERROGATION_") or lbl_l == "interrogation":
+		return "interrogation"
+	if ev_u.begins_with("SPOILS_") or lbl_l == "spoils":
+		return "spoils"
+	if ev_u.begins_with("TRIBUTE_") or lbl_l == "tribute":
+		return "tribute"
+	if ev_u.begins_with("UNIQUE_ACTION_") or lbl_l == "unique_action":
+		return "unique_action"
+	return "combat"
+
+
+static func _normalize_involved_entities(raw_entities: Array) -> Array:
+	var out: Array = []
+	for e in raw_entities:
+		if e is Dictionary:
+			var d: Dictionary = e as Dictionary
+			out.append({
+				"id": int(d.get("id", 0)),
+				"name": str(d.get("name", "")),
+				"kind": str(d.get("kind", "entity")),
+			})
+		elif e is String:
+			out.append({
+				"id": 0,
+				"name": str(e),
+				"kind": "entity",
+			})
+		elif e is int:
+			out.append({
+				"id": int(e),
+				"name": "#%d" % int(e),
+				"kind": "entity",
+			})
+	return out
+
+
+func _is_unit_on_map(u: Dictionary) -> bool:
+	if u.is_empty():
+		return false
+	if bool(u.get("off_map", false)):
+		return false
+	if world == null:
+		return true
+	var ux: int = int(u.get("x", -1))
+	var uy: int = int(u.get("y", -1))
+	var uz: int = int(u.get("z", -1))
+	return world.in_bounds(ux, uy, uz)
+
+
+func _collect_report_recipients(rec: Dictionary) -> Dictionary:
+	var ev_type: String = str(rec.get("event_type", "COMBAT")).strip_edges().to_upper()
+	var is_fatal_event: bool = ev_type.find("DEATH") != -1
+	var ents: Array = rec.get("involved_entities", [])
+	var eligible_ids: Array[int] = []
+	var eligible_names: Array[String] = []
+	var excluded_ids: Array[int] = []
+
+	for e in ents:
+		if not (e is Dictionary):
+			continue
+		var ed: Dictionary = e as Dictionary
+		var eid: int = int(ed.get("id", 0))
+		var enm: String = str(ed.get("name", ""))
+		if eid > 0 and creatures_by_id.has(eid):
+			var u: Dictionary = creatures_by_id[eid]
+			if not _is_unit_on_map(u):
+				excluded_ids.append(eid)
+				continue
+			var is_alive: bool = bool(u.get("alive", true))
+			if not is_alive and not is_fatal_event:
+				excluded_ids.append(eid)
+				continue
+		if eid > 0 and not (eid in eligible_ids):
+			eligible_ids.append(eid)
+		if not enm.is_empty() and not (enm in eligible_names):
+			eligible_names.append(enm)
+
+	# Collect living, conscious, on-map witnesses within 12 tiles on the same z-level
+	var witness_ids: Array[int] = []
+	if bool(rec.get("has_location", false)) and rec.get("x", null) != null:
+		var rx: int = int(rec["x"])
+		var ry: int = int(rec["y"])
+		var rz: int = int(rec["z"])
+		for c in creatures:
+			var cid: int = int(c.get("id", 0))
+			if cid <= 0 or (cid in eligible_ids) or (cid in excluded_ids):
+				continue
+			if not bool(c.get("alive", true)) or bool(c.get("unconscious", false)):
+				continue
+			if not _is_unit_on_map(c):
+				continue
+			if int(c.get("z", -999)) != rz:
+				continue
+			var dist: int = absi(int(c.get("x", 0)) - rx) + absi(int(c.get("y", 0)) - ry)
+			if dist <= 12:
+				witness_ids.append(cid)
+
+	return {
+		"participant_ids": eligible_ids,
+		"participant_names": eligible_names,
+		"witness_ids": witness_ids,
+		"excluded_ids": excluded_ids,
+		"all_rejected": (not ents.is_empty() and eligible_ids.is_empty() and not excluded_ids.is_empty()),
+	}
+
+
+const NON_COMBAT_NO_REPORT_EVENTS: Array[String] = [
+	"FOUND_DEAD",
+	"GHOST_APPEAR",
+	"GHOST_RISE",
+	"GHOST",
+	"MEMORIAL",
+	"MEMORIAL_ENGRAVED",
+	"CORPSE_HAUL",
+	"CORPSE_BURIED",
+]
+
+
+func is_adventure_mode() -> bool:
+	var m: String = game_mode.strip_edges().to_lower()
+	return m == "adventurer" or m == "adventure"
+
+
+func set_adventure_context(player_id: int, pos: Vector3i, companion_ids: Array = []) -> void:
+	adventure_player_id = player_id
+	adventure_pos = pos
+	adventure_companion_ids.clear()
+	for cid in companion_ids:
+		var iv: int = int(cid)
+		if iv > 0 and not (iv in adventure_companion_ids):
+			adventure_companion_ids.append(iv)
+
+
+func _get_adventurer_world_pos() -> Vector3i:
+	if adventure_player_id > 0:
+		var pu: Dictionary = get_creature_by_id(adventure_player_id)
+		if not pu.is_empty():
+			return Vector3i(int(pu.get("x", 0)), int(pu.get("y", 0)), int(pu.get("z", 0)))
+	if adventure_pos.x >= 0 and adventure_pos.y >= 0 and adventure_pos.z >= 0:
+		return adventure_pos
+	if world != null:
+		return Vector3i(world.camp_x, world.camp_y, world.surface_z)
+	return Vector3i(0, 0, 0)
+
+
+## Prompt 13.2 Req 6: Adventure mode perception check for upper-centre combat report display.
+## True ONLY in Adventure mode for the player character, companions, or nearby perceived combat.
+## Distant combat the adventurer cannot perceive returns false. Fortress mode always returns false.
+func can_adventurer_perceive_event(
+	has_loc: bool,
+	ex: Variant,
+	ey: Variant,
+	ez: Variant,
+	involved_unit_ids: Array = []
+) -> bool:
+	if not is_adventure_mode():
+		return false
+	for uid_v in involved_unit_ids:
+		var uid: int = int(uid_v)
+		if uid <= 0:
+			continue
+		if adventure_player_id > 0 and uid == adventure_player_id:
+			return true
+		if uid in adventure_companion_ids:
+			return true
+	if not has_loc or ex == null or ey == null or ez == null:
+		return false
+	var apos: Vector3i = _get_adventurer_world_pos()
+	if int(ez) != apos.z:
+		return false
+	var cheb_dist: int = maxi(absi(int(ex) - apos.x), absi(int(ey) - apos.y))
+	return cheb_dist <= ReportsSystem.ADVENTURE_PERCEPTION_RADIUS
+
+
+func _push_adventure_combat_feed(
+	lines: Array,
+	has_loc: bool,
+	ex: Variant,
+	ey: Variant,
+	ez: Variant,
+	involved_unit_ids: Array,
+	kind: String
+) -> void:
+	if not is_adventure_mode():
+		return
+	if not can_adventurer_perceive_event(has_loc, ex, ey, ez, involved_unit_ids):
+		return
+	for ln_v in lines:
+		if not (ln_v is Dictionary):
+			continue
+		var ln: Dictionary = ln_v as Dictionary
+		var txt: String = str(ln.get("text", "")).strip_edges()
+		if txt.is_empty():
+			continue
+		var ev_id: int = int(ln.get("event_id", ln.get("announcement_id", 0)))
+		var ln_tick: int = int(ln.get("tick", tick))
+		# Deduplicate same event line when both attacker & defender reports record the same exchange
+		var dup: bool = false
+		for existing in adventure_combat_feed:
+			if ev_id > 0 and int(existing.get("event_id", 0)) == ev_id and str(existing.get("text", "")) == txt:
+				dup = true
+				break
+			if ev_id <= 0 and int(existing.get("tick", -1)) == ln_tick and str(existing.get("text", "")) == txt:
+				dup = true
+				break
+		if dup:
+			continue
+		adventure_combat_feed.append({
+			"text": txt,
+			"color_slot": int(ln.get("color_slot", CP437.LGRAY)),
+			"tick": ln_tick,
+			"event_id": ev_id,
+			"kind": kind,
+		})
+	while adventure_combat_feed.size() > ReportsSystem.ADVENTURE_FEED_MAX_LINES:
+		adventure_combat_feed.remove_at(0)
+
+
+## Closes any active reports whose inactivity strictly exceeds ReportsSystem.VRF_13_2_INACTIVITY_WINDOW.
+## Inclusive boundary: delta <= VRF_13_2_INACTIVITY_WINDOW stays active; delta > VRF_13_2_INACTIVITY_WINDOW closes.
+## Measured strictly from `last_appended_tick` (only appended lines refresh it).
+func _close_inactive_reports(reference_tick: int = -1) -> int:
+	var ref_t: int = tick if reference_tick < 0 else reference_tick
+	var closed_cnt: int = 0
+	for rep in reports:
+		if bool(rep.get("active", false)):
+			var last_t: int = int(rep.get("last_appended_tick", rep.get("last_tick", rep.get("created_tick", 0))))
+			if (ref_t - last_t) > ReportsSystem.VRF_13_2_INACTIVITY_WINDOW:
+				rep["active"] = false
+				rep["closed_reason"] = "inactivity"
+				closed_cnt += 1
+	return closed_cnt
+
+
+func get_mode_scoped_reports(mode_override: String = "") -> Array[Dictionary]:
+	var eff_mode: String = game_mode if mode_override.strip_edges().is_empty() else mode_override
+	return ReportsSystem.filter_reports_by_mode(reports, eff_mode)
+
+
+func _find_active_report_for_unit(
+	unit_id: int,
+	unit_name: String,
+	kind_filter: String = ""
+) -> Dictionary:
+	var norm_filter: String = ReportsSystem.normalize_kind(kind_filter) if not kind_filter.strip_edges().is_empty() else ""
+	var cur_mode: String = ReportsSystem.normalize_mode_id(game_mode)
+	for i in range(reports.size() - 1, -1, -1):
+		var rep: Dictionary = reports[i]
+		if not bool(rep.get("active", false)):
+			continue
+		if ReportsSystem.normalize_mode_id(str(rep.get("mode", "fortress"))) != cur_mode:
+			continue
+		var rkind: String = ReportsSystem.normalize_kind(str(rep.get("kind", "combat")))
+		if not norm_filter.is_empty():
+			if rkind != norm_filter:
+				continue
+		else:
+			if not (rkind in ["combat", "hunting", "sparring"]):
+				continue
+		if unit_id > 0:
+			if int(rep.get("unit_id", 0)) == unit_id:
+				return rep
+		elif not unit_name.is_empty():
+			if int(rep.get("unit_id", 0)) <= 0 and str(rep.get("unit_name", "")) == unit_name:
+				return rep
+	return {}
+
+
+func get_active_report_for_unit(unit_id: int, kind_filter: String = "", unit_name: String = "") -> Dictionary:
+	_close_inactive_reports(tick)
+	return _find_active_report_for_unit(unit_id, unit_name, kind_filter)
+
+
+func get_reports_for_unit(unit_id: int, kind_filter: String = "", unit_name: String = "") -> Array[Dictionary]:
+	var norm_filter: String = ReportsSystem.normalize_kind(kind_filter) if not kind_filter.strip_edges().is_empty() else ""
+	var cur_mode: String = ReportsSystem.normalize_mode_id(game_mode)
+	var out: Array[Dictionary] = []
+	for rep in reports:
+		if ReportsSystem.normalize_mode_id(str(rep.get("mode", "fortress"))) != cur_mode:
+			continue
+		if not norm_filter.is_empty() and ReportsSystem.normalize_kind(str(rep.get("kind", "combat"))) != norm_filter:
+			continue
+		if unit_id > 0:
+			if int(rep.get("unit_id", 0)) == unit_id:
+				out.append(rep)
+		elif not unit_name.is_empty():
+			if int(rep.get("unit_id", 0)) <= 0 and str(rep.get("unit_name", "")) == unit_name:
+				out.append(rep)
+	return out
+
+
+func _route_report_for_announcement(rec: Dictionary) -> void:
+	var routing: Dictionary = rec.get("routing", {})
+	var do_ucr: bool = bool(routing.get("ucr", false))
+	var do_ucr_a: bool = bool(routing.get("ucr_a", false))
+	if not do_ucr and not do_ucr_a:
+		return
+
+	var ev_type: String = str(rec.get("event_type", "COMBAT")).strip_edges().to_upper()
+	var text_str: String = str(rec.get("text", ""))
+	# Prompt 13.2 Req 5: Found dead later, ghosts, memorials, and corpse hauling create NO combat reports.
+	if (ev_type in NON_COMBAT_NO_REPORT_EVENTS) or text_str.find("has been found dead") != -1:
+		rec["report_ids"] = []
+		rec["recipient_ids"] = []
+		rec["witness_ids"] = []
+		return
+
+	var lbl: String = str(rec.get("label", "combat"))
+	var kind: String = _infer_report_kind(ev_type, lbl)
+	var recip: Dictionary = _collect_report_recipients(rec)
+	if bool(recip.get("all_rejected", false)):
+		# All named participants were dead (non-fatal) or off-map: do not create or append reports.
+		rec["report_ids"] = []
+		rec["recipient_ids"] = []
+		rec["witness_ids"] = []
+		return
+
+	var ent_ids: Array[int] = recip["participant_ids"]
+	var ent_names: Array[String] = recip["participant_names"]
+	var witness_ids: Array[int] = recip["witness_ids"]
+	var ev_tick: int = int(rec.get("tick", tick))
+	_close_inactive_reports(ev_tick)
+
+	var entry_snap: Dictionary = {
+		"announcement_id": int(rec.get("id", 0)),
+		"event_id": int(rec.get("id", 0)),
+		"tick": ev_tick,
+		"date_str": str(rec.get("date_str", "")),
+		"event_type": ev_type,
+		"label": lbl,
+		"text": text_str,
+		"color_slot": int(rec.get("color_slot", CP437.LGRAY)),
+		"has_location": bool(rec.get("has_location", false)),
+		"x": rec.get("x", null),
+		"y": rec.get("y", null),
+		"z": rec.get("z", null),
+		"participant_ids": ent_ids.duplicate(),
+		"witness_ids": witness_ids.duplicate(),
+	}
+
+	var matched_report_ids: Array[int] = []
+
+	if do_ucr:
+		# UCR / UNIT_COMBAT_REPORT (Prompt 13.2 Req 1 & 2):
+		# One cumulative report per participating creature per engagement.
+		# Each eligible participant receives its own report (appending if active, creating if none active).
+		var targets: Array[Dictionary] = []
+		if not ent_ids.is_empty():
+			for idx_e in range(ent_ids.size()):
+				var e_uid: int = int(ent_ids[idx_e])
+				var e_nm: String = str(ent_names[idx_e]) if idx_e < ent_names.size() else "Unit #%d" % e_uid
+				targets.append({"id": e_uid, "name": e_nm})
+		elif not ent_names.is_empty():
+			for enm in ent_names:
+				targets.append({"id": 0, "name": str(enm)})
+		else:
+			targets.append({"id": 0, "name": ""})
+
+		for t_info in targets:
+			var t_uid: int = int(t_info["id"])
+			var t_uname: String = str(t_info["name"])
+			var target_rep: Dictionary = _find_active_report_for_unit(t_uid, t_uname, kind)
+			if target_rep.is_empty() and t_uid == 0 and t_uname.is_empty():
+				for i in range(reports.size() - 1, -1, -1):
+					var rep_any: Dictionary = reports[i]
+					if bool(rep_any.get("active", false)) and str(rep_any.get("kind", "combat")) == kind:
+						target_rep = rep_any
+						break
+			if not target_rep.is_empty():
+				var r_entries: Array = target_rep.get("entries", [])
+				r_entries.append(entry_snap)
+				target_rep["entries"] = r_entries
+				target_rep["last_tick"] = ev_tick
+				target_rep["last_appended_tick"] = ev_tick
+				target_rep["unread"] = true
+				target_rep["is_read"] = false
+				var rep_pids: Array = target_rep.get("participant_ids", [])
+				var rep_pnames: Array = target_rep.get("participant_names", [])
+				for eid in ent_ids:
+					if not (eid in rep_pids):
+						rep_pids.append(eid)
+				for enm in ent_names:
+					if not (enm in rep_pnames):
+						rep_pnames.append(enm)
+				target_rep["participant_ids"] = rep_pids
+				target_rep["participant_names"] = rep_pnames
+				pending_report_flags[kind] = true
+				active_report_flags[kind] = true
+				matched_report_ids.append(int(target_rep["id"]))
+			else:
+				var new_id: int = next_report_id
+				next_report_id += 1
+				var primary_uname: String = t_uname if not t_uname.is_empty() else "Engagement #%d" % new_id
+				var rmeta: Dictionary = ReportsSystem.get_category_meta(kind)
+				var new_rep: Dictionary = {
+					"id": new_id,
+					"kind": kind,
+					"mode": ReportsSystem.normalize_mode_id(game_mode),
+					"flag_letter": str(rmeta["flag_letter"]),
+					"flag_color": int(rmeta["color"]),
+					"list_sentence": ReportsSystem.format_report_list_sentence(kind, primary_uname, rec, str(rec.get("date_str", ""))),
+					"detail_available": true,
+					"degraded_at_tick": -1,
+					"pruned_line_count": 0,
+					"zoom_target_kind": "last_event",
+					"unit_id": t_uid,
+					"unit_name": primary_uname,
+					"recipient_id": t_uid,
+					"recipient_name": primary_uname,
+					"recipient_status": "active",
+					"active": true,
+					"unread": true,
+					"is_read": false,
+					"closed_reason": "",
+					"last_attacker_id": 0,
+					"created_tick": ev_tick,
+					"last_tick": ev_tick,
+					"last_appended_tick": ev_tick,
+					"date_str": str(rec.get("date_str", "")),
+					"x": rec.get("x", null),
+					"y": rec.get("y", null),
+					"z": rec.get("z", null),
+					"has_location": bool(rec.get("has_location", false)),
+					"participant_ids": ent_ids.duplicate(),
+					"participant_names": ent_names.duplicate(),
+					"witness_ids": witness_ids.duplicate(),
+					"events": [],
+					"entries": [entry_snap],
+				}
+				reports.append(new_rep)
+				enforce_report_retention()
+				pending_report_flags[kind] = true
+				active_report_flags[kind] = true
+				rec["created_report"] = true
+				rec["created_report_kind"] = kind
+				matched_report_ids.append(new_id)
+		_push_adventure_combat_feed(
+			[entry_snap],
+			bool(rec.get("has_location", false)),
+			rec.get("x", null),
+			rec.get("y", null),
+			rec.get("z", null),
+			ent_ids,
+			kind
+		)
+
+	if do_ucr_a:
+		# UCR_A / UNIT_COMBAT_REPORT_ALL_ACTIVE (Prompt 13.2 Req 2 & Prompt 13.4 Req 4):
+		# Append ONLY if that creature already has an active report in the current mode; otherwise drop the line.
+		# NEVER creates a new report; if appended to an active report, marks unread and re-raises its flag.
+		var cur_mode_a: String = ReportsSystem.normalize_mode_id(game_mode)
+		var appended_any: bool = false
+		for rep in reports:
+			if not bool(rep.get("active", false)):
+				continue
+			if ReportsSystem.normalize_mode_id(str(rep.get("mode", "fortress"))) != cur_mode_a:
+				continue
+			var rid: int = int(rep["id"])
+			if rid in matched_report_ids:
+				continue
+			if not ent_ids.is_empty():
+				if not (int(rep.get("unit_id", 0)) in ent_ids):
+					continue
+			elif not ent_names.is_empty():
+				if not (str(rep.get("unit_name", "")) in ent_names):
+					continue
+			var r_entries: Array = rep.get("entries", [])
+			r_entries.append(entry_snap)
+			rep["entries"] = r_entries
+			rep["last_tick"] = ev_tick
+			rep["last_appended_tick"] = ev_tick
+			rep["unread"] = true
+			rep["is_read"] = false
+			var rkind_a: String = ReportsSystem.normalize_kind(str(rep.get("kind", "combat")))
+			pending_report_flags[rkind_a] = true
+			active_report_flags[rkind_a] = true
+			matched_report_ids.append(rid)
+			appended_any = true
+		if appended_any:
+			_push_adventure_combat_feed(
+				[entry_snap],
+				bool(rec.get("has_location", false)),
+				rec.get("x", null),
+				rec.get("y", null),
+				rec.get("z", null),
+				ent_ids,
+				kind
+			)
+
+	rec["report_ids"] = matched_report_ids
+	rec["recipient_ids"] = ent_ids.duplicate()
+	rec["witness_ids"] = witness_ids.duplicate()
+
+
+## Prompt 13.2 Req 2: Explicit UCR (Create-or-Append) route for structured report events.
+## Starts a report if none is active for that creature/category, otherwise appends to it.
+func route_combat_report_ucr(
+	kind: String,
+	unit_id: int,
+	unit_name: String,
+	event_rec: Dictionary,
+	participant_ids: Array = [],
+	participant_names: Array = []
+) -> Dictionary:
+	return append_structured_report_event(
+		kind,
+		unit_id,
+		unit_name,
+		event_rec,
+		participant_ids,
+		participant_names
+	)
+
+
+## Prompt 13.2 Req 2: Explicit UCR_A (Append-Only) route for a single creature.
+## Appends line(s) ONLY if that creature already has an active report (within VRF_13_2_INACTIVITY_WINDOW);
+## otherwise drops the line cleanly and returns {} without creating any report or lighting flags.
+func route_combat_report_ucr_a(
+	unit_id: int,
+	unit_name: String,
+	line_or_event: Dictionary,
+	opts: Dictionary = {}
+) -> Dictionary:
+	var ev_tick: int = int(line_or_event.get("tick", tick))
+	_close_inactive_reports(ev_tick)
+	var kind_filter: String = str(opts.get("kind", "")).strip_edges().to_lower()
+	var target_rep: Dictionary = _find_active_report_for_unit(unit_id, unit_name, kind_filter)
+	if target_rep.is_empty():
+		return {}
+
+	var ev_id: int = int(line_or_event.get("event_id", 0))
+	if ev_id <= 0:
+		ev_id = next_report_event_id
+		next_report_event_id += 1
+	var date_s: String = str(line_or_event.get("date_str", ""))
+	if date_s.is_empty():
+		date_s = get_date_string()
+
+	var new_lines: Array[Dictionary] = []
+	if line_or_event.has("text") and not str(line_or_event.get("text", "")).strip_edges().is_empty():
+		new_lines.append({
+			"text": str(line_or_event["text"]),
+			"color_slot": int(line_or_event.get("color_slot", CP437.LGRAY)),
+			"tick": ev_tick,
+			"date_str": date_s,
+			"event_id": ev_id,
+		})
+	else:
+		var ev_copy: Dictionary = line_or_event.duplicate(true)
+		ev_copy["event_id"] = ev_id
+		ev_copy["tick"] = ev_tick
+		ev_copy["date_str"] = date_s
+		if not ev_copy.has("kind"):
+			ev_copy["kind"] = str(target_rep.get("kind", "combat"))
+		new_lines = ReportsSystem.generate_event_lines(ev_copy)
+		var evs: Array = target_rep.get("events", [])
+		evs.append(ev_copy)
+		target_rep["events"] = evs
+
+	var ents: Array = target_rep.get("entries", [])
+	for nl in new_lines:
+		ents.append(nl)
+	target_rep["entries"] = ents
+	target_rep["last_tick"] = ev_tick
+	target_rep["last_appended_tick"] = ev_tick
+	target_rep["unread"] = true
+	target_rep["is_read"] = false
+	var rkind_a: String = ReportsSystem.normalize_kind(str(target_rep.get("kind", "combat")))
+	pending_report_flags[rkind_a] = true
+	active_report_flags[rkind_a] = true
+
+	var has_loc: bool = bool(line_or_event.get("has_location", target_rep.get("has_location", false)))
+	var lx: Variant = line_or_event.get("x", target_rep.get("x", null))
+	var ly: Variant = line_or_event.get("y", target_rep.get("y", null))
+	var lz: Variant = line_or_event.get("z", target_rep.get("z", null))
+	var inv_ids: Array = [unit_id]
+	for pid in target_rep.get("participant_ids", []):
+		if not (int(pid) in inv_ids):
+			inv_ids.append(int(pid))
+	_push_adventure_combat_feed(new_lines, has_loc, lx, ly, lz, inv_ids, rkind_a)
+	return target_rep
+
+
+## Prompt 13.2 Req 2: Incidental outside-combat events (falling over, slipping, vomiting,
+## knocked down by a falling item). Strictly routed through UCR_A:
+## - Appends to the creature's active report if one exists.
+## - Creates NO report at all if the creature has no active report.
+func record_incidental_unit_event(
+	unit_id: int,
+	event_kind: String,
+	text: String = "",
+	opts: Dictionary = {}
+) -> Dictionary:
+	var u_info: Dictionary = _resolve_unit_info(unit_id, str(opts.get("unit_name", "Unit")))
+	var uname: String = str(u_info["name"])
+	var ek: String = event_kind.strip_edges().to_lower()
+	var msg: String = text.strip_edges()
+	var col: int = CP437.YELLOW
+	if msg.is_empty():
+		match ek:
+			"fall_over":
+				msg = "%s falls over!" % uname
+			"slip":
+				msg = "%s slips!" % uname
+			"vomit":
+				msg = "%s retches and vomits!" % uname
+				col = CP437.GREEN
+			"falling_item", "knocked_down_by_item":
+				var item_nm: String = str(opts.get("item_name", "a falling object"))
+				msg = "%s is knocked down by %s!" % [uname, item_nm]
+			_:
+				msg = "%s stumbles." % uname
+	return route_combat_report_ucr_a(int(u_info["id"]), uname, {
+		"text": msg,
+		"color_slot": int(opts.get("color_slot", col)),
+		"tick": int(opts.get("tick", tick)),
+		"has_location": bool(u_info["has_location"]),
+		"x": u_info["x"],
+		"y": u_info["y"],
+		"z": u_info["z"],
+	}, opts)
+
+
+## Appends a structured event record from one of the 8 resolving systems (UCR route).
+## Groups per (unit_id, kind) while active within VRF_13_2_INACTIVITY_WINDOW, sets `unread = true`,
+## snapshots flag/colour/list_sentence at event time, and lights the category's report flag.
+## Reports are never cleared per category; they persist in the save subject to finite retention rules.
+func append_structured_report_event(
+	kind: String,
+	unit_id: int,
+	unit_name: String,
+	event_rec: Dictionary,
+	participant_ids: Array = [],
+	participant_names: Array = []
+) -> Dictionary:
+	var norm_kind: String = ReportsSystem.normalize_kind(kind)
+	var ev: Dictionary = event_rec.duplicate(true)
+	if int(ev.get("event_id", 0)) <= 0:
+		ev["event_id"] = next_report_event_id
+		next_report_event_id += 1
+	ev["kind"] = norm_kind
+	if not ev.has("tick"):
+		ev["tick"] = tick
+	if not ev.has("date_str") or str(ev["date_str"]).is_empty():
+		ev["date_str"] = get_date_string()
+
+	var gen_lines: Array[Dictionary] = ReportsSystem.generate_event_lines(ev)
+	var has_loc: bool = bool(ev.get("has_location", false))
+	var ex: Variant = ev.get("x", null)
+	var ey: Variant = ev.get("y", null)
+	var ez: Variant = ev.get("z", null)
+
+	var pids: Array[int] = []
+	if unit_id > 0:
+		pids.append(unit_id)
+	for pid in participant_ids:
+		var iv: int = int(pid)
+		if iv > 0 and not (iv in pids):
+			pids.append(iv)
+
+	var pnames: Array[String] = []
+	if not unit_name.is_empty():
+		pnames.append(unit_name)
+	for pn in participant_names:
+		var ps: String = str(pn)
+		if not ps.is_empty() and not (ps in pnames):
+			pnames.append(ps)
+
+	# Close any active reports strictly past VRF_13_2_INACTIVITY_WINDOW before matching
+	# (inclusive boundary: delta <= VRF_13_2_INACTIVITY_WINDOW stays same report).
+	var ev_tick: int = int(ev["tick"])
+	_close_inactive_reports(ev_tick)
+
+	# Group per unit & category while active (unless caller explicitly starts a new engagement)
+	var force_new: bool = bool(ev.get("force_new_report", false))
+	var target_rep: Dictionary = {}
+	if not force_new:
+		target_rep = _find_active_report_for_unit(unit_id, unit_name, norm_kind)
+
+	if not target_rep.is_empty():
+		var evs: Array = target_rep.get("events", [])
+		evs.append(ev)
+		target_rep["events"] = evs
+		var ents: Array = target_rep.get("entries", [])
+		for gl in gen_lines:
+			ents.append(gl)
+		target_rep["entries"] = ents
+		target_rep["last_tick"] = ev_tick
+		target_rep["last_appended_tick"] = ev_tick
+		target_rep["unread"] = true
+		target_rep["is_read"] = false
+		if has_loc:
+			target_rep["has_location"] = true
+			target_rep["x"] = ex
+			target_rep["y"] = ey
+			target_rep["z"] = ez
+		var rep_pids: Array = target_rep.get("participant_ids", [])
+		for pid in pids:
+			if not (pid in rep_pids):
+				rep_pids.append(pid)
+		target_rep["participant_ids"] = rep_pids
+		var rep_pnames: Array = target_rep.get("participant_names", [])
+		for pn in pnames:
+			if not (pn in rep_pnames):
+				rep_pnames.append(pn)
+		target_rep["participant_names"] = rep_pnames
+		pending_report_flags[norm_kind] = true
+		active_report_flags[norm_kind] = true
+		if norm_kind in ["combat", "hunting", "sparring"]:
+			_push_adventure_combat_feed(gen_lines, has_loc, ex, ey, ez, pids, norm_kind)
+		return target_rep
+
+	var new_id: int = next_report_id
+	next_report_id += 1
+	var uname: String = unit_name if not unit_name.is_empty() else "Unit #%d" % new_id
+	var rmeta: Dictionary = ReportsSystem.get_category_meta(norm_kind)
+	var new_rep: Dictionary = {
+		"id": new_id,
+		"kind": norm_kind,
+		"mode": ReportsSystem.normalize_mode_id(game_mode),
+		"flag_letter": str(rmeta["flag_letter"]),
+		"flag_color": int(rmeta["color"]),
+		"list_sentence": ReportsSystem.format_report_list_sentence(norm_kind, uname, ev, str(ev["date_str"])),
+		"detail_available": true,
+		"degraded_at_tick": -1,
+		"pruned_line_count": 0,
+		"zoom_target_kind": "last_event",
+		"unit_id": unit_id,
+		"unit_name": uname,
+		"recipient_id": unit_id,
+		"recipient_name": uname,
+		"recipient_status": "active",
+		"active": true,
+		"unread": true,
+		"is_read": false,
+		"closed_reason": "",
+		"last_attacker_id": 0,
+		"created_tick": ev_tick,
+		"last_tick": ev_tick,
+		"last_appended_tick": ev_tick,
+		"date_str": str(ev["date_str"]),
+		"x": ex,
+		"y": ey,
+		"z": ez,
+		"has_location": has_loc,
+		"participant_ids": pids,
+		"participant_names": pnames,
+		"witness_ids": [],
+		"events": [ev],
+		"entries": gen_lines,
+	}
+	if ev.get("mission_map") is Dictionary and not (ev["mission_map"] as Dictionary).is_empty():
+		new_rep["mission_map"] = (ev["mission_map"] as Dictionary).duplicate(true)
+	if ev.get("transferred_item_ids") is Array:
+		new_rep["transferred_item_ids"] = (ev["transferred_item_ids"] as Array).duplicate()
+	if ev.get("transferred_creature_ids") is Array:
+		new_rep["transferred_creature_ids"] = (ev["transferred_creature_ids"] as Array).duplicate()
+	if ev.get("justice_updates") is Dictionary:
+		new_rep["justice_updates"] = (ev["justice_updates"] as Dictionary).duplicate(true)
+	reports.append(new_rep)
+	enforce_report_retention()
+	pending_report_flags[norm_kind] = true
+	active_report_flags[norm_kind] = true
+	if norm_kind in ["combat", "hunting", "sparring"]:
+		_push_adventure_combat_feed(gen_lines, has_loc, ex, ey, ez, pids, norm_kind)
+	return new_rep
+
+
+func get_report_by_id(report_id: int) -> Dictionary:
+	for rep in reports:
+		if int(rep.get("id", 0)) == report_id:
+			return rep
+	return {}
+
+
+## Pure category filter (mode-scoped): never clears or deletes reports.
+func get_filtered_reports(category_filter: String = "all") -> Array[Dictionary]:
+	return ReportsSystem.filter_reports(get_mode_scoped_reports(), category_filter)
+
+
+## Per-creature grouped list order for the Reports screen (`r`, mode-scoped).
+## Pure read/sort: never clears or deletes reports.
+func get_grouped_reports(category_filter: String = "all") -> Array[Dictionary]:
+	return ReportsSystem.flatten_grouped_reports(get_mode_scoped_reports(), category_filter)
+
+
+## Prompt 13.4 Req 6 (VRF_13_4_DEGRADATION_CADENCE):
+## Deterministic, exactly-once per-tick degradation evaluation across pause, frame-stepping, and save/load.
+## - Guarded by `last_report_degradation_tick`: calling again at the same or earlier tick is a strict no-op.
+## - Closed/inactive reports with `(eval_tick - last_appended_tick) > detail_horizon_ticks` become detail_available=false
+##   and drop lines/events/mission_map (NEVER creating a summary of lost text, NEVER touching legends_entries).
+## - Still-active reports past the horizon are NOT accidentally exempt and do NOT lose new lines:
+##   only lines/events older than `detail_horizon_ticks` are pruned while recent lines remain intact.
+func evaluate_report_degradation(eval_tick: int = -1) -> Dictionary:
+	var t_eval: int = tick if eval_tick < 0 else eval_tick
+	if t_eval <= last_report_degradation_tick:
+		return {
+			"evaluated": false,
+			"eval_tick": t_eval,
+			"closed": 0,
+			"expired_detail": 0,
+			"pruned_active_lines": 0,
+		}
+	last_report_degradation_tick = t_eval
+	report_degradation_eval_count += 1
+	var closed_cnt: int = _close_inactive_reports(t_eval)
+	var expired_cnt: int = 0
+	var pruned_active_lines: int = 0
+	var horizon: int = ReportsSystem.SAFE_DEFAULT_VRF_13_1_DETAIL_HORIZON_TICKS
+
+	for rep in reports:
+		if bool(rep.get("active", false)):
+			# Still-active report: prune only individual lines/events strictly older than detail_horizon_ticks.
+			var ents: Array = rep.get("entries", [])
+			if not ents.is_empty():
+				var kept_ents: Array = []
+				var pruned_here: int = 0
+				for ent_v in ents:
+					if ent_v is Dictionary and (t_eval - int((ent_v as Dictionary).get("tick", 0))) > horizon:
+						pruned_here += 1
+					else:
+						kept_ents.append(ent_v)
+				if pruned_here > 0:
+					rep["entries"] = kept_ents
+					rep["pruned_line_count"] = int(rep.get("pruned_line_count", 0)) + pruned_here
+					pruned_active_lines += pruned_here
+			var evs: Array = rep.get("events", [])
+			if not evs.is_empty():
+				var kept_evs: Array = []
+				for ev_v in evs:
+					if ev_v is Dictionary and (t_eval - int((ev_v as Dictionary).get("tick", 0))) > horizon:
+						continue
+					kept_evs.append(ev_v)
+				if kept_evs.size() != evs.size():
+					rep["events"] = kept_evs
+		else:
+			var last_t: int = int(rep.get("last_appended_tick", rep.get("last_tick", rep.get("created_tick", 0))))
+			var age: int = t_eval - last_t
+			if bool(rep.get("detail_available", true)) and age > horizon:
+				rep["detail_available"] = false
+				rep["degraded_at_tick"] = t_eval
+				rep["entries"] = []
+				rep["events"] = []
+				rep.erase("mission_map")
+				expired_cnt += 1
+
+	return {
+		"evaluated": true,
+		"eval_tick": t_eval,
+		"closed": closed_cnt,
+		"expired_detail": expired_cnt,
+		"pruned_active_lines": pruned_active_lines,
+	}
+
+
+## Enforces Prompt 13.1/13.2/13.4 finite retention rules (VRF_13_1_RETENTION, VRF_13_2_INACTIVITY_WINDOW, VRF_13_4_DEGRADATION_CADENCE):
+##   1. Runs deterministic degradation evaluation for current `tick` (idempotent if already evaluated at `tick`).
+##   2. Closes active reports inactive beyond VRF_13_2_INACTIVITY_WINDOW (inclusive boundary: <= stays active, > closes).
+##   3. Drops oldest entries in the active mode when mode-scoped count exceeds SAFE_DEFAULT_VRF_13_1_LIST_CAP (220, scope-keyed per Prompt 13.8).
+func enforce_report_retention() -> Dictionary:
+	var deg: Dictionary = evaluate_report_degradation(tick)
+	var closed_cnt: int = int(deg.get("closed", 0)) + _close_inactive_reports(tick)
+	var expired_cnt: int = int(deg.get("expired_detail", 0))
+	var dropped_cnt: int = 0
+
+	var cur_mode: String = ReportsSystem.normalize_mode_id(game_mode)
+	var cap: int = ReportsSystem.SAFE_DEFAULT_VRF_13_1_LIST_CAP
+	while true:
+		var mode_indices: Array[int] = []
+		for i in range(reports.size()):
+			if ReportsSystem.normalize_mode_id(str(reports[i].get("mode", "fortress"))) == cur_mode:
+				mode_indices.append(i)
+		if mode_indices.size() <= cap:
+			break
+		var oldest_idx: int = mode_indices[0]
+		var oldest_rep: Dictionary = reports[oldest_idx]
+		var oldest_tick: int = int(oldest_rep.get("last_appended_tick", oldest_rep.get("last_tick", oldest_rep.get("created_tick", 0))))
+		var oldest_id: int = int(oldest_rep.get("id", 0))
+		for mi in range(1, mode_indices.size()):
+			var idx_r: int = mode_indices[mi]
+			var r_cand: Dictionary = reports[idx_r]
+			var rt: int = int(r_cand.get("last_appended_tick", r_cand.get("last_tick", r_cand.get("created_tick", 0))))
+			var rid: int = int(r_cand.get("id", 0))
+			if rt < oldest_tick or (rt == oldest_tick and rid < oldest_id):
+				oldest_tick = rt
+				oldest_id = rid
+				oldest_idx = idx_r
+		reports.remove_at(oldest_idx)
+		dropped_cnt += 1
+
+	return {
+		"closed": closed_cnt,
+		"expired_detail": expired_cnt,
+		"pruned_active_lines": int(deg.get("pruned_active_lines", 0)),
+		"dropped": dropped_cnt,
+		"remaining": get_mode_scoped_reports().size(),
+	}
+
+
+## Unread-clear: clears ONLY the specified report's `unread` indicator (called on Enter in `r`).
+## Reading never freezes an active report or refreshes its inactivity window.
+func mark_report_read(report_id: int) -> bool:
+	for rep in reports:
+		if int(rep.get("id", 0)) == report_id:
+			rep["unread"] = false
+			rep["is_read"] = true
+			return true
+	return false
+
+
+## Prompt 13.4 Round-10 (VRF_13_4_LIFECYCLE_MODES):
+## Exactly-once discharge of outgoing mode's active reports and main-view flags on retire/abandon/death/mode-switch.
+## Live reports stay mode-scoped (never copied to Legends); legends_entries is never touched.
+func discharge_reports_for_mode_transition(reason: String) -> Dictionary:
+	var cur_mode: String = ReportsSystem.normalize_mode_id(game_mode)
+	var key: String = "%s:%s:%d" % [cur_mode, reason.strip_edges().to_lower(), tick]
+	if report_mode_transition_discharged.has(key):
+		return {"discharged": false, "already_discharged": true, "closed_reports": 0}
+	var closed_cnt: int = 0
+	for rep in reports:
+		if ReportsSystem.normalize_mode_id(str(rep.get("mode", "fortress"))) == cur_mode and bool(rep.get("active", false)):
+			rep["active"] = false
+			rep["closed_reason"] = "mode_transition_%s" % reason.strip_edges().to_lower()
+			closed_cnt += 1
+	clear_active_report_flags()
+	report_mode_transition_discharged[key] = tick
+	return {"discharged": true, "already_discharged": false, "closed_reports": closed_cnt}
+
+
+## Flag-clear: clears main-view report flags (called when opening `r`).
+## NEVER clears per-report `unread` indicators.
+func clear_active_report_flags() -> Array[String]:
+	var previously_lit: Array[String] = []
+	for k in ReportsSystem.MAIN_VIEW_FLAG_ORDER:
+		if bool(active_report_flags.get(k, false)) or bool(pending_report_flags.get(k, false)):
+			previously_lit.append(k)
+		active_report_flags[k] = false
+		pending_report_flags[k] = false
+	return previously_lit
+
+
+func get_active_reports() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for rep in reports:
+		if bool(rep.get("active", false)):
+			out.append(rep)
+	return out
+
+
+func close_report(report_id: int, reason: String = "manual") -> bool:
+	for rep in reports:
+		if int(rep.get("id", 0)) == report_id:
+			rep["active"] = false
+			rep["closed_reason"] = reason
+			return true
+	return false
+
+
+## Closes active martial reports when an engagement genuinely disperses (Prompt 13.2 Req 4).
+func disperse_engagement(unit_ids: Array) -> int:
+	var closed: int = 0
+	for rep in reports:
+		if not bool(rep.get("active", false)):
+			continue
+		var rkind: String = ReportsSystem.normalize_kind(str(rep.get("kind", "combat")))
+		if not (rkind in ["combat", "hunting", "sparring"]):
+			continue
+		if int(rep.get("unit_id", 0)) in unit_ids:
+			rep["active"] = false
+			rep["closed_reason"] = "dispersed"
+			closed += 1
+	return closed
+
+
+func close_all_active_reports() -> void:
+	for rep in reports:
+		rep["active"] = false
+
+
+func consume_pending_report_flags() -> Dictionary:
+	var out: Dictionary = ReportsSystem.normalize_flags(pending_report_flags)
+	for k in ReportsSystem.REPORT_TYPES:
+		pending_report_flags[k] = false
+	return out
+
+
+# ---------------------------------------------------------------------------
+# Eight Resolving Systems -> Structured Report Appenders (Prompts 13 & 13.2)
+# ---------------------------------------------------------------------------
+
+func _resolve_unit_info(unit_id: int, fallback_name: String) -> Dictionary:
+	var u: Dictionary = get_creature_by_id(unit_id) if unit_id > 0 else {}
+	var nm: String = CreatureTable.format_creature_name(u) if not u.is_empty() else fallback_name
+	var has_loc: bool = not u.is_empty()
+	var ux: Variant = int(u["x"]) if has_loc else null
+	var uy: Variant = int(u["y"]) if has_loc else null
+	var uz: Variant = int(u["z"]) if has_loc else null
+	return {
+		"unit": u,
+		"id": int(u.get("id", unit_id)) if not u.is_empty() else unit_id,
+		"name": nm,
+		"has_location": has_loc,
+		"x": ux,
+		"y": uy,
+		"z": uz,
+	}
+
+
+## Prompt 13.2 Req 3: Unified context-driven martial exchange entry point.
+## Categorisation follows context ("combat", "hunting", "sparring"), NEVER participant identity/strength.
+func resolve_martial_exchange_by_context(
+	context: String,
+	attacker_id: int,
+	defender_id: int,
+	opts: Dictionary = {}
+) -> Dictionary:
+	var ctx: String = context.strip_edges().to_lower()
+	match ctx:
+		"sparring":
+			return resolve_sparring_exchange(attacker_id, defender_id, opts)
+		"hunting":
+			return resolve_hunting_exchange(attacker_id, defender_id, opts)
+		_:
+			return resolve_combat_exchange(attacker_id, defender_id, opts)
+
+
+## 1. Combat resolving system: resolves an exchange and routes to BOTH sides' combat reports (UCR).
+func resolve_combat_exchange(attacker_id: int, defender_id: int, opts: Dictionary = {}) -> Dictionary:
+	return _resolve_martial_exchange("combat", attacker_id, defender_id, opts)
+
+
+## 2. Sparring resolving system: non-lethal training exchange; routes to BOTH sides' sparring reports (UCR).
+func resolve_sparring_exchange(attacker_id: int, defender_id: int, opts: Dictionary = {}) -> Dictionary:
+	var sp_opts: Dictionary = opts.duplicate(true)
+	if not sp_opts.has("weapon_name"):
+		sp_opts["weapon_name"] = "wooden training sword"
+	if not sp_opts.has("weapon_material"):
+		sp_opts["weapon_material"] = "wood"
+	if not sp_opts.has("outcome") and str(sp_opts.get("hit_result", "hit")) == "hit":
+		sp_opts["outcome"] = "sparring_point"
+	sp_opts["severed"] = false
+	sp_opts["artery_torn"] = false
+	sp_opts["bleeding"] = "none"
+	return _resolve_martial_exchange("sparring", attacker_id, defender_id, sp_opts)
+
+
+## 3. Hunting resolving system: hunter vs prey exchange; routes to BOTH hunter and hunted animal reports (UCR).
+func resolve_hunting_exchange(hunter_id: int, prey_id: int, opts: Dictionary = {}) -> Dictionary:
+	var h_opts: Dictionary = opts.duplicate(true)
+	if not h_opts.has("weapon_name"):
+		h_opts["weapon_name"] = "copper bolt"
+	if not h_opts.has("weapon_material"):
+		h_opts["weapon_material"] = "copper"
+	if not h_opts.has("attack_type"):
+		h_opts["attack_type"] = "shoot"
+	return _resolve_martial_exchange("hunting", hunter_id, prey_id, h_opts)
+
+
+func _resolve_martial_exchange(kind: String, attacker_id: int, defender_id: int, opts: Dictionary) -> Dictionary:
+	var atk_info: Dictionary = _resolve_unit_info(attacker_id, str(opts.get("attacker_name", "Fighter")))
+	var def_info: Dictionary = _resolve_unit_info(defender_id, str(opts.get("defender_name", "Target")))
+	var has_loc: bool = bool(opts.get("has_location", bool(atk_info["has_location"]) or bool(def_info["has_location"])))
+	var lx: Variant = opts.get("x", atk_info["x"] if bool(atk_info["has_location"]) else def_info["x"])
+	var ly: Variant = opts.get("y", atk_info["y"] if bool(atk_info["has_location"]) else def_info["y"])
+	var lz: Variant = opts.get("z", atk_info["z"] if bool(atk_info["has_location"]) else def_info["z"])
+
+	var hit_res: String = str(opts.get("hit_result", "hit")).to_lower()
+	var dmg: int = int(opts.get("damage_amount", 0))
+	var severed: bool = bool(opts.get("severed", false))
+	var bleeding: String = str(opts.get("bleeding", "none")).to_lower()
+	var artery_torn: bool = bool(opts.get("artery_torn", false))
+	var outcome: String = str(opts.get("outcome", "ongoing")).to_lower()
+
+	# Apply live HP/status mutation on real defender creature (when non-sparring hit lands)
+	var def_u: Dictionary = def_info["unit"]
+	if not def_u.is_empty() and hit_res == "hit" and kind != "sparring":
+		if dmg > 0:
+			def_u["hp"] = maxi(0, int(def_u.get("hp", 100)) - dmg)
+		if int(def_u.get("hp", 100)) <= 0 or outcome == "slain" or outcome == "prey_slain":
+			def_u["hp"] = 0
+			def_u["alive"] = false
+			def_u["state"] = "Dead"
+			if outcome == "ongoing":
+				outcome = "prey_slain" if kind == "hunting" else "slain"
+		elif outcome == "knocked_unconscious":
+			def_u["unconscious"] = true
+
+	var tissues_raw: Variant = opts.get("tissue_layers", ["skin", "muscle"])
+	var tissues: Array[String] = []
+	if tissues_raw is Array:
+		for t in (tissues_raw as Array):
+			tissues.append(str(t))
+
+	var ev_id: int = next_report_event_id
+	next_report_event_id += 1
+	var atk_uid: int = int(atk_info["id"])
+	var atk_uname: String = str(atk_info["name"])
+	var def_uid: int = int(def_info["id"])
+	var def_uname: String = str(def_info["name"])
+
+	var ev: Dictionary = {
+		"event_id": ev_id,
+		"kind": kind,
+		"tick": tick,
+		"date_str": get_date_string(),
+		"attacker_id": atk_uid,
+		"attacker_name": atk_uname,
+		"defender_id": def_uid,
+		"defender_name": def_uname,
+		"weapon_name": str(opts.get("weapon_name", "iron battle axe")),
+		"weapon_material": str(opts.get("weapon_material", "iron")),
+		"attack_type": str(opts.get("attack_type", "slash")),
+		"body_part": str(opts.get("body_part", "upper body")),
+		"hit_result": hit_res,
+		"defense_item": str(opts.get("defense_item", "")),
+		"tissue_layers": tissues,
+		"damage_severity": str(opts.get("damage_severity", "torn" if hit_res == "hit" else "none")),
+		"damage_amount": dmg,
+		"severed": severed,
+		"bleeding": bleeding,
+		"artery_torn": artery_torn,
+		"outcome": outcome,
+		"has_location": has_loc,
+		"x": lx,
+		"y": ly,
+		"z": lz,
+		"force_new_report": bool(opts.get("force_new_report", false)),
+	}
+
+	var part_ids: Array = [atk_uid, def_uid]
+	var part_names: Array = [atk_uname, def_uname]
+
+	# Prompt 13.2 Req 1: Both sides of the fight receive their own cumulative report (including hunted animals).
+	var primary_uid: int = int(opts.get("report_unit_id", atk_uid))
+	var primary_uname: String = str(opts.get("report_unit_name", atk_uname))
+	var atk_rep: Dictionary = append_structured_report_event(
+		kind,
+		primary_uid,
+		primary_uname,
+		ev,
+		part_ids,
+		part_names
+	)
+
+	var def_rep: Dictionary = {}
+	var has_distinct_defender: bool = (
+		(def_uid > 0 and def_uid != primary_uid)
+		or (def_uid <= 0 and not def_uname.is_empty() and def_uname != primary_uname)
+	)
+	if has_distinct_defender and not bool(opts.get("single_sided_only", false)):
+		def_rep = append_structured_report_event(
+			kind,
+			def_uid,
+			def_uname,
+			ev,
+			part_ids,
+			part_names
+		)
+		if not def_rep.is_empty() and atk_uid > 0:
+			def_rep["last_attacker_id"] = atk_uid
+
+	# Prompt 13.2 Req 5: Fatal blow closes victim's and killer's active reports (while preserving them in `r`).
+	var is_fatal: bool = (outcome in ["slain", "prey_slain", "bled_to_death", "bleed_out"])
+	if is_fatal:
+		if not def_rep.is_empty():
+			def_rep["active"] = false
+			def_rep["closed_reason"] = "death"
+		if not atk_rep.is_empty() and not bool(opts.get("engagement_continues", false)):
+			atk_rep["active"] = false
+			atk_rep["closed_reason"] = "death"
+
+	return atk_rep
+
+
+## Prompt 13.2 Req 5: Directly caused combat aftermath (e.g., bleeding out from combat wounds).
+## Routes via UCR_A to BOTH the victim's active report and the killer's active report.
+## If fatal, closes both reports while preserving them in `reports`.
+## If the victim has no active report, creates NO combat report.
+func resolve_combat_aftermath(
+	victim_id: int,
+	aftermath_kind: String = "bled_to_death",
+	opts: Dictionary = {}
+) -> Dictionary:
+	var v_info: Dictionary = _resolve_unit_info(victim_id, str(opts.get("victim_name", "Victim")))
+	var v_uid: int = int(v_info["id"])
+	var v_uname: String = str(v_info["name"])
+	var ak: String = aftermath_kind.strip_edges().to_lower()
+	var is_fatal: bool = (ak in ["bled_to_death", "bleed_out", "death"]) or bool(opts.get("fatal", false))
+
+	_close_inactive_reports(tick)
+	var v_active: Dictionary = _find_active_report_for_unit(v_uid, v_uname, str(opts.get("kind", "")))
+	if v_active.is_empty():
+		return {"appended": false, "victim_report_id": 0, "killer_report_id": 0}
+
+	var killer_id: int = int(opts.get("killer_id", int(v_active.get("last_attacker_id", 0))))
+	var k_info: Dictionary = _resolve_unit_info(killer_id, str(opts.get("killer_name", "")))
+	var msg: String = str(opts.get("text", "")).strip_edges()
+	var col: int = CP437.LRED if is_fatal else CP437.RED
+	if msg.is_empty():
+		if is_fatal:
+			msg = "%s has bled to death!" % v_uname
+		else:
+			msg = "%s continues to bleed heavily." % v_uname
+
+	var ev_id: int = next_report_event_id
+	next_report_event_id += 1
+	var line_payload: Dictionary = {
+		"event_id": ev_id,
+		"tick": tick,
+		"date_str": get_date_string(),
+		"text": msg,
+		"color_slot": col,
+		"has_location": bool(v_info["has_location"]),
+		"x": v_info["x"],
+		"y": v_info["y"],
+		"z": v_info["z"],
+	}
+
+	var v_rep: Dictionary = route_combat_report_ucr_a(v_uid, v_uname, line_payload, {"kind": str(v_active.get("kind", ""))})
+	var k_rep: Dictionary = {}
+	if killer_id > 0 and killer_id != v_uid:
+		k_rep = route_combat_report_ucr_a(killer_id, str(k_info["name"]), line_payload, {"kind": str(v_active.get("kind", ""))})
+
+	if is_fatal:
+		var v_u: Dictionary = v_info["unit"]
+		if not v_u.is_empty():
+			v_u["hp"] = 0
+			v_u["alive"] = false
+			v_u["state"] = "Dead"
+		if not v_rep.is_empty():
+			v_rep["active"] = false
+			v_rep["closed_reason"] = "aftermath_death"
+		if not k_rep.is_empty() and not bool(opts.get("engagement_continues", false)):
+			k_rep["active"] = false
+			k_rep["closed_reason"] = "aftermath_death"
+
+	return {
+		"appended": not v_rep.is_empty(),
+		"victim_report_id": int(v_rep.get("id", 0)),
+		"killer_report_id": int(k_rep.get("id", 0)),
+		"closed": is_fatal,
+	}
+
+
+## Prompt 13.2 Req 5: Explicitly records non-combat post-death events (found dead later,
+## ghosts, memorials, corpse hauling) without EVER creating a combat report.
+func record_non_combat_post_death_event(
+	event_kind: String,
+	unit_id: int,
+	text: String = ""
+) -> Dictionary:
+	var ek: String = event_kind.strip_edges().to_lower()
+	return {
+		"event_kind": ek,
+		"unit_id": unit_id,
+		"text": text,
+		"created_report": false,
+	}
+
+
+static func _make_empty_justice_knowledge() -> Dictionary:
+	return {
+		"cases": {},
+		"conspiracies": {},
+		"interrogation_records": [],
+		"known_facts": [],
+	}
+
+
+func get_justice_knowledge_snapshot() -> Dictionary:
+	return justice_knowledge.duplicate(true)
+
+
+func _resolve_material_id_from_name(mat_name: String) -> int:
+	var m: String = mat_name.strip_edges().to_lower()
+	match m:
+		"gold", "native gold":
+			return SimWorld.M_GOLD
+		"silver":
+			return SimWorld.M_NATIVE_SILVER
+		"iron":
+			return SimWorld.M_IRON
+		"steel":
+			return SimWorld.M_STEEL
+		"copper", "bronze":
+			return SimWorld.M_COPPER
+		"wood", "oak", "pine":
+			return SimWorld.M_WOOD
+		"granite":
+			return SimWorld.M_GRANITE
+		"limestone":
+			return SimWorld.M_LIMESTONE
+		"ruby":
+			return SimWorld.M_RUBY
+		"emerald":
+			return SimWorld.M_EMERALD
+		"sapphire":
+			return SimWorld.M_SAPPHIRE
+		"diamond":
+			return SimWorld.M_DIAMOND
+	return SimWorld.M_IRON
+
+
+## Actually transfers/spawns items into sim.items so spoils & tribute reports match real fortress inventory 1:1.
+func _transfer_report_items_to_fortress(raw_items: Array, drop_pos: Vector3i) -> Dictionary:
+	var transferred_ids: Array[int] = []
+	var transferred_items: Array[Dictionary] = []
+	for it_v in raw_items:
+		if not (it_v is Dictionary):
+			continue
+		var itd: Dictionary = (it_v as Dictionary).duplicate(true)
+		var qty: int = maxi(1, int(itd.get("qty", 1)))
+		var kind_s: String = str(itd.get("kind", "craft")).strip_edges().to_lower()
+		var mat_str: String = str(itd.get("material", "")).strip_edges()
+		var mat_id: int = int(itd["mat"]) if itd.has("mat") else _resolve_material_id_from_name(mat_str)
+		var base_name: String = str(itd.get("name", "item")).strip_edges()
+		var q_lvl: int = ReportsSystem._parse_quality_level(itd.get("quality", 0))
+		var w_lvl: int = ReportsSystem._parse_wear_level(itd.get("wear", 0))
+		var deco: String = str(itd.get("decoration", "")).strip_edges()
+		var art_name: String = str(itd.get("artifact_name", "")).strip_edges()
+		var extra: Dictionary = {
+			"quality": q_lvl,
+			"wear": w_lvl,
+			"material_name": mat_str,
+		}
+		if not deco.is_empty():
+			extra["decoration"] = deco
+		if not art_name.is_empty():
+			extra["artifact_name"] = art_name
+			extra["artifact"] = true
+		var spawned_ids_for_entry: Array[int] = []
+		for _i in range(qty):
+			var spawned: Dictionary = spawn_item(kind_s, base_name, mat_id, drop_pos.x, drop_pos.y, drop_pos.z, extra)
+			var sid: int = int(spawned.get("id", 0))
+			if sid > 0:
+				transferred_ids.append(sid)
+				spawned_ids_for_entry.append(sid)
+		itd["qty"] = qty
+		itd["quality"] = q_lvl
+		itd["wear"] = w_lvl
+		itd["kind"] = kind_s
+		itd["transferred_item_ids"] = spawned_ids_for_entry
+		transferred_items.append(itd)
+	return {
+		"transferred_item_ids": transferred_ids,
+		"transferred_items": transferred_items,
+	}
+
+
+## Actually transfers/spawns tribute creatures into sim.creatures so tribute reports match real fortress creatures 1:1.
+func _transfer_report_creatures_to_fortress(raw_creatures: Array, drop_pos: Vector3i) -> Dictionary:
+	var transferred_ids: Array[int] = []
+	var transferred_creatures: Array[Dictionary] = []
+	for cr_v in raw_creatures:
+		if not (cr_v is Dictionary):
+			continue
+		var crd: Dictionary = (cr_v as Dictionary).duplicate(true)
+		var species: String = str(crd.get("species", "deer")).strip_edges().to_lower()
+		var cname: String = str(crd.get("name", species.capitalize())).strip_edges()
+		var prof: String = str(crd.get("profession", "Tribute Livestock")).strip_edges()
+		var spawned: Dictionary = spawn_creature(species, cname, prof, "fortress", "livestock", drop_pos, {"tame": true})
+		var cid: int = int(spawned.get("id", 0))
+		if cid > 0:
+			transferred_ids.append(cid)
+			crd["id"] = cid
+		transferred_creatures.append(crd)
+	return {
+		"transferred_creature_ids": transferred_ids,
+		"transferred_creatures": transferred_creatures,
+	}
+
+
+## Updates justice_knowledge strictly from learned interrogation facts (never from unlearned simulation truth).
+func record_justice_knowledge_from_interrogation(ev: Dictionary) -> Dictionary:
+	var crime: String = str(ev.get("case_crime", "conspiracy")).strip_edges()
+	var subj: String = str(ev.get("subject_name", "Suspect")).strip_edges()
+	var interr: String = str(ev.get("interrogator_name", "Captain of the Guard")).strip_edges()
+	var outcome: String = str(ev.get("outcome", "denied")).strip_edges().to_lower()
+	var refused: bool = bool(ev.get("refused", false)) or outcome == "refused"
+	var failed: bool = bool(ev.get("failed", false)) or outcome == "failed"
+	var confessed: bool = bool(ev.get("confessed", false)) and not refused and not failed
+
+	var cases: Dictionary = justice_knowledge["cases"]
+	if not cases.has(crime):
+		cases[crime] = {
+			"crime": crime,
+			"known_culprits": [] as Array[String],
+			"known_suspects": [] as Array[String],
+			"confessions": [] as Array[Dictionary],
+			"status": "open",
+		}
+	var c_rec: Dictionary = cases[crime]
+	var known_facts: Array = justice_knowledge["known_facts"]
+	var added_facts: Array[String] = []
+
+	var rec_entry: Dictionary = {
+		"tick": int(ev.get("tick", tick)),
+		"interrogator_name": interr,
+		"subject_name": subj,
+		"crime": crime,
+		"outcome": outcome,
+		"confessed": confessed,
+	}
+	(justice_knowledge["interrogation_records"] as Array).append(rec_entry)
+
+	# Failed or refused interrogations add ZERO unlearned facts to justice_knowledge
+	if refused or failed:
+		return {"added_facts": added_facts, "outcome": outcome}
+
+	if confessed:
+		var culprits: Array = c_rec["known_culprits"]
+		if not (subj in culprits):
+			culprits.append(subj)
+		(c_rec["confessions"] as Array).append({
+			"subject": subj,
+			"crime": crime,
+			"tick": int(ev.get("tick", tick)),
+		})
+		c_rec["status"] = "confessed"
+		var f_conf: String = "confession:%s:%s" % [subj, crime]
+		if not (f_conf in known_facts):
+			known_facts.append(f_conf)
+			added_facts.append(f_conf)
+
+	var imp_list: Array[String] = []
+	var raw_imps: Variant = ev.get("implicated_names", [])
+	if raw_imps is Array:
+		for nm in (raw_imps as Array):
+			var s_nm: String = str(nm).strip_edges()
+			if not s_nm.is_empty() and not (s_nm in imp_list):
+				imp_list.append(s_nm)
+	var single_imp: String = str(ev.get("implicated_name", "")).strip_edges()
+	if not single_imp.is_empty() and not (single_imp in imp_list):
+		imp_list.append(single_imp)
+	for imp_nm in imp_list:
+		var suspects: Array = c_rec["known_suspects"]
+		if not (imp_nm in suspects):
+			suspects.append(imp_nm)
+		var f_imp: String = "implicated:%s:%s" % [imp_nm, crime]
+		if not (f_imp in known_facts):
+			known_facts.append(f_imp)
+			added_facts.append(f_imp)
+
+	var plot_list: Array[String] = []
+	var raw_plots: Variant = ev.get("plots_discovered", [])
+	if raw_plots is Array:
+		for pl in (raw_plots as Array):
+			var s_pl: String = str(pl).strip_edges()
+			if not s_pl.is_empty() and not (s_pl in plot_list):
+				plot_list.append(s_pl)
+	var single_plot: String = str(ev.get("plot_discovered", "")).strip_edges()
+	if not single_plot.is_empty() and not (single_plot in plot_list):
+		plot_list.append(single_plot)
+	var conspiracies: Dictionary = justice_knowledge["conspiracies"]
+	for pl_str in plot_list:
+		if not conspiracies.has(pl_str):
+			conspiracies[pl_str] = {
+				"plot": pl_str,
+				"known_members": [] as Array[String],
+				"discovered_tick": int(ev.get("tick", tick)),
+			}
+		var pl_rec: Dictionary = conspiracies[pl_str]
+		var members: Array = pl_rec["known_members"]
+		if confessed and not (subj in members):
+			members.append(subj)
+		for imp_nm in imp_list:
+			if not (imp_nm in members):
+				members.append(imp_nm)
+		var f_plot: String = "conspiracy:%s" % pl_str
+		if not (f_plot in known_facts):
+			known_facts.append(f_plot)
+			added_facts.append(f_plot)
+
+	return {"added_facts": added_facts, "outcome": outcome}
+
+
+## 4. Mission resolving system: squad off-site raid/pillage/raze/rescue/tribute mission report
+##    with deterministic 24x12 animated CP437 map recorded at creation time.
+func resolve_mission_report(
+	leader_id: int,
+	squad_name: String,
+	mission_type: String,
+	target_site: String,
+	opts: Dictionary = {}
+) -> Dictionary:
+	var ldr: Dictionary = _resolve_unit_info(leader_id, str(opts.get("leader_name", "Squad Leader")))
+	var ev: Dictionary = {
+		"kind": "mission",
+		"tick": tick,
+		"date_str": get_date_string(),
+		"leader_id": int(ldr["id"]),
+		"leader_name": str(ldr["name"]),
+		"squad_name": squad_name,
+		"mission_type": mission_type,
+		"target_site": target_site,
+		"casualties": int(opts.get("casualties", 0)),
+		"prisoners_rescued": int(opts.get("prisoners_rescued", 0)),
+		"loot_count": int(opts.get("loot_count", 0)),
+		"outcome": str(opts.get("outcome", "returned_victorious")),
+		"has_location": bool(ldr["has_location"]),
+		"x": ldr["x"],
+		"y": ldr["y"],
+		"z": ldr["z"],
+		"force_new_report": bool(opts.get("force_new_report", true)),
+	}
+	ev["mission_map"] = ReportsSystem.build_mission_map(ev)
+	return append_structured_report_event(
+		"mission",
+		int(ldr["id"]),
+		str(ldr["name"]),
+		ev,
+		[int(ldr["id"])],
+		[str(ldr["name"]), squad_name]
+	)
+
+
+## 5. Interrogation resolving system: Captain of the Guard / justice questioning report.
+##    Strictly gates revelations to what was learned and updates justice_knowledge in exact lockstep.
+##    Failed/refused interrogations NEVER leak unlearned simulation truth (e.g., opts.hidden_truth).
+func resolve_interrogation_report(
+	interrogator_id: int,
+	subject_id: int,
+	case_crime: String,
+	opts: Dictionary = {}
+) -> Dictionary:
+	var intr: Dictionary = _resolve_unit_info(interrogator_id, str(opts.get("interrogator_name", "Captain of the Guard")))
+	var subj: Dictionary = _resolve_unit_info(subject_id, str(opts.get("subject_name", "Suspect")))
+	var raw_outcome: String = str(opts.get("outcome", "")).strip_edges().to_lower()
+	var refused: bool = bool(opts.get("refused", false)) or raw_outcome == "refused"
+	var failed: bool = bool(opts.get("failed", false)) or raw_outcome == "failed"
+	var confessed: bool = bool(opts.get("confessed", false)) and not refused and not failed
+	var outcome: String = raw_outcome
+	if outcome.is_empty():
+		outcome = "refused" if refused else ("failed" if failed else ("confession" if confessed else "denied"))
+
+	# Strictly gate learned revelations: failed/refused interrogations learn NOTHING.
+	var learned_imps: Array[String] = []
+	var learned_plots: Array[String] = []
+	var learned_revs: Array[Dictionary] = []
+	if not refused and not failed:
+		var raw_imps: Variant = opts.get("implicated_names", [])
+		if raw_imps is Array:
+			for nm in (raw_imps as Array):
+				var s_nm: String = str(nm).strip_edges()
+				if not s_nm.is_empty() and not (s_nm in learned_imps):
+					learned_imps.append(s_nm)
+		var single_imp: String = str(opts.get("implicated_name", "")).strip_edges()
+		if not single_imp.is_empty() and not (single_imp in learned_imps):
+			learned_imps.append(single_imp)
+
+		var raw_plots: Variant = opts.get("plots_discovered", [])
+		if raw_plots is Array:
+			for pl in (raw_plots as Array):
+				var s_pl: String = str(pl).strip_edges()
+				if not s_pl.is_empty() and not (s_pl in learned_plots):
+					learned_plots.append(s_pl)
+		var single_plot: String = str(opts.get("plot_discovered", "")).strip_edges()
+		if not single_plot.is_empty() and not (single_plot in learned_plots):
+			learned_plots.append(single_plot)
+
+		var raw_revs: Variant = opts.get("revelations", [])
+		if raw_revs is Array:
+			for rv in (raw_revs as Array):
+				if rv is Dictionary and bool((rv as Dictionary).get("learned", true)):
+					learned_revs.append((rv as Dictionary).duplicate(true))
+
+	var ev: Dictionary = {
+		"kind": "interrogation",
+		"tick": tick,
+		"date_str": get_date_string(),
+		"interrogator_id": int(intr["id"]),
+		"interrogator_name": str(intr["name"]),
+		"subject_id": int(subj["id"]),
+		"subject_name": str(subj["name"]),
+		"case_crime": case_crime,
+		"questions_asked": str(opts.get("questions_asked", "")),
+		"confessed": confessed,
+		"refused": refused,
+		"failed": failed,
+		"implicated_name": learned_imps[0] if not learned_imps.is_empty() else "",
+		"implicated_names": learned_imps,
+		"plot_discovered": learned_plots[0] if not learned_plots.is_empty() else "",
+		"plots_discovered": learned_plots,
+		"revelations": learned_revs,
+		"outcome": outcome,
+		"has_location": bool(subj["has_location"]) or bool(intr["has_location"]),
+		"x": subj["x"] if bool(subj["has_location"]) else intr["x"],
+		"y": subj["y"] if bool(subj["has_location"]) else intr["y"],
+		"z": subj["z"] if bool(subj["has_location"]) else intr["z"],
+		"force_new_report": bool(opts.get("force_new_report", true)),
+	}
+	ev["justice_updates"] = record_justice_knowledge_from_interrogation(ev)
+	return append_structured_report_event(
+		"interrogation",
+		int(subj["id"]),
+		str(subj["name"]),
+		ev,
+		[int(subj["id"]), int(intr["id"])],
+		[str(subj["name"]), str(intr["name"])]
+	)
+
+
+## 6. Spoils resolving system: actually transfers spoils items into fortress inventory (sim.items)
+##    and records exact 1:1 transferred items with classic quality/material/wear on the spoils report.
+func resolve_spoils_report(
+	leader_id: int,
+	squad_name: String,
+	source_site: String,
+	items_in: Array,
+	opts: Dictionary = {}
+) -> Dictionary:
+	var ldr: Dictionary = _resolve_unit_info(leader_id, str(opts.get("leader_name", "Squad Leader")))
+	var drop_pos: Vector3i = Vector3i(
+		int(ldr["x"]) if bool(ldr["has_location"]) and ldr["x"] != null else world.camp_x,
+		int(ldr["y"]) if bool(ldr["has_location"]) and ldr["y"] != null else world.camp_y,
+		int(ldr["z"]) if bool(ldr["has_location"]) and ldr["z"] != null else world.surface_z
+	)
+	var xfer: Dictionary = _transfer_report_items_to_fortress(items_in, drop_pos)
+	var ev: Dictionary = {
+		"kind": "spoils",
+		"tick": tick,
+		"date_str": get_date_string(),
+		"leader_id": int(ldr["id"]),
+		"leader_name": str(ldr["name"]),
+		"squad_name": squad_name,
+		"source_site": source_site,
+		"items": (xfer["transferred_items"] as Array).duplicate(true),
+		"transferred_items": (xfer["transferred_items"] as Array).duplicate(true),
+		"transferred_item_ids": (xfer["transferred_item_ids"] as Array).duplicate(),
+		"total_value": int(opts.get("total_value", 0)),
+		"outcome": str(opts.get("outcome", "delivered_to_fortress")),
+		"has_location": bool(ldr["has_location"]),
+		"x": ldr["x"],
+		"y": ldr["y"],
+		"z": ldr["z"],
+		"force_new_report": bool(opts.get("force_new_report", true)),
+	}
+	return append_structured_report_event(
+		"spoils",
+		int(ldr["id"]),
+		str(ldr["name"]),
+		ev,
+		[int(ldr["id"])],
+		[str(ldr["name"]), squad_name]
+	)
+
+
+## 7. Tribute resolving system: transfers actual received items & creatures into fortress state,
+##    strictly separating received contents from demanded/promised items.
+func resolve_tribute_report(
+	envoy_id: int,
+	site_name: String,
+	payer_civ: String,
+	items_in: Array,
+	opts: Dictionary = {}
+) -> Dictionary:
+	var env: Dictionary = _resolve_unit_info(envoy_id, str(opts.get("envoy_name", "Tribute Envoy")))
+	var outcome: String = str(opts.get("outcome", "tribute_paid"))
+	var drop_pos: Vector3i = Vector3i(
+		int(env["x"]) if bool(env["has_location"]) and env["x"] != null else world.camp_x,
+		int(env["y"]) if bool(env["has_location"]) and env["y"] != null else world.camp_y,
+		int(env["z"]) if bool(env["has_location"]) and env["z"] != null else world.surface_z
+	)
+	var actual_items_in: Array = [] if outcome == "tribute_refused" else items_in
+	var actual_creatures_in: Array = [] if outcome == "tribute_refused" else (opts.get("creatures", []) as Array)
+	var item_xfer: Dictionary = _transfer_report_items_to_fortress(actual_items_in, drop_pos)
+	var cr_xfer: Dictionary = _transfer_report_creatures_to_fortress(actual_creatures_in, drop_pos)
+	var demanded_in: Array = (opts.get("demanded_items", []) as Array).duplicate(true) if opts.get("demanded_items") is Array else []
+
+	var ev: Dictionary = {
+		"kind": "tribute",
+		"tick": tick,
+		"date_str": get_date_string(),
+		"envoy_id": int(env["id"]),
+		"envoy_name": str(env["name"]),
+		"site_name": site_name,
+		"payer_civ": payer_civ,
+		"items": (item_xfer["transferred_items"] as Array).duplicate(true),
+		"transferred_items": (item_xfer["transferred_items"] as Array).duplicate(true),
+		"transferred_item_ids": (item_xfer["transferred_item_ids"] as Array).duplicate(),
+		"creatures": (cr_xfer["transferred_creatures"] as Array).duplicate(true),
+		"transferred_creatures": (cr_xfer["transferred_creatures"] as Array).duplicate(true),
+		"transferred_creature_ids": (cr_xfer["transferred_creature_ids"] as Array).duplicate(),
+		"demanded_items": demanded_in,
+		"total_value": 0 if outcome == "tribute_refused" else int(opts.get("total_value", 0)),
+		"outcome": outcome,
+		"has_location": bool(env["has_location"]),
+		"x": env["x"],
+		"y": env["y"],
+		"z": env["z"],
+		"force_new_report": bool(opts.get("force_new_report", true)),
+	}
+	return append_structured_report_event(
+		"tribute",
+		int(env["id"]),
+		str(env["name"]),
+		ev,
+		[int(env["id"])],
+		[str(env["name"]), site_name]
+	)
+
+
+## 8. Unique-action resolving system: special creature/unit actions (necromancy, transformation, syndrome, etc.).
+func resolve_unique_action_report(
+	actor_id: int,
+	target_id: int,
+	action_kind: String,
+	opts: Dictionary = {}
+) -> Dictionary:
+	var act: Dictionary = _resolve_unit_info(actor_id, str(opts.get("actor_name", "Unit")))
+	var tgt: Dictionary = _resolve_unit_info(target_id, str(opts.get("target_name", "")))
+	var ev: Dictionary = {
+		"kind": "unique_action",
+		"tick": tick,
+		"date_str": get_date_string(),
+		"actor_id": int(act["id"]),
+		"actor_name": str(act["name"]),
+		"target_id": int(tgt["id"]),
+		"target_name": str(tgt["name"]) if target_id > 0 or not str(opts.get("target_name", "")).is_empty() else "",
+		"action_kind": action_kind,
+		"instrument_or_item": str(opts.get("instrument_or_item", "")),
+		"body_part": str(opts.get("body_part", "")),
+		"effect": str(opts.get("effect", "")),
+		"outcome": str(opts.get("outcome", "resolved")),
+		"has_location": bool(act["has_location"]),
+		"x": act["x"],
+		"y": act["y"],
+		"z": act["z"],
+	}
+	var pids: Array = [int(act["id"])]
+	var pnames: Array = [str(act["name"])]
+	if int(tgt["id"]) > 0:
+		pids.append(int(tgt["id"]))
+	if not str(ev["target_name"]).is_empty():
+		pnames.append(str(ev["target_name"]))
+	return append_structured_report_event(
+		"unique_action",
+		int(act["id"]),
+		str(act["name"]),
+		ev,
+		pids,
+		pnames
+	)
+
+
+func set_announcement_routing_override(label_id: String, rule: Dictionary) -> void:
+	var key: String = label_id.strip_edges().to_upper()
+	if key.is_empty():
+		return
+	if rule.is_empty():
+		announcement_routing_overrides.erase(key)
+	else:
+		announcement_routing_overrides[key] = rule.duplicate(true)
+
+
+func get_effective_routing(event_type: String) -> Dictionary:
+	var key: String = event_type.strip_edges().to_upper()
+	if announcement_routing_overrides.has(key):
+		return (announcement_routing_overrides[key] as Dictionary).duplicate()
+	return AnnouncementsConfig.get_routing(key)
+
+
+## Real simulation combat/hunting/sparring event helper.
+## Enforces Prompt 12.8 Req 4 routing & fortress visibility:
+## - Sparring (SPARRING_STRIKE/SPARRING_DODGE/SPARRING_EVENT): routes to sparring report (S flag) with NO D_D bottom-line spam.
+## - Distant wild-animal fight (no fortress citizen involved): routes to combat report (UCR) with NO D_D bottom-line spam.
+## - Fortress citizen attacked by wildlife/hostile: routes to combat report (UCR, C flag) AND alerts/displays in fortress mode.
+func trigger_combat_event(
+	attacker_id: int,
+	defender_id: int,
+	event_type: String = "COMBAT_STRIKE",
+	action_verb: String = "strikes"
+) -> Dictionary:
+	var atk: Dictionary = get_creature_by_id(attacker_id)
+	var def: Dictionary = get_creature_by_id(defender_id)
+	var atk_name: String = CreatureTable.format_creature_name(atk) if not atk.is_empty() else "Fighter"
+	var def_name: String = CreatureTable.format_creature_name(def) if not def.is_empty() else "Target"
+	var loc: Variant = null
+	if not atk.is_empty():
+		loc = Vector3i(int(atk["x"]), int(atk["y"]), int(atk["z"]))
+	elif not def.is_empty():
+		loc = Vector3i(int(def["x"]), int(def["y"]), int(def["z"]))
+	var ents: Array = []
+	if not atk.is_empty():
+		ents.append(_make_entity_ref(int(atk["id"]), atk_name, "creature"))
+	if not def.is_empty():
+		ents.append(_make_entity_ref(int(def["id"]), def_name, "creature"))
+	var ev_u: String = event_type.strip_edges().to_upper()
+	var lbl: String = ev_u.to_lower()
+	if not CP437.ANNOUNCEMENT_TYPES.has(lbl):
+		lbl = "combat"
+	var msg: String = "%s %s %s!" % [atk_name, action_verb, def_name]
+
+	var routing_override: Dictionary = {}
+	var is_sparring: bool = ev_u in ["SPARRING_EVENT", "SPARRING_STRIKE", "SPARRING_DODGE"]
+	var def_is_citizen: bool = (not def.is_empty() and str(def.get("faction", "")) == "fortress")
+	var atk_is_citizen: bool = (not atk.is_empty() and str(atk.get("faction", "")) == "fortress")
+	if is_sparring:
+		routing_override = get_effective_routing(ev_u)
+		routing_override["d_display"] = false
+	elif game_mode == "fortress" and def_is_citizen and not atk_is_citizen:
+		# Citizen attacked by wildlife/hostile: fortress combat alert rule fires in addition to UCR report.
+		routing_override = get_effective_routing(ev_u)
+		routing_override["d_display"] = true
+		routing_override["alert"] = true
+		routing_override["ucr"] = true
+	return add_announcement(msg, lbl, ev_u, loc, ents, routing_override)
+
+
+## Emits one of the exact 10 unit-state labels (Prompt 12.8 Req 2) with per-unit repeat suppression.
+func trigger_unit_state_event(
+	unit_id: int,
+	label_id: String,
+	params: Dictionary = {},
+	extra_entities: Array = []
+) -> Dictionary:
+	var key: String = label_id.strip_edges().to_upper()
+	if not (key in AnnouncementCatalogue.UNIT_STATE_10_LABELS):
+		return {}
+	if not AnnouncementCatalogue.is_allowed_in_mode(key, game_mode):
+		return {}
+	var cooldown: int = int(AnnouncementCatalogue.UNIT_STATE_COOLDOWN_TICKS.get(key, 20))
+	var ck: String = "%d:%s" % [unit_id, key]
+	if unit_state_last_tick.has(ck):
+		var last_t: int = int(unit_state_last_tick[ck])
+		if tick - last_t < cooldown:
+			return {
+				"suppressed": true,
+				"event_type": key,
+				"unit_id": unit_id,
+				"cooldown": cooldown,
+			}
+	unit_state_last_tick[ck] = tick
+
+	var u: Dictionary = get_creature_by_id(unit_id)
+	var p: Dictionary = params.duplicate()
+	var loc: Variant = null
+	var ents: Array = []
+	if not u.is_empty():
+		var uname: String = CreatureTable.format_creature_name(u)
+		var uprof: String = AnnouncementCatalogue.resolve_unit_profession(u)
+		if not p.has("unit"):
+			p["unit"] = uname
+		if not p.has("name"):
+			p["name"] = uname
+		if not p.has("Profession"):
+			p["Profession"] = uprof
+		loc = Vector3i(int(u.get("x", 0)), int(u.get("y", 0)), int(u.get("z", 0)))
+		ents.append(_make_entity_ref(unit_id, uname, "creature"))
+	for ex in extra_entities:
+		ents.append(ex)
+	return emit_catalogue_announcement(key, p, loc, ents)
+
+
+## Emits an adventure-mode label (Prompt 12.8 Req 3). Strictly blocked in fortress mode.
+func trigger_adventure_event(
+	label_id: String,
+	params: Dictionary = {},
+	loc: Variant = null,
+	involved_entities: Array = []
+) -> Dictionary:
+	var key: String = label_id.strip_edges().to_upper()
+	var m: String = game_mode.strip_edges().to_lower()
+	if m != "adventurer" and m != "adventure":
+		return {}
+	if not AnnouncementCatalogue.is_allowed_in_mode(key, game_mode):
+		return {}
+	return emit_catalogue_announcement(key, params, loc, involved_entities)
+
+
+## Advances the adventure clock by `hours_delta` hours (adventure mode only).
+## Fires DAWN_BREAKS (06:00), NOON (12:00), and NIGHTFALL (20:00) by the adventure clock rule,
+## never by fortress calendar announcements and never in fortress mode.
+func advance_adventure_clock(hours_delta: int = 1) -> Array[Dictionary]:
+	var emitted: Array[Dictionary] = []
+	var m: String = game_mode.strip_edges().to_lower()
+	if m != "adventurer" and m != "adventure":
+		return emitted
+	var steps: int = maxi(1, hours_delta)
+	for _s in range(steps):
+		adventure_hour = (adventure_hour + 1) % 24
+		if adventure_hour == 6:
+			var r_dawn: Dictionary = trigger_adventure_event("DAWN_BREAKS")
+			if not r_dawn.is_empty():
+				emitted.append(r_dawn)
+		elif adventure_hour == 12:
+			var r_noon: Dictionary = trigger_adventure_event("NOON")
+			if not r_noon.is_empty():
+				emitted.append(r_noon)
+		elif adventure_hour == 20:
+			var r_night: Dictionary = trigger_adventure_event("NIGHTFALL")
+			if not r_night.is_empty():
+				emitted.append(r_night)
+	return emitted
+
+
+## Emits a canonical AnnouncementCatalogue entry with exact substituted text, fixed per-label colour
+## (never parsed from announcements.txt), location-bearing enforcement, and announcements.txt routing.
+func emit_catalogue_announcement(
+	label_id: String,
+	params: Dictionary = {},
+	loc: Variant = null,
+	involved_entities: Array = []
+) -> Dictionary:
+	var key: String = label_id.strip_edges().to_upper()
+	if key == "EMBARK_ARRIVAL":
+		return {}
+	if not AnnouncementCatalogue.is_allowed_in_mode(key, game_mode):
+		return {}
+	var msg: String = AnnouncementCatalogue.format_text(key, params)
+	var col_slot: int = AnnouncementCatalogue.get_label_color_slot(key, CP437.LGRAY)
+	var eff_loc: Variant = loc if AnnouncementCatalogue.is_location_bearing(key) else null
+	var rec: Dictionary = add_announcement(msg, col_slot, key, eff_loc, involved_entities)
+	if not rec.is_empty() and AnnouncementFamilies.has_label(key):
+		var frow: Dictionary = AnnouncementFamilies.get_row_by_label(key)
+		rec["firing_moment"] = str(frow.get("firing_moment", ""))
+		rec["announcement_family"] = str(frow.get("family", ""))
+	return rec
+
+
+func add_announcement(
+	text: String,
+	col_or_label: Variant = "routine",
+	event_type: String = "",
+	loc: Variant = null,
+	involved_entities: Array = [],
+	routing_override: Dictionary = {}
+) -> Dictionary:
+	var label: String = "routine"
+	var slot: int = CP437.LGRAY
+	if col_or_label is String:
+		label = str(col_or_label)
+		slot = CP437.get_announcement_color(label, CP437.LGRAY)
+	else:
+		slot = CP437.safe_fg(int(col_or_label), CP437.BLACK)
+		match slot:
+			CP437.LRED, CP437.RED:
+				label = "danger"
+			CP437.YELLOW:
+				label = "warning"
+			CP437.LMAGENTA:
+				label = "legendary"
+			CP437.LCYAN:
+				label = "system_info"
+			CP437.LGREEN:
+				label = "system_pass"
+			CP437.WHITE:
+				label = "emphasis"
+			_:
+				label = "routine"
+
+	var ev_type: String = event_type.strip_edges().to_upper() if not event_type.strip_edges().is_empty() else _infer_event_type(label)
+	# Prompt 12.7 Req 4 & Prompt 12.8 Req 3: enforce mode separation for catalogue labels (D_ fortress vs adventure)
+	if AnnouncementCatalogue.has_label(ev_type) and not AnnouncementCatalogue.is_allowed_in_mode(ev_type, game_mode):
+		return {}
+	# Fixed per-label colour from AnnouncementCatalogue always wins (never editable in announcements.txt)
+	if AnnouncementCatalogue.has_label(ev_type):
+		slot = AnnouncementCatalogue.get_label_color_slot(ev_type, slot)
+		label = ev_type.to_lower()
+	var category: String = ev_type.to_lower()
+	var rx: Variant = null
+	var ry: Variant = null
+	var rz: Variant = null
+	var has_loc: bool = false
+	if loc is Vector3i:
+		var v3: Vector3i = loc as Vector3i
+		rx = v3.x
+		ry = v3.y
+		rz = v3.z
+		has_loc = true
+	elif loc is Dictionary:
+		var ld: Dictionary = loc as Dictionary
+		if ld.has("x") and ld.has("y") and ld.has("z") and ld["x"] != null and ld["y"] != null and ld["z"] != null:
+			rx = int(ld["x"])
+			ry = int(ld["y"])
+			rz = int(ld["z"])
+			has_loc = true
+
+	var routing: Dictionary = routing_override.duplicate() if not routing_override.is_empty() else get_effective_routing(ev_type)
+	var date_s: String = get_date_string()
+	var ents: Array = _normalize_involved_entities(involved_entities)
+
+	announcement_seq += 1
+	total_announcements_added += 1
+	var rec: Dictionary = {
+		"id": total_announcements_added,
+		"seq": announcement_seq,
+		"tick": tick,
+		"date_str": date_s,
+		"date": date_s,
+		"event_type": ev_type,
+		"category": category,
+		"label": label,
+		"mode": game_mode,
+		"text": text,
+		"color_slot": slot & 15,
+		"color": slot & 15,
+		"slot_name": CP437.slot_name(slot),
+		"x": rx,
+		"y": ry,
+		"z": rz,
+		"has_location": has_loc,
+		"involved_entities": ents,
+		"routing": routing,
+		"report_ids": [],
+		"created_report": false,
+		"created_report_kind": "",
+	}
+	if _in_tick_phase:
+		_tick_staged_announcements.append(rec)
+		return rec
+	_commit_announcement_record(rec)
+	return rec
+
+
+## Commits a single announcement record to reports, gamelog, bottom announcement lines, and the bounded `announcements` list.
+func _commit_announcement_record(rec: Dictionary) -> void:
+	_route_report_for_announcement(rec)
+	if is_announcement_visible_for_display(rec):
+		session_gamelog.append(_format_gamelog_line(rec))
+		_push_bottom_announcement_line(rec)
+	announcements.append(rec)
+	while announcements.size() > MAX_ANNOUNCEMENT_LIST:
+		announcements.remove_at(0)
+
+
+## Pushes a display-visible announcement onto `bottom_announcement_lines` (displaced-only cap N=3 per Prompt 12.6/12.15).
+func _push_bottom_announcement_line(rec: Dictionary, deduplicate_by_id: bool = false) -> void:
+	var norm: Dictionary = AnnouncementPresentation.normalize_bottom_line_entry(rec, tick)
+	norm["age_ticks"] = 0
+	if deduplicate_by_id:
+		var tid: int = int(norm.get("id", -1))
+		if tid > 0:
+			for i in range(bottom_announcement_lines.size() - 1, -1, -1):
+				if int(bottom_announcement_lines[i].get("id", -2)) == tid:
+					bottom_announcement_lines.remove_at(i)
+	bottom_announcement_lines.append(norm)
+	var cap: int = AnnouncementPresentation.INTERIM_BOTTOM_LINE_COUNT
+	while bottom_announcement_lines.size() > cap:
+		bottom_announcement_lines.remove_at(0)
+
+
+## Queues a deterministic scripted announcement burst to fire during _step_6_update_events()
+## on `target_tick` (or on the next executed tick when target_tick <= 0). Serialized with saves
+## so save/load straddling the generating tick produces identical announcement order.
+func enqueue_scripted_tick_burst(items: Array[Dictionary], target_tick: int = 0) -> void:
+	_scripted_tick_bursts.append({
+		"target_tick": target_tick,
+		"items": items.duplicate(true),
+	})
+
+
+## Emits any scripted bursts scheduled for the current tick inside _step_6_update_events().
+func _drain_scripted_tick_bursts() -> void:
+	if _scripted_tick_bursts.is_empty():
+		return
+	var remaining: Array[Dictionary] = []
+	for b in _scripted_tick_bursts:
+		var t_tick: int = int(b.get("target_tick", 0))
+		if t_tick <= 0 or t_tick == tick:
+			var items_v: Variant = b.get("items", [])
+			if items_v is Array:
+				for it_v in (items_v as Array):
+					if it_v is Dictionary:
+						var it: Dictionary = it_v as Dictionary
+						var loc_v: Variant = it.get("loc", null)
+						if loc_v is Dictionary:
+							var ld: Dictionary = loc_v as Dictionary
+							loc_v = Vector3i(int(ld.get("x", 0)), int(ld.get("y", 0)), int(ld.get("z", world.surface_z)))
+						var r_ovr: Dictionary = it.get("routing_override", {}) if it.get("routing_override") is Dictionary else {}
+						var ents: Array = it.get("involved_entities", []) if it.get("involved_entities") is Array else []
+						add_announcement(
+							str(it.get("text", "")),
+							it.get("col_or_label", "routine"),
+							str(it.get("event_type", "")),
+							loc_v,
+							ents,
+							r_ovr
+						)
+		elif t_tick > tick:
+			remaining.append(b)
+	_scripted_tick_bursts = remaining
+
+
+## Formats a single gamelog line for an announcement record.
+static func _format_gamelog_line(a: Dictionary) -> String:
+	var loc_tag: String = " (%d,%d,Z%d)" % [int(a["x"]), int(a["y"]), int(a["z"])] if bool(a.get("has_location", false)) else ""
+	return "[T:%d | %s | %s]%s %s" % [
+		int(a.get("tick", 0)),
+		str(a.get("date_str", "")),
+		str(a.get("event_type", "SYSTEM")),
+		loc_tag,
+		str(a.get("text", "")),
+	]
+
+
+## Returns true if an announcement record is visible for display in the given mode.
+## For job cancellations carrying `cancel_reason_id`, applies the standing-order filter
+## (`none`/`some`/`most`/`all`) as a display-only gate without altering simulation behaviour.
+func is_announcement_visible_for_display(a: Dictionary, eff_mode: String = "") -> bool:
+	var m: String = game_mode if eff_mode.is_empty() else eff_mode
+	var r: Dictionary = a.get("routing", {})
+	if not (AnnouncementsConfig.should_display_for_mode(r, m) or bool(a.get("repeated_from_box", false))):
+		return false
+	if a.has("cancel_reason_id"):
+		var rid: String = str(a.get("cancel_reason_id", ""))
+		if not rid.is_empty():
+			return JobCancellationCatalogue.is_reason_visible(rid, job_cancel_filter)
+	return true
+
+
+## Returns the newest up to `max_lines` announcements permitted on the bottom announcement lines
+## for the active mode (D_D in fortress, A_D in adventurer, A_D or D_D in arena).
+## Sole-owner rules (AnnouncementPresentation.SOLE_OWNER_BOTTOM_LINE_TABLE): N=3, overlay, map_cols, newest last, displaced-only (VERIFY), per-event (no xN compression).
+## Serialise-exactly (row g): when mode_override is empty, returns the explicitly maintained/restored `bottom_announcement_lines` in saved order.
+func get_bottom_announcement_lines(max_lines: int = 3, mode_override: String = "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if max_lines <= 0:
+		return out
+	if mode_override.is_empty():
+		var start_idx: int = maxi(0, bottom_announcement_lines.size() - max_lines)
+		for i in range(start_idx, bottom_announcement_lines.size()):
+			var b: Dictionary = bottom_announcement_lines[i]
+			if b.has("cancel_reason_id"):
+				var rid: String = str(b.get("cancel_reason_id", ""))
+				if not rid.is_empty() and not JobCancellationCatalogue.is_reason_visible(rid, job_cancel_filter):
+					continue
+			out.append(b)
+		return out
+	var eff_mode: String = mode_override
+	for i in range(announcements.size() - 1, -1, -1):
+		var a: Dictionary = announcements[i]
+		if is_announcement_visible_for_display(a, eff_mode):
+			out.append(a)
+			if out.size() >= max_lines:
+				break
+	out.reverse()
+	return out
+
+
+## Surfaces a dismissed BOX/DO_MEGA announcement in both the bottom announcement lines
+## and the `a` announcements list without creating a duplicate record or re-triggering
+## a BOX modal, pause, or recenter.
+func append_dismissed_box_repeat(dismissed_rec: Dictionary) -> Dictionary:
+	var has_id: bool = dismissed_rec.has("id")
+	var target_id: int = int(dismissed_rec.get("id", -1))
+	var existing_idx: int = -1
+	if has_id:
+		for i in range(announcements.size() - 1, -1, -1):
+			if int(announcements[i].get("id", -2)) == target_id:
+				existing_idx = i
+				break
+
+	if existing_idx != -1:
+		var existing: Dictionary = announcements[existing_idx]
+		var r: Dictionary = (existing.get("routing", {}) as Dictionary).duplicate()
+		if game_mode == "adventurer":
+			r["a_display"] = true
+		else:
+			r["d_display"] = true
+		existing["routing"] = r
+		existing["repeated_from_box"] = true
+		if existing_idx != announcements.size() - 1:
+			announcements.remove_at(existing_idx)
+			announcements.append(existing)
+		_push_bottom_announcement_line(existing, true)
+		return existing
+
+	# Fallback only if the original record was evicted or never stored in announcements.
+	announcement_seq += 1
+	total_announcements_added += 1
+	var repeat_rec: Dictionary = dismissed_rec.duplicate(true)
+	repeat_rec["id"] = target_id if has_id else total_announcements_added
+	repeat_rec["seq"] = int(dismissed_rec.get("seq", announcement_seq))
+	repeat_rec["tick"] = int(dismissed_rec.get("tick", tick))
+	repeat_rec["date_str"] = str(dismissed_rec.get("date_str", get_date_string()))
+	repeat_rec["date"] = repeat_rec["date_str"]
+	repeat_rec["repeated_from_box"] = true
+	repeat_rec["routing"] = {
+		"a_display": game_mode == "adventurer",
+		"d_display": game_mode != "adventurer",
+		"pause": false,
+		"recenter": false,
+		"box": false,
+		"ucr": false,
+		"ucr_a": false,
+		"alert": false,
+	}
+	announcements.append(repeat_rec)
+	while announcements.size() > MAX_ANNOUNCEMENT_LIST:
+		announcements.remove_at(0)
+	_push_bottom_announcement_line(repeat_rec, true)
+	return repeat_rec
+
+
+## Returns all announcements permitted in the `a` announcements screen for the active mode (bounded by MAX_ANNOUNCEMENT_LIST).
+func get_log_announcements(mode_override: String = "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var eff_mode: String = game_mode if mode_override.is_empty() else mode_override
+	for a in announcements:
+		if is_announcement_visible_for_display(a, eff_mode):
+			out.append(a)
+	return out
+
+
+## Returns the full session gamelog lines (retaining all emitted entries even after old ones drop off the `a` list).
+func get_game_log_lines() -> Array[String]:
+	if not session_gamelog.is_empty():
+		return session_gamelog.duplicate()
+	var lines: Array[String] = []
+	for a in get_log_announcements():
+		lines.append(_format_gamelog_line(a))
+	return lines
+
+
+## Returns the live count of idle adult fortress citizens (classic DF 0.47.05 Idlers counter).
+func get_idle_citizen_count() -> int:
+	var count: int = 0
+	for c in creatures:
+		if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress":
+			if not bool(c.get("child", false)) and str(c.get("state", "")) == "Idle" and int(c.get("job_id", 0)) == 0:
+				count += 1
+	return count
+
+
+## Executes exactly one deterministic simulation tick in fixed order.
+## Announcements generated during phases 1..6 are staged and committed at the pinned
+## end-of-tick processing point (_step_7_commit_tick_announcements), never mid-phase.
+func step_tick() -> void:
+	# Prompt 14.10 NumericLimits: s64 tick saturates, never wraps.
+	var _prev_tick: int = tick
+	if tick < NumericLimits.INT64_MAX:
+		tick += 1
+	# Prompt 14.11: boundary consumers fire once, in published order,
+	# keyed to the tick transition; automatic calendar consumers only
+	# here (scheduled instances fire via CalendarBoundaryOwner).
+	if tick != _prev_tick and tick % TickPhaseCalendar.TICKS_PER_DAY == 0:
+		var _cb = CalendarBoundaryOwner.deserialize(calendar_boundary_state)
+		_cb.process_transition(_prev_tick, tick)
+		calendar_boundary_state = _cb.serialize()
+	for bl in bottom_announcement_lines:
+		bl["age_ticks"] = int(bl.get("age_ticks", 0)) + 1
+	_in_tick_phase = true
+	_tick_staged_announcements.clear()
+	_step_1_drain_inputs()
+	_step_2_update_creatures()
+	_step_3_update_jobs()
+	_step_4_update_fluids()
+	_step_5_update_temperature()
+	_step_6_update_events()
+	_in_tick_phase = false
+	_step_7_commit_tick_announcements()
+	evaluate_report_degradation(tick)
+
+
+## STEP 7 (Prompt 12.10): Pinned end-of-tick announcement processing point.
+## Sorts all announcements staged during this tick by deterministic (tick, seq, id)
+## generation order and commits them after all map/creature/job/fluid/temp updates complete.
+func _step_7_commit_tick_announcements() -> void:
+	last_tick_committed_announcements.clear()
+	if _tick_staged_announcements.is_empty():
+		return
+	var ordered: Array[Dictionary] = AnnouncementPresentation.sort_same_tick_announcements(_tick_staged_announcements)
+	_tick_staged_announcements.clear()
+	for rec in ordered:
+		_commit_announcement_record(rec)
+		last_tick_committed_announcements.append(rec)
+
+
+## STEP 1: Drain queued player inputs at tick boundary.
+func _step_1_drain_inputs() -> void:
+	if input_queue.is_empty():
+		return
+	var batch: Array[Dictionary] = input_queue.duplicate(true)
+	input_queue.clear()
+	for cmd in batch:
+		input_history.append({"tick": tick, "cmd": cmd})
+		_apply_input_command(cmd)
+
+
+func _apply_input_command(cmd: Dictionary) -> void:
+	var ctype: String = str(cmd.get("type", ""))
+	var x: int = int(cmd.get("x", 0))
+	var y: int = int(cmd.get("y", 0))
+	var z: int = int(cmd.get("z", world.surface_z))
+	if not world.in_bounds(x, y, z):
+		return
+
+	# Map edge rule: edge tiles block digging, construction, and shape mutation
+	var is_edge_blocked_cmd: bool = ctype in [
+		"designate_mine", "designate_channel", "designate_chop", "designate_smooth",
+		"designate_engrave", "designate_fortify",
+		"build_wall", "build_floor", "build_door", "build_workshop",
+		"build_trade_depot", "build_furniture", "build_floodgate", "build_hatch",
+		"build_bridge", "build_stairs", "build_ramp", "build_fortification",
+		"set_stockpile", "edit_shape", "edit_desig_toggle",
+	]
+	if is_edge_blocked_cmd and world.is_edge_tile(x, y):
+		add_announcement("Map edge (%d,%d,Z%d) blocks digging and construction!" % [x, y, z], CP437.LIGHT_RED)
+		return
+
+	var i: int = world.idx(x, y, z)
+	var sh: int = world.shape[i]
+	var is_rev: bool = world.is_revealed_idx(i)
+
+	# Hidden-state enforcement: only blind mining designation and clearing are permitted on unrevealed tiles.
+	# All other designations, builds, stockpiles, and Look-mode edits require the tile to be revealed.
+	if not is_rev and ctype != "designate_mine" and ctype != "designate_clear":
+		return
+
+	match ctype:
+		"designate_mine":
+			# On unrevealed tiles, accept dig designation without revealing/leaking shape;
+			# miners verify wall shape once they dig adjacent and reveal the tile.
+			if not is_rev or sh == SimWorld.SHAPE_WALL:
+				world.set_designation_flag(x, y, z, SimWorld.DF_DIG)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_ensure_job("mine", x, y, z)
+				add_announcement("Designated mining at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
+		"designate_channel":
+			if sh == SimWorld.SHAPE_FLOOR:
+				world.set_designation_flag(x, y, z, SimWorld.DF_CHANNEL)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_ensure_job("channel", x, y, z)
+				add_announcement("Designated channel at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
+		"designate_chop":
+			if GlyphTable.is_flora_tree(world.flora[i]):
+				world.set_designation_flag(x, y, z, SimWorld.DF_CHOP)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_ensure_job("chop", x, y, z)
+				add_announcement("Designated tree felling at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_GREEN)
+		"designate_smooth":
+			if (sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_WALL) and world.smoothing[i] == SimWorld.SMOOTH_ROUGH:
+				world.set_designation_flag(x, y, z, SimWorld.DF_SMOOTH)
+				_ensure_job("smooth", x, y, z)
+				add_announcement("Designated smoothing at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"designate_engrave":
+			if (sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_WALL) and world.smoothing[i] >= SimWorld.SMOOTH_SMOOTHED:
+				world.set_designation_flag(x, y, z, SimWorld.DF_ENGRAVE)
+				_ensure_job("engrave", x, y, z)
+				add_announcement("Designated engraving at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
+		"designate_fortify":
+			if sh == SimWorld.SHAPE_WALL:
+				world.set_designation_flag(x, y, z, SimWorld.DF_FORTIFY)
+				_ensure_job("fortify", x, y, z)
+				add_announcement("Designated fortification carving at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"designate_remove_construction":
+			if world.is_constructed_idx(i) or sh == SimWorld.SHAPE_WALL or sh == SimWorld.SHAPE_FORTIFICATION:
+				world.set_designation_flag(x, y, z, SimWorld.DF_REMOVE_CONSTRUCTION)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_ensure_job("mine", x, y, z)
+				add_announcement("Designated construction removal at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_RED)
+		"designate_clear":
+			world.clear_all_designations(x, y, z)
+			_cancel_jobs_at(x, y, z)
+		"build_wall":
+			if sh == SimWorld.SHAPE_FLOOR and not GlyphTable.is_flora_tree(world.flora[i]):
+				_ensure_job("build_wall", x, y, z)
+				add_announcement("Queued stone wall at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_floor":
+			if sh == SimWorld.SHAPE_OPEN_SPACE or sh == SimWorld.SHAPE_FLOOR:
+				_ensure_job("build_floor", x, y, z)
+				add_announcement("Queued stone floor at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_door":
+			if sh == SimWorld.SHAPE_FLOOR and world.get_buildings_at(x, y, z).is_empty():
+				_ensure_job("build_door", x, y, z)
+				add_announcement("Queued door at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_floodgate":
+			if sh == SimWorld.SHAPE_FLOOR and world.get_buildings_at(x, y, z).is_empty():
+				_ensure_job("build_floodgate", x, y, z)
+				add_announcement("Queued floodgate at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_hatch":
+			if (sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_STAIRS_DOWN or sh == SimWorld.SHAPE_STAIRS_UPDOWN) and world.get_buildings_at(x, y, z).is_empty():
+				_ensure_job("build_hatch", x, y, z)
+				add_announcement("Queued hatch cover at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_workshop":
+			var wtype: String = str(cmd.get("workshop_type", "mason"))
+			if not GlyphTable.WORKSHOP_PATTERNS.has(wtype):
+				wtype = "mason"
+			var wmat: int = int(cmd.get("material", SimWorld.M_STONE_BRICK))
+			var wname: String = str(GlyphTable.WORKSHOP_PATTERNS[wtype].get("name", "Workshop"))
+			if can_place_footprint(x, y, z, 3, 3):
+				_ensure_job("build_workshop", x, y, z, {"workshop_type": wtype, "material": wmat})
+				add_announcement("Queued %s at (%d,%d,Z%d)." % [wname, x, y, z], CP437.LIGHT_CYAN)
+			else:
+				add_announcement("Cannot place %s at (%d,%d,Z%d): 3x3 area blocked." % [wname, x, y, z], CP437.LIGHT_RED)
+		"build_trade_depot":
+			if can_place_footprint(x, y, z, 5, 5):
+				_ensure_job("build_trade_depot", x, y, z)
+				add_announcement("Queued Trade Depot (5x5) at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
+			else:
+				add_announcement("Cannot place Trade Depot at (%d,%d,Z%d): 5x5 area blocked." % [x, y, z], CP437.LIGHT_RED)
+		"build_furniture":
+			var fkind: String = str(cmd.get("furniture_kind", "bed"))
+			if not GlyphTable.FURNITURE_TABLE.has(fkind):
+				fkind = "bed"
+			var fmat: int = int(cmd.get("material", -1))
+			var fname: String = str(GlyphTable.FURNITURE_TABLE[fkind].get("name", fkind.capitalize()))
+			if can_place_footprint(x, y, z, 1, 1):
+				_ensure_job("build_furniture", x, y, z, {"furniture_kind": fkind, "material": fmat})
+				add_announcement("Queued %s at (%d,%d,Z%d)." % [fname, x, y, z], CP437.LIGHT_CYAN)
+			else:
+				add_announcement("Cannot place %s at (%d,%d,Z%d): tile blocked." % [fname, x, y, z], CP437.LIGHT_RED)
+		"build_bridge":
+			if sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_OPEN_SPACE:
+				_ensure_job("build_bridge", x, y, z)
+				add_announcement("Queued bridge at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_stairs":
+			if sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_WALL:
+				_ensure_job("build_stairs", x, y, z)
+				add_announcement("Queued up/down stairs at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_ramp":
+			if sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_WALL:
+				_ensure_job("build_ramp", x, y, z)
+				add_announcement("Queued stone ramp at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"build_fortification":
+			if sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_WALL:
+				_ensure_job("build_fortification", x, y, z)
+				add_announcement("Queued fortification at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
+		"set_stockpile":
+			var kind: int = int(cmd.get("kind", SimWorld.S_NONE))
+			if sh == SimWorld.SHAPE_FLOOR and not GlyphTable.is_flora_tree(world.flora[i]):
+				world.set_stockpile(x, y, z, kind)
+				if kind != SimWorld.S_NONE:
+					add_announcement("Marked %s stockpile at (%d,%d,Z%d)." % [SimWorld.STOCK_NAMES[kind], x, y, z], CP437.LIGHT_MAGENTA)
+		# --- Live tile edit commands (from k Look/Inspect mode) ---
+		"edit_traffic":
+			var cur_tc: int = world.traffic_cost[i]
+			var next_tc: int = SimWorld.TRAFFIC_NORMAL
+			if cur_tc <= SimWorld.TRAFFIC_HIGH:
+				next_tc = SimWorld.TRAFFIC_NORMAL
+			elif cur_tc <= SimWorld.TRAFFIC_NORMAL:
+				next_tc = SimWorld.TRAFFIC_LOW
+			elif cur_tc <= SimWorld.TRAFFIC_LOW:
+				next_tc = SimWorld.TRAFFIC_RESTRICTED
+			else:
+				next_tc = SimWorld.TRAFFIC_HIGH
+			world.set_traffic_cost(x, y, z, next_tc)
+			add_announcement("Tile (%d,%d,Z%d) traffic -> %s (cost %d). Repath dirty." % [x, y, z, SimWorld.format_traffic_label(next_tc), next_tc], CP437.YELLOW)
+		"edit_fluid":
+			var ft: int = world.fluid_type[i]
+			var fd: int = world.fluid_depth[i]
+			if ft == SimWorld.F_NONE:
+				world.set_fluid(x, y, z, SimWorld.F_WATER, 3)
+				fluid_queue.append(i)
+			elif ft == SimWorld.F_WATER and fd < 6:
+				world.set_fluid(x, y, z, SimWorld.F_WATER, 6)
+				fluid_queue.append(i)
+			elif ft == SimWorld.F_WATER:
+				world.set_fluid(x, y, z, SimWorld.F_MAGMA, 4)
+				world.set_temperature(x, y, z, PathCostTemperature.MAGMA)
+				fluid_queue.append(i)
+				temp_queue.append(i)
+			else:
+				world.set_fluid(x, y, z, SimWorld.F_NONE, 0)
+			add_announcement("Tile (%d,%d,Z%d) fluid -> %s %d/7." % [x, y, z, SimWorld.FLUID_NAMES[world.fluid_type[i]], world.fluid_depth[i]], CP437.LIGHT_BLUE)
+		"edit_contaminant":
+			var conts: Array = world.get_contaminants_at(x, y, z)
+			if conts.is_empty():
+				world.add_contaminant(x, y, z, "mud", 2, CP437.BROWN)
+				add_announcement("Tile (%d,%d,Z%d) contaminant -> Mud(2)." % [x, y, z], CP437.BROWN)
+			elif str(conts[0]["type"]) == "mud":
+				world.clear_contaminants(x, y, z)
+				world.add_contaminant(x, y, z, "blood", 3, CP437.RED)
+				add_announcement("Tile (%d,%d,Z%d) contaminant -> Blood(3)." % [x, y, z], CP437.LIGHT_RED)
+			elif str(conts[0]["type"]) == "blood":
+				world.clear_contaminants(x, y, z)
+				world.add_contaminant(x, y, z, "ash", 2, CP437.DARK_GREY)
+				add_announcement("Tile (%d,%d,Z%d) contaminant -> Ash(2)." % [x, y, z], CP437.LIGHT_GREY)
+			else:
+				world.clear_contaminants(x, y, z)
+				add_announcement("Tile (%d,%d,Z%d) contaminants cleared." % [x, y, z], CP437.LIGHT_GREEN)
+		"edit_shape":
+			var next_sh: int = (sh + 1) % SimWorld.SHAPE_NAMES.size()
+			world.set_shape(x, y, z, next_sh)
+			if next_sh == SimWorld.SHAPE_OPEN_SPACE:
+				world.set_material(x, y, z, SimWorld.M_AIR)
+			elif world.material[i] == SimWorld.M_AIR:
+				world.set_material(x, y, z, SimWorld.M_GRANITE)
+			world.set_explored(x, y, z, true)
+			add_announcement("Tile (%d,%d,Z%d) shape -> %s." % [x, y, z, SimWorld.SHAPE_NAMES[next_sh]], CP437.LIGHT_CYAN)
+		"edit_smooth":
+			var cur_sm: int = world.smoothing[i]
+			if cur_sm == SimWorld.SMOOTH_ROUGH:
+				world.set_smoothing(x, y, z, SimWorld.SMOOTH_SMOOTHED)
+				add_announcement("Tile (%d,%d,Z%d) surface -> Smoothed." % [x, y, z], CP437.WHITE)
+			elif cur_sm == SimWorld.SMOOTH_SMOOTHED:
+				var subject: String = ENGRAVING_SUBJECTS[(x + y + z) % ENGRAVING_SUBJECTS.size()]
+				world.set_smoothing(x, y, z, SimWorld.SMOOTH_ENGRAVED, 4, subject)
+				add_announcement("Tile (%d,%d,Z%d) surface -> Engraved." % [x, y, z], CP437.YELLOW)
+			else:
+				world.set_smoothing(x, y, z, SimWorld.SMOOTH_ROUGH)
+				add_announcement("Tile (%d,%d,Z%d) surface -> Rough." % [x, y, z], CP437.LIGHT_GREY)
+		"edit_desig_toggle":
+			if world.designation[i] != SimWorld.DF_NONE:
+				world.clear_all_designations(x, y, z)
+				_cancel_jobs_at(x, y, z)
+				add_announcement("Tile (%d,%d,Z%d) designations cleared." % [x, y, z], CP437.LIGHT_GREY)
+			elif sh == SimWorld.SHAPE_WALL:
+				world.set_designation_flag(x, y, z, SimWorld.DF_DIG)
+				_ensure_job("mine", x, y, z)
+				add_announcement("Tile (%d,%d,Z%d) designation -> Dig." % [x, y, z], CP437.YELLOW)
+			else:
+				world.set_designation_flag(x, y, z, SimWorld.DF_SMOOTH)
+				_ensure_job("smooth", x, y, z)
+				add_announcement("Tile (%d,%d,Z%d) designation -> Smooth." % [x, y, z], CP437.YELLOW)
+		"edit_light_outside":
+			var out: bool = world.is_outside(x, y, z)
+			var lit: bool = world.is_lit(x, y, z)
+			if out and lit:
+				world.set_outside(x, y, z, false)
+				world.set_lit(x, y, z, true)
+			elif not out and lit:
+				world.set_outside(x, y, z, false)
+				world.set_lit(x, y, z, false)
+			else:
+				world.set_outside(x, y, z, true)
+				world.set_lit(x, y, z, true)
+			add_announcement("Tile (%d,%d,Z%d) flags -> %s | %s." % [
+				x, y, z,
+				"Outside" if world.is_outside(x, y, z) else "Inside",
+				"Lit" if world.is_lit(x, y, z) else "Dark",
+			], CP437.YELLOW)
+		"clear_flora":
+			var x1: int = int(cmd.get("x1", x))
+			var y1: int = int(cmd.get("y1", y))
+			var cleared_n: int = world.clear_flora_patch(x, y, x1, y1, z)
+			add_announcement("Cleared %d flora tile(s) at (%d,%d..%d,%d,Z%d)." % [cleared_n, x, y, x1, y1, z], CP437.LIGHT_GREEN)
+
+
+func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) -> void:
+	for j in jobs:
+		if not bool(j["done"]) and int(j["x"]) == x and int(j["y"]) == y and int(j["z"]) == z and str(j["type"]) == jtype:
+			return
+	var j: Dictionary = {
+		"id": next_job_id,
+		"type": jtype,
+		"x": x,
+		"y": y,
+		"z": z,
+		"assigned_id": 0,
+		"progress": 0,
+		"required": 6 if jtype in ["mine", "chop", "engrave"] else 5,
+		"done": false,
+	}
+	for k in extra.keys():
+		j[k] = extra[k]
+	jobs.append(j)
+	next_job_id += 1
+
+
+func _cancel_jobs_at(x: int, y: int, z: int) -> void:
+	for j in jobs:
+		if int(j["x"]) == x and int(j["y"]) == y and int(j["z"]) == z:
+			j["done"] = true
+			var cid: int = int(j["assigned_id"])
+			if cid > 0:
+				var c: Dictionary = get_creature_by_id(cid)
+				if not c.is_empty():
+					c["job_id"] = 0
+					c["state"] = "Idle"
+					c["path"] = []
+
+
+func _find_job(jid: int) -> Dictionary:
+	for j in jobs:
+		if int(j["id"]) == jid:
+			return j
+	return {}
+
+
+func get_active_jobs() -> Array[Dictionary]:
+	var active: Array[Dictionary] = []
+	for j in jobs:
+		if not bool(j.get("done", false)):
+			active.append(j)
+	return active
+
+
+func cancel_job_by_id(jid: int, reason: String = "") -> bool:
+	for idx in range(jobs.size()):
+		var j: Dictionary = jobs[idx]
+		if int(j["id"]) == jid:
+			var jx: int = int(j["x"])
+			var jy: int = int(j["y"])
+			var jz: int = int(j["z"])
+			var jtype: String = str(j["type"])
+			var cid: int = int(j["assigned_id"])
+			var ents: Array = [_make_entity_ref(jid, "%s job #%d" % [jtype, jid], "job")]
+			if cid > 0:
+				var c: Dictionary = get_creature_by_id(cid)
+				if not c.is_empty():
+					ents.append(_make_entity_ref(cid, str(c["name"]), "creature"))
+					c["job_id"] = 0
+					c["state"] = "Idle"
+					c["path"] = []
+			if jtype in ["mine", "channel", "chop", "smooth", "engrave", "fortify", "remove_construction"]:
+				world.clear_all_designations(jx, jy, jz)
+			jobs.remove_at(idx)
+			var msg: String = "Cancelled %s job #%d%s at (%d,%d,Z%d)." % [
+				jtype,
+				jid,
+				(" (%s)" % reason) if not reason.is_empty() else "",
+				jx,
+				jy,
+				jz,
+			]
+			add_announcement(msg, "job_cancel", "JOB_CANCEL", Vector3i(jx, jy, jz), ents)
+			return true
+	return false
+
+
+# --- Prompt 12.5: Full 25-Reason Job Cancellation Taxonomy, Filter & Backoff ---
+
+func set_job_cancel_filter(filter_name: String) -> String:
+	job_cancel_filter = JobCancellationCatalogue.normalize_filter(filter_name)
+	return job_cancel_filter
+
+
+func cycle_job_cancel_filter() -> String:
+	job_cancel_filter = JobCancellationCatalogue.next_filter(job_cancel_filter)
+	return job_cancel_filter
+
+
+func set_forbidden_area(x: int, y: int, z: int, forbidden: bool) -> void:
+	if world == null or not world.in_bounds(x, y, z):
+		return
+	var ti: int = world.idx(x, y, z)
+	if forbidden:
+		forbidden_area_tiles[ti] = true
+	else:
+		forbidden_area_tiles.erase(ti)
+
+
+func is_forbidden_area(x: int, y: int, z: int) -> bool:
+	if world == null or not world.in_bounds(x, y, z):
+		return false
+	return forbidden_area_tiles.has(world.idx(x, y, z))
+
+
+func set_item_forbidden(item_id: int, forbidden: bool) -> bool:
+	var it: Dictionary = get_item_by_id(item_id)
+	if it.is_empty():
+		return false
+	it["forbidden"] = forbidden
+	return true
+
+
+func destroy_item(item_id: int) -> bool:
+	var it: Dictionary = get_item_by_id(item_id)
+	if it.is_empty():
+		return false
+	destroyed_items_log[item_id] = str(it.get("name", "item"))
+	var carrier_id: int = int(it.get("carried_by", 0))
+	if carrier_id > 0:
+		var carrier: Dictionary = get_creature_by_id(carrier_id)
+		if not carrier.is_empty() and int(carrier.get("carrying_item_id", 0)) == item_id:
+			carrier["carrying_item_id"] = 0
+	else:
+		world.remove_item_occupant(int(it["x"]), int(it["y"]), int(it["z"]), item_id)
+	items_by_id.erase(item_id)
+	for i in range(items.size() - 1, -1, -1):
+		if int(items[i].get("id", 0)) == item_id:
+			items.remove_at(i)
+			break
+	return true
+
+
+func lose_item(item_id: int) -> bool:
+	var it: Dictionary = get_item_by_id(item_id)
+	if it.is_empty():
+		return false
+	var carrier_id: int = int(it.get("carried_by", 0))
+	if carrier_id > 0:
+		var carrier: Dictionary = get_creature_by_id(carrier_id)
+		if not carrier.is_empty() and int(carrier.get("carrying_item_id", 0)) == item_id:
+			carrier["carrying_item_id"] = 0
+	else:
+		world.remove_item_occupant(int(it["x"]), int(it["y"]), int(it["z"]), item_id)
+	items_by_id.erase(item_id)
+	for i in range(items.size() - 1, -1, -1):
+		if int(items[i].get("id", 0)) == item_id:
+			items.remove_at(i)
+			break
+	return true
+
+
+func misplace_item(item_id: int, nx: int, ny: int, nz: int) -> bool:
+	var it: Dictionary = get_item_by_id(item_id)
+	if it.is_empty() or not world.in_bounds(nx, ny, nz):
+		return false
+	var carrier_id: int = int(it.get("carried_by", 0))
+	if carrier_id > 0:
+		var carrier: Dictionary = get_creature_by_id(carrier_id)
+		if not carrier.is_empty() and int(carrier.get("carrying_item_id", 0)) == item_id:
+			carrier["carrying_item_id"] = 0
+		it["carried_by"] = 0
+	else:
+		world.remove_item_occupant(int(it["x"]), int(it["y"]), int(it["z"]), item_id)
+	it["x"] = nx
+	it["y"] = ny
+	it["z"] = nz
+	it["misplaced"] = true
+	world.add_item_occupant(nx, ny, nz, item_id)
+	return true
+
+
+func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
+	var j: Dictionary = {
+		"id": next_job_id,
+		"type": jtype,
+		"x": x,
+		"y": y,
+		"z": z,
+		"assigned_id": 0,
+		"progress": 0,
+		"required": 6 if jtype in ["mine", "chop", "engrave"] else 5,
+		"done": false,
+		"repeat": false,
+		"suspended": false,
+		"retry_after_tick": 0,
+		"cancel_count": 0,
+	}
+	for k in extra.keys():
+		j[k] = extra[k]
+	jobs.append(j)
+	next_job_id += 1
+	return j
+
+
+func resume_suspended_job(job_id: int) -> bool:
+	var j: Dictionary = _find_job(job_id)
+	if j.is_empty():
+		return false
+	j["suspended"] = false
+	j["retry_after_tick"] = 0
+	var bid: int = int(j.get("building_id", 0))
+	if bid > 0 and buildings_by_id.has(bid):
+		resume_construction(buildings_by_id[bid])
+	return true
+
+
+func _is_tile_dangerous(x: int, y: int, z: int) -> bool:
+	if world == null or not world.in_bounds(x, y, z):
+		return false
+	var ti: int = world.idx(x, y, z)
+	var has_bridge: bool = world.has_building_kind_at(x, y, z, "bridge", buildings_by_id)
+	if world.fluid_type[ti] == SimWorld.F_MAGMA and world.fluid_depth[ti] > 0 and not has_bridge:
+		return true
+	if world.fluid_type[ti] == SimWorld.F_WATER and world.fluid_depth[ti] >= 6 and not has_bridge:
+		return true
+	if world.temperature[ti] >= PathCostTemperature.MAGMA_ADJACENT:
+		return true
+	return false
+
+
+func _is_site_submerged(x: int, y: int, z: int) -> bool:
+	if world == null or not world.in_bounds(x, y, z):
+		return false
+	var ti: int = world.idx(x, y, z)
+	return world.fluid_type[ti] != SimWorld.F_NONE and world.fluid_depth[ti] >= 4
+
+
+func _has_passable_adjacent_tile(x: int, y: int, z: int) -> bool:
+	for d in DIRS_4:
+		var nx: int = x + d.x
+		var ny: int = y + d.y
+		if world.is_passable(nx, ny, z, buildings_by_id):
+			return true
+	return false
+
+
+func _find_nearby_hostile(c: Dictionary, max_dist: int = 10) -> Dictionary:
+	if str(c.get("faction", "")) != "fortress":
+		return {}
+	if bool(c.get("military", false)):
+		return {}
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var my_id: int = int(c["id"])
+	for other in creatures:
+		if int(other["id"]) == my_id:
+			continue
+		if int(other["z"]) != cz:
+			continue
+		var is_hostile: bool = bool(other.get("hostile", false)) or str(other.get("faction", "")) == "invader"
+		if not is_hostile:
+			continue
+		var dist: int = abs(int(other["x"]) - cx) + abs(int(other["y"]) - cy)
+		if dist <= max_dist:
+			return other
+	return {}
+
+
+func _find_site_blocker(job: Dictionary, builder_id: int = 0) -> Dictionary:
+	var jx: int = int(job["x"])
+	var jy: int = int(job["y"])
+	var jz: int = int(job["z"])
+	var jtype: String = str(job.get("type", ""))
+	var fw: int = 1
+	var fh: int = 1
+	if jtype == "build_workshop":
+		fw = 3
+		fh = 3
+	elif jtype == "build_trade_depot":
+		fw = 5
+		fh = 5
+	var req_item_id: int = int(job.get("item_id", 0))
+	for dy in range(fh):
+		for dx in range(fw):
+			var tx: int = jx + dx
+			var ty: int = jy + dy
+			if not world.in_bounds(tx, ty, jz):
+				continue
+			var occ_creatures: Array = world.get_creatures_at(tx, ty, jz)
+			for cid_v in occ_creatures:
+				var cid_i: int = int(cid_v)
+				if cid_i == builder_id:
+					continue
+				var cr: Dictionary = get_creature_by_id(cid_i)
+				if not cr.is_empty():
+					return {"kind": "creature", "id": cid_i, "name": str(cr.get("name", cr.get("species", "creature")))}
+			var occ_items: Array = world.get_items_at(tx, ty, jz)
+			for iid_v in occ_items:
+				var iid_i: int = int(iid_v)
+				if iid_i == req_item_id:
+					continue
+				var it: Dictionary = get_item_by_id(iid_i)
+				if not it.is_empty() and int(it.get("carried_by", 0)) == 0:
+					return {"kind": "item", "id": iid_i, "name": str(it.get("name", "item"))}
+	return {}
+
+
+func _is_item_economic_stone(it: Dictionary) -> bool:
+	if bool(it.get("economic", false)):
+		return true
+	var mat: int = int(it.get("material", -1))
+	return mat in [
+		SimWorld.M_LIMESTONE, SimWorld.M_KIMBERLITE, SimWorld.M_BAUXITE,
+		SimWorld.M_COAL, SimWorld.M_LIGNITE, SimWorld.M_IRON_ORE, SimWorld.M_GOLD_ORE,
+	]
+
+
+func _can_dwarf_reach_tile(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: bool) -> bool:
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	if cz == tz:
+		var md: int = abs(tx - cx) + abs(ty - cy)
+		if md == 0 or (adjacent_ok and md <= 1):
+			return true
+	var p: Array = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok)
+	return not p.is_empty()
+
+
+## Evaluates all 25 distinct job cancellation triggers honestly in priority order.
+## Returns {} if no blocker is hit, or {"reason_id": String, "ctx": Dictionary, "remove_job": bool}.
+func _evaluate_job_blockers(c: Dictionary, job: Dictionary) -> Dictionary:
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var jx: int = int(job["x"])
+	var jy: int = int(job["y"])
+	var jz: int = int(job["z"])
+	var jtype: String = str(job.get("type", ""))
+
+	# 1) IN_CUSTODY
+	if bool(c.get("in_custody", false)):
+		return {"reason_id": "IN_CUSTODY", "ctx": {}, "remove_job": false}
+
+	# 2) TOO_INJURED
+	if int(c.get("hp", 100)) <= 30 or bool(c.get("injured", false)):
+		return {"reason_id": "TOO_INJURED", "ctx": {}, "remove_job": false}
+
+	# 3) INTERRUPTED_BY_CREATURE (civilian sees hostile and flees)
+	var hostile: Dictionary = _find_nearby_hostile(c, 10)
+	if not hostile.is_empty():
+		var hname: String = str(hostile.get("name", str(hostile.get("species", "Goblin")).capitalize()))
+		return {"reason_id": "INTERRUPTED_BY_CREATURE", "ctx": {"creature": hname}, "remove_job": false}
+
+	# 4) SEEKING_INFANT
+	if bool(c.get("seeking_infant", false)):
+		return {"reason_id": "SEEKING_INFANT", "ctx": {}, "remove_job": false}
+
+	# 5) HUNTING_VERMIN (starving dwarf abandons work to catch vermin)
+	if int(c.get("hunger", 0)) >= 90 and int(resources.get("food", 0)) <= 0:
+		return {"reason_id": "HUNTING_VERMIN", "ctx": {}, "remove_job": false}
+
+	# 6) DANGEROUS_CREATURE (tasked with handling a dangerous/hostile creature)
+	var tcid: int = int(job.get("target_creature_id", 0))
+	if tcid > 0:
+		var tc: Dictionary = get_creature_by_id(tcid)
+		if not tc.is_empty() and (bool(tc.get("dangerous", false)) or bool(tc.get("hostile", false))):
+			var tcname: String = str(tc.get("name", str(tc.get("species", "Beast")).capitalize()))
+			return {"reason_id": "DANGEROUS_CREATURE", "ctx": {"creature": tcname}, "remove_job": false}
+
+	# 7) EQUIPMENT_MISMATCH (lacks required tool/equipment)
+	var req_tool: String = str(job.get("required_tool", "")).strip_edges()
+	if bool(c.get("equipment_mismatch", false)):
+		return {"reason_id": "EQUIPMENT_MISMATCH", "ctx": {}, "remove_job": false}
+	if not req_tool.is_empty():
+		var eq_list: Array = c.get("equipment", [])
+		if not eq_list.has(req_tool):
+			return {"reason_id": "EQUIPMENT_MISMATCH", "ctx": {}, "remove_job": false}
+
+	# 8) INAPPROPRIATE_BUILDING
+	var bid: int = int(job.get("building_id", 0))
+	var req_bkind: String = str(job.get("required_building_kind", "")).strip_edges()
+	if bid > 0:
+		if not buildings_by_id.has(bid):
+			return {"reason_id": "INAPPROPRIATE_BUILDING", "ctx": {}, "remove_job": not bool(job.get("repeat", false))}
+		var bld: Dictionary = buildings_by_id[bid]
+		if bool(bld.get("deconstructed", false)) or (bool(job.get("requires_power", false)) and not bool(bld.get("powered", true))):
+			return {"reason_id": "INAPPROPRIATE_BUILDING", "ctx": {}, "remove_job": false}
+		if not req_bkind.is_empty() and str(bld.get("kind", "")) != req_bkind and str(bld.get("workshop_type", "")) != req_bkind:
+			return {"reason_id": "INAPPROPRIATE_BUILDING", "ctx": {}, "remove_job": false}
+	elif not req_bkind.is_empty():
+		return {"reason_id": "INAPPROPRIATE_BUILDING", "ctx": {}, "remove_job": false}
+
+	# 9) INAPPROPRIATE_DIG_SQUARE (distinct from damp/warm stone designation cancels)
+	if jtype in ["mine", "channel", "dig_up_stair", "fortify"]:
+		if world.is_edge_tile(jx, jy):
+			return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
+		if world.is_revealed(jx, jy, jz):
+			var jsh: int = world.shape[world.idx(jx, jy, jz)]
+			if (jtype == "mine" or jtype == "fortify" or jtype == "dig_up_stair") and jsh != SimWorld.SHAPE_WALL:
+				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
+			if jtype == "channel" and jsh != SimWorld.SHAPE_FLOOR:
+				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
+
+	# 10) SITE_SUBMERGED & 11) ITEM_BLOCKING_SITE / CREATURE_OCCUPYING_SITE (constructions / buildings)
+	if jtype.begins_with("build_") or jtype == "construct_building":
+		if _is_site_submerged(jx, jy, jz):
+			return {"reason_id": "SITE_SUBMERGED", "ctx": {}, "remove_job": false}
+		var blocker: Dictionary = _find_site_blocker(job, int(c["id"]))
+		if not blocker.is_empty():
+			var bkind: String = str(blocker.get("kind", "item"))
+			var block_rid: String = "CREATURE_OCCUPYING_SITE" if bkind == "creature" else "ITEM_BLOCKING_SITE"
+			return {"reason_id": block_rid, "ctx": {"blocker": str(blocker["name"])}, "remove_job": false}
+
+	# 12) Claimed/specific job item checks: ITEM_DESTROYED, ITEM_LOST, ITEM_MISPLACED, FORBIDDEN_ITEM, ITEM_INACCESSIBLE, DROPOFF_INACCESSIBLE
+	var item_id: int = int(job.get("item_id", 0))
+	if item_id > 0:
+		var fallback_item_name: String = str(job.get("item_name", "item"))
+		if destroyed_items_log.has(item_id):
+			return {"reason_id": "ITEM_DESTROYED", "ctx": {"item": str(destroyed_items_log[item_id])}, "remove_job": not bool(job.get("repeat", false))}
+		var it: Dictionary = get_item_by_id(item_id)
+		if it.is_empty():
+			return {"reason_id": "ITEM_LOST", "ctx": {"item": fallback_item_name}, "remove_job": not bool(job.get("repeat", false))}
+		var iname: String = str(it.get("name", fallback_item_name))
+		var carrying_id: int = int(c.get("carrying_item_id", 0))
+		if carrying_id != item_id:
+			var other_carrier: int = int(it.get("carried_by", 0))
+			var misplaced_flag: bool = bool(it.get("misplaced", false))
+			var exp_pos: Variant = job.get("expected_item_pos", null)
+			if misplaced_flag or (other_carrier > 0 and other_carrier != int(c["id"])):
+				return {"reason_id": "ITEM_MISPLACED", "ctx": {"item": iname}, "remove_job": false}
+			if exp_pos is Array and (exp_pos as Array).size() >= 3:
+				var ep: Array = exp_pos as Array
+				if int(it["x"]) != int(ep[0]) or int(it["y"]) != int(ep[1]) or int(it["z"]) != int(ep[2]):
+					return {"reason_id": "ITEM_MISPLACED", "ctx": {"item": iname}, "remove_job": false}
+			if bool(it.get("forbidden", false)):
+				return {"reason_id": "FORBIDDEN_ITEM", "ctx": {"item": iname}, "remove_job": false}
+			var ix: int = int(it["x"])
+			var iy: int = int(it["y"])
+			var iz: int = int(it["z"])
+			if is_forbidden_area(ix, iy, iz):
+				return {"reason_id": "FORBIDDEN_AREA", "ctx": {}, "remove_job": false}
+			if _is_tile_dangerous(ix, iy, iz):
+				return {"reason_id": "DANGEROUS_TERRAIN", "ctx": {}, "remove_job": false}
+			if not _can_dwarf_reach_tile(c, ix, iy, iz, true):
+				return {"reason_id": "ITEM_INACCESSIBLE", "ctx": {"item": iname}, "remove_job": false}
+		else:
+			if is_forbidden_area(jx, jy, jz):
+				return {"reason_id": "FORBIDDEN_AREA", "ctx": {}, "remove_job": false}
+			if _is_tile_dangerous(jx, jy, jz):
+				return {"reason_id": "DANGEROUS_TERRAIN", "ctx": {}, "remove_job": false}
+			if not _can_dwarf_reach_tile(c, jx, jy, jz, false):
+				return {"reason_id": "DROPOFF_INACCESSIBLE", "ctx": {}, "remove_job": false}
+
+	# 12b) Prompt 12.13 Ordered Needs-X input check (if job supplies explicit available_inputs)
+	if job.has("available_inputs") and job["available_inputs"] is Dictionary:
+		var nx_miss: Dictionary = JobCancellationCatalogue.evaluate_needs_x_first_missing(jtype, job["available_inputs"] as Dictionary)
+		if not nx_miss.is_empty():
+			return {
+				"reason_id": str(nx_miss.get("reason_id", "NEEDS_SPECIFIC_ITEM")),
+				"ctx": nx_miss.get("ctx", {}),
+				"remove_job": false,
+			}
+
+	# 13) Required input item search: NEEDS_IMPROVABLE_ITEM, NEEDS_SHARPENABLE_ITEM, NEEDS_NON_ECONOMIC_ITEM, NEEDS_SPECIFIC_ITEM, FORBIDDEN_ITEM, ITEM_INACCESSIBLE
+	var req_kind: String = str(job.get("required_item_kind", "")).strip_edges()
+	var req_variant: String = str(job.get("required_item_variant", "")).strip_edges().to_lower()
+	if not req_kind.is_empty() or not req_variant.is_empty():
+		var matched_all: Array[Dictionary] = []
+		var matched_unforbidden: Array[Dictionary] = []
+		var matched_reachable: Array[Dictionary] = []
+		for it_cand in items:
+			if int(it_cand.get("carried_by", 0)) != 0 and int(it_cand.get("carried_by", 0)) != int(c["id"]):
+				continue
+			var kind_ok: bool = req_kind.is_empty() or str(it_cand.get("kind", "")) == req_kind
+			var it_tags: Variant = it_cand.get("tags", null)
+			if not kind_ok and it_tags is Array:
+				kind_ok = (it_tags as Array).has(req_kind)
+			if not kind_ok:
+				continue
+			if req_variant == "improvable" and not bool(it_cand.get("improvable", false)):
+				continue
+			if req_variant == "sharpenable" and not bool(it_cand.get("sharpenable", false)):
+				continue
+			if req_variant == "non_economic" and _is_item_economic_stone(it_cand):
+				continue
+			matched_all.append(it_cand)
+			if not bool(it_cand.get("forbidden", false)):
+				matched_unforbidden.append(it_cand)
+				if _can_dwarf_reach_tile(c, int(it_cand["x"]), int(it_cand["y"]), int(it_cand["z"]), true):
+					matched_reachable.append(it_cand)
+		if matched_all.is_empty():
+			var req_lbl: String = str(job.get("required_item_label", req_kind)).strip_edges()
+			if req_variant == "improvable":
+				return {"reason_id": "NEEDS_IMPROVABLE_ITEM", "ctx": {"item": req_lbl}, "remove_job": false}
+			if req_variant == "sharpenable":
+				return {"reason_id": "NEEDS_SHARPENABLE_ITEM", "ctx": {"item": req_lbl}, "remove_job": false}
+			if req_variant == "non_economic":
+				return {"reason_id": "NEEDS_NON_ECONOMIC_ITEM", "ctx": {"item": req_lbl}, "remove_job": false}
+			return {"reason_id": "NEEDS_SPECIFIC_ITEM", "ctx": {"item": req_lbl if not req_lbl.is_empty() else "required item"}, "remove_job": false}
+		if matched_unforbidden.is_empty():
+			return {"reason_id": "FORBIDDEN_ITEM", "ctx": {"item": str(matched_all[0].get("name", "item"))}, "remove_job": false}
+		if matched_reachable.is_empty():
+			return {"reason_id": "ITEM_INACCESSIBLE", "ctx": {"item": str(matched_unforbidden[0].get("name", "item"))}, "remove_job": false}
+
+	# 14) Target site forbidden area, dangerous terrain, or no path
+	if jtype != "haul":
+		if is_forbidden_area(jx, jy, jz):
+			return {"reason_id": "FORBIDDEN_AREA", "ctx": {}, "remove_job": false}
+		if _is_tile_dangerous(jx, jy, jz):
+			return {"reason_id": "DANGEROUS_TERRAIN", "ctx": {}, "remove_job": false}
+		var at_site: bool = (cz == jz and (abs(jx - cx) + abs(jy - cy)) <= 1)
+		if not at_site:
+			if not _has_passable_adjacent_tile(jx, jy, jz) and not world.is_passable(jx, jy, jz, buildings_by_id):
+				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
+			var test_path: Array = find_path(cx, cy, cz, jx, jy, jz, true)
+			if test_path.is_empty() and (cz != jz or (abs(jx - cx) + abs(jy - cy)) <= 28):
+				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
+			for step in test_path:
+				var sx: int = int(step[0])
+				var sy: int = int(step[1])
+				var sz: int = int(step[2])
+				if is_forbidden_area(sx, sy, sz):
+					return {"reason_id": "FORBIDDEN_AREA", "ctx": {}, "remove_job": false}
+				if _is_tile_dangerous(sx, sy, sz):
+					return {"reason_id": "DANGEROUS_TERRAIN", "ctx": {}, "remove_job": false}
+
+	return {}
+
+
+## Cancels a job with an exact 25-catalogue reason, releases claimed/carried items where the
+## dwarf stands, returns the job to the pool with retry backoff (or suspends furniture placement /
+## building construction with conditional follow-up notice behind VRF_12_13_SUSPENSION_NOTICE),
+## and emits the faithful exact-format announcement without deduplication.
+func cancel_job_with_reason(
+	c: Dictionary,
+	job: Dictionary,
+	reason_id: String,
+	ctx: Dictionary = {},
+	remove_job: bool = false
+) -> Dictionary:
+	var rid: String = JobCancellationCatalogue.resolve_reason_id(reason_id)
+	if not JobCancellationCatalogue.has_reason(rid):
+		rid = "NO_PATH"
+	var dname: String = str(c.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var jname: String = JobCancellationCatalogue.get_job_display_name(job)
+	var line: String = JobCancellationCatalogue.format_cancellation_line(dname, dprof, jname, rid, ctx)
+
+	var cx: int = int(c.get("x", int(job.get("x", 0))))
+	var cy: int = int(c.get("y", int(job.get("y", 0))))
+	var cz: int = int(c.get("z", int(job.get("z", world.surface_z))))
+
+	# Release carried or claimed items cleanly where the dwarf stands
+	if int(c.get("carrying_item_id", 0)) > 0:
+		drop_item(c, cx, cy, cz)
+	var claimed_iid: int = int(job.get("claimed_item_id", 0))
+	if claimed_iid > 0:
+		var cit: Dictionary = get_item_by_id(claimed_iid)
+		if not cit.is_empty() and int(cit.get("claimed_by_job_id", 0)) == int(job.get("id", 0)):
+			cit["claimed_by_job_id"] = 0
+		job["claimed_item_id"] = 0
+
+	# Unassign dwarf cleanly
+	c["job_id"] = 0
+	c["path"] = []
+	if rid == "INTERRUPTED_BY_CREATURE":
+		c["state"] = "Fleeing"
+		c["move_cd"] = 1
+	elif rid == "HUNTING_VERMIN":
+		c["state"] = "Hunting Vermin"
+		c["move_cd"] = 2
+	else:
+		c["state"] = "Idle"
+		c["move_cd"] = 2
+
+	# Update job pool state: backoff, conditional suspension ONLY for furniture placement / building construction
+	var was_suspended: bool = bool(job.get("suspended", false))
+	var susp_class: String = JobCancellationCatalogue.get_suspension_trigger_class(job)
+	var cadence_map: Dictionary = JobCancellationCatalogue.SAFE_DEFAULT_VRF_12_13_RETRY_CADENCE["blocked_job_retry_cadence_ticks"]
+	var backoff_ticks: int = int(cadence_map.get("default", JobCancellationCatalogue.RETRY_BACKOFF_TICKS))
+	if str(job.get("type", "")).to_lower() == "plant_seeds" and rid == "NEEDS_SPECIFIC_ITEM":
+		backoff_ticks = int(JobCancellationCatalogue.SAFE_DEFAULT_VRF_12_13_RETRY_CADENCE["planting_no_seed_refire_ticks"])
+
+	job["assigned_id"] = 0
+	job["progress"] = 0
+	job["cancel_count"] = int(job.get("cancel_count", 0)) + 1
+	job["last_cancel_reason"] = rid
+	job["last_cancel_tick"] = tick
+	job["retry_after_tick"] = tick + backoff_ticks
+
+	var emit_suspension_notice: bool = false
+	if not susp_class.is_empty() and rid in ["ITEM_BLOCKING_SITE", "CREATURE_OCCUPYING_SITE", "SITE_SUBMERGED"]:
+		job["suspended"] = true
+		job["retry_after_tick"] = 0
+		var bid: int = int(job.get("building_id", 0))
+		if bid > 0 and buildings_by_id.has(bid):
+			buildings_by_id[bid]["suspended"] = true
+		if not was_suspended and bool(JobCancellationCatalogue.SAFE_DEFAULT_VRF_12_13_SUSPENSION_NOTICE["emit_in_safe_default"]):
+			emit_suspension_notice = true
+	elif remove_job and not bool(job.get("repeat", false)):
+		job["done"] = true
+
+	total_job_cancellations += 1
+
+	var jx: int = int(job.get("x", cx))
+	var jy: int = int(job.get("y", cy))
+	var jz: int = int(job.get("z", cz))
+	var ents: Array = [
+		_make_entity_ref(int(c.get("id", 0)), dname, "creature"),
+		_make_entity_ref(int(job.get("id", 0)), jname, "job"),
+	]
+	var rec: Dictionary = add_announcement(line, CP437.YELLOW, "JOB_CANCEL_GENERIC", Vector3i(jx, jy, jz), ents)
+	rec["cancel_reason_id"] = rid
+	rec["cancel_visible"] = JobCancellationCatalogue.is_reason_visible(rid, job_cancel_filter)
+	rec["suspension_trigger_class"] = susp_class
+
+	# Conditional suspension follow-up notice: ONLY for furniture_placement or building_construction,
+	# immediately after the cancellation line, once per suspension (VERIFY: VRF_12_13_SUSPENSION_NOTICE).
+	if emit_suspension_notice:
+		var susp_line: String = JobCancellationCatalogue.get_suspension_followup_text(susp_class)
+		var susp_rec: Dictionary = add_announcement(susp_line, CP437.YELLOW, "CONSTRUCTION_SUSPENDED", Vector3i(jx, jy, jz), ents)
+		susp_rec["suspension_trigger_class"] = susp_class
+		susp_rec["verify_register_id"] = "VRF_12_13_SUSPENSION_NOTICE"
+		rec["suspension_followup"] = susp_rec
+
+	return rec
+
+
+# --- Authoritative Deterministic A* Pathfinder ---
+
+## Binary heap for find_path open list. Keys encode (f_score << 32) | idx,
+## so heap order is exactly the old linear-scan selection order:
+## lowest f, ties broken by lowest tile index. Lazy deletion: improved
+## nodes push a new entry; stale entries (f != current f_score) are
+## skipped on pop. Expansion order and returned path are unchanged.
+static func _astar_heap_push(heap: Array[int], key: int) -> void:
+	heap.append(key)
+	var i: int = heap.size() - 1
+	while i > 0:
+		var parent: int = (i - 1) >> 1
+		if heap[parent] <= heap[i]:
+			break
+		var tmp: int = heap[parent]
+		heap[parent] = heap[i]
+		heap[i] = tmp
+		i = parent
+
+
+static func _astar_heap_pop(heap: Array[int]) -> int:
+	var top: int = heap[0]
+	var last: int = heap[heap.size() - 1]
+	heap.remove_at(heap.size() - 1)
+	if not heap.is_empty():
+		heap[0] = last
+		var i: int = 0
+		while true:
+			var left: int = i * 2 + 1
+			var right: int = left + 1
+			var smallest: int = i
+			if left < heap.size() and heap[left] < heap[smallest]:
+				smallest = left
+			if right < heap.size() and heap[right] < heap[smallest]:
+				smallest = right
+			if smallest == i:
+				break
+			var tmp: int = heap[smallest]
+			heap[smallest] = heap[i]
+			heap[i] = tmp
+			i = smallest
+	return top
+
+
+## Memoised GlyphTable flora passability (FLORA_TABLE is const, so this
+## never invalidates). find_path consults it per neighbour tile.
+static var _flora_passable_memo: Dictionary = {}
+
+## Reusable A* scratch buffers, generation-stamped so a search never
+## clears or reallocates them. stamp == gen: visited; stamp == -gen:
+## closed; anything else: unvisited this search. find_path is never
+## re-entered, so sharing buffers across calls is safe.
+static var _astar_g: PackedInt32Array = PackedInt32Array()
+static var _astar_f: PackedInt32Array = PackedInt32Array()
+static var _astar_came: PackedInt32Array = PackedInt32Array()
+static var _astar_stamp: PackedInt32Array = PackedInt32Array()
+static var _astar_gen: int = 0
+
+
+## A* with binary-heap open list and inlined passability/move-cost.
+## Semantics are exactly SimWorld.is_passable / get_move_cost /
+## can_move_between_z (require_revealed=true) and the old linear-scan
+## selection order (lowest f, tie lowest idx); neighbour generation
+## order is DIRS_4 then dz -1/+1. Only the per-neighbour GDScript
+## function-call overhead is removed: a failing 260-node search was
+## ~5ms, and stuck edge visitors re-ran one every other tick.
+func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool = false, max_nodes: int = 260) -> Array:
+	if sx == tx and sy == ty and sz == tz:
+		return []
+	if adjacent_ok and sz == tz and (abs(sx - tx) + abs(sy - ty)) <= 1:
+		return []
+
+	var w: int = world.width
+	var h: int = world.height
+	var depth: int = world.depth
+	var wh: int = w * h
+	var shape_a: PackedByteArray = world.shape
+	var flora_a: PackedByteArray = world.flora
+	var fluid_type_a: PackedByteArray = world.fluid_type
+	var fluid_depth_a: PackedByteArray = world.fluid_depth
+	var tile_flags_a: PackedByteArray = world.tile_flags
+	var traffic_a: PackedInt32Array = world.traffic_cost
+	var tile_buildings_d: Dictionary = world.tile_buildings
+	var tile_contaminants_d: Dictionary = world.tile_contaminants
+	var buildings_d: Dictionary = buildings_by_id
+	var has_buildings: bool = not buildings_d.is_empty()
+	var flora_memo: Dictionary = _flora_passable_memo
+
+	var start_idx: int = (sz * h + sy) * w + sx
+	var goal_idx: int = (tz * h + ty) * w + tx
+
+	var n_tiles: int = wh * depth
+	if _astar_stamp.size() != n_tiles:
+		_astar_g.resize(n_tiles)
+		_astar_f.resize(n_tiles)
+		_astar_came.resize(n_tiles)
+		_astar_stamp.resize(n_tiles)
+		_astar_stamp.fill(0)
+		_astar_gen = 0
+	_astar_gen += 1
+	if _astar_gen >= 2000000000:
+		_astar_stamp.fill(0)
+		_astar_gen = 1
+	var gen: int = _astar_gen
+	var g_a: PackedInt32Array = _astar_g
+	var f_a: PackedInt32Array = _astar_f
+	var came_a: PackedInt32Array = _astar_came
+	var stamp_a: PackedInt32Array = _astar_stamp
+	if start_idx < 0 or start_idx >= n_tiles:
+		return []
+	g_a[start_idx] = 0
+	f_a[start_idx] = (abs(tx - sx) + abs(ty - sy) + abs(tz - sz) * 6) * 2
+	came_a[start_idx] = -1
+	stamp_a[start_idx] = gen
+	var heap: Array[int] = []
+	_astar_heap_push(heap, (f_a[start_idx] << 32) | start_idx)
+
+	var expanded: int = 0
+	var best_reached: int = -1
+
+	while not heap.is_empty() and expanded < max_nodes:
+		var key: int = _astar_heap_pop(heap)
+		var cur: int = key & 0xFFFFFFFF
+		if stamp_a[cur] == -gen or (key >> 32) != f_a[cur]:
+			continue
+		stamp_a[cur] = -gen
+		expanded += 1
+
+		var cz: int = cur / wh
+		var rem: int = cur % wh
+		var cy: int = rem / w
+		var cx: int = rem % w
+		if cur == goal_idx or (adjacent_ok and cz == tz and (abs(cx - tx) + abs(cy - ty)) <= 1):
+			best_reached = cur
+			break
+		if cz >= depth:
+			continue
+
+		var cur_g: int = g_a[cur]
+
+		# DIRS_4 order: (1,0), (-1,0), (0,1), (0,-1)
+		for dir_i in range(4):
+			var nx: int = cx
+			var ny: int = cy
+			if dir_i == 0:
+				nx += 1
+			elif dir_i == 1:
+				nx -= 1
+			elif dir_i == 2:
+				ny += 1
+			else:
+				ny -= 1
+			if nx < 0 or nx >= w or ny < 0 or ny >= h:
+				continue
+			var ni: int = cur + (nx - cx) + (ny - cy) * w
+			if stamp_a[ni] == -gen:
+				continue
+			# Inline is_passable(nx, ny, cz, buildings_by_id, true)
+			if (tile_flags_a[ni] & SimWorld.FLAG_REVEALED) == 0:
+				continue
+			var has_bridge: bool = false
+			if has_buildings:
+				var bids: Array = tile_buildings_d.get(ni, [])
+				var blocked: bool = false
+				for bid in bids:
+					var b: Variant = buildings_d.get(int(bid))
+					if b is Dictionary:
+						if str(b["kind"]) == "bridge":
+							has_bridge = true
+						if not GlyphTable.is_building_tile_passable(b, nx - int(b.get("x", nx)), ny - int(b.get("y", ny))):
+							blocked = true
+				if blocked:
+					continue
+			var sh: int = shape_a[ni]
+			if sh == SimWorld.SHAPE_WALL or sh == SimWorld.SHAPE_FORTIFICATION:
+				continue
+			if sh == SimWorld.SHAPE_OPEN_SPACE and not has_bridge:
+				continue
+			var flora_id: int = flora_a[ni]
+			var flora_ok: Variant = flora_memo.get(flora_id)
+			if flora_ok == null:
+				flora_ok = GlyphTable.is_flora_passable(flora_id)
+				flora_memo[flora_id] = flora_ok
+			if not flora_ok:
+				continue
+			var ft: int = fluid_type_a[ni]
+			var fd: int = fluid_depth_a[ni]
+			if ft == SimWorld.F_MAGMA and fd >= 1 and not has_bridge:
+				continue
+			if ft == SimWorld.F_WATER and fd >= 5 and not has_bridge:
+				continue
+			# Inline get_move_cost(nx, ny, cz)
+			var step_cost: int = traffic_a[ni]
+			if step_cost < 1:
+				step_cost = 1
+			if ft == SimWorld.F_WATER and fd > 0:
+				step_cost += fd
+			if tile_contaminants_d.has(ni):
+				for cont in tile_contaminants_d[ni]:
+					step_cost += 2 if str(cont["type"]) == "mud" else 1
+			var tent_g: int = cur_g + step_cost
+			if stamp_a[ni] != gen or tent_g < g_a[ni]:
+				came_a[ni] = cur
+				g_a[ni] = tent_g
+				stamp_a[ni] = gen
+				var nf: int = tent_g + (abs(tx - nx) + abs(ty - ny) + abs(tz - cz) * 6) * 2
+				f_a[ni] = nf
+				_astar_heap_push(heap, (nf << 32) | ni)
+
+		for dz in [-1, 1]:
+			var nz: int = cz + dz
+			if nz < 0 or nz >= depth:
+				continue
+			var ni: int = cur + dz * wh
+			if stamp_a[ni] == -gen:
+				continue
+			# Inline can_move_between_z(cx, cy, cz, nz, buildings_by_id, true)
+			if (tile_flags_a[cur] & SimWorld.FLAG_REVEALED) == 0 or (tile_flags_a[ni] & SimWorld.FLAG_REVEALED) == 0:
+				continue
+			var has_bridge: bool = false
+			if has_buildings:
+				var bids: Array = tile_buildings_d.get(ni, [])
+				var blocked: bool = false
+				for bid in bids:
+					var b: Variant = buildings_d.get(int(bid))
+					if b is Dictionary:
+						if str(b["kind"]) == "bridge":
+							has_bridge = true
+						if not GlyphTable.is_building_tile_passable(b, cx - int(b.get("x", cx)), cy - int(b.get("y", cy))):
+							blocked = true
+				if blocked:
+					continue
+			var sh_to: int = shape_a[ni]
+			if sh_to == SimWorld.SHAPE_WALL or sh_to == SimWorld.SHAPE_FORTIFICATION:
+				continue
+			if sh_to == SimWorld.SHAPE_OPEN_SPACE and not has_bridge:
+				continue
+			var flora_id: int = flora_a[ni]
+			var flora_ok: Variant = flora_memo.get(flora_id)
+			if flora_ok == null:
+				flora_ok = GlyphTable.is_flora_passable(flora_id)
+				flora_memo[flora_id] = flora_ok
+			if not flora_ok:
+				continue
+			var ft: int = fluid_type_a[ni]
+			var fd: int = fluid_depth_a[ni]
+			if ft == SimWorld.F_MAGMA and fd >= 1 and not has_bridge:
+				continue
+			if ft == SimWorld.F_WATER and fd >= 5 and not has_bridge:
+				continue
+			var sh_from: int = shape_a[cur]
+			if dz > 0:
+				var from_ok: bool = (sh_from == SimWorld.SHAPE_STAIRS_UP or sh_from == SimWorld.SHAPE_STAIRS_UPDOWN or sh_from == SimWorld.SHAPE_RAMP)
+				var to_ok: bool = (sh_to == SimWorld.SHAPE_STAIRS_DOWN or sh_to == SimWorld.SHAPE_STAIRS_UPDOWN or sh_from == SimWorld.SHAPE_RAMP)
+				if not (from_ok and to_ok):
+					continue
+			else:
+				if not (sh_to == SimWorld.SHAPE_RAMP and sh_from == SimWorld.SHAPE_FLOOR):
+					var from_ok: bool = (sh_from == SimWorld.SHAPE_STAIRS_DOWN or sh_from == SimWorld.SHAPE_STAIRS_UPDOWN)
+					var to_ok: bool = (sh_to == SimWorld.SHAPE_STAIRS_UP or sh_to == SimWorld.SHAPE_STAIRS_UPDOWN or sh_to == SimWorld.SHAPE_RAMP)
+					if not (from_ok and to_ok):
+						continue
+			# Inline get_move_cost(cx, cy, nz) + 2
+			var step_cost: int = traffic_a[ni]
+			if step_cost < 1:
+				step_cost = 1
+			if ft == SimWorld.F_WATER and fd > 0:
+				step_cost += fd
+			if tile_contaminants_d.has(ni):
+				for cont in tile_contaminants_d[ni]:
+					step_cost += 2 if str(cont["type"]) == "mud" else 1
+			step_cost += 2
+			var tent_g: int = cur_g + step_cost
+			if stamp_a[ni] != gen or tent_g < g_a[ni]:
+				came_a[ni] = cur
+				g_a[ni] = tent_g
+				stamp_a[ni] = gen
+				var nf: int = tent_g + (abs(tx - cx) + abs(ty - cy) + abs(tz - nz) * 6) * 2
+				f_a[ni] = nf
+				_astar_heap_push(heap, (nf << 32) | ni)
+
+	if best_reached == -1:
+		return []
+
+	var rev_path: Array = []
+	var node: int = best_reached
+	while node != start_idx:
+		var nz2: int = node / wh
+		var rem2: int = node % wh
+		rev_path.append([rem2 % w, rem2 / w, nz2])
+		if came_a[node] == -1:
+			break
+		node = came_a[node]
+	rev_path.reverse()
+	return rev_path
+
+
+## Deterministic long-range steering step for crossing large 192x192+ maps smoothly.
+func _greedy_step_toward(c: Dictionary, tx: int, ty: int, tz: int) -> void:
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var best_nx: int = cx
+	var best_ny: int = cy
+	var best_score: int = 999999
+	for d in DIRS_4:
+		var nx: int = cx + d.x
+		var ny: int = cy + d.y
+		if not world.is_passable(nx, ny, cz, buildings_by_id):
+			continue
+		var dist: int = abs(tx - nx) + abs(ty - ny)
+		var score: int = dist * 4 + world.get_move_cost(nx, ny, cz)
+		if score < best_score:
+			best_score = score
+			best_nx = nx
+			best_ny = ny
+	if best_nx != cx or best_ny != cy:
+		_set_creature_pos(c, best_nx, best_ny, cz)
+	elif cz != tz:
+		var step_z: int = cz + (1 if tz > cz else -1)
+		if world.can_move_between_z(cx, cy, cz, step_z, buildings_by_id):
+			_set_creature_pos(c, cx, cy, step_z)
+
+
+## STEP 2: Update creatures in deterministic ID order.
+func _step_2_update_creatures() -> void:
+	var cids: Array[int] = []
+	for c in creatures:
+		cids.append(int(c["id"]))
+
+	for cid in cids:
+		var c: Dictionary = get_creature_by_id(cid)
+		if c.is_empty():
+			continue
+
+		# Environmental hazard check (magma or extreme heat -> damage -> death)
+		var cx0: int = int(c["x"])
+		var cy0: int = int(c["y"])
+		var cz0: int = int(c["z"])
+		var ti0: int = world.idx(cx0, cy0, cz0)
+		var has_bridge0: bool = world.has_building_kind_at(cx0, cy0, cz0, "bridge", buildings_by_id)
+		if (world.fluid_type[ti0] == SimWorld.F_MAGMA and world.fluid_depth[ti0] > 0 and not has_bridge0) or world.temperature[ti0] >= PathCostTemperature.MAGMA_ADJACENT:
+			c["hp"] = int(c["hp"]) - 50
+			if int(c["hp"]) <= 0:
+				kill_creature(cid, "immolated by magma")
+				continue
+
+		var ai_mode: String = str(c.get("ai_mode", "worker"))
+		if ai_mode != "worker":
+			_step_edge_visitor_ai(c)
+			continue
+
+		# Periodic hunger / energy updates for fortress dwarves
+		if tick % 25 == 0:
+			c["hunger"] = mini(100, int(c["hunger"]) + 1)
+			if int(c["hunger"]) >= 70 and int(resources["food"]) > 0:
+				resources["food"] = int(resources["food"]) - 1
+				c["hunger"] = maxi(0, int(c["hunger"]) - 45)
+				c["mood"] = mini(100, int(c["mood"]) + 4)
+		if tick % 30 == 0:
+			if str(c["state"]) == "Resting":
+				c["energy"] = mini(100, int(c["energy"]) + 12)
+				if int(c["energy"]) >= 90:
+					c["state"] = "Idle"
+			else:
+				c["energy"] = maxi(0, int(c["energy"]) - 1)
+				if int(c["energy"]) <= 15 and int(c["job_id"]) == 0:
+					c["state"] = "Resting"
+
+		if str(c["state"]) == "Resting":
+			continue
+
+		# Strange Mood 4-step progression:
+		#   1) STRANGE_MOOD (entered) -> 2) MOOD_BUILDING_CLAIMED (claimed) ->
+		#   3) ARTIFACT_BEGUN (begun) -> 4) MADE_ARTIFACT (completed) or failure outcome
+		var smood: String = str(c.get("strange_mood", ""))
+		if not smood.is_empty():
+			var mtimer: int = int(c.get("mood_timer", 0)) - 1
+			c["mood_timer"] = mtimer
+			c["state"] = "%s Mood (%s)" % [smood.capitalize(), str(c.get("mood_stage", "entered"))]
+			if mtimer <= 0:
+				advance_strange_mood_stage(c)
+			continue
+
+		var cd: int = int(c["move_cd"])
+		if cd > 0:
+			c["move_cd"] = cd - 1
+			continue
+
+		# Check active job
+		var jid: int = int(c["job_id"])
+		if jid > 0:
+			var job: Dictionary = _find_job(jid)
+			if job.is_empty() or bool(job["done"]):
+				c["job_id"] = 0
+				c["state"] = "Idle"
+				c["path"] = []
+			else:
+				_creature_step_job(c, job)
+				continue
+
+		# Try to claim an unassigned job
+		var claimed: Dictionary = _pick_job_for_creature(c)
+		if not claimed.is_empty():
+			claimed["assigned_id"] = int(c["id"])
+			c["job_id"] = int(claimed["id"])
+			c["state"] = "Job: %s" % str(claimed["type"])
+			c["path"] = []
+			_creature_step_job(c, claimed)
+			continue
+
+		# Idle deterministic wander (respects passability and traffic cost)
+		c["state"] = "Idle"
+		c["move_cd"] = rng_creatures.next_int(3, 7)
+		if rng_creatures.next_chance(65):
+			var cx: int = int(c["x"])
+			var cy: int = int(c["y"])
+			var cz: int = int(c["z"])
+			if rng_creatures.next_chance(25):
+				var try_z: int = cz - 1 if (cz > world.z_stone_max and rng_creatures.next_chance(50)) else mini(world.surface_z, cz + 1)
+				if try_z != cz and world.can_move_between_z(cx, cy, cz, try_z, buildings_by_id):
+					_set_creature_pos(c, cx, cy, try_z)
+					continue
+			var best_nx: int = cx
+			var best_ny: int = cy
+			var start_dir: int = rng_creatures.next_int(0, 3)
+			var best_w: int = 9999
+			for k in range(4):
+				var d: Vector2i = DIRS_4[(start_dir + k) % 4]
+				var nx: int = cx + d.x
+				var ny: int = cy + d.y
+				if not world.is_passable(nx, ny, cz, buildings_by_id):
+					continue
+				if abs(nx - world.camp_x) > 22 or abs(ny - world.camp_y) > 18:
+					continue
+				var mc: int = world.get_move_cost(nx, ny, cz)
+				if mc < best_w:
+					best_w = mc
+					best_nx = nx
+					best_ny = ny
+					if mc <= SimWorld.TRAFFIC_NORMAL:
+						break
+			if best_nx != cx or best_ny != cy:
+				_set_creature_pos(c, best_nx, best_ny, cz)
+
+
+## Edge-entering and edge-leaving AI for migrants, caravans, wildlife, and invaders.
+func _step_edge_visitor_ai(c: Dictionary) -> void:
+	var cd: int = int(c["move_cd"])
+	if cd > 0:
+		c["move_cd"] = cd - 1
+		return
+
+	var ai_mode: String = str(c.get("ai_mode", "wildlife_roam"))
+	if ai_mode == "gallery_static":
+		c["move_cd"] = 60
+		return
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+
+	if ai_mode == "livestock":
+		c["state"] = "Grazing"
+		c["move_cd"] = rng_creatures.next_int(5, 11)
+		var dir_idx: int = rng_creatures.next_int(0, DIRS_4.size() - 1)
+		var d: Vector2i = DIRS_4[dir_idx]
+		var nx: int = cx + d.x
+		var ny: int = cy + d.y
+		if abs(nx - world.camp_x) <= 9 and abs(ny - world.camp_y) <= 9 and world.is_passable(nx, ny, cz, buildings_by_id):
+			_set_creature_pos(c, nx, ny, cz)
+		return
+
+	if ai_mode == "patrol_demo":
+		c["state"] = str(c.get("patrol_state", "Pathing Demo"))
+		var waypoints: Array = c.get("patrol_waypoints", [])
+		if waypoints.is_empty():
+			c["move_cd"] = 2
+			return
+		var wp_idx: int = int(c.get("patrol_index", 0)) % waypoints.size()
+		var wp: Array = waypoints[wp_idx]
+		var tx: int = int(wp[0])
+		var ty: int = int(wp[1])
+		var tz: int = int(wp[2])
+		if cx == tx and cy == ty and cz == tz:
+			wp_idx = (wp_idx + 1) % waypoints.size()
+			c["patrol_index"] = wp_idx
+			c["path"] = []
+			wp = waypoints[wp_idx]
+			tx = int(wp[0])
+			ty = int(wp[1])
+			tz = int(wp[2])
+		_follow_path_toward(c, tx, ty, tz, false)
+		c["move_cd"] = int(c.get("patrol_move_cd", 2))
+		return
+
+	if ai_mode == "migrant_enter":
+		c["state"] = "Arriving"
+		if abs(cx - world.camp_x) + abs(cy - world.camp_y) <= 8:
+			c["ai_mode"] = "worker"
+			c["state"] = "Idle"
+			return
+		_follow_path_toward(c, world.camp_x, world.camp_y, world.surface_z, false)
+		c["move_cd"] = 1
+		return
+
+	if ai_mode == "visit_and_leave":
+		c["state"] = "Caravan"
+		var civ_n: String = str(c.get("civ_name", "the Mountainhomes"))
+		var depot_state: String = str(c.get("depot_state", "accessible"))
+		var target_pos: Vector3i = _get_trade_depot_pos()
+		var c_ents: Array = [_make_entity_ref(int(c["id"]), str(c["name"]), "creature")]
+		if depot_state == "no_depot":
+			# Distinct no_depot state: cannot unload without a Trade Depot; depart without MERCHANTS_UNLOADING
+			var wait_t: int = int(c.get("no_depot_wait_ticks", 4)) - 1
+			c["no_depot_wait_ticks"] = wait_t
+			if wait_t <= 0:
+				emit_catalogue_announcement("CARAVAN_LEAVING_SOON", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
+				var ex_nd: Vector3i = _pick_passable_edge_tile(rng_creatures, world.surface_z)
+				c["exit_target"] = [ex_nd.x, ex_nd.y, ex_nd.z]
+				c["ai_mode"] = "leaving"
+				c["state"] = "Departing"
+				c["move_cd"] = 2
+			else:
+				c["move_cd"] = 1
+			return
+		if bool(c.get("unloaded", false)):
+			# Already arrived & unloaded at Trade Depot; wait out trading stay before CARAVAN_LEAVING_SOON
+			c["state"] = "Trading"
+			var stay_t: int = int(c.get("trade_stay_ticks", 0)) - 1
+			c["trade_stay_ticks"] = stay_t
+			if stay_t <= 0:
+				emit_catalogue_announcement("CARAVAN_LEAVING_SOON", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
+				var ex: Vector3i = _pick_passable_edge_tile(rng_creatures, world.surface_z)
+				c["exit_target"] = [ex.x, ex.y, ex.z]
+				c["ai_mode"] = "leaving"
+				c["state"] = "Departing"
+				c["move_cd"] = 2
+			else:
+				c["move_cd"] = 1
+			return
+		if abs(cx - target_pos.x) + abs(cy - target_pos.y) <= 6:
+			# Distinct depot_arrival moment: merchants (or pack animals if wagons bypassed) reach depot & unload
+			resources["food"] = int(resources["food"]) + 8
+			resources["drink"] = int(resources["drink"]) + 8
+			resources["wood"] = int(resources["wood"]) + 6
+			c["unloaded"] = true
+			c["trade_stay_ticks"] = int(AnnouncementFamilies.SAFE_DEFAULT_VRF_12_12_CARAVAN_LIFECYCLE.get("trade_stay_ticks", 12))
+			c["state"] = "Unloading"
+			emit_catalogue_announcement("MERCHANTS_UNLOADING", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
+			c["move_cd"] = 1
+			return
+		_follow_path_toward(c, target_pos.x, target_pos.y, target_pos.z, false)
+		c["move_cd"] = 1
+		return
+
+	if ai_mode == "wildlife_roam":
+		c["state"] = "Roaming"
+		var stay: int = int(c.get("stay_ticks", 80)) - 1
+		c["stay_ticks"] = stay
+		if stay <= 0:
+			var ex: Vector3i = _pick_passable_edge_tile(rng_creatures, cz)
+			c["exit_target"] = [ex.x, ex.y, ex.z]
+			c["ai_mode"] = "leaving"
+			c["state"] = "Leaving"
+			c["move_cd"] = 1
+			return
+		# Step inward from edge or roam randomly
+		var start_dir: int = rng_creatures.next_int(0, 3)
+		for k in range(4):
+			var d: Vector2i = DIRS_4[(start_dir + k) % 4]
+			var nx: int = cx + d.x
+			var ny: int = cy + d.y
+			if world.is_passable(nx, ny, cz, buildings_by_id) and not world.is_edge_tile(nx, ny):
+				_set_creature_pos(c, nx, ny, cz)
+				break
+		c["move_cd"] = rng_creatures.next_int(2, 4)
+		return
+
+	if ai_mode == "invader_raid":
+		c["state"] = "Raiding"
+		var stay: int = int(c.get("stay_ticks", 100)) - 1
+		c["stay_ticks"] = stay
+		if stay <= 0:
+			var ex: Vector3i = _pick_passable_edge_tile(rng_creatures, cz)
+			c["exit_target"] = [ex.x, ex.y, ex.z]
+			c["ai_mode"] = "leaving"
+			c["state"] = "Retreating"
+			c["move_cd"] = 1
+			return
+		var dist_camp: int = abs(cx - world.camp_x) + abs(cy - world.camp_y)
+		if dist_camp > 14:
+			_follow_path_toward(c, world.camp_x, world.camp_y, world.surface_z, false)
+		else:
+			var start_dir: int = rng_creatures.next_int(0, 3)
+			for k in range(4):
+				var d: Vector2i = DIRS_4[(start_dir + k) % 4]
+				if world.is_passable(cx + d.x, cy + d.y, cz, buildings_by_id):
+					_set_creature_pos(c, cx + d.x, cy + d.y, cz)
+					break
+		c["move_cd"] = 2
+		return
+
+	if ai_mode == "leaving":
+		_step_leaving(c, cx, cy, cz)
+
+
+## Nearest passable tile on one map side (0=N,1=S,2=W,3=E) to (cx,cy).
+func _nearest_passable_edge_tile(side: int, cx: int, cy: int, cz: int) -> Vector3i:
+	var best := Vector3i(-1, -1, cz)
+	var best_d := 999999
+	var n: int = world.width if side < 2 else world.height
+	for i in range(n):
+		var ex: int = i if side < 2 else (0 if side == 2 else world.width - 1)
+		var ey: int = (0 if side == 0 else world.height - 1) if side < 2 else i
+		if not world.is_passable(ex, ey, cz, buildings_by_id):
+			continue
+		var d: int = absi(ex - cx) + absi(ey - cy)
+		if d < best_d:
+			best_d = d
+			best = Vector3i(ex, ey, cz)
+	return best
+
+
+## Leaving movement. Real DF leavers path to a map edge and depart on
+## crossing it; a genuinely sealed creature stays on-map (no teleport).
+## The old route used greedy steering beyond 28 tiles (local-minimum
+## traps) and re-ran a failing 260-node A* every other tick forever.
+## Now: cached A* path to the chosen exit, then nearest exit on each
+## other side, then a cached failure with exponential backoff
+## (15/30/60/120 ticks) invalidated immediately by path_revision
+## changes (door opened, wall dug, bridge lowered...).
+func _step_leaving(c: Dictionary, cx: int, cy: int, cz: int) -> void:
+	if world.is_edge_tile(cx, cy):
+		_depart_creature_at_edge(c)
+		return
+	c["move_cd"] = 1
+	var path: Array = c.get("path", [])
+	if not path.is_empty():
+		var nxt: Array = path[0]
+		if world.is_passable(int(nxt[0]), int(nxt[1]), int(nxt[2]), buildings_by_id):
+			path.pop_front()
+			c["path"] = path
+			_set_creature_pos(c, int(nxt[0]), int(nxt[1]), int(nxt[2]))
+			if world.is_edge_tile(int(c["x"]), int(c["y"])):
+				_depart_creature_at_edge(c)
+			return
+		c["path"] = []
+	# Failure cache: wait out the backoff unless the world changed.
+	if tick < int(c.get("exit_retry_tick", 0)) \
+			and int(c.get("exit_fail_rev", -1)) == world.path_revision:
+		return
+	var candidates: Array[Vector3i] = []
+	var target: Array = c.get("exit_target", [])
+	if target.size() >= 3:
+		candidates.append(Vector3i(int(target[0]), int(target[1]), int(target[2])))
+	var sides: Array = []
+	for side in range(4):
+		var e: Vector3i = _nearest_passable_edge_tile(side, cx, cy, cz)
+		if e.x >= 0 and not candidates.has(e):
+			sides.append([absi(e.x - cx) + absi(e.y - cy), side, e])
+	sides.sort_custom(func(a, b): return int(a[0]) < int(b[0]) or (int(a[0]) == int(b[0]) and int(a[1]) < int(b[1])))
+	for entry in sides:
+		candidates.append(entry[2])
+	if candidates.is_empty():
+		var ex: Vector3i = _pick_passable_edge_tile(rng_creatures, cz)
+		candidates.append(ex)
+	for cand in candidates:
+		var found: Array = find_path(cx, cy, cz, cand.x, cand.y, cand.z, false, 4096)
+		repath_count += 1
+		if found.is_empty():
+			continue
+		c["exit_target"] = [cand.x, cand.y, cand.z]
+		c["exit_fail_count"] = 0
+		c["exit_retry_tick"] = 0
+		c["path_rev"] = world.path_revision
+		var step: Array = found.pop_front()
+		c["path"] = found
+		_set_creature_pos(c, int(step[0]), int(step[1]), int(step[2]))
+		if world.is_edge_tile(int(c["x"]), int(c["y"])):
+			_depart_creature_at_edge(c)
+		return
+	var fails: int = int(c.get("exit_fail_count", 0)) + 1
+	c["exit_fail_count"] = fails
+	c["exit_fail_rev"] = world.path_revision
+	c["exit_retry_tick"] = tick + mini(120, 15 << mini(fails - 1, 3))
+	c["path"] = []
+
+
+func _has_revealed_passable_neighbor(x: int, y: int, z: int) -> bool:
+	for d in DIRS_4:
+		var nx: int = x + d.x
+		var ny: int = y + d.y
+		if world.is_passable(nx, ny, z, buildings_by_id, true):
+			return true
+	return false
+
+
+func _pick_job_for_creature(c: Dictionary) -> Dictionary:
+	var best: Dictionary = {}
+	var best_score: int = 999999
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var prof: String = str(c["profession"])
+	for j in jobs:
+		if bool(j["done"]) or int(j["assigned_id"]) != 0:
+			continue
+		# Observable retry backoff: do not thrash a blocked job every tick
+		if tick < int(j.get("retry_after_tick", 0)):
+			continue
+		# Suspended constructions stay suspended until unblocked or manually resumed
+		if bool(j.get("suspended", false)):
+			if str(j.get("type", "")).begins_with("build_") and _find_site_blocker(j, 0).is_empty():
+				j["suspended"] = false
+				var sbid: int = int(j.get("building_id", 0))
+				if sbid > 0 and buildings_by_id.has(sbid):
+					resume_construction(buildings_by_id[sbid])
+			else:
+				continue
+		var jx: int = int(j["x"])
+		var jy: int = int(j["y"])
+		var jz: int = int(j["z"])
+		var jtype: String = str(j["type"])
+		# Creature vision / hidden-state enforcement:
+		# Creatures only claim jobs on revealed tiles (or mine targets with a revealed passable neighbor).
+		if jtype == "mine":
+			if not world.is_revealed(jx, jy, jz) and not _has_revealed_passable_neighbor(jx, jy, jz):
+				continue
+		elif jtype == "haul":
+			if not world.is_revealed(jx, jy, jz):
+				continue
+			var it_id: int = int(j.get("item_id", 0))
+			var it: Dictionary = get_item_by_id(it_id)
+			if not it.is_empty() and not world.is_revealed(int(it["x"]), int(it["y"]), int(it["z"])):
+				continue
+		else:
+			if not world.is_revealed(jx, jy, jz):
+				continue
+		var dist: int = abs(jx - cx) + abs(jy - cy) + abs(jz - cz) * 12
+		if (jtype == "mine" or jtype == "channel") and prof == "Miner":
+			dist -= 8
+		elif jtype == "chop" and prof == "Woodcutter":
+			dist -= 8
+		elif (jtype.begins_with("build_") or jtype in ["smooth", "engrave", "fortify"]) and (prof == "Mason" or prof == "Carpenter"):
+			dist -= 6
+		if dist < best_score:
+			best_score = dist
+			best = j
+	return best
+
+
+func _creature_step_job(c: Dictionary, job: Dictionary) -> void:
+	# Honest 25-reason blocker evaluation before stepping or completing the job
+	var blocker_res: Dictionary = _evaluate_job_blockers(c, job)
+	if not blocker_res.is_empty():
+		cancel_job_with_reason(
+			c,
+			job,
+			str(blocker_res["reason_id"]),
+			blocker_res.get("ctx", {}) as Dictionary,
+			bool(blocker_res.get("remove_job", false))
+		)
+		return
+
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var jtype: String = str(job["type"])
+
+	if jtype == "haul":
+		_creature_step_haul(c, job)
+		return
+
+	var jx: int = int(job["x"])
+	var jy: int = int(job["y"])
+	var jz: int = int(job["z"])
+
+	var manhattan: int = abs(jx - cx) + abs(jy - cy)
+	if cz == jz and manhattan <= 1:
+		c["state"] = "Working: %s" % jtype
+		c["move_cd"] = 2
+		job["progress"] = int(job["progress"]) + 1
+		if int(job["progress"]) >= int(job["required"]):
+			_complete_job(c, job)
+		return
+
+	_follow_path_toward(c, jx, jy, jz, true)
+	c["move_cd"] = 2
+
+
+func _creature_step_haul(c: Dictionary, job: Dictionary) -> void:
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+	var item_id: int = int(job.get("item_id", 0))
+	var item: Dictionary = get_item_by_id(item_id)
+	if item.is_empty():
+		var miss_reason: String = "ITEM_DESTROYED" if destroyed_items_log.has(item_id) else "ITEM_LOST"
+		var miss_name: String = str(destroyed_items_log.get(item_id, job.get("item_name", "item")))
+		cancel_job_with_reason(c, job, miss_reason, {"item": miss_name}, not bool(job.get("repeat", false)))
+		return
+
+	if int(c.get("carrying_item_id", 0)) != item_id:
+		var ix: int = int(item["x"])
+		var iy: int = int(item["y"])
+		var iz: int = int(item["z"])
+		if cz == iz and (abs(ix - cx) + abs(iy - cy)) <= 1:
+			if pickup_item(c, item_id):
+				c["state"] = "Hauling: %s" % str(item["name"])
+				c["path"] = []
+			else:
+				cancel_job_with_reason(c, job, "ITEM_MISPLACED", {"item": str(item.get("name", "item"))}, false)
+			c["move_cd"] = 2
+			return
+		_follow_path_toward(c, ix, iy, iz, true)
+		c["move_cd"] = 2
+	else:
+		var dx: int = int(job["x"])
+		var dy: int = int(job["y"])
+		var dz: int = int(job["z"])
+		if cz == dz and cx == dx and cy == dy:
+			drop_item(c, dx, dy, dz)
+			job["done"] = true
+			c["job_id"] = 0
+			c["state"] = "Idle"
+			c["path"] = []
+			c["move_cd"] = 2
+			return
+		_follow_path_toward(c, dx, dy, dz, false)
+		c["move_cd"] = 2
+
+
+func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: bool) -> void:
+	var cx: int = int(c["x"])
+	var cy: int = int(c["y"])
+	var cz: int = int(c["z"])
+
+	# Use fast deterministic steering when crossing large distances on 192x192+ maps
+	if cz == tz and (abs(tx - cx) + abs(ty - cy)) > 28:
+		_greedy_step_toward(c, tx, ty, tz)
+		return
+
+	var path: Array = c.get("path", [])
+	var need_repath: bool = path.is_empty() or int(c.get("path_rev", 0)) != world.path_revision
+	if not need_repath:
+		var next_step: Array = path[0]
+		var nx0: int = int(next_step[0])
+		var ny0: int = int(next_step[1])
+		var nz0: int = int(next_step[2])
+		if not world.is_passable(nx0, ny0, nz0, buildings_by_id):
+			need_repath = true
+
+	if need_repath:
+		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok)
+		c["path"] = path
+		c["path_rev"] = world.path_revision
+		repath_count += 1
+
+	if not path.is_empty():
+		var step: Array = path.pop_front()
+		c["path"] = path
+		var nx: int = int(step[0])
+		var ny: int = int(step[1])
+		var nz: int = int(step[2])
+		if world.is_passable(nx, ny, nz, buildings_by_id):
+			_set_creature_pos(c, nx, ny, nz)
+	else:
+		_greedy_step_toward(c, tx, ty, tz)
+
+
+func _find_stockpile_tile_for_kind(kind: String) -> Vector3i:
+	var target_sp: int = SimWorld.S_STONE
+	match kind:
+		"wood": target_sp = SimWorld.S_WOOD
+		"food": target_sp = SimWorld.S_FOOD
+		"ore": target_sp = SimWorld.S_ORE
+		_: target_sp = SimWorld.S_STONE
+	# Search near camp first for fast O(1) lookup on large maps
+	var r: int = 16
+	for z in range(world.surface_z, maxi(-1, world.z_stone_max - 1), -1):
+		for y in range(maxi(1, world.camp_y - r), mini(world.height - 1, world.camp_y + r + 1)):
+			for x in range(maxi(1, world.camp_x - r), mini(world.width - 1, world.camp_x + r + 1)):
+				var ti: int = world.idx(x, y, z)
+				if world.is_revealed_idx(ti) and world.stockpile[ti] == target_sp:
+					if world.get_items_at(x, y, z).size() < 2:
+						return Vector3i(x, y, z)
+	return Vector3i(-1, -1, -1)
+
+
+func _complete_job(c: Dictionary, job: Dictionary) -> void:
+	var x: int = int(job["x"])
+	var y: int = int(job["y"])
+	var z: int = int(job["z"])
+	if world.is_edge_tile(x, y):
+		job["done"] = true
+		c["job_id"] = 0
+		c["state"] = "Idle"
+		return
+
+	var i: int = world.idx(x, y, z)
+	var jtype: String = str(job["type"])
+	var cname: String = str(c["name"])
+	var cid: int = int(c["id"])
+	var jid: int = int(job["id"])
+	var actor_ents: Array = [_make_entity_ref(cid, cname, "creature")]
+	var cancel_ents: Array = [_make_entity_ref(cid, cname, "creature"), _make_entity_ref(jid, "%s job #%d" % [jtype, jid], "job")]
+	var loc_v: Vector3i = Vector3i(x, y, z)
+
+	match jtype:
+		"mine":
+			if world.shape[i] != SimWorld.SHAPE_WALL:
+				world.clear_designation_flag(x, y, z, SimWorld.DF_DIG | SimWorld.DF_REMOVE_CONSTRUCTION)
+				_reveal_from_action(x, y, z, false, false, c)
+			else:
+				var hazard_m: Dictionary = world.check_warm_damp_stone(x, y, z)
+				if bool(hazard_m["warm"]) or bool(hazard_m["damp"]):
+					# Safe defaults gated behind VRF_12_4_WARM_STONE and VRF_12_4_DAMP_STONE.
+					var h_lbl: String = str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_WARM_STONE["label_id"]) if bool(hazard_m["warm"]) else str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_DAMP_STONE["label_id"])
+					_cancel_dig_designation_area(x, y, z, SimWorld.DF_DIG | SimWorld.DF_REMOVE_CONSTRUCTION, "mine")
+					emit_catalogue_announcement(h_lbl, {}, loc_v, cancel_ents)
+				else:
+					var mat: int = world.material[i]
+					world.set_shape(x, y, z, SimWorld.SHAPE_FLOOR)
+					world.clear_designation_flag(x, y, z, SimWorld.DF_DIG | SimWorld.DF_REMOVE_CONSTRUCTION)
+					_reveal_from_action(x, y, z, false, false, c)
+					var mat_name: String = GlyphTable.get_material_name(mat)
+					var spawned: Dictionary = {}
+					if mat == SimWorld.M_RAW_ADAMANTINE:
+						spawned = spawn_item("ore", "Raw Adamantine", mat, x, y, z)
+						emit_catalogue_announcement("STRUCK_DEEP_METAL", {}, loc_v, actor_ents)
+					elif mat == SimWorld.M_IRON_ORE:
+						resources["iron_ore"] = int(resources["iron_ore"]) + 1
+						spawned = spawn_item("ore", "Hematite Ore", mat, x, y, z)
+						emit_catalogue_announcement("STRUCK_MINERAL", {"material": "hematite"}, loc_v, actor_ents)
+					elif mat == SimWorld.M_GOLD_ORE:
+						resources["gold_ore"] = int(resources["gold_ore"]) + 1
+						spawned = spawn_item("ore", "Native Gold Nugget", mat, x, y, z)
+						emit_catalogue_announcement("STRUCK_MINERAL", {"material": "native gold"}, loc_v, actor_ents)
+					elif mat in [SimWorld.M_NATIVE_COPPER, SimWorld.M_NATIVE_SILVER, SimWorld.M_MALACHITE, SimWorld.M_GALENA, SimWorld.M_LIMONITE, SimWorld.M_TETRAHEDRITE, SimWorld.M_CASSITERITE, SimWorld.M_SPHALERITE, SimWorld.M_MAGNETITE, SimWorld.M_BISMUTHINITE, SimWorld.M_COBALTITE, SimWorld.M_GARNIERITE, SimWorld.M_CINNABAR]:
+						resources["iron_ore"] = int(resources["iron_ore"]) + 1
+						spawned = spawn_item("ore", mat_name, mat, x, y, z)
+						emit_catalogue_announcement("STRUCK_MINERAL", {"material": mat_name.to_lower()}, loc_v, actor_ents)
+					elif mat == SimWorld.M_COAL or mat == SimWorld.M_LIGNITE:
+						resources["coal"] = int(resources["coal"]) + 1
+						spawned = spawn_item("ore", mat_name, mat, x, y, z)
+						emit_catalogue_announcement("STRUCK_ECONOMIC_STONE", {"material": mat_name.to_lower()}, loc_v, actor_ents)
+					elif mat in [SimWorld.M_LIMESTONE, SimWorld.M_KIMBERLITE, SimWorld.M_BAUXITE]:
+						resources["stone"] = int(resources["stone"]) + 1
+						spawned = spawn_item("stone", "%s Boulder" % mat_name, mat, x, y, z)
+						emit_catalogue_announcement("STRUCK_ECONOMIC_STONE", {"material": mat_name.to_lower()}, loc_v, actor_ents)
+					elif mat in [SimWorld.M_RUBY, SimWorld.M_EMERALD, SimWorld.M_SAPPHIRE, SimWorld.M_DIAMOND]:
+						spawned = spawn_item("gem", mat_name, mat, x, y, z)
+						emit_catalogue_announcement("STRUCK_GEM", {"material": mat_name.to_lower()}, loc_v, actor_ents)
+					else:
+						resources["stone"] = int(resources["stone"]) + 1
+						spawned = spawn_item("stone", "%s Boulder" % mat_name, mat, x, y, z)
+						add_announcement("%s dug out %s at (%d,%d,Z%d)." % [cname, mat_name, x, y, z], "dig", "DIG", loc_v, actor_ents)
+					if not spawned.is_empty():
+						var sp_pos: Vector3i = _find_stockpile_tile_for_kind(str(spawned["kind"]))
+						if sp_pos.x >= 0:
+							_ensure_job("haul", sp_pos.x, sp_pos.y, sp_pos.z, {"item_id": int(spawned["id"])})
+					_wake_neighbors_fluid_temp(x, y, z)
+					_check_structural_cave_in(x, y, z, c)
+		"dig_up_stair":
+			# Explicit Prompt 12.4 rule (VRF_12_4_DAMP_STONE): an up-stair designation into damp stone gives NO warning.
+			# Warm stone (VRF_12_4_WARM_STONE) still cancels the designation area.
+			var hazard_u: Dictionary = world.check_warm_damp_stone(x, y, z)
+			if bool(hazard_u["warm"]):
+				_cancel_dig_designation_area(x, y, z, SimWorld.DF_DIG, "dig_up_stair")
+				emit_catalogue_announcement(str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_WARM_STONE["label_id"]), {}, loc_v, cancel_ents)
+			else:
+				world.set_shape(x, y, z, SimWorld.SHAPE_STAIRS_UP)
+				world.clear_designation_flag(x, y, z, SimWorld.DF_DIG)
+				_reveal_from_action(x, y, z, false, false, c)
+				_wake_neighbors_fluid_temp(x, y, z)
+		"channel":
+			var hazard_c: Dictionary = world.check_warm_damp_stone(x, y, z)
+			if bool(hazard_c["warm"]) or bool(hazard_c["damp"]):
+				# Safe defaults gated behind VRF_12_4_WARM_STONE and VRF_12_4_DAMP_STONE.
+				var hc_lbl: String = str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_WARM_STONE["label_id"]) if bool(hazard_c["warm"]) else str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_DAMP_STONE["label_id"])
+				_cancel_dig_designation_area(x, y, z, SimWorld.DF_CHANNEL, "channel")
+				emit_catalogue_announcement(hc_lbl, {}, loc_v, cancel_ents)
+			else:
+				world.set_shape(x, y, z, SimWorld.SHAPE_OPEN_SPACE)
+				world.set_material(x, y, z, SimWorld.M_AIR)
+				world.clear_designation_flag(x, y, z, SimWorld.DF_CHANNEL)
+				if z > 0:
+					var below_i: int = world.idx(x, y, z - 1)
+					if world.shape[below_i] == SimWorld.SHAPE_WALL:
+						world.set_shape(x, y, z - 1, SimWorld.SHAPE_RAMP)
+				_reveal_from_action(x, y, z, true, false, c)
+				_wake_neighbors_fluid_temp(x, y, z)
+				add_announcement("%s channeled down at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_CYAN, "DIG", loc_v, actor_ents)
+				_check_structural_cave_in(x, y, z, c)
+		"chop":
+			world.set_flora(x, y, z, SimWorld.FLORA_NONE)
+			world.set_cleared(x, y, z, true)
+			if world.material[i] == SimWorld.M_AIR:
+				world.set_material(x, y, z, SimWorld.M_SOIL)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_CHOP)
+			resources["wood"] = int(resources["wood"]) + 3
+			var log_item: Dictionary = spawn_item("log", "Oak Log", SimWorld.M_WOOD, x, y, z)
+			var sp_pos: Vector3i = _find_stockpile_tile_for_kind("wood")
+			if sp_pos.x >= 0:
+				_ensure_job("haul", sp_pos.x, sp_pos.y, sp_pos.z, {"item_id": int(log_item["id"])})
+			add_announcement("%s felled a tree (+3 wood) at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_GREEN)
+			# Safe default gated behind VRF_12_4_TREE_FALL (remains silent until discharged from 0.47.05 evidence).
+			if bool(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_TREE_FALL.get("emit_tree_fall_injury", false)):
+				emit_catalogue_announcement(str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_TREE_FALL["label_id"]), {}, loc_v, actor_ents)
+		"smooth":
+			world.set_smoothing(x, y, z, SimWorld.SMOOTH_SMOOTHED)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_SMOOTH)
+			add_announcement("%s smoothed %s at (%d,%d,Z%d)." % [cname, GlyphTable.get_material_name(world.material[i]), x, y, z], CP437.WHITE)
+		"engrave":
+			var qual: int = rng_creatures.next_int(2, 5)
+			var subj: String = str(rng_creatures.pick(ENGRAVING_SUBJECTS))
+			world.set_smoothing(x, y, z, SimWorld.SMOOTH_ENGRAVED, qual, subj)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_ENGRAVE)
+			add_announcement("%s engraved a %s relief at (%d,%d,Z%d)." % [cname, SimWorld.QUALITY_NAMES[qual], x, y, z], CP437.YELLOW)
+		"fortify":
+			world.set_shape(x, y, z, SimWorld.SHAPE_FORTIFICATION)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_FORTIFY)
+			_reveal_from_action(x, y, z, false, false)
+			add_announcement("%s carved a fortification at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_CYAN)
+		"build_wall":
+			if int(resources["stone"]) > 0:
+				resources["stone"] = int(resources["stone"]) - 1
+			world.set_shape(x, y, z, SimWorld.SHAPE_WALL)
+			world.set_material(x, y, z, SimWorld.M_STONE_BRICK)
+			world.set_constructed(x, y, z, true)
+			add_announcement("%s built a stone wall at (%d,%d,Z%d)." % [cname, x, y, z], CP437.WHITE)
+		"build_floor":
+			if int(resources["stone"]) > 0:
+				resources["stone"] = int(resources["stone"]) - 1
+			world.set_shape(x, y, z, SimWorld.SHAPE_FLOOR)
+			world.set_material(x, y, z, SimWorld.M_STONE_BRICK)
+			world.set_constructed(x, y, z, true)
+			add_announcement("%s laid stone flooring at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_GREY)
+		"build_door":
+			if int(resources["wood"]) > 0:
+				resources["wood"] = int(resources["wood"]) - 1
+			spawn_building("door", "Oak Wood Door", SimWorld.M_WOOD, x, y, z)
+			add_announcement("%s installed an oak wood door at (%d,%d,Z%d)." % [cname, x, y, z], CP437.BROWN)
+		"build_floodgate":
+			if int(resources["stone"]) > 0:
+				resources["stone"] = int(resources["stone"]) - 1
+			spawn_building("floodgate", "Oak Wood Floodgate", SimWorld.M_WOOD, x, y, z)
+			add_announcement("%s installed a floodgate at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_CYAN)
+		"build_hatch":
+			if int(resources["stone"]) > 0:
+				resources["stone"] = int(resources["stone"]) - 1
+			spawn_building("hatch", "Oak Wood Hatch Cover", SimWorld.M_WOOD, x, y, z)
+			add_announcement("%s installed a hatch cover at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_CYAN)
+		"build_workshop":
+			if int(resources["stone"]) > 0:
+				resources["stone"] = int(resources["stone"]) - 1
+			var wtype: String = str(job.get("workshop_type", "mason"))
+			var wmat: int = int(job.get("material", SimWorld.M_STONE_BRICK))
+			var wname: String = str(GlyphTable.WORKSHOP_PATTERNS.get(wtype, {}).get("name", "Mason's Workshop"))
+			var b_ws: Dictionary = spawn_building("workshop", wname, wmat, x, y, z, {"workshop_type": wtype})
+			_evict_creatures_from_impassable_footprint(b_ws)
+			add_announcement("%s constructed a %s at (%d,%d,Z%d)." % [cname, wname, x, y, z], CP437.LIGHT_CYAN)
+		"build_trade_depot":
+			if int(resources["wood"]) > 0:
+				resources["wood"] = int(resources["wood"]) - 1
+			var b_td: Dictionary = spawn_building("trade_depot", "Trade Depot", SimWorld.M_WOOD, x, y, z)
+			_evict_creatures_from_impassable_footprint(b_td)
+			add_announcement("%s built a 5x5 Trade Depot at (%d,%d,Z%d)." % [cname, x, y, z], CP437.YELLOW)
+		"build_furniture":
+			var fkind: String = str(job.get("furniture_kind", "bed"))
+			var fmat: int = int(job.get("material", -1))
+			if fmat < 0:
+				if fkind == "throne":
+					fmat = SimWorld.M_GOLD
+				elif fkind in ["bed", "table", "chair", "cabinet", "chest", "coffer", "display_case", "bookcase", "cage", "gear_assembly", "screw_pump"]:
+					fmat = SimWorld.M_WOOD
+				elif fkind in ["anvil", "minecart", "restraint", "chain", "armour_stand", "weapon_rack"]:
+					fmat = SimWorld.M_IRON
+				else:
+					fmat = SimWorld.M_STONE_BRICK
+			var fname: String = "%s %s" % [GlyphTable.get_material_name(fmat), str(GlyphTable.FURNITURE_TABLE.get(fkind, {}).get("name", fkind.capitalize()))]
+			var b_fn: Dictionary = spawn_building(fkind, fname, fmat, x, y, z)
+			_evict_creatures_from_impassable_footprint(b_fn)
+			add_announcement("%s placed %s at (%d,%d,Z%d)." % [cname, fname, x, y, z], CP437.LIGHT_CYAN)
+		"build_bridge":
+			if int(resources["wood"]) > 0:
+				resources["wood"] = int(resources["wood"]) - 1
+			spawn_building("bridge", "Oak Wood Bridge", SimWorld.M_WOOD, x, y, z, {"orientation": "ew"})
+			add_announcement("%s built a bridge at (%d,%d,Z%d)." % [cname, x, y, z], CP437.BROWN)
+		"build_stairs":
+			world.set_shape(x, y, z, SimWorld.SHAPE_STAIRS_UPDOWN)
+			world.set_material(x, y, z, SimWorld.M_GRANITE)
+			world.set_constructed(x, y, z, true)
+			_reveal_from_action(x, y, z, true, true)
+			add_announcement("%s carved up/down stairs at (%d,%d,Z%d)." % [cname, x, y, z], CP437.WHITE)
+		"build_ramp":
+			world.set_shape(x, y, z, SimWorld.SHAPE_RAMP)
+			world.set_material(x, y, z, SimWorld.M_STONE_BRICK)
+			world.set_constructed(x, y, z, true)
+			_reveal_from_action(x, y, z, false, true)
+			add_announcement("%s built a stone ramp at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_GREY)
+		"build_fortification":
+			if int(resources["stone"]) > 0:
+				resources["stone"] = int(resources["stone"]) - 1
+			world.set_shape(x, y, z, SimWorld.SHAPE_FORTIFICATION)
+			world.set_material(x, y, z, SimWorld.M_STONE_BRICK)
+			world.set_constructed(x, y, z, true)
+			add_announcement("%s built a fortification at (%d,%d,Z%d)." % [cname, x, y, z], CP437.WHITE)
+
+	if bool(job.get("repeat", false)):
+		requeue_repeat_job(job)
+	else:
+		job["done"] = true
+	c["job_id"] = 0
+	c["state"] = "Idle"
+	c["path"] = []
+
+
+## Classic repeat re-queue rule (Prompt 12.13 Req 5; VRF_12_13_QUEUE_MARKERS):
+## Resets progress/assignment, preserves repeat=true (and R marker), and moves job to tail of jobs queue.
+func requeue_repeat_job(job: Dictionary) -> bool:
+	if job.is_empty() or not bool(job.get("repeat", false)):
+		return false
+	job["assigned_id"] = 0
+	job["progress"] = 0
+	job["done"] = false
+	job["repeat"] = true
+	job["retry_after_tick"] = tick + int(JobCancellationCatalogue.SAFE_DEFAULT_VRF_12_13_RETRY_CADENCE["blocked_job_retry_cadence_ticks"].get("default", JobCancellationCatalogue.RETRY_BACKOFF_TICKS))
+	var jid: int = int(job.get("id", 0))
+	var idx: int = -1
+	for i in range(jobs.size()):
+		if int(jobs[i].get("id", -1)) == jid:
+			idx = i
+			break
+	if idx >= 0 and idx < jobs.size() - 1:
+		var moved: Dictionary = jobs[idx]
+		jobs.remove_at(idx)
+		jobs.append(moved)
+	return true
+
+
+func can_place_footprint(x: int, y: int, z: int, fw: int, fh: int) -> bool:
+	for dy in range(fh):
+		for dx in range(fw):
+			var tx: int = x + dx
+			var ty: int = y + dy
+			if not world.in_bounds(tx, ty, z) or world.is_edge_tile(tx, ty):
+				return false
+			var ti: int = world.idx(tx, ty, z)
+			if not world.is_revealed_idx(ti):
+				return false
+			if world.shape[ti] != SimWorld.SHAPE_FLOOR:
+				return false
+			if not GlyphTable.is_flora_passable(world.flora[ti]):
+				return false
+			if not world.get_buildings_at(tx, ty, z).is_empty():
+				return false
+	return true
+
+
+func _evict_creatures_from_impassable_footprint(b: Dictionary) -> void:
+	var bx: int = int(b.get("x", 0))
+	var by: int = int(b.get("y", 0))
+	var bz: int = int(b.get("z", 0))
+	var bw: int = int(b.get("w", 1))
+	var bh: int = int(b.get("h", 1))
+	for dy in range(bh):
+		for dx in range(bw):
+			if GlyphTable.is_building_tile_passable(b, dx, dy):
+				continue
+			var tx: int = bx + dx
+			var ty: int = by + dy
+			var cids: Array = world.get_creatures_at(tx, ty, bz).duplicate()
+			for cid_v in cids:
+				var cr: Dictionary = get_creature_by_id(int(cid_v))
+				if cr.is_empty():
+					continue
+				for r in range(1, 4):
+					var moved: bool = false
+					for oy in range(-r, r + 1):
+						for ox in range(-r, r + 1):
+							var nx: int = tx + ox
+							var ny: int = ty + oy
+							if world.is_passable(nx, ny, bz, buildings_by_id):
+								world.move_creature_occupant(int(cr["id"]), tx, ty, bz, nx, ny, bz)
+								cr["x"] = nx
+								cr["y"] = ny
+								cr["path"] = []
+								moved = true
+								break
+						if moved:
+							break
+					if moved:
+						break
+
+
+func _wake_neighbors_fluid_temp(x: int, y: int, z: int) -> void:
+	for dz in range(-1, 2):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var nx: int = x + dx
+				var ny: int = y + dy
+				var nz: int = z + dz
+				if world.in_bounds(nx, ny, nz):
+					var ni: int = world.idx(nx, ny, nz)
+					if world.fluid_type[ni] != SimWorld.F_NONE:
+						fluid_queue.append(ni)
+					temp_queue.append(ni)
+
+
+## STEP 3: Maintain and prune job queue deterministically.
+func _step_3_update_jobs() -> void:
+	var kept: Array[Dictionary] = []
+	for j in jobs:
+		if not bool(j["done"]):
+			kept.append(j)
+	jobs = kept
+
+
+## STEP 4: Deterministic fluid flow (water & magma) with edge river inflow & outflow every 4 ticks.
+func _step_4_update_fluids() -> void:
+	if tick % 4 != 0:
+		return
+
+	# 1) Map-edge river inflow source (north edge y = 0)
+	for idx_in in range(world.river_inflow_tiles.size()):
+		var p: Vector3i = world.river_inflow_tiles[idx_in]
+		var target_d: int = 7 if idx_in == 1 else 5
+		var i_top: int = world.idx(p.x, p.y, p.z)
+		if world.fluid_type[i_top] != SimWorld.F_WATER or world.fluid_depth[i_top] < target_d:
+			var added: int = target_d - (world.fluid_depth[i_top] if world.fluid_type[i_top] == SimWorld.F_WATER else 0)
+			world.set_fluid(p.x, p.y, p.z, SimWorld.F_WATER, target_d)
+			river_inflow_volume += maxi(1, added)
+		else:
+			river_inflow_volume += 1
+		fluid_queue.append(i_top)
+		if p.y + 1 < world.height:
+			fluid_queue.append(world.idx(p.x, p.y + 1, p.z))
+
+	# 2) Map-edge river outflow sink (south edge y = height - 1)
+	for p in world.river_outflow_tiles:
+		var i_bot: int = world.idx(p.x, p.y, p.z)
+		if world.fluid_type[i_bot] == SimWorld.F_WATER and world.fluid_depth[i_bot] >= 4:
+			world.set_fluid(p.x, p.y, p.z, SimWorld.F_WATER, world.fluid_depth[i_bot] - 1)
+			river_outflow_volume += 1
+			fluid_queue.append(i_bot)
+			if p.y - 1 >= 0:
+				fluid_queue.append(world.idx(p.x, p.y - 1, p.z))
+
+	if fluid_queue.is_empty():
+		return
+
+	var seen: Dictionary = {}
+	var active: Array[int] = []
+	for cell_i in fluid_queue:
+		if not seen.has(cell_i):
+			seen[cell_i] = true
+			active.append(cell_i)
+	active.sort()
+	fluid_queue.clear()
+
+	var max_process: int = mini(active.size(), 200)
+	for k in range(max_process):
+		var i: int = active[k]
+		var ftype: int = world.fluid_type[i]
+		var fdepth: int = world.fluid_depth[i]
+		if ftype == SimWorld.F_NONE or fdepth <= 0:
+			continue
+
+		var pos: Vector3i = world.idx_to_pos(i)
+		var x: int = pos.x
+		var y: int = pos.y
+		var z: int = pos.z
+
+		# 1) Fall down into open space below
+		if world.shape[i] == SimWorld.SHAPE_OPEN_SPACE and z > 0:
+			var bi: int = world.idx(x, y, z - 1)
+			if world.shape[bi] != SimWorld.SHAPE_WALL:
+				if world.fluid_type[bi] != SimWorld.F_NONE and world.fluid_type[bi] != ftype:
+					_react_water_magma(x, y, z - 1)
+					world.set_fluid(x, y, z, ftype, fdepth - 1)
+					continue
+				if world.fluid_depth[bi] < 7:
+					world.set_fluid(x, y, z - 1, ftype, world.fluid_depth[bi] + 1)
+					world.set_fluid(x, y, z, ftype, fdepth - 1)
+					fluid_queue.append(bi)
+					fluid_queue.append(i)
+					continue
+
+		# 2) Lateral equalization (prefers flowing southward along the river)
+		if fdepth >= 2:
+			var moved: bool = false
+			for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
+				var nx: int = x + d.x
+				var ny: int = y + d.y
+				if not world.in_bounds(nx, ny, z):
+					continue
+				var ni: int = world.idx(nx, ny, z)
+				if world.shape[ni] == SimWorld.SHAPE_WALL:
+					continue
+				if world.has_building_kind_at(nx, ny, z, "door", buildings_by_id):
+					continue
+				if z == world.surface_z and world.material[ni] == SimWorld.M_GRASS and world.shape[ni] == SimWorld.SHAPE_FLOOR:
+					continue
+				if world.fluid_type[ni] != SimWorld.F_NONE and world.fluid_type[ni] != ftype:
+					_react_water_magma(nx, ny, z)
+					moved = true
+					break
+				if world.fluid_depth[ni] + 1 < world.fluid_depth[i]:
+					world.set_fluid(nx, ny, z, ftype, world.fluid_depth[ni] + 1)
+					world.set_fluid(x, y, z, ftype, world.fluid_depth[i] - 1)
+					fluid_queue.append(ni)
+					moved = true
+					if world.fluid_depth[i] < 2:
+						break
+			if moved:
+				fluid_queue.append(i)
+
+
+func _react_water_magma(x: int, y: int, z: int) -> void:
+	var i: int = world.idx(x, y, z)
+	world.set_fluid(x, y, z, SimWorld.F_NONE, 0)
+	world.set_shape(x, y, z, SimWorld.SHAPE_WALL)
+	world.set_material(x, y, z, SimWorld.M_OBSIDIAN)
+	world.set_temperature(x, y, z, PathCostTemperature.celsius_to_urist(220.0))
+	temp_queue.append(i)
+	add_announcement("Water and magma collided at (%d,%d,Z%d), casting solid obsidian!" % [x, y, z], CP437.LIGHT_RED)
+
+
+## STEP 5: Deterministic temperature diffusion every 8 ticks.
+func _step_5_update_temperature() -> void:
+	if tick % 8 != 0:
+		return
+	if temp_queue.is_empty():
+		return
+
+	var seen: Dictionary = {}
+	var active: Array[int] = []
+	for cell_i in temp_queue:
+		if not seen.has(cell_i):
+			seen[cell_i] = true
+			active.append(cell_i)
+	active.sort()
+	temp_queue.clear()
+
+	var max_process: int = mini(active.size(), 160)
+	for k in range(max_process):
+		var i: int = active[k]
+		var pos: Vector3i = world.idx_to_pos(i)
+		var x: int = pos.x
+		var y: int = pos.y
+		var z: int = pos.z
+
+		if world.fluid_type[i] == SimWorld.F_MAGMA and world.fluid_depth[i] > 0:
+			world.temperature[i] = PathCostTemperature.MAGMA
+		var t_cur: int = world.temperature[i]
+		# Magma or extreme heat melts engravings on this tile
+		if t_cur >= PathCostTemperature.celsius_to_urist(800.0) and world.tile_engravings.has(i):
+			melt_or_deface_engraving(x, y, z, true)
+		# Extreme heat / fire destroys flora, leaves ash, and marks tile cleared
+		if t_cur >= PathCostTemperature.celsius_to_urist(120.0) and world.flora[i] != SimWorld.FLORA_NONE:
+			world.set_flora(x, y, z, SimWorld.FLORA_NONE)
+			world.set_cleared(x, y, z, true)
+			world.add_contaminant(x, y, z, "ash", 1, CP437.DARK_GREY)
+		var diffused: bool = false
+		for d in DIRS_4:
+			var nx: int = x + d.x
+			var ny: int = y + d.y
+			if not world.in_bounds(nx, ny, z):
+				continue
+			var ni: int = world.idx(nx, ny, z)
+			var t_nb: int = world.temperature[ni]
+			var diff: int = t_cur - t_nb
+			if diff >= 16:
+				var delta: int = diff / 8
+				world.set_temperature(nx, ny, z, t_nb + delta)
+				if world.fluid_type[i] != SimWorld.F_MAGMA:
+					world.set_temperature(x, y, z, t_cur - (delta / 2))
+				temp_queue.append(ni)
+				diffused = true
+		if diffused or world.fluid_type[i] == SimWorld.F_MAGMA:
+			temp_queue.append(i)
+
+
+## STEP 6: Periodic fortress events, edge creature traffic, biome plant growth & calendar using rng_events.
+func _step_6_update_events() -> void:
+	# -1) Deterministic scripted tick bursts (Prompt 12.10 testing & save/load straddling)
+	_drain_scripted_tick_bursts()
+
+	# 0) Missing citizens / corpse discovery (exact 1 classic week) and mandate/demand expiry
+	_step_missing_and_corpses()
+	_step_mandates_and_petitions()
+
+	# 0a) Season boundary check (hemisphere-aware + tropical wet/dry; save/reload & midnight-pause safe)
+	check_season_boundary()
+
+	# 0a2) Surface weather state transitions (respects InitConfig WEATHER, biome, and season; underground still receives surface weather)
+	if tick > 0 and tick % 180 == 0 and not acceptance_scene_active:
+		_step_weather_simulation()
+
+	# 0a3) Food warning check (FOOD_WARNING only; NO drink warning at any drink level)
+	if tick > 0 and tick % 24 == 0 and not acceptance_scene_active:
+		check_food_warning()
+
+	# 0b) Periodic biome-driven plant growth (never respawns on cleared tiles or buildings/stockpiles)
+	if tick > 0 and tick % 120 == 0 and not acceptance_scene_active:
+		_step_biome_plant_growth()
+
+	# 1) Wildlife enters from a map edge (explicit per-species data from CreatureTable)
+	if (tick == 30 or (tick > 30 and tick % 160 == 0)) and _count_faction("wildlife") < 4:
+		var sp_id: String = str(rng_events.pick(CreatureTable.WILDLIFE_SPAWN_IDS))
+		var sp: Dictionary = CreatureTable.get_species(sp_id)
+		var sp_name: String = str(sp.get("name", sp_id.capitalize()))
+		var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+		var edge_lbl: String = world.get_edge_name(pos.x, pos.y)
+		var wc: Dictionary = _spawn_edge_creature(sp_id, "wildlife", sp_name, "Wildlife", "wildlife_roam", rng_events.next_int(45, 80), pos)
+		add_announcement(
+			"Wildlife: A %s entered at the %s edge (%d,%d,Z%d)." % [sp_name, edge_lbl, pos.x, pos.y, pos.z],
+			"wildlife",
+			"WILDLIFE",
+			pos,
+			[_make_entity_ref(int(wc["id"]), sp_name, "creature")]
+		)
+
+	# 2) Dwarf Birth among adult fortress citizens
+	if (tick == 90 or (tick > 90 and tick % 480 == 0)) and _count_faction("fortress") < 20:
+		trigger_birth_event()
+
+	# 3) Migrants arrive at a map edge
+	if (tick == 140 or (tick > 140 and tick % 420 == 0)) and _count_faction("fortress") < 16:
+		trigger_migrants_event("danger" if siege_active else "normal")
+
+	# 4) Noble Mandate issued by Expedition Leader / Noble
+	if tick == 180 or (tick > 180 and tick % 500 == 0):
+		trigger_mandate_event()
+
+	# 5) Dwarven Caravan arrives at a map edge
+	if (tick == 220 or (tick > 220 and tick % 540 == 0)) and _count_faction("caravan") == 0:
+		trigger_caravan_arrival("the Mountainhomes", true)
+
+	# 6) Strange Mood & Artifact crafting
+	if tick == 260 or (tick > 260 and tick % 600 == 0):
+		trigger_strange_mood_event()
+
+	# 7) Siege / Invading force arrives at a map edge (classic DF 0.47.05 Goblin 'g'; NO SIEGE label)
+	if (tick == 320 or (tick > 320 and tick % 660 == 0)) and _count_faction("invader") == 0:
+		trigger_siege_event()
+
+	if tick % (TICKS_PER_HOUR * HOURS_PER_DAY) == 0:
+		resources["food"] = int(resources["food"]) + rng_events.next_int(1, 3)
+
+
+func _has_trade_depot() -> bool:
+	for b in buildings:
+		if str(b.get("type", "")) == "trade_depot":
+			return true
+	return false
+
+
+func _get_trade_depot_pos() -> Vector3i:
+	for b in buildings:
+		if str(b.get("type", "")) == "trade_depot":
+			return Vector3i(int(b.get("x", world.camp_x)), int(b.get("y", world.camp_y)), int(b.get("z", world.surface_z)))
+	return Vector3i(world.camp_x, world.camp_y, world.surface_z)
+
+
+## Real simulation event: Seasonal migrant check (arrival, danger, discouraged, or no-migrants).
+## Never decorates migrant lines with a wave-size count; danger and discouraged have separate triggers.
+func trigger_migrants_event(variant: String = "normal") -> Dictionary:
+	var v: String = variant.strip_edges().to_lower()
+	if v == "none" or v == "no_migrants":
+		return emit_catalogue_announcement("D_NO_MIGRANT_ARRIVAL")
+	if v == "discouraged":
+		return emit_catalogue_announcement("D_MIGRANT_ARRIVAL_DISCOURAGED")
+	var prof: Dictionary = rng_events.pick(PROFESSIONS)
+	var fname: String = str(rng_events.pick(FIRST_NAMES))
+	var sname: String = str(rng_events.pick(SURNAMES))
+	var mname: String = "%s %s" % [fname, sname]
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var mc: Dictionary = _spawn_edge_creature("dwarf", "fortress", mname, str(prof["name"]), "migrant_enter", 0, pos, {
+		"noble": bool(prof.get("noble", false)),
+		"child": bool(prof.get("child", false)),
+	})
+	var lbl: String = "D_MIGRANT_ARRIVAL_DANGER" if v == "danger" else "D_MIGRANTS_ARRIVAL"
+	return emit_catalogue_announcement(lbl, {}, pos, [_make_entity_ref(int(mc["id"]), mname, "creature")])
+
+
+## Real simulation event: Caravan arrival at map edge, checking depot & wagon accessibility distinctly.
+## Distinct states:
+##   - no_depot -> emits NEED_DEPOT (caravan cannot unload)
+##   - wagons_bypassed_pack_animals_trade -> emits WAGONS_BYPASSED (pack animals still proceed to depot and trade)
+##   - accessible -> neither NEED_DEPOT nor WAGONS_BYPASSED fires
+func trigger_caravan_arrival(civ_name: String = "the Mountainhomes", wagons_accessible: bool = true) -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var has_depot: bool = _has_trade_depot()
+	var depot_state: String = "no_depot" if not has_depot else ("accessible" if wagons_accessible else "wagons_bypassed_pack_animals_trade")
+	var cc: Dictionary = _spawn_edge_creature("dwarf", "caravan", "%s Merchant" % civ_name, "Merchant", "visit_and_leave", 0, pos, {
+		"civ_name": civ_name,
+		"unloaded": false,
+		"depot_state": depot_state,
+		"pack_animals_still_trade": (depot_state == "wagons_bypassed_pack_animals_trade"),
+		"no_depot_wait_ticks": 4,
+		"trade_stay_ticks": 0,
+	})
+	var ents: Array = [_make_entity_ref(int(cc["id"]), str(cc["name"]), "creature")]
+	caravan_arrivals_count += 1
+	var rec: Dictionary = emit_catalogue_announcement("CARAVAN_ARRIVAL", {"civ": civ_name}, pos, ents)
+	rec["depot_state"] = depot_state
+	if depot_state == "no_depot":
+		emit_catalogue_announcement("NEED_DEPOT", {}, null, ents)
+	elif depot_state == "wagons_bypassed_pack_animals_trade":
+		emit_catalogue_announcement("WAGONS_BYPASSED", {}, null, ents)
+	return rec
+
+
+## Real simulation event: Caravan merchants (or pack animals) reach Trade Depot and begin unloading.
+func trigger_caravan_unload(civ_name: String = "the Mountainhomes", pos: Vector3i = Vector3i(-1, -1, -1)) -> Dictionary:
+	var p: Vector3i = pos if pos.x >= 0 else _get_trade_depot_pos()
+	return emit_catalogue_announcement("MERCHANTS_UNLOADING", {"civ": civ_name}, p)
+
+
+## Real simulation event: Caravan unloading/trading stay finishes and merchants prepare to depart.
+func trigger_caravan_leaving_soon(civ_name: String = "the Mountainhomes", pos: Vector3i = Vector3i(-1, -1, -1)) -> Dictionary:
+	var p: Vector3i = pos if pos.x >= 0 else _get_trade_depot_pos()
+	return emit_catalogue_announcement("CARAVAN_LEAVING_SOON", {"civ": civ_name}, p)
+
+
+## Real simulation event: Caravan merchants depart across map edge.
+func trigger_caravan_departed(civ_name: String = "the Mountainhomes") -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	for c in creatures:
+		if str(c.get("faction", "")) == "caravan":
+			c["civ_name"] = civ_name
+			_depart_creature_at_edge(c)
+			return announcements[announcements.size() - 1] if not announcements.is_empty() else {}
+	return emit_catalogue_announcement("CARAVAN_EMBARKED", {"civ": civ_name}, pos)
+
+
+## Real simulation event: Liaison arrival at map edge.
+func trigger_liaison_arrival(civ_name: String = "the Mountainhomes") -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var lc: Dictionary = _spawn_edge_creature("dwarf", "liaison", "%s Liaison" % civ_name, "Liaison", "wildlife_roam", 80, pos, {
+		"civ_name": civ_name,
+	})
+	return emit_catalogue_announcement("LIAISON_ARRIVAL", {"civ": civ_name}, pos, [_make_entity_ref(int(lc["id"]), str(lc["name"]), "creature")])
+
+
+## Real simulation event: Liaison departs across map edge.
+func trigger_liaison_departure(civ_name: String = "the Mountainhomes") -> Dictionary:
+	for c in creatures:
+		if str(c.get("faction", "")) == "liaison":
+			c["civ_name"] = civ_name
+			_depart_creature_at_edge(c)
+			return announcements[announcements.size() - 1] if not announcements.is_empty() else {}
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	return emit_catalogue_announcement("LIAISON_DEPARTED", {"civ": civ_name}, pos)
+
+
+## Real simulation event: Diplomat or Trade Diplomat arrival at map edge.
+func trigger_diplomat_arrival(civ_name: String = "the Elven Forest", is_trade: bool = false) -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var prof: String = "Trade Diplomat" if is_trade else "Diplomat"
+	var dc: Dictionary = _spawn_edge_creature("dwarf", "diplomat", "%s %s" % [civ_name, prof], prof, "wildlife_roam", 80, pos, {
+		"civ_name": civ_name,
+		"is_trade_diplomat": is_trade,
+	})
+	var lbl: String = "TRADE_DIPLOMAT_ARRIVAL" if is_trade else "DIPLOMAT_ARRIVAL"
+	return emit_catalogue_announcement(lbl, {"civ": civ_name}, pos, [_make_entity_ref(int(dc["id"]), str(dc["name"]), "creature")])
+
+
+## Real simulation event: Monarch or hasty monarch arrival at map edge.
+func trigger_monarch_arrival(monarch_name: String = "Datan Ironcrown", hasty: bool = false) -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var mc: Dictionary = _spawn_edge_creature("dwarf", "fortress", monarch_name, "Monarch", "migrant_enter", 0, pos, {"noble": true})
+	var lbl: String = "MONARCH_ARRIVAL_HASTY" if hasty else "MONARCH_ARRIVAL"
+	return emit_catalogue_announcement(lbl, {"name": monarch_name}, pos, [_make_entity_ref(int(mc["id"]), monarch_name, "creature")])
+
+
+## Real simulation event: Guest arrival (single GUEST_ARRIVAL label; guest departure is SILENT).
+func trigger_guest_arrival(guest_name: String = "Asob Rimtar", profession: String = "Poet") -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var gc: Dictionary = _spawn_edge_creature("dwarf", "visitor", guest_name, profession, "wildlife_roam", 60, pos)
+	return emit_catalogue_announcement(
+		"GUEST_ARRIVAL",
+		{"name": guest_name, "Profession": profession},
+		pos,
+		[_make_entity_ref(int(gc["id"]), guest_name, "creature")]
+	)
+
+
+## Real simulation event: Ambush / thief / snatcher / gremlin discovery on map.
+func trigger_ambush_event(kind: String = "thief") -> Dictionary:
+	var k: String = kind.strip_edges().to_lower()
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var sp_id: String = "goblin"
+	var cname: String = str(rng_events.pick(INVADER_NAMES))
+	var label_id: String = "AMBUSH_THIEF"
+	match k:
+		"thief":
+			label_id = "AMBUSH_THIEF"
+		"snatcher":
+			label_id = "AMBUSH_SNATCHER"
+		"gremlin", "mischievous":
+			label_id = "AMBUSH_MISCHIEVOUS"
+		"ambusher":
+			label_id = "AMBUSH_AMBUSHER"
+		"ambusher_nature":
+			label_id = "AMBUSH_AMBUSHER_NATURE"
+		"caravan_ambush":
+			label_id = "CARAVAN_AMBUSH"
+		_:
+			label_id = "AMBUSH_OTHER"
+	var ac: Dictionary = _spawn_edge_creature(sp_id, "invader", cname, k.capitalize(), "invader_raid", 65, pos, {"hostile": true})
+	return emit_catalogue_announcement(label_id, {}, pos, [_make_entity_ref(int(ac["id"]), cname, "creature")])
+
+
+## Real simulation event: Forgotten Beast arrives at cavern edge (even if sealed and unseen).
+## Fires immediately on cavern-edge arrival, NOT on visibility. Default [MEGABEAST_ARRIVAL:A_D:D_D:BOX], no RECENTER.
+func trigger_forgotten_beast_event(
+	fb_name: String = "Asmel Uristmoth",
+	description: String = "A towering feathered quadruped.",
+	beware: String = "Beware its deadly dust!"
+) -> Dictionary:
+	var cavern_z: int = clampi(world.surface_z - 6, 1, world.depth - 1)
+	var pos: Vector3i = Vector3i(1, 1, cavern_z)
+	var fb: Dictionary = _spawn_edge_creature("goblin", "invader", fb_name, "Forgotten Beast", "invader_raid", 90, pos, {"hostile": true})
+	return emit_catalogue_announcement(
+		"MEGABEAST_ARRIVAL",
+		{"name": fb_name, "description": description, "beware": beware},
+		pos,
+		[_make_entity_ref(int(fb["id"]), fb_name, "creature")]
+	)
+
+
+## Real simulation event: Undead rising / necromancer attack.
+func trigger_undead_event() -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var uc: Dictionary = _spawn_edge_creature("goblin", "invader", "Animated Corpse", "Undead", "invader_raid", 80, pos, {"hostile": true})
+	return emit_catalogue_announcement("UNDEAD_ATTACK", {}, pos, [_make_entity_ref(int(uc["id"]), str(uc["name"]), "creature")])
+
+
+## Real simulation event: World historical era transition (cross-ref insert 12.11).
+func trigger_era_change_event(era_name: String = "Myth") -> Dictionary:
+	return emit_catalogue_announcement("ERA_CHANGE", {"era": era_name})
+
+
+## Real simulation event: an adult fortress dwarf gives birth to a Dwarven Baby at their exact tile.
+## Emits BIRTH_CITIZEN with "<name>, <Profession> has given birth to a <species>."
+func trigger_birth_event(mother_id: int = 0) -> Dictionary:
+	var parent: Dictionary = get_creature_by_id(mother_id) if mother_id > 0 else {}
+	if parent.is_empty():
+		var adults: Array[Dictionary] = []
+		for c in creatures:
+			if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress" and not bool(c.get("child", false)):
+				adults.append(c)
+		if adults.is_empty():
+			return {}
+		parent = rng_events.pick(adults)
+	var px: int = int(parent["x"])
+	var py: int = int(parent["y"])
+	var pz: int = int(parent["z"])
+	var pname: String = str(parent["name"])
+	var pprof: String = AnnouncementCatalogue.resolve_unit_profession(parent)
+	var parts: PackedStringArray = pname.split(" ")
+	var surname: String = parts[parts.size() - 1] if parts.size() > 1 else str(rng_events.pick(SURNAMES))
+	var child_name: String = "%s %s" % [str(rng_events.pick(FIRST_NAMES)), surname]
+	var child: Dictionary = spawn_creature("dwarf", child_name, "Dwarven Baby", "fortress", "worker", Vector3i(px, py, pz), {
+		"child": true,
+		"age_stage": "baby",
+		"parent_id": int(parent["id"]),
+	})
+	return emit_catalogue_announcement(
+		"BIRTH_CITIZEN",
+		{"name": pname, "Profession": pprof, "species": "boy" if (int(child["id"]) % 2 == 0) else "girl"},
+		Vector3i(px, py, pz),
+		[
+			_make_entity_ref(int(parent["id"]), pname, "creature"),
+			_make_entity_ref(int(child["id"]), child_name, "creature"),
+		]
+	)
+
+
+## Real simulation event: a tame fortress animal gives birth (distinct from citizen & wild births).
+func trigger_animal_birth_event(mother_id: int = 0, litter_count: int = 1) -> Dictionary:
+	var mother: Dictionary = get_creature_by_id(mother_id) if mother_id > 0 else {}
+	if mother.is_empty():
+		for c in creatures:
+			if str(c.get("species", "")) != "dwarf" and (str(c.get("faction", "")) == "fortress" or bool(c.get("tame", false))):
+				mother = c
+				break
+	if mother.is_empty():
+		return {}
+	var mx: int = int(mother["x"])
+	var my: int = int(mother["y"])
+	var mz: int = int(mother["z"])
+	var sp_id: String = str(mother.get("species", "dog"))
+	var mname: String = str(mother.get("name", sp_id.capitalize()))
+	var cnt: int = maxi(1, litter_count)
+	var ents: Array = [_make_entity_ref(int(mother["id"]), mname, "creature")]
+	for _i in range(cnt):
+		var pup: Dictionary = spawn_creature(sp_id, sp_id.capitalize(), "Animal", "fortress", "livestock", Vector3i(mx, my, mz), {"tame": true})
+		ents.append(_make_entity_ref(int(pup["id"]), str(pup["name"]), "creature"))
+	var sp_lbl: String = sp_id if cnt == 1 else ("%ss" % sp_id)
+	return emit_catalogue_announcement("BIRTH_ANIMAL", {"name": mname, "count": cnt, "species": sp_lbl}, Vector3i(mx, my, mz), ents)
+
+
+## Real simulation event: a wild creature gives birth (distinct from citizen & tame animal births).
+func trigger_wild_birth_event(species_id: String = "deer") -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var sp: Dictionary = CreatureTable.get_species(species_id)
+	var sp_name: String = str(sp.get("name", species_id.capitalize())).to_lower()
+	var wc: Dictionary = spawn_creature(species_id, sp_name.capitalize(), "Wildlife", "wildlife", "wildlife_roam", pos, {"tame": false})
+	return emit_catalogue_announcement("BIRTH_WILD", {"species": sp_name}, pos, [_make_entity_ref(int(wc["id"]), str(wc["name"]), "creature")])
+
+
+## Real simulation event: grows a unit from baby -> child or child -> adult.
+## Fires BABY_GROWN_TO_CHILD or CHILD_GROWN_TO_ADULT strictly on the actual stage transition.
+func advance_unit_growth(cid: int) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var stage: String = str(c.get("age_stage", "child" if bool(c.get("child", false)) else "adult"))
+	var cname: String = str(c["name"])
+	var old_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	var ents: Array = [_make_entity_ref(cid, cname, "creature")]
+	if stage == "baby":
+		c["age_stage"] = "child"
+		c["child"] = true
+		c["profession"] = "Dwarven Child"
+		return emit_catalogue_announcement("BABY_GROWN_TO_CHILD", {"name": cname, "Profession": old_prof}, loc_v, ents)
+	elif stage == "child":
+		c["age_stage"] = "adult"
+		c["child"] = false
+		c["profession"] = "Peasant"
+		c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
+		return emit_catalogue_announcement("CHILD_GROWN_TO_ADULT", {"name": cname, "Profession": old_prof}, loc_v, ents)
+	return {}
+
+
+## Real simulation event: two adult fortress citizens marry.
+func trigger_marriage_event(cid_a: int, cid_b: int) -> Dictionary:
+	var ca: Dictionary = get_creature_by_id(cid_a)
+	var cb: Dictionary = get_creature_by_id(cid_b)
+	if ca.is_empty() or cb.is_empty() or cid_a == cid_b:
+		return {}
+	ca["spouse_id"] = cid_b
+	cb["spouse_id"] = cid_a
+	var na: String = str(ca["name"])
+	var pa: String = AnnouncementCatalogue.resolve_unit_profession(ca)
+	var nb: String = str(cb["name"])
+	var pb: String = AnnouncementCatalogue.resolve_unit_profession(cb)
+	var loc_v: Vector3i = Vector3i(int(ca["x"]), int(ca["y"]), int(ca["z"]))
+	return emit_catalogue_announcement(
+		"DWARF_MARRIED",
+		{"name": na, "Profession": pa, "spouse": nb, "SpouseProfession": pb},
+		loc_v,
+		[_make_entity_ref(cid_a, na, "creature"), _make_entity_ref(cid_b, nb, "creature")]
+	)
+
+
+## Real simulation event: changes a citizen's profession.
+## Fires PROFESSION_CHANGED ONLY when the profession actually changes (never on no-op labour reassignment).
+func change_unit_profession(cid: int, new_profession: String) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	var np: String = new_profession.strip_edges()
+	if c.is_empty() or np.is_empty():
+		return {}
+	var old_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	if old_prof == np:
+		return {}
+	c["profession"] = np
+	c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
+	var cname: String = str(c["name"])
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement(
+		"PROFESSION_CHANGED",
+		{"name": cname, "OldProfession": old_prof, "NewProfession": np},
+		loc_v,
+		[_make_entity_ref(cid, cname, "creature")]
+	)
+
+
+## Real simulation event: citizen <-> soldier military transition.
+## Fires CITIZEN_BECOMES_SOLDIER or SOLDIER_BECOMES_CITIZEN ONLY on an actual state transition.
+func set_unit_military_status(cid: int, make_soldier: bool, military_profession: String = "Recruit") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cur_mil: bool = bool(c.get("military", false))
+	if cur_mil == make_soldier:
+		return {}
+	var cname: String = str(c["name"])
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	var ents: Array = [_make_entity_ref(cid, cname, "creature")]
+	if make_soldier:
+		var civ_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+		c["civilian_profession"] = civ_prof
+		c["military"] = true
+		c["profession"] = military_profession
+		c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
+		return emit_catalogue_announcement(
+			"CITIZEN_BECOMES_SOLDIER",
+			{"name": cname, "Profession": civ_prof, "MilitaryProfession": military_profession},
+			loc_v,
+			ents
+		)
+	else:
+		var mil_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+		var civ_prof: String = str(c.get("civilian_profession", "Peasant"))
+		c["military"] = false
+		c["profession"] = civ_prof
+		c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
+		return emit_catalogue_announcement(
+			"SOLDIER_BECOMES_CITIZEN",
+			{"name": cname, "MilitaryProfession": mil_prof, "Profession": civ_prof},
+			loc_v,
+			ents
+		)
+
+
+## Real simulation events: Elections, Succession, Barony Elevation, Petitions, and Rumours.
+func trigger_mayor_election(cid: int, opts: Dictionary = {}) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var old_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var prev_mayor_id: int = int(opts.get("incumbent_id", 0))
+	var exp_leader_id: int = int(opts.get("expedition_leader_id", 0))
+	var in_nobles_menu: bool = bool(opts.get("in_nobles_menu", false))
+	if prev_mayor_id > 0 and prev_mayor_id != cid:
+		var inc: Dictionary = get_creature_by_id(prev_mayor_id)
+		if not inc.is_empty() and str(inc.get("noble_title", "")) == "Mayor":
+			inc["noble_title"] = ""
+	if exp_leader_id > 0 and exp_leader_id != cid:
+		var el: Dictionary = get_creature_by_id(exp_leader_id)
+		if not el.is_empty() and str(el.get("noble_title", "")) == "Expedition Leader":
+			el["noble_title"] = ""
+	c["noble"] = true
+	c["noble_title"] = "Mayor"
+	var cname: String = str(c["name"])
+	var rec: Dictionary = emit_catalogue_announcement("MAYOR_ELECTED", {"name": cname, "Profession": old_prof}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(cid, cname, "creature")])
+	if not rec.is_empty():
+		rec["in_nobles_menu"] = in_nobles_menu
+		rec["incumbent_defeated"] = (prev_mayor_id > 0 and prev_mayor_id != cid)
+		rec["expedition_leader_stepped_down"] = (exp_leader_id > 0 and exp_leader_id != cid)
+		rec["demands_and_rooms_active"] = true
+	return rec
+
+
+func trigger_position_succession(cid: int, position_title: String = "Baron") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var old_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	c["noble"] = true
+	c["noble_title"] = position_title
+	var cname: String = str(c["name"])
+	return emit_catalogue_announcement("FORT_POSITION_SUCCESSION", {"name": cname, "Profession": old_prof, "position": position_title}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_monarch_succession(cid: int, civ_name: String = "the Mountainhomes") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var old_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	c["noble"] = true
+	c["monarch"] = true
+	c["noble_title"] = "Monarch"
+	var cname: String = str(c["name"])
+	return emit_catalogue_announcement("MONARCH_SUCCESSION", {"name": cname, "Profession": old_prof, "civ": civ_name}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_barony_elevation(cid: int, tier: String = "barony") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var cname: String = str(c["name"])
+	var t: String = tier.strip_edges().to_lower()
+	var lbl: String = "LAND_ELEVATED_STATUS" if (t == "duchy" or t == "county") else "BARON_ELEVATED"
+	return emit_catalogue_announcement(lbl, {"fortress": fortress_name, "name": cname, "Profession": prof, "tier": t}, null, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_petition_event(visitor_cid: int, petition_text: String = "residency at the tavern") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(visitor_cid)
+	if c.is_empty():
+		return {}
+	var pid: int = next_petition_id
+	next_petition_id += 1
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	petitions.append({
+		"id": pid,
+		"visitor_id": visitor_cid,
+		"visitor_name": cname,
+		"visitor_profession": prof,
+		"text": petition_text,
+		"due_tick": tick + 600,
+		"resolved": false,
+	})
+	return emit_catalogue_announcement("PETITION_RECEIVED", {"name": cname, "Profession": prof, "petition": petition_text}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(visitor_cid, cname, "creature")])
+
+
+func ignore_petition(petition_id: int) -> Dictionary:
+	for p in petitions:
+		if int(p.get("id", 0)) == petition_id and not bool(p.get("resolved", false)):
+			p["resolved"] = true
+			return emit_catalogue_announcement("PETITION_IGNORED", {"name": str(p["visitor_name"]), "Profession": str(p["visitor_profession"])}, null, [_make_entity_ref(int(p["visitor_id"]), str(p["visitor_name"]), "creature")])
+	return {}
+
+
+func trigger_rumour_event(visitor_cid: int, rumour_text: String = "a goblin army marches in the north") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(visitor_cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	return emit_catalogue_announcement("RUMOUR_ARRIVED", {"name": cname, "Profession": prof, "rumour": rumour_text}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(visitor_cid, cname, "creature")])
+
+
+## Real simulation events: Pet adoption, pet loss, animal training, training knowledge, and wild reversion.
+func adopt_pet(owner_cid: int, pet_cid: int) -> Dictionary:
+	var owner: Dictionary = get_creature_by_id(owner_cid)
+	var pet: Dictionary = get_creature_by_id(pet_cid)
+	if owner.is_empty() or pet.is_empty():
+		return {}
+	pet["owner_id"] = owner_cid
+	pet["tame"] = true
+	var oname: String = str(owner["name"])
+	var oprof: String = AnnouncementCatalogue.resolve_unit_profession(owner)
+	var pname: String = str(pet["name"])
+	return emit_catalogue_announcement(
+		"PET_ADOPTED",
+		{"name": oname, "Profession": oprof, "pet": pname},
+		Vector3i(int(owner["x"]), int(owner["y"]), int(owner["z"])),
+		[_make_entity_ref(owner_cid, oname, "creature"), _make_entity_ref(pet_cid, pname, "creature")]
+	)
+
+
+func lose_pet(owner_cid: int, pet_cid: int) -> Dictionary:
+	var owner: Dictionary = get_creature_by_id(owner_cid)
+	var pet: Dictionary = get_creature_by_id(pet_cid)
+	if owner.is_empty() or pet.is_empty():
+		return {}
+	pet["owner_id"] = 0
+	var oname: String = str(owner["name"])
+	var oprof: String = AnnouncementCatalogue.resolve_unit_profession(owner)
+	var pname: String = str(pet["name"])
+	return emit_catalogue_announcement(
+		"PET_LOST",
+		{"name": oname, "Profession": oprof, "pet": pname},
+		Vector3i(int(owner["x"]), int(owner["y"]), int(owner["z"])),
+		[_make_entity_ref(owner_cid, oname, "creature"), _make_entity_ref(pet_cid, pname, "creature")]
+	)
+
+
+func train_animal(trainer_cid: int, animal_cid: int, training_level: String = "war") -> Dictionary:
+	var trainer: Dictionary = get_creature_by_id(trainer_cid)
+	var animal: Dictionary = get_creature_by_id(animal_cid)
+	if trainer.is_empty() or animal.is_empty():
+		return {}
+	animal["tame"] = true
+	animal["faction"] = "fortress"
+	animal["training"] = training_level
+	var tname: String = str(trainer["name"])
+	var tprof: String = AnnouncementCatalogue.resolve_unit_profession(trainer)
+	var aname: String = str(animal["name"])
+	var sp_id: String = str(animal.get("species", "animal"))
+	var loc_v: Vector3i = Vector3i(int(animal["x"]), int(animal["y"]), int(animal["z"]))
+	var ents: Array = [_make_entity_ref(trainer_cid, tname, "creature"), _make_entity_ref(animal_cid, aname, "creature")]
+	var rec: Dictionary = emit_catalogue_announcement("ANIMAL_TRAINED", {"name": tname, "Profession": tprof, "animal": aname}, loc_v, ents)
+	if not known_trained_species.has(sp_id):
+		known_trained_species[sp_id] = true
+		emit_catalogue_announcement("TRAINING_KNOWLEDGE_GAINED", {"name": tname, "Profession": tprof, "species": sp_id}, loc_v, ents)
+	return rec
+
+
+func revert_animal_to_wild(animal_cid: int) -> Dictionary:
+	var animal: Dictionary = get_creature_by_id(animal_cid)
+	if animal.is_empty():
+		return {}
+	animal["tame"] = false
+	animal["training"] = ""
+	animal["faction"] = "wildlife"
+	var aname: String = str(animal["name"])
+	return emit_catalogue_announcement("ANIMAL_REVERTED_WILD", {"animal": aname}, Vector3i(int(animal["x"]), int(animal["y"]), int(animal["z"])), [_make_entity_ref(animal_cid, aname, "creature")])
+
+
+## Real simulation event: a hostile goblin siege force arrives at a passable surface map edge.
+## Per Prompt 12.2 Req 3: there is NO SIEGE label in 0.47.05 announcements.txt; uses canonical goblin
+## text via SIEGE_MECHANISM_VERIFY (hardcoded BOX modal, cross-ref insert 321.7) without shipping a SIEGE ID.
+func trigger_siege_event() -> Dictionary:
+	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	var count: int = rng_events.next_int(2, 3)
+	var ents: Array = []
+	for k in range(count):
+		var iname: String = str(rng_events.pick(INVADER_NAMES))
+		var gx: int = clampi(pos.x + (k if pos.x < world.width - 2 else -k), 0, world.width - 1)
+		var gy: int = clampi(pos.y, 0, world.height - 1)
+		var gpos: Vector3i = Vector3i(gx, gy, pos.z) if world.is_passable(gx, gy, pos.z, buildings_by_id) else pos
+		var inv: Dictionary = _spawn_edge_creature("goblin", "invader", iname, "Invader", "invader_raid", rng_events.next_int(55, 85), gpos, {"hostile": true})
+		ents.append(_make_entity_ref(int(inv["id"]), iname, "creature"))
+	siege_active = true
+	var siege_routing: Dictionary = {
+		"a_display": false,
+		"d_display": true,
+		"pause": true,
+		"recenter": false,
+		"box": true,
+		"ucr": false,
+		"ucr_a": false,
+		"alert": true,
+	}
+	return add_announcement(
+		str(AnnouncementCatalogue.SIEGE_MECHANISM_VERIFY["canonical_goblin_text"]),
+		int(AnnouncementCatalogue.SIEGE_MECHANISM_VERIFY["colour"]),
+		"UNPINNED_SIEGE_MECHANISM",
+		pos,
+		ents,
+		siege_routing
+	)
+
+
+## Real simulation event — Strange Mood Step 1 of 4: STRANGE_MOOD.
+## Emits [STRANGE_MOOD:A_D:D_D] (no pause, no recenter) using "<name>, <Profession> ..."
+## and distinguishing fey/secretive/possessed/fell/macabre variants.
+func trigger_strange_mood_event(target_cid: int = 0, forced_kind: String = "", will_fail: bool = false, fail_outcome: String = "berserk") -> Dictionary:
+	var dwarf: Dictionary = get_creature_by_id(target_cid) if target_cid > 0 else {}
+	if dwarf.is_empty():
+		var candidates: Array[Dictionary] = []
+		for c in creatures:
+			if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress":
+				if not bool(c.get("child", false)) and str(c.get("strange_mood", "")).is_empty():
+					candidates.append(c)
+		if candidates.is_empty():
+			return {}
+		dwarf = rng_events.pick(candidates)
+	var mood_kind: String = forced_kind.strip_edges().to_lower()
+	if mood_kind.is_empty() or not AnnouncementCatalogue.STRANGE_MOOD_VARIANTS.has(mood_kind):
+		mood_kind = str(rng_events.pick(STRANGE_MOOD_KINDS))
+	dwarf["strange_mood"] = mood_kind
+	dwarf["mood_stage"] = "entered"
+	dwarf["mood_timer"] = 4
+	dwarf["mood_will_fail"] = will_fail
+	dwarf["mood_fail_outcome"] = fail_outcome
+	dwarf["mood_workshop"] = ""
+	dwarf["state"] = "%s Mood (entered)" % mood_kind.capitalize()
+	if int(dwarf.get("job_id", 0)) > 0:
+		var j: Dictionary = _find_job(int(dwarf["job_id"]))
+		if not j.is_empty():
+			j["assigned_id"] = 0
+		dwarf["job_id"] = 0
+	var dx: int = int(dwarf["x"])
+	var dy: int = int(dwarf["y"])
+	var dz: int = int(dwarf["z"])
+	var dname: String = str(dwarf["name"])
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var msg: String = AnnouncementCatalogue.format_strange_mood_text(mood_kind, dname, dprof)
+	var col_slot: int = AnnouncementCatalogue.get_label_color_slot("STRANGE_MOOD", CP437.LMAGENTA)
+	return add_announcement(
+		msg,
+		col_slot,
+		"STRANGE_MOOD",
+		Vector3i(dx, dy, dz),
+		[_make_entity_ref(int(dwarf["id"]), dname, "creature")]
+	)
+
+
+## Advances an active Strange Mood strictly in order:
+##   Step 1 (entered) -> Step 2 (claimed: MOOD_BUILDING_CLAIMED) ->
+##   Step 3 (begun: ARTIFACT_BEGUN) -> Step 4 (completed: MADE_ARTIFACT, or failed outcome).
+## Never skips or collapses steps.
+func advance_strange_mood_stage(dwarf: Dictionary) -> Dictionary:
+	if dwarf.is_empty() or str(dwarf.get("strange_mood", "")).is_empty():
+		return {}
+	var stage: String = str(dwarf.get("mood_stage", "entered"))
+	var did: int = int(dwarf["id"])
+	var dname: String = str(dwarf["name"])
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var dx: int = int(dwarf["x"])
+	var dy: int = int(dwarf["y"])
+	var dz: int = int(dwarf["z"])
+	var loc_v: Vector3i = Vector3i(dx, dy, dz)
+	var ents: Array = [_make_entity_ref(did, dname, "creature")]
+
+	if stage == "entered":
+		# Step 2: Claim a workshop building
+		var bname: String = "Metalsmith's Forge"
+		for b in buildings:
+			var bk: String = str(b.get("kind", ""))
+			if bk.begins_with("ws_") or str(b.get("name", "")).contains("Workshop") or str(b.get("name", "")).contains("Forge"):
+				bname = str(b.get("name", "Craftsdwarf's Workshop"))
+				loc_v = Vector3i(int(b["x"]), int(b["y"]), int(b["z"]))
+				break
+		dwarf["mood_stage"] = "claimed"
+		dwarf["mood_workshop"] = bname
+		dwarf["mood_timer"] = 4
+		dwarf["state"] = "%s Mood (claimed)" % str(dwarf["strange_mood"]).capitalize()
+		return emit_catalogue_announcement(
+			"MOOD_BUILDING_CLAIMED",
+			{"name": dname, "Profession": dprof, "building": bname},
+			loc_v,
+			ents
+		)
+	elif stage == "claimed":
+		if bool(dwarf.get("mood_will_fail", false)):
+			return fail_strange_mood(dwarf, str(dwarf.get("mood_fail_outcome", "berserk")))
+		# Step 3: Begin mysterious construction (NO pause, NO recenter)
+		dwarf["mood_stage"] = "begun"
+		dwarf["mood_timer"] = 6
+		dwarf["state"] = "%s Mood (begun)" % str(dwarf["strange_mood"]).capitalize()
+		return emit_catalogue_announcement(
+			"ARTIFACT_BEGUN",
+			{"name": dname, "Profession": dprof},
+			loc_v,
+			ents
+		)
+	elif stage == "begun":
+		# Step 4: Complete artifact (MADE_ARTIFACT, untranslated name, BOX pauses)
+		return _complete_strange_mood(dwarf)
+	return {}
+
+
+## Fails an active Strange Mood into berserk, stark_raving_mad, or melancholy without duplicating stress lines.
+func fail_strange_mood(dwarf: Dictionary, outcome: String = "berserk") -> Dictionary:
+	if dwarf.is_empty():
+		return {}
+	var did: int = int(dwarf["id"])
+	dwarf["strange_mood"] = ""
+	dwarf["mood_stage"] = ""
+	dwarf["mood_timer"] = 0
+	dwarf["mood_will_fail"] = false
+	var o: String = outcome.strip_edges().to_lower()
+	if o == "stark_raving_mad" or o == "melancholy":
+		return set_citizen_stress_state(did, o)
+	return set_citizen_stress_state(did, "berserk")
+
+
+## Completes Step 4 of an active Strange Mood: spawns a real artifact item with an
+## untranslated Dwarven artifact name (e.g. "Lonsust Stato", no English translation) and emits MADE_ARTIFACT.
+func _complete_strange_mood(dwarf: Dictionary) -> Dictionary:
+	var dx: int = int(dwarf["x"])
+	var dy: int = int(dwarf["y"])
+	var dz: int = int(dwarf["z"])
+	var did: int = int(dwarf["id"])
+	var dname: String = str(dwarf["name"])
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var untranslated_name: String = NameGenerator.generate_untranslated_artifact_name(rng_names)
+	var art_mat_name: String = "platinum"
+	var art_noun: String = str(rng_events.pick(ARTIFACT_NOUNS)).to_lower()
+	var art_item: Dictionary = spawn_item("artifact", untranslated_name, SimWorld.M_GOLD_ORE, dx, dy, dz)
+	art_item["quality"] = "Artifact"
+	art_item["creator_id"] = did
+	art_item["creator_name"] = dname
+	art_item["creator_profession"] = dprof
+	art_item["untranslated_name"] = untranslated_name
+	artifact_name = untranslated_name
+	dwarf["strange_mood"] = ""
+	dwarf["mood_stage"] = ""
+	dwarf["mood_timer"] = 0
+	dwarf["mood"] = 100
+	dwarf["state"] = "Idle"
+	legends_entries.append({
+		"id": "artifact_%d" % int(art_item["id"]),
+		"title": untranslated_name,
+		"kind": "Artifact",
+		"summary": "Crafted by %s, %s in %s during a strange mood at (%d,%d,Z%d)." % [dname, dprof, fortress_name, dx, dy, dz],
+	})
+	return emit_catalogue_announcement(
+		"MADE_ARTIFACT",
+		{
+			"name": dname,
+			"Profession": dprof,
+			"artifact": untranslated_name,
+			"material": art_mat_name,
+			"item": art_noun,
+		},
+		Vector3i(dx, dy, dz),
+		[
+			_make_entity_ref(did, dname, "creature"),
+			_make_entity_ref(int(art_item["id"]), untranslated_name, "item"),
+		]
+	)
+
+
+## Real simulation event: Masterpiece crafted/cooked/dyed/engraved/improved, returning both item and announcement.
+func emit_masterpiece_event(cid: int, kind: String, item_or_building: String = "goblet", material_name: String = "gold") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	var k: String = kind.strip_edges().to_lower()
+	var lbl: String = "MASTERPIECE_CRAFTED"
+	match k:
+		"cooked": lbl = "MASTERPIECE_COOKED"
+		"dyed": lbl = "MASTERPIECE_DYED"
+		"engraved": lbl = "MASTERPIECE_ENGRAVED"
+		"improved": lbl = "MASTERPIECE_IMPROVED"
+		"added_item": lbl = "MASTERPIECE_ADDED_ITEM"
+		"arch_design": lbl = "MASTERPIECE_ARCH_DESIGN"
+		"arch_construct": lbl = "MASTERPIECE_ARCH_CONSTRUCT"
+		_: lbl = "MASTERPIECE_CRAFTED"
+	var mp_item: Dictionary = spawn_item("masterpiece", item_or_building, SimWorld.M_GOLD_ORE, loc_v.x, loc_v.y, loc_v.z)
+	mp_item["quality"] = "Masterwork"
+	mp_item["creator_id"] = cid
+	mp_item["creator_name"] = cname
+	mp_item["creator_profession"] = prof
+	var rec: Dictionary = emit_catalogue_announcement(
+		lbl,
+		{"name": cname, "Profession": prof, "item": item_or_building, "building": item_or_building, "material": material_name},
+		loc_v,
+		[_make_entity_ref(cid, cname, "creature"), _make_entity_ref(int(mp_item["id"]), item_or_building, "item")]
+	)
+	rec["item_id"] = int(mp_item["id"])
+	return rec
+
+
+## Real simulation event: Masterpiece item damaged/defaced or destroyed/stolen.
+## Masterpiece defacement and loss are NEVER silent.
+func deface_or_destroy_masterpiece(item_id: int, destroyed_or_stolen: bool = false) -> Dictionary:
+	var it: Dictionary = get_item_by_id(item_id)
+	if it.is_empty() or str(it.get("quality", "")) != "Masterwork":
+		return {}
+	var cname: String = str(it.get("creator_name", "Dwarf"))
+	var prof: String = str(it.get("creator_profession", "Craftsdwarf"))
+	var iname: String = str(it.get("name", "item"))
+	var loc_v: Vector3i = Vector3i(int(it["x"]), int(it["y"]), int(it["z"]))
+	var lbl: String = "MASTERPIECE_LOST" if destroyed_or_stolen else "MASTERPIECE_DEFACED"
+	if destroyed_or_stolen:
+		it["destroyed"] = true
+	else:
+		it["defaced"] = true
+	return emit_catalogue_announcement(
+		lbl,
+		{"item": iname, "name": cname, "Profession": prof},
+		loc_v,
+		[_make_entity_ref(item_id, iname, "item")]
+	)
+
+
+## Real simulation event: Noble imposes production/material mandate, export ban, or demand.
+## Each mandate/demand announces ONCE on imposition and ONCE on satisfaction/expiry/forgetting.
+func trigger_mandate_event(forced_item: String = "", qty: int = 0, kind: String = "production", material_name: String = "") -> Dictionary:
+	var noble: Dictionary = {}
+	for c in creatures:
+		if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress" and bool(c.get("noble", false)):
+			noble = c
+			break
+	if noble.is_empty():
+		for c in creatures:
+			if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress" and not bool(c.get("child", false)):
+				noble = c
+				break
+	if noble.is_empty():
+		return {}
+	var item_req: String = forced_item if not forced_item.is_empty() else str(rng_events.pick(MANDATE_ITEMS))
+	var req_qty: int = qty if qty > 0 else rng_events.next_int(1, 3)
+	var mid: int = next_mandate_id
+	next_mandate_id += 1
+	var nx: int = int(noble["x"])
+	var ny: int = int(noble["y"])
+	var nz: int = int(noble["z"])
+	var nname: String = str(noble["name"])
+	var nprof: String = AnnouncementCatalogue.resolve_unit_profession(noble)
+	var mkind: String = kind.strip_edges().to_lower()
+	var mrec: Dictionary = {
+		"id": mid,
+		"kind": mkind,
+		"noble_id": int(noble["id"]),
+		"noble_name": nname,
+		"noble_profession": nprof,
+		"item": item_req,
+		"material": material_name,
+		"count": req_qty,
+		"issued_tick": tick,
+		"due_tick": tick + 400,
+		"fulfilled": false,
+		"ended_announced": false,
+	}
+	mandates.append(mrec)
+	var ents: Array = [_make_entity_ref(int(noble["id"]), nname, "creature")]
+	var loc_v: Vector3i = Vector3i(nx, ny, nz)
+	var rec: Dictionary = {}
+	if mkind == "export_ban":
+		rec = emit_catalogue_announcement("EXPORT_BAN", {"name": nname, "Profession": nprof, "item": item_req}, loc_v, ents)
+	elif mkind == "demand":
+		rec = emit_catalogue_announcement("DEMAND_MADE", {"name": nname, "Profession": nprof, "item": item_req}, loc_v, ents)
+	elif mkind == "material":
+		rec = emit_catalogue_announcement("MANDATE_MATERIAL", {"name": nname, "Profession": nprof, "material": material_name if not material_name.is_empty() else "iron", "item": item_req}, loc_v, ents)
+	else:
+		rec = emit_catalogue_announcement("MANDATE_IMPOSED", {"name": nname, "Profession": nprof, "item": item_req}, loc_v, ents)
+	rec["mandate_id"] = mid
+	return rec
+
+
+## Satisfies, expires, forgets, or silently removes (per Prompt 363.5 on noble loss) a mandate/export ban/demand ONCE.
+func end_mandate(mandate_id: int, satisfied: bool = true, silent_removal: bool = false) -> Dictionary:
+	for m in mandates:
+		if int(m.get("id", 0)) == mandate_id:
+			if bool(m.get("ended_announced", false)):
+				return {}
+			m["fulfilled"] = satisfied
+			m["ended_announced"] = true
+			if silent_removal:
+				m["silent_removed"] = true
+				return {}
+			var mkind: String = str(m.get("kind", "production"))
+			var nname: String = str(m.get("noble_name", "Noble"))
+			var nprof: String = str(m.get("noble_profession", "Expedition Leader"))
+			var item_req: String = str(m.get("item", "item"))
+			var ents: Array = [_make_entity_ref(int(m.get("noble_id", 0)), nname, "creature")]
+			if mkind == "export_ban":
+				return emit_catalogue_announcement("EXPORT_BAN_ENDED", {"name": nname, "Profession": nprof, "item": item_req}, null, ents)
+			elif mkind == "demand":
+				return emit_catalogue_announcement("DEMAND_FORGOTTEN", {"name": nname, "Profession": nprof, "item": item_req}, null, ents)
+			elif not satisfied:
+				return emit_catalogue_announcement("MANDATE_VIOLATED", {"name": nname, "Profession": nprof, "item": item_req}, null, ents)
+			else:
+				return emit_catalogue_announcement("MANDATE_ENDED", {"name": nname, "Profession": nprof, "item": item_req}, null, ents)
+	return {}
+
+
+## Checks mandate/demand/export-ban and petition deadlines each tick so none vanish silently.
+func _step_mandates_and_petitions() -> void:
+	for m in mandates:
+		if not bool(m.get("ended_announced", false)) and tick >= int(m.get("due_tick", 0)):
+			end_mandate(int(m["id"]), true)
+	for p in petitions:
+		if not bool(p.get("resolved", false)) and tick >= int(p.get("due_tick", 0)):
+			ignore_petition(int(p["id"]))
+
+
+## Real simulation event: Kidnapping (child snatched or citizen abducted).
+func trigger_kidnapping_event(cid: int, is_child_snatch: bool = true) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	var lbl: String = "CITIZEN_SNATCHED" if is_child_snatch else "CITIZEN_ABDUCTED"
+	return emit_catalogue_announcement(lbl, {"name": cname, "Profession": prof}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+## Real simulation event: Justice/crime witnessed variants (witnessed, handoff, stolen, moved, missing_property).
+func trigger_crime_witnessed_event(witness_cid: int, variant: String = "witnessed", item_name: String = "artifact") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(witness_cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	var v: String = variant.strip_edges().to_lower()
+	var lbl: String = "CRIME_WITNESSED"
+	match v:
+		"handoff": lbl = "CRIME_WITNESSED_HANDOFF"
+		"stolen": lbl = "CRIME_WITNESSED_STOLEN"
+		"moved": lbl = "CRIME_WITNESSED_MOVED"
+		"missing_property": lbl = "CRIME_MISSING_PROPERTY"
+		_: lbl = "CRIME_WITNESSED"
+	return emit_catalogue_announcement(lbl, {"name": cname, "Profession": prof, "item": item_name}, loc_v, [_make_entity_ref(witness_cid, cname, "creature")])
+
+
+## Real simulation event: Stress & Breakdown state transition.
+## Fires ONCE when entering the state and NEVER repeats while the state lasts.
+## None of these default to PAUSE or BOX in announcements.txt.
+func set_citizen_stress_state(cid: int, new_state: String) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var ns: String = new_state.strip_edges().to_lower()
+	var cur_state: String = str(c.get("stress_state", "")).strip_edges().to_lower()
+	if cur_state == ns:
+		return {}
+	c["stress_state"] = ns
+	if ns.is_empty() or ns == "normal":
+		c["stress_state"] = ""
+		c["state"] = "Idle"
+		return {}
+	var lbl: String = ""
+	match ns:
+		"stressed":
+			lbl = "STRESSED_CITIZEN"
+			c["state"] = "Stressed"
+		"tantrum":
+			lbl = "CITIZEN_TANTRUM"
+			c["state"] = "Tantrum"
+		"berserk":
+			lbl = "BERSERK_CITIZEN"
+			c["state"] = "Berserk"
+			c["hostile"] = true
+		"lost_to_stress":
+			lbl = "CITIZEN_LOST_TO_STRESS"
+			c["state"] = "Lost to Stress"
+		"possessed_tantrum":
+			lbl = "POSSESSED_TANTRUM"
+			c["state"] = "Possessed Tantrum"
+			c["hostile"] = true
+		"oblivious":
+			lbl = "CITIZEN_OBLIVIOUS"
+			c["state"] = "Oblivious"
+		"stark_raving_mad":
+			lbl = "CITIZEN_STARK_RAVING_MAD"
+			c["state"] = "Stark Raving Mad"
+		"melancholy":
+			lbl = "CITIZEN_MELANCHOLY"
+			c["state"] = "Melancholy"
+		"depressed":
+			lbl = "CITIZEN_DEPRESSED"
+			c["state"] = "Depressed"
+		"catatonic":
+			lbl = "CITIZEN_CATATONIC"
+			c["state"] = "Catatonic"
+		"enraged":
+			lbl = "CITIZEN_ENRAGED"
+			c["state"] = "Enraged"
+		_:
+			return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement(lbl, {"name": cname, "Profession": prof}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+# =============================================================================
+# Prompt 12.7: share(12.7) Real Simulation Trigger Methods (all 20 labels)
+# (LAND_GAINS_STATUS & LAND_ELEVATED_STATUS are wired in trigger_barony_elevation)
+# =============================================================================
+
+func trigger_reached_peak() -> Dictionary:
+	return emit_catalogue_announcement("REACHED_PEAK", {"fortress": fortress_name})
+
+
+func trigger_quota_filled(cid: int, item_name: String = "iron battle axe") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("QUOTA_FILLED", {"name": cname, "Profession": prof, "item": item_name}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_job_overwritten(building: Dictionary) -> Dictionary:
+	if building.is_empty():
+		return {}
+	var bname: String = str(building.get("name", "Workshop"))
+	var loc_v: Vector3i = Vector3i(int(building.get("x", 0)), int(building.get("y", 0)), int(building.get("z", world.surface_z)))
+	return emit_catalogue_announcement("JOB_OVERWRITTEN", {"building": bname}, loc_v, [_make_entity_ref(int(building.get("id", 0)), bname, "building")])
+
+
+func trigger_prices_altered(civ_name: String = "Mountainhome") -> Dictionary:
+	return emit_catalogue_announcement("PRICES_ALTERED", {"civ": civ_name})
+
+
+func trigger_slowdown_ends(cid: int) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	c["slowed"] = false
+	var cname: String = str(c["name"])
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("SLOWDOWN_ENDS", {"name": cname}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_farewell_helper(cid: int) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	c["state"] = "Departing"
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("FAREWELL_HELPER", {"name": cname, "Profession": prof}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_site_present(site_name: String = "Uristton", loc: Variant = null) -> Dictionary:
+	var eff_loc: Variant = loc if loc != null else Vector3i(world.camp_x, world.camp_y, world.surface_z)
+	return emit_catalogue_announcement("SITE_PRESENT", {"site": site_name}, eff_loc)
+
+
+func trigger_curious_guzzler(creature_name: String = "kea", loc: Variant = null) -> Dictionary:
+	if int(resources.get("drink", 0)) > 0:
+		resources["drink"] = int(resources["drink"]) - 1
+	var eff_loc: Variant = loc if loc != null else Vector3i(world.camp_x, world.camp_y, world.surface_z)
+	return emit_catalogue_announcement("CURIOUS_GUZZLER", {"creature": creature_name}, eff_loc)
+
+
+func trigger_web_entanglement(cid: int, loc: Variant = null) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	c["webbed"] = true
+	var cname: String = str(c["name"])
+	var eff_loc: Variant = loc if loc != null else Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("TRIGGER_WEB", {"name": cname}, eff_loc, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_diplomat_left_unhappy(civ_name: String = "Elven Retreat", loc: Variant = null) -> Dictionary:
+	var eff_loc: Variant = loc if loc != null else Vector3i(world.camp_x, world.camp_y, world.surface_z)
+	return emit_catalogue_announcement("DIPLOMAT_LEFT_UNHAPPY", {"civ": civ_name}, eff_loc)
+
+
+func trigger_named_resident_creature(cid: int) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var sp: String = str(c.get("species", "beast")).replace("_", " ")
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("NAMED_RESIDENT_CREATURE", {"name": cname, "species": sp}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+func notify_pets_of_dead_owner(owner_cid: int, owner_name: String = "", owner_prof: String = "") -> Array[Dictionary]:
+	var emitted: Array[Dictionary] = []
+	var oname: String = owner_name if not owner_name.is_empty() else "Dwarf"
+	var oprof: String = owner_prof if not owner_prof.is_empty() else "Peasant"
+	for c in creatures:
+		if int(c.get("owner_id", 0)) == owner_cid:
+			c["owner_id"] = 0
+			var pname: String = str(c.get("name", "Pet"))
+			var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+			var rec: Dictionary = emit_catalogue_announcement(
+				"PET_LOSES_DEAD_OWNER",
+				{"pet": pname, "name": oname, "Profession": oprof},
+				loc_v,
+				[_make_entity_ref(int(c["id"]), pname, "creature"), _make_entity_ref(owner_cid, oname, "creature")]
+			)
+			if not rec.is_empty():
+				emitted.append(rec)
+	return emitted
+
+
+func promote_recruit(cid: int, new_mil_prof: String = "Axedwarf") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var old_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	c["profession"] = new_mil_prof
+	var cname: String = str(c["name"])
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("RECRUIT_PROMOTED", {"name": cname, "OldProfession": old_prof, "NewProfession": new_mil_prof}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+func promote_soldier_to_master(cid: int, mil_prof: String = "Axedwarf") -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	c["combat_master"] = true
+	c["profession"] = "Master %s" % mil_prof
+	var cname: String = str(c["name"])
+	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("SOLDIER_BECOMES_MASTER", {"name": cname, "Profession": prof, "MilitaryProfession": mil_prof}, loc_v, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_no_marriage_celebration(cid1: int, cid2: int) -> Dictionary:
+	var c1: Dictionary = get_creature_by_id(cid1)
+	var c2: Dictionary = get_creature_by_id(cid2)
+	if c1.is_empty() or c2.is_empty():
+		return {}
+	c1["spouse_id"] = cid2
+	c2["spouse_id"] = cid1
+	var n1: String = str(c1["name"])
+	var p1: String = AnnouncementCatalogue.resolve_unit_profession(c1)
+	var n2: String = str(c2["name"])
+	var p2: String = AnnouncementCatalogue.resolve_unit_profession(c2)
+	var loc_v: Vector3i = Vector3i(int(c1["x"]), int(c1["y"]), int(c1["z"]))
+	return emit_catalogue_announcement(
+		"NO_MARRIAGE_CELEBRATION",
+		{"name": n1, "Profession": p1, "spouse": n2, "SpouseProfession": p2},
+		loc_v,
+		[_make_entity_ref(cid1, n1, "creature"), _make_entity_ref(cid2, n2, "creature")]
+	)
+
+
+func trigger_cannot_chop_tree(cid: int, reason: String = "Inaccessible", loc: Variant = null) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var eff_loc: Variant = loc if loc != null else Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("CANNOT_CHOP_TREE", {"name": cname, "Profession": prof, "reason": reason}, eff_loc, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_cannot_construct(cid: int, construction_name: String = "Wall", reason: String = "Location obstructed", loc: Variant = null) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var eff_loc: Variant = loc if loc != null else Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("CANNOT_CONSTRUCT", {"name": cname, "Profession": prof, "construction": construction_name, "reason": reason}, eff_loc, [_make_entity_ref(cid, cname, "creature")])
+
+
+func trigger_nothing_to_catch_in_water(cid: int, water_body: String = "murky pool", loc: Variant = null) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var cname: String = str(c["name"])
+	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
+	var eff_loc: Variant = loc if loc != null else Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
+	return emit_catalogue_announcement("NOTHING_TO_CATCH_IN_WATER", {"name": cname, "Profession": prof, "water_body": water_body}, eff_loc, [_make_entity_ref(cid, cname, "creature")])
+
+
+## Checks whether removing support at (x, y, z) causes an unsupported ceiling above to cave in.
+func _check_structural_cave_in(x: int, y: int, z: int, actor: Dictionary = {}) -> bool:
+	var uz: int = z + 1
+	if not world.in_bounds(x, y, uz):
+		return false
+	var ui: int = world.idx(x, y, uz)
+	var ush: int = world.shape[ui]
+	if ush == SimWorld.SHAPE_OPEN_SPACE:
+		return false
+	# Check if (x, y, uz) has any adjacent horizontal wall/floor support
+	var has_support: bool = false
+	for d in DIRS_4:
+		var nx: int = x + d.x
+		var ny: int = y + d.y
+		if world.in_bounds(nx, ny, uz) and world.shape[world.idx(nx, ny, uz)] != SimWorld.SHAPE_OPEN_SPACE:
+			has_support = true
+			break
+	if not has_support:
+		trigger_cave_in_at(x, y, uz, actor)
+		return true
+	return false
+
+
+## Real simulation event: collapses an unsupported tile at (x, y, z), drops rubble/dust, and harms creatures below.
+func trigger_cave_in_at(x: int, y: int, z: int, actor: Dictionary = {}) -> Dictionary:
+	if not world.in_bounds(x, y, z):
+		return {}
+	var ti: int = world.idx(x, y, z)
+	var mat: int = world.material[ti]
+	if mat == SimWorld.M_AIR:
+		mat = SimWorld.M_GRANITE
+	if z > 0 and world.shape[ti] != SimWorld.SHAPE_OPEN_SPACE:
+		world.set_shape(x, y, z, SimWorld.SHAPE_OPEN_SPACE)
+		world.set_material(x, y, z, SimWorld.M_AIR)
+	var impact_z: int = z
+	while impact_z > 0 and world.shape[world.idx(x, y, impact_z)] == SimWorld.SHAPE_OPEN_SPACE:
+		impact_z -= 1
+	var rubble: Dictionary = spawn_item("stone", "Collapsed %s Rubble" % GlyphTable.get_material_name(mat), mat, x, y, impact_z)
+	world.add_contaminant(x, y, impact_z, "dust", 3, CP437.LIGHT_GREY)
+	var ents: Array = [_make_entity_ref(int(rubble["id"]), str(rubble["name"]), "item")]
+	if not actor.is_empty():
+		ents.append(_make_entity_ref(int(actor.get("id", 0)), str(actor.get("name", "Dwarf")), "creature"))
+	var cids_hit: Array = world.get_creatures_at(x, y, impact_z).duplicate()
+	for hcid_v in cids_hit:
+		var hcid: int = int(hcid_v)
+		var hc: Dictionary = get_creature_by_id(hcid)
+		if hc.is_empty():
+			continue
+		ents.append(_make_entity_ref(hcid, str(hc["name"]), "creature"))
+		hc["hp"] = int(hc.get("hp", 100)) - 45
+		if int(hc["hp"]) <= 0:
+			kill_creature(hcid, "crushed by a cave-in")
+	# Safe default gated behind VRF_12_4_COLLAPSE_VARIANTS.
+	var collapse_cfg: Dictionary = AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_COLLAPSE_VARIANTS
+	var collapse_lbl: String = str(collapse_cfg["surface_label"]) if z >= world.surface_z else str(collapse_cfg["cavern_label"])
+	return emit_catalogue_announcement(collapse_lbl, {}, Vector3i(x, y, impact_z), ents)
+
+
+# =============================================================================
+# Prompt 12.4: Announcement Catalogue III — Real Simulation Event Methods
+# =============================================================================
+
+## Cancels a contiguous designation area on the same z-level (leaving all tiles undug
+## until redesignated) so damp-stone and warm-stone cancellations fire ONCE per area.
+func _cancel_dig_designation_area(sx: int, sy: int, sz: int, desig_flag: int, job_type: String) -> int:
+	var queue: Array[Vector2i] = [Vector2i(sx, sy)]
+	var visited: Dictionary = {Vector2i(sx, sy): true}
+	var cancelled_tiles: int = 0
+	while not queue.is_empty():
+		var p: Vector2i = queue.pop_front()
+		if not world.in_bounds(p.x, p.y, sz):
+			continue
+		var ti: int = world.idx(p.x, p.y, sz)
+		if (world.designation[ti] & desig_flag) == 0 and (p.x != sx or p.y != sy):
+			continue
+		world.clear_designation_flag(p.x, p.y, sz, desig_flag)
+		cancelled_tiles += 1
+		for j in jobs:
+			if not bool(j.get("done", false)) and str(j.get("type", "")) == job_type and int(j.get("x", -1)) == p.x and int(j.get("y", -1)) == p.y and int(j.get("z", -1)) == sz:
+				j["done"] = true
+				var aid: int = int(j.get("assigned_id", 0))
+				if aid > 0:
+					var ac: Dictionary = get_creature_by_id(aid)
+					if not ac.is_empty() and int(ac.get("job_id", 0)) == int(j.get("id", 0)):
+						ac["job_id"] = 0
+						ac["state"] = "Idle"
+		for d in DIRS_4:
+			var np: Vector2i = Vector2i(p.x + d.x, p.y + d.y)
+			if not visited.has(np) and world.in_bounds(np.x, np.y, sz):
+				var nti: int = world.idx(np.x, np.y, sz)
+				if (world.designation[nti] & desig_flag) != 0:
+					visited[np] = true
+					queue.append(np)
+	return cancelled_tiles
+
+
+## Real simulation event: construction or furniture placement cannot finish.
+func fail_building_completion(building_name: String, loc: Vector3i, actor: Dictionary = {}) -> Dictionary:
+	var ents: Array = []
+	if not actor.is_empty():
+		ents.append(_make_entity_ref(int(actor.get("id", 0)), str(actor.get("name", "Dwarf")), "creature"))
+	return emit_catalogue_announcement("UNABLE_TO_COMPLETE_BUILDING", {"building": building_name}, loc, ents)
+
+
+## Real simulation event: construction suspended when blocked (resumes silently when unblocked).
+func suspend_construction(dwarf: Dictionary, building: Dictionary) -> Dictionary:
+	if building.is_empty():
+		return {}
+	building["suspended"] = true
+	var dname: String = str(dwarf.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var bname: String = str(building.get("name", "Building"))
+	var loc: Vector3i = Vector3i(int(building.get("x", 0)), int(building.get("y", 0)), int(building.get("z", world.surface_z)))
+	var ents: Array = [_make_entity_ref(int(building.get("id", 0)), bname, "building")]
+	if not dwarf.is_empty():
+		ents.append(_make_entity_ref(int(dwarf.get("id", 0)), dname, "creature"))
+	return emit_catalogue_announcement("CONSTRUCTION_SUSPENDED", {"name": dname, "Profession": dprof, "building": bname}, loc, ents)
+
+
+## Resumes a suspended construction silently (no announcement emitted).
+func resume_construction(building: Dictionary) -> void:
+	if not building.is_empty():
+		building["suspended"] = false
+
+
+## Real simulation event: mechanism linkage suspended when blocked (resumes silently when unblocked).
+func suspend_mechanism_linkage(dwarf: Dictionary, building: Dictionary) -> Dictionary:
+	if building.is_empty():
+		return {}
+	building["link_suspended"] = true
+	var dname: String = str(dwarf.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var bname: String = str(building.get("name", "Mechanism"))
+	var loc: Vector3i = Vector3i(int(building.get("x", 0)), int(building.get("y", 0)), int(building.get("z", world.surface_z)))
+	var ents: Array = [_make_entity_ref(int(building.get("id", 0)), bname, "building")]
+	if not dwarf.is_empty():
+		ents.append(_make_entity_ref(int(dwarf.get("id", 0)), dname, "creature"))
+	return emit_catalogue_announcement("MECHANISM_LINK_SUSPENDED", {"name": dname, "Profession": dprof, "building": bname}, loc, ents)
+
+
+## Resumes a suspended mechanism linkage silently (no announcement emitted).
+func resume_mechanism_linkage(building: Dictionary) -> void:
+	if not building.is_empty():
+		building["link_suspended"] = false
+
+
+## Real simulation event: building loses power; all queued jobs at that building are removed and announced.
+func handle_building_power_loss(building: Dictionary) -> Dictionary:
+	if building.is_empty():
+		return {}
+	building["powered"] = false
+	var bid: int = int(building.get("id", 0))
+	var bx: int = int(building.get("x", 0))
+	var by: int = int(building.get("y", 0))
+	var bz: int = int(building.get("z", world.surface_z))
+	var bname: String = str(building.get("name", "Building"))
+	var removed_jobs: int = 0
+	for j in jobs:
+		if bool(j.get("done", false)):
+			continue
+		if int(j.get("building_id", 0)) == bid or (int(j.get("x", -1)) == bx and int(j.get("y", -1)) == by and int(j.get("z", -1)) == bz):
+			j["done"] = true
+			removed_jobs += 1
+			var aid: int = int(j.get("assigned_id", 0))
+			if aid > 0:
+				var ac: Dictionary = get_creature_by_id(aid)
+				if not ac.is_empty() and int(ac.get("job_id", 0)) == int(j.get("id", 0)):
+					ac["job_id"] = 0
+					ac["state"] = "Idle"
+	if removed_jobs <= 0:
+		return {}
+	return emit_catalogue_announcement("POWER_LOST_JOB_REMOVED", {"building": bname}, Vector3i(bx, by, bz), [_make_entity_ref(bid, bname, "building")])
+
+
+## Real simulation event: completes one job of a manager work order; announces completion ONCE when the last job finishes.
+func complete_work_order_job(wo_id: int) -> Dictionary:
+	for wo in work_orders:
+		if int(wo.get("id", 0)) != wo_id:
+			continue
+		if str(wo.get("status", "Active")) == "Completed":
+			return {}
+		var rem: int = maxi(0, int(wo.get("qty", 1)) - 1)
+		wo["qty"] = rem
+		if rem == 0:
+			wo["status"] = "Completed"
+			return emit_catalogue_announcement("WORK_ORDER_COMPLETE", {"order": str(wo.get("name", "Work Order"))})
+		return {}
+	return {}
+
+
+## Real simulation event: building destroyed or toppled.
+## Ghost toppling names the ghost's action (GHOST_TOPPLE) rather than pretending an invader did it.
+func destroy_building(building_id: int, cause: String = "invader", actor: Dictionary = {}) -> Dictionary:
+	if not buildings_by_id.has(building_id):
+		return {}
+	var b: Dictionary = buildings_by_id[building_id]
+	var bname: String = str(b.get("name", "Building"))
+	var bx: int = int(b.get("x", 0))
+	var by: int = int(b.get("y", 0))
+	var bz: int = int(b.get("z", world.surface_z))
+	var bw: int = int(b.get("w", 1))
+	var bh: int = int(b.get("h", 1))
+	for dy in range(bh):
+		for dx in range(bw):
+			world.remove_building_occupant(bx + dx, by + dy, bz, building_id)
+	buildings_by_id.erase(building_id)
+	for idx in range(buildings.size() - 1, -1, -1):
+		if int(buildings[idx].get("id", 0)) == building_id:
+			buildings.remove_at(idx)
+			break
+	var loc: Vector3i = Vector3i(bx, by, bz)
+	var ents: Array = [_make_entity_ref(building_id, bname, "building")]
+	if not actor.is_empty():
+		ents.append(_make_entity_ref(int(actor.get("id", 0)), str(actor.get("name", "Unknown")), "creature"))
+	var is_ghost: bool = (cause.strip_edges().to_lower() == "ghost") or (str(actor.get("species", "")).to_lower() == "ghost")
+	if is_ghost:
+		var gname: String = str(actor.get("name", "an unburied dwarf"))
+		return emit_catalogue_announcement("GHOST_TOPPLE", {"ghost": gname, "building": bname}, loc, ents)
+	return emit_catalogue_announcement("BUILDING_DESTROYED", {"building": bname}, loc, ents)
+
+
+## Real simulation event: engraving melted by magma or defaced; masterwork engraving loss also feeds creator's grief.
+func melt_or_deface_engraving(x: int, y: int, z: int, melted: bool = true) -> Dictionary:
+	if not world.in_bounds(x, y, z):
+		return {}
+	var ti: int = world.idx(x, y, z)
+	if not world.tile_engravings.has(ti):
+		return {}
+	var eng: Dictionary = (world.tile_engravings[ti] as Dictionary).duplicate(true)
+	world.tile_engravings.erase(ti)
+	world.smoothing[ti] = SimWorld.SMOOTH_SMOOTHED
+	world.render_revision += 1
+	var mat_name: String = GlyphTable.get_material_name(world.material[ti])
+	var loc: Vector3i = Vector3i(x, y, z)
+	var lbl: String = "ENGRAVING_MELTED" if melted else "ENGRAVING_DEFACED"
+	var rec: Dictionary = emit_catalogue_announcement(lbl, {"tile": mat_name}, loc)
+	if int(eng.get("quality", 0)) >= 5:
+		var creator_id: int = int(eng.get("creator_id", 0))
+		var creator: Dictionary = get_creature_by_id(creator_id) if creator_id > 0 else {}
+		var cname: String = str(eng.get("creator_name", str(creator.get("name", "an engraver"))))
+		var cprof: String = AnnouncementCatalogue.resolve_unit_profession(creator) if not creator.is_empty() else str(eng.get("creator_profession", "Engraver"))
+		if not creator.is_empty():
+			creator["stress"] = int(creator.get("stress", 0)) + 25
+		emit_catalogue_announcement("MASTERPIECE_LOST", {"item": "engraving", "name": cname, "Profession": cprof}, loc)
+	return rec
+
+
+## Real simulation event: animal trap catches a vermin/creature.
+func trigger_animal_trap_catch(trap: Dictionary, vermin_name: String) -> Dictionary:
+	if trap.is_empty() or vermin_name.strip_edges().is_empty():
+		return {}
+	trap["caught_vermin"] = vermin_name
+	var loc: Vector3i = Vector3i(int(trap.get("x", 0)), int(trap.get("y", 0)), int(trap.get("z", world.surface_z)))
+	return emit_catalogue_announcement("ANIMAL_TRAP_CATCH", {"vermin": vermin_name}, loc, [_make_entity_ref(int(trap.get("id", 0)), str(trap.get("name", "Animal Trap")), "building")])
+
+
+## Real simulation event: animal trap robbed of its bait or catch.
+func trigger_animal_trap_robbed(trap: Dictionary, contents: String) -> Dictionary:
+	if trap.is_empty() or contents.strip_edges().is_empty():
+		return {}
+	trap["caught_vermin"] = ""
+	trap["bait"] = ""
+	var loc: Vector3i = Vector3i(int(trap.get("x", 0)), int(trap.get("y", 0)), int(trap.get("z", world.surface_z)))
+	return emit_catalogue_announcement("ANIMAL_TRAP_ROBBED", {"contents": contents}, loc, [_make_entity_ref(int(trap.get("id", 0)), str(trap.get("name", "Animal Trap")), "building")])
+
+
+## Real simulation event: vermin escapes a cage or animal trap.
+func trigger_vermin_escape(source_kind: String, vermin_name: String, loc: Vector3i) -> Dictionary:
+	if vermin_name.strip_edges().is_empty():
+		return {}
+	var lbl: String = "VERMIN_TRAP_ESCAPE" if source_kind.strip_edges().to_lower() == "trap" else "VERMIN_CAGE_ESCAPE"
+	return emit_catalogue_announcement(lbl, {"vermin": vermin_name}, loc)
+
+
+## Real simulation event: vermin bites a dwarf.
+func trigger_vermin_bite(dwarf: Dictionary, vermin_name: String) -> Dictionary:
+	if dwarf.is_empty() or vermin_name.strip_edges().is_empty():
+		return {}
+	dwarf["hp"] = maxi(1, int(dwarf.get("hp", 100)) - 3)
+	var dname: String = str(dwarf.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var loc: Vector3i = Vector3i(int(dwarf.get("x", 0)), int(dwarf.get("y", 0)), int(dwarf.get("z", world.surface_z)))
+	return emit_catalogue_announcement("VERMIN_BITE", {"name": dname, "Profession": dprof, "vermin": vermin_name}, loc, [_make_entity_ref(int(dwarf.get("id", 0)), dname, "creature")])
+
+
+## Real simulation event: dwarf disturbs vermin.
+func trigger_vermin_disturbed(dwarf: Dictionary, vermin_name: String) -> Dictionary:
+	if dwarf.is_empty() or vermin_name.strip_edges().is_empty():
+		return {}
+	var dname: String = str(dwarf.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var loc: Vector3i = Vector3i(int(dwarf.get("x", 0)), int(dwarf.get("y", 0)), int(dwarf.get("z", world.surface_z)))
+	return emit_catalogue_announcement("VERMIN_DISTURBED", {"name": dname, "Profession": dprof, "vermin": vermin_name}, loc, [_make_entity_ref(int(dwarf.get("id", 0)), dname, "creature")])
+
+
+## Real simulation event: gremlin performs a mischief act (lever, pressure_plate, cage, restraint).
+## Fires ONLY when a real gremlin creature performs the act; never scripted on a timer.
+func trigger_gremlin_act(gremlin: Dictionary, act: String, target_building: Dictionary) -> Dictionary:
+	if gremlin.is_empty() or target_building.is_empty():
+		return {}
+	if str(gremlin.get("species", "")).to_lower() != "gremlin":
+		return {}
+	var bname: String = str(target_building.get("name", "Mechanism"))
+	var loc: Vector3i = Vector3i(int(target_building.get("x", 0)), int(target_building.get("y", 0)), int(target_building.get("z", world.surface_z)))
+	var ents: Array = [
+		_make_entity_ref(int(gremlin.get("id", 0)), str(gremlin.get("name", "Gremlin")), "creature"),
+		_make_entity_ref(int(target_building.get("id", 0)), bname, "building"),
+	]
+	match act.strip_edges().to_lower():
+		"lever":
+			target_building["state"] = "pulled"
+			return emit_catalogue_announcement("GREMLIN_LEVER", {"lever": bname}, loc, ents)
+		"pressure_plate":
+			target_building["triggered"] = true
+			return emit_catalogue_announcement("GREMLIN_PRESSURE_PLATE", {"plate": bname}, loc, ents)
+		"cage":
+			target_building["open"] = true
+			return emit_catalogue_announcement("GREMLIN_CAGE", {"cage": bname}, loc, ents)
+		"restraint", "chain":
+			target_building["undone"] = true
+			return emit_catalogue_announcement("GREMLIN_RESTRAINT", {"restraint": bname}, loc, ents)
+	return {}
+
+
+## Real simulation event: weather state transition (once per change of state; respects InitConfig WEATHER).
+## Underground play never suppresses surface weather announcements.
+func set_weather_state(new_weather: String, detail: String = "") -> Dictionary:
+	if not InitConfig.is_weather_enabled():
+		return {}
+	var w: String = new_weather.strip_edges().to_lower()
+	if w == current_weather:
+		return {}
+	current_weather = w
+	match w:
+		"rain":
+			return emit_catalogue_announcement("WEATHER_BECOMES_RAIN")
+		"snow":
+			return emit_catalogue_announcement("WEATHER_BECOMES_SNOW")
+		"clear":
+			return emit_catalogue_announcement("WEATHER_BECOMES_CLEAR")
+		"strange_rain":
+			var mat: String = detail if not detail.is_empty() else "ichor"
+			return emit_catalogue_announcement("WEATHER_STRANGE_RAIN", {"material": mat})
+		"evil_cloud":
+			var ctype: String = detail if not detail.is_empty() else "thralling fog"
+			return emit_catalogue_announcement("WEATHER_EVIL_CLOUD", {"cloud_type": ctype})
+	return {}
+
+
+func _step_weather_simulation() -> void:
+	if not InitConfig.is_weather_enabled():
+		return
+	var s_state: Dictionary = _compute_current_season_state()
+	var s_name: String = str(s_state.get("season", "spring"))
+	var roll: int = rng_events.next_int(0, 99)
+	if current_weather != "clear":
+		if roll < 45:
+			set_weather_state("clear")
+		return
+	if embark_is_evil and roll < 15:
+		if roll < 8:
+			set_weather_state("strange_rain", "blood")
+		else:
+			set_weather_state("evil_cloud", "dust cloud")
+		return
+	var b_id: int = world.biome_id[world.idx(world.camp_x, world.camp_y, world.surface_z)] if world != null else 1
+	var bdef: Dictionary = BiomeTable.get_biome(b_id)
+	var bkey: String = str(bdef.get("key", "temperate_grassland"))
+	if bkey == "desert":
+		return
+	if s_name == "winter" or bkey == "tundra":
+		if roll < 22:
+			set_weather_state("snow")
+	elif roll < 22:
+		set_weather_state("rain")
+
+
+## Computes the authoritative current season state respecting embark hemisphere and tropical wet/dry schedule.
+func _compute_current_season_state() -> Dictionary:
+	var d_now: Dictionary = get_date_dict()
+	var yr: int = int(d_now.get("year", start_year))
+	var m_idx: int = int(d_now.get("month_idx", 0))
+	if embark_is_tropical:
+		# Safe default gated behind VRF_12_4_WET_DRY_WORDING (owned by Prompt 52.1).
+		var wd_cfg: Dictionary = AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_WET_DRY_WORDING
+		var is_wet_north: bool = (m_idx >= 3 and m_idx <= 8)
+		var is_wet: bool = is_wet_north if embark_hemisphere == "north" else (not is_wet_north)
+		var cycle_lbl: String = str(wd_cfg["wet_label"]) if is_wet else str(wd_cfg["dry_label"])
+		var cycle_name: String = "wet" if is_wet else "dry"
+		var cycle_year: int = yr if (m_idx >= 3 or embark_hemisphere == "north") else yr
+		return {
+			"key": "%d:%s" % [cycle_year, cycle_name],
+			"label_id": cycle_lbl,
+			"season": cycle_name,
+			"season_idx": 1 if is_wet else 0,
+		}
+	var base_idx: int = (m_idx / 3) % 4
+	var eff_idx: int = base_idx if embark_hemisphere == "north" else ((base_idx + 2) % 4)
+	var labels: Array[String] = ["SEASON_SPRING", "SEASON_SUMMER", "SEASON_AUTUMN", "SEASON_WINTER"]
+	var names: Array[String] = ["spring", "summer", "autumn", "winter"]
+	return {
+		"key": "%d:%s" % [yr, names[eff_idx]],
+		"label_id": labels[eff_idx],
+		"season": names[eff_idx],
+		"season_idx": eff_idx,
+	}
+
+
+## Checks season boundary using persistent key (never doubled on save/reload; never skipped if paused at midnight).
+func check_season_boundary() -> Dictionary:
+	var st: Dictionary = _compute_current_season_state()
+	var cur_key: String = str(st["key"])
+	if last_announced_season_key.is_empty():
+		last_announced_season_key = cur_key
+		last_season_idx = int(st["season_idx"])
+		return {}
+	if cur_key != last_announced_season_key:
+		last_announced_season_key = cur_key
+		last_season_idx = int(st["season_idx"])
+		return emit_catalogue_announcement(str(st["label_id"]))
+	return {}
+
+
+## Checks food stocks for FOOD_WARNING (fires once per shortage, re-arms on recovery).
+## Safe default gated behind VRF_12_4_FOOD_WARNING; NO low-drink warning exists and NO drink warning ever fires.
+func check_food_warning() -> Dictionary:
+	var cfg: Dictionary = AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_FOOD_WARNING
+	var pop: int = maxi(1, _count_faction("fortress"))
+	var food_stock: int = int(resources.get("food", 0))
+	var low_thresh: int = maxi(int(cfg["low_min"]), pop * int(cfg["low_per_dwarf"]))
+	var rearm_thresh: int = maxi(int(cfg["rearm_min"]), pop * int(cfg["rearm_per_dwarf"]))
+	if food_stock <= low_thresh and food_warning_armed:
+		food_warning_armed = false
+		return emit_catalogue_announcement(str(cfg["label_id"]))
+	elif food_stock >= rearm_thresh and not food_warning_armed:
+		food_warning_armed = true
+	return {}
+
+
+## Real simulation event: citizen starves to death.
+func trigger_starvation_death(dwarf: Dictionary) -> Dictionary:
+	if dwarf.is_empty():
+		return {}
+	var dname: String = str(dwarf.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var loc: Vector3i = Vector3i(int(dwarf.get("x", 0)), int(dwarf.get("y", 0)), int(dwarf.get("z", world.surface_z)))
+	kill_creature(int(dwarf.get("id", 0)), "starvation")
+	return emit_catalogue_announcement("DEATH_STARVATION", {"name": dname, "Profession": dprof}, loc, [_make_entity_ref(int(dwarf.get("id", 0)), dname, "creature")])
+
+
+## Real simulation event: citizen dies of thirst.
+func trigger_dehydration_death(dwarf: Dictionary) -> Dictionary:
+	if dwarf.is_empty():
+		return {}
+	var dname: String = str(dwarf.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(dwarf)
+	var loc: Vector3i = Vector3i(int(dwarf.get("x", 0)), int(dwarf.get("y", 0)), int(dwarf.get("z", world.surface_z)))
+	kill_creature(int(dwarf.get("id", 0)), "dehydration")
+	return emit_catalogue_announcement("DEATH_DEHYDRATION", {"name": dname, "Profession": dprof}, loc, [_make_entity_ref(int(dwarf.get("id", 0)), dname, "creature")])
+
+
+## Real simulation event: research breakthrough at a library.
+func trigger_research_breakthrough(scholar: Dictionary, topic: String) -> Dictionary:
+	if scholar.is_empty() or topic.strip_edges().is_empty():
+		return {}
+	var dname: String = str(scholar.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(scholar)
+	var loc: Vector3i = Vector3i(int(scholar.get("x", 0)), int(scholar.get("y", 0)), int(scholar.get("z", world.surface_z)))
+	return emit_catalogue_announcement("RESEARCH_BREAKTHROUGH", {"name": dname, "Profession": dprof, "topic": topic}, loc, [_make_entity_ref(int(scholar.get("id", 0)), dname, "creature")])
+
+
+## Real simulation event: performance begins.
+func trigger_performance_begin(performer: Dictionary, performance_name: String) -> Dictionary:
+	if performer.is_empty() or performance_name.strip_edges().is_empty():
+		return {}
+	var dname: String = str(performer.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(performer)
+	var loc: Vector3i = Vector3i(int(performer.get("x", 0)), int(performer.get("y", 0)), int(performer.get("z", world.surface_z)))
+	return emit_catalogue_announcement("ACTIVITY_PERFORMANCE_BEGIN", {"name": dname, "Profession": dprof, "performance": performance_name}, loc, [_make_entity_ref(int(performer.get("id", 0)), dname, "creature")])
+
+
+## Real simulation event: performance ends.
+func trigger_performance_end(performer: Dictionary, performance_name: String) -> Dictionary:
+	if performer.is_empty() or performance_name.strip_edges().is_empty():
+		return {}
+	var dname: String = str(performer.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(performer)
+	var loc: Vector3i = Vector3i(int(performer.get("x", 0)), int(performer.get("y", 0)), int(performer.get("z", world.surface_z)))
+	return emit_catalogue_announcement("ACTIVITY_PERFORMANCE_END", {"name": dname, "Profession": dprof, "performance": performance_name}, loc, [_make_entity_ref(int(performer.get("id", 0)), dname, "creature")])
+
+
+## Real simulation event: apprenticeship begins.
+func trigger_apprenticeship(apprentice: Dictionary, master: Dictionary) -> Dictionary:
+	if apprentice.is_empty() or master.is_empty():
+		return {}
+	var aname: String = str(apprentice.get("name", "Urist"))
+	var aprof: String = AnnouncementCatalogue.resolve_unit_profession(apprentice)
+	var mname: String = str(master.get("name", "Master"))
+	var mprof: String = AnnouncementCatalogue.resolve_unit_profession(master)
+	var loc: Vector3i = Vector3i(int(apprentice.get("x", 0)), int(apprentice.get("y", 0)), int(apprentice.get("z", world.surface_z)))
+	return emit_catalogue_announcement("ACTIVITY_APPRENTICESHIP", {"name": aname, "Profession": aprof, "master": mname, "MasterProfession": mprof}, loc, [
+		_make_entity_ref(int(apprentice.get("id", 0)), aname, "creature"),
+		_make_entity_ref(int(master.get("id", 0)), mname, "creature"),
+	])
+
+
+## Real simulation event: composition created.
+func trigger_composition(composer: Dictionary, title: String, form: String) -> Dictionary:
+	if composer.is_empty() or title.strip_edges().is_empty() or form.strip_edges().is_empty():
+		return {}
+	var dname: String = str(composer.get("name", "Urist"))
+	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(composer)
+	var loc: Vector3i = Vector3i(int(composer.get("x", 0)), int(composer.get("y", 0)), int(composer.get("z", world.surface_z)))
+	return emit_catalogue_announcement("ACTIVITY_COMPOSITION", {"name": dname, "Profession": dprof, "title": title, "form": form}, loc, [_make_entity_ref(int(composer.get("id", 0)), dname, "creature")])
+
+
+## Deterministic biome-driven plant growth using BiomeTable density and species rules.
+## Strictly skips cleared tiles (FLAG_CLEARED), camp zone, fluids, buildings, and stockpiles.
+func _step_biome_plant_growth() -> void:
+	var sz: int = world.surface_z
+	for _attempt in range(4):
+		var gx: int = rng_events.next_int(2, world.width - 3)
+		var gy: int = rng_events.next_int(2, world.height - 3)
+		if abs(gx - world.camp_x) + abs(gy - world.camp_y) <= 8:
+			continue
+		var ti: int = world.idx(gx, gy, sz)
+		if world.shape[ti] != SimWorld.SHAPE_FLOOR:
+			continue
+		if world.is_cleared_idx(ti) or world.is_constructed_idx(ti):
+			continue
+		if world.fluid_type[ti] != SimWorld.F_NONE and world.fluid_depth[ti] > 0:
+			continue
+		if world.stockpile[ti] != SimWorld.S_NONE:
+			continue
+		if not world.get_buildings_at(gx, gy, sz).is_empty():
+			continue
+		var bdef: Dictionary = BiomeTable.get_biome(world.biome_id[ti])
+		var cur_fl: int = world.flora[ti]
+		if cur_fl == SimWorld.FLORA_SAPLING:
+			var t_list: Array = bdef.get("tree_species", [])
+			if not t_list.is_empty() and rng_events.next_chance(20):
+				var chosen: int = int(t_list[rng_events.next_int(0, t_list.size() - 1)])
+				world.set_flora(gx, gy, sz, chosen)
+		elif cur_fl == SimWorld.FLORA_NONE:
+			var sap_id: int = int(bdef.get("sapling_species", 0))
+			var sap_chance: int = int(bdef.get("sapling_pct_mid", 0))
+			if sap_id > 0 and sap_chance > 0 and rng_events.next_chance(sap_chance):
+				world.set_flora(gx, gy, sz, sap_id)
+
+
+func compute_state_digest() -> Dictionary:
+	var c_hash: int = 2166136261
+	for c in creatures:
+		for v in [int(c["id"]), int(c["x"]), int(c["y"]), int(c["z"]), int(c["hp"]), int(c["hunger"]), int(c["energy"]), int(c["job_id"]), int(c.get("carrying_item_id", 0))]:
+			c_hash = ((c_hash ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+
+	var e_hash: int = 2166136261
+	for it in items:
+		for v in [int(it["id"]), int(it["x"]), int(it["y"]), int(it["z"]), int(it["carried_by"])]:
+			e_hash = ((e_hash ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+	for b in buildings:
+		for v in [int(b["id"]), int(b["x"]), int(b["y"]), int(b["z"]), int(b["material"])]:
+			e_hash = ((e_hash ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+	for n in notes:
+		for v in [int(n["id"]), int(n["x"]), int(n["y"]), int(n["z"]), int(n["symbol"]), int(n["fg"]), int(n["bg"])]:
+			e_hash = ((e_hash ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+		for bi in ("%s|%s" % [str(n["name"]), str(n["text"])]).to_utf8_buffer():
+			e_hash = ((e_hash ^ int(bi)) * 16777619) & 0xFFFFFFFF
+	for r in patrol_routes:
+		e_hash = ((e_hash ^ (int(r["id"]) & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+		for bi in str(r["name"]).to_utf8_buffer():
+			e_hash = ((e_hash ^ int(bi)) * 16777619) & 0xFFFFFFFF
+		for wp in r.get("waypoints", []):
+			for v in [int(wp["x"]), int(wp["y"]), int(wp["z"])]:
+				e_hash = ((e_hash ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+
+	var a_hash: int = 2166136261
+	for a in announcements:
+		var s: String = "%d|%d|%s" % [int(a["tick"]), int(a["color"]), str(a["text"])]
+		for bi in s.to_utf8_buffer():
+			a_hash = ((a_hash ^ int(bi)) * 16777619) & 0xFFFFFFFF
+
+	var w_hash: int = world.compute_hash()
+	var r_hash: int = (rng_world.state_hash() ^ rng_creatures.state_hash() ^ rng_events.state_hash()) & 0xFFFFFFFF
+	var combined: int = ((c_hash ^ e_hash ^ a_hash ^ w_hash ^ r_hash ^ tick ^ river_inflow_volume ^ river_outflow_volume ^ edge_arrivals ^ edge_departures) & 0xFFFFFFFF)
+
+	return {
+		"tick": tick,
+		"date": get_date_string(),
+		"creatures_hash": c_hash,
+		"entities_hash": e_hash,
+		"announcements_hash": a_hash,
+		"world_hash": w_hash,
+		"rng_hash": r_hash,
+		"combined_hash": combined,
+		"announcement_count": announcements.size(),
+	}
+
+
+func _export_announcement_queue_state() -> Dictionary:
+	var qs: Dictionary = announcement_queue_state.duplicate(true) if not announcement_queue_state.is_empty() else AnnouncementPresentation.make_empty_queue_state(game_mode)
+	qs["mode"] = game_mode
+	qs["saved_tick"] = tick
+	qs["bottom_lines"] = []
+	for bl in bottom_announcement_lines:
+		(qs["bottom_lines"] as Array).append(AnnouncementPresentation.normalize_bottom_line_entry(bl, tick))
+	return qs
+
+
+func serialize(compact: bool = false) -> Dictionary:
+	var disc_list: Array[int] = []
+	var disc_keys: Array = discovered_features.keys()
+	disc_keys.sort()
+	for dk in disc_keys:
+		disc_list.append(int(dk))
+
+	var out: Dictionary = {
+		"schemaVersion": SCHEMA_VERSION,
+		"varied_ground_tiles": varied_ground_tiles,
+		"seed": world_seed,
+		"world_seed_str": world_seed_str,
+		"worldgen_params": world.get_worldgen_params(),
+		"tick": tick,
+		"start_year": start_year,
+		"fortress_name": fortress_name,
+		"group_name": group_name,
+		"world_name": world_name,
+		"adventurer_name": adventurer_name,
+		"artifact_name": artifact_name,
+		"rng_world": rng_world.serialize(),
+		"rng_creatures": rng_creatures.serialize(),
+		"rng_events": rng_events.serialize(),
+		"rng_names": rng_names.serialize(),
+		"world": world.serialize_delta(world_seed) if compact else world.serialize(),
+		"creatures": creatures.duplicate(true),
+		"deceased_units": deceased_units.duplicate(true),
+		"items": items.duplicate(true),
+		"buildings": buildings.duplicate(true),
+		"jobs": jobs.duplicate(true),
+		"notes": notes.duplicate(true),
+		"note_defaults": note_defaults.duplicate(true),
+		"patrol_routes": patrol_routes.duplicate(true),
+		"squads": squads.duplicate(true),
+		"uniforms": uniforms.duplicate(true),
+		"burrows": burrows.duplicate(true),
+		"stockpile_defs": stockpile_defs.duplicate(true),
+		"zones": zones.duplicate(true),
+		"locations": locations.duplicate(true),
+		"work_orders": work_orders.duplicate(true),
+		"macros": macros.duplicate(true),
+		"next_job_id": next_job_id,
+		"next_creature_id": next_creature_id,
+		"next_item_id": next_item_id,
+		"next_building_id": next_building_id,
+		"next_note_id": next_note_id,
+		"next_route_id": next_route_id,
+		"next_squad_id": next_squad_id,
+		"next_uniform_id": next_uniform_id,
+		"next_burrow_id": next_burrow_id,
+		"next_zone_id": next_zone_id,
+		"next_location_id": next_location_id,
+		"next_work_order_id": next_work_order_id,
+		"next_macro_id": next_macro_id,
+		"next_historical_figure_id": next_historical_figure_id,
+		"next_site_id": next_site_id,
+		"next_artifact_id": next_artifact_id,
+		"macro_playback_state": macro_playback_state.duplicate(true),
+		"allocator_counters": RngInputIdContract.counter_snapshot(self),
+		"repath_count": repath_count,
+		"river_inflow_volume": river_inflow_volume,
+		"river_outflow_volume": river_outflow_volume,
+		"edge_arrivals": edge_arrivals,
+		"edge_departures": edge_departures,
+		"resources": resources.duplicate(true),
+		"game_mode": game_mode,
+		"announcements": announcements.duplicate(true),
+		"bottom_announcement_lines": bottom_announcement_lines.duplicate(true),
+		"announcement_queue_state": _export_announcement_queue_state(),
+		"time_controls_state": time_controls_state.duplicate(true),
+		"calendar_boundary_state": calendar_boundary_state.duplicate(true),
+		"total_announcements_added": total_announcements_added,
+		"announcement_seq": announcement_seq,
+		"scripted_tick_bursts": _scripted_tick_bursts.duplicate(true),
+		"reports": reports.duplicate(true),
+		"next_report_id": next_report_id,
+		"next_report_event_id": next_report_event_id,
+		"pending_report_flags": pending_report_flags.duplicate(true),
+		"active_report_flags": active_report_flags.duplicate(true),
+		"last_report_degradation_tick": last_report_degradation_tick,
+		"report_degradation_eval_count": report_degradation_eval_count,
+		"report_mode_transition_discharged": report_mode_transition_discharged.duplicate(true),
+		"justice_knowledge": justice_knowledge.duplicate(true),
+		"unit_state_last_tick": unit_state_last_tick.duplicate(true),
+		"adventure_hour": adventure_hour,
+		"adventure_player_id": adventure_player_id,
+		"adventure_companion_ids": adventure_companion_ids.duplicate(),
+		"adventure_pos": [adventure_pos.x, adventure_pos.y, adventure_pos.z],
+		"adventure_combat_feed": adventure_combat_feed.duplicate(true),
+		"announcement_routing_overrides": announcement_routing_overrides.duplicate(true),
+		"mandates": mandates.duplicate(true),
+		"next_mandate_id": next_mandate_id,
+		"petitions": petitions.duplicate(true),
+		"next_petition_id": next_petition_id,
+		"siege_active": siege_active,
+		"last_season_idx": last_season_idx,
+		"last_announced_season_key": last_announced_season_key,
+		"embark_hemisphere": embark_hemisphere,
+		"embark_is_tropical": embark_is_tropical,
+		"embark_is_evil": embark_is_evil,
+		"current_weather": current_weather,
+		"food_warning_armed": food_warning_armed,
+		"job_cancel_filter": job_cancel_filter,
+		"forbidden_area_tiles": forbidden_area_tiles.keys(),
+		"destroyed_items_log": destroyed_items_log.duplicate(true),
+		"total_job_cancellations": total_job_cancellations,
+		"input_queue": RngInputIdContract.serialize_input_queue(input_queue),
+		"input_history": input_history.duplicate(true),  # Prompt 14.1 scripted-input persistence
+		"fluid_queue": fluid_queue.duplicate(),
+		"temp_queue": temp_queue.duplicate(),
+		"discovered_features": disc_list,
+		"legends_entries": legends_entries.duplicate(true),
+		"legends_visited": legends_visited.duplicate(true),
+		"camera": camera.serialize() if camera != null else CameraState.new().serialize(),
+	}
+	if not compact:
+		out["palette_slots"] = CP437.PALETTE_SIZE
+		out["palette"] = CP437.export_palette_table()
+		out["ui_colors"] = CP437.UI_COLORS.duplicate(true)
+		out["announcement_types"] = CP437.ANNOUNCEMENT_TYPES.duplicate(true)
+		out["legends_colors"] = CP437.LEGENDS_COLORS.duplicate(true)
+		out["glyph_table"] = GlyphTable.export_table()
+		out["creature_table"] = CreatureTable.export_table()
+		out["biome_table"] = BiomeTable.export_table()
+		out["visibility_rules"] = VisibilityRules.export_table()
+		out["notes_routes_spec"] = NotesRoutes.export_spec()
+		out["text_entry_spec"] = TextEntry.export_spec()
+	return out
+
+
+static func deserialize(data: Dictionary) -> Simulation:
+	var wg_params: Dictionary = {}
+	if data.get("worldgen_params") is Dictionary:
+		wg_params = data["worldgen_params"]
+	elif data.get("world") is Dictionary and (data["world"] as Dictionary).get("params") is Dictionary:
+		wg_params = (data["world"] as Dictionary)["params"]
+
+	wg_params = wg_params.duplicate(true)
+	if int(wg_params.get("sky_levels", 0)) < SimWorld.DEFAULT_SKY_LEVELS:
+		wg_params["sky_levels"] = SimWorld.DEFAULT_SKY_LEVELS
+	wg_params["start_year"] = int(data.get("start_year", 251))
+	var sim := Simulation.new(int(data.get("seed", 1337)), wg_params)
+	sim.varied_ground_tiles = bool(data.get("varied_ground_tiles", true))
+	sim.tick = int(data.get("tick", 0))
+	sim.start_year = maxi(1, int(data.get("start_year", 251)))
+	sim.world_seed_str = str(data.get("world_seed_str", str(sim.world_seed)))
+	sim.fortress_name = str(data.get("fortress_name", sim.fortress_name))
+	sim.group_name = str(data.get("group_name", sim.group_name))
+	sim.world_name = str(data.get("world_name", sim.world_name))
+	sim.adventurer_name = str(data.get("adventurer_name", sim.adventurer_name))
+	sim.artifact_name = str(data.get("artifact_name", sim.artifact_name))
+
+	if data.get("rng_world") is Dictionary:
+		sim.rng_world = SeededRng.deserialize(data["rng_world"])
+	if data.get("rng_creatures") is Dictionary:
+		sim.rng_creatures = SeededRng.deserialize(data["rng_creatures"])
+	if data.get("rng_events") is Dictionary:
+		sim.rng_events = SeededRng.deserialize(data["rng_events"])
+	if data.get("rng_names") is Dictionary:
+		sim.rng_names = SeededRng.deserialize(data["rng_names"])
+	if data.get("world") is Dictionary:
+		sim.world = SimWorld.deserialize(data["world"])
+		sim.world.world_seed = sim.world_seed
+		sim.worldgen_params = sim.world.get_worldgen_params()
+
+	sim.creatures.clear()
+	sim.creatures_by_id.clear()
+	if data.get("creatures") is Array:
+		for c in data["creatures"]:
+			if c is Dictionary:
+				var cd: Dictionary = c.duplicate(true)
+				if not cd.has("species") or str(cd["species"]).is_empty():
+					cd["species"] = CreatureTable._infer_legacy_species_id(cd)
+				if not cd.has("nickname"):
+					cd["nickname"] = ""
+				if not cd.has("custom_profession"):
+					cd["custom_profession"] = ""
+				cd["color"] = CP437.clamp_slot(int(cd.get("color", CP437.LIGHT_GREY)))
+				sim.creatures.append(cd)
+				sim.creatures_by_id[int(cd["id"])] = cd
+
+	sim.deceased_units.clear()
+	if data.get("deceased_units") is Array:
+		for dc in data["deceased_units"]:
+			if dc is Dictionary:
+				sim.deceased_units.append((dc as Dictionary).duplicate(true))
+
+	sim.items.clear()
+	sim.items_by_id.clear()
+	if data.get("items") is Array:
+		for it in data["items"]:
+			if it is Dictionary:
+				var idict: Dictionary = it.duplicate(true)
+				sim.items.append(idict)
+				sim.items_by_id[int(idict["id"])] = idict
+
+	sim.buildings.clear()
+	sim.buildings_by_id.clear()
+	if data.get("buildings") is Array:
+		for b in data["buildings"]:
+			if b is Dictionary:
+				var bdict: Dictionary = b.duplicate(true)
+				if not bdict.has("base_name"):
+					bdict["base_name"] = str(bdict.get("name", "Building"))
+				if not bdict.has("custom_name"):
+					bdict["custom_name"] = ""
+				sim.buildings.append(bdict)
+				sim.buildings_by_id[int(bdict["id"])] = bdict
+
+	sim.jobs.clear()
+	if data.get("jobs") is Array:
+		for j in data["jobs"]:
+			if j is Dictionary:
+				sim.jobs.append(j.duplicate(true))
+
+	sim.notes.clear()
+	sim.notes_by_tile.clear()
+	var max_note_id: int = 0
+	if data.get("notes") is Array:
+		for raw_n in data["notes"]:
+			if raw_n is Dictionary:
+				var nd: Dictionary = raw_n as Dictionary
+				var nx: int = int(nd.get("x", 0))
+				var ny: int = int(nd.get("y", 0))
+				var nz: int = int(nd.get("z", 0))
+				if sim.world.in_bounds(nx, ny, nz):
+					var ti: int = sim.world.idx(nx, ny, nz)
+					if NotesRoutes.SINGLE_NOTE_PER_TILE and sim.notes_by_tile.has(ti):
+						continue
+					var nid: int = int(nd.get("id", max_note_id + 1))
+					max_note_id = maxi(max_note_id, nid)
+					var cleaned_note: Dictionary = {
+						"id": nid,
+						"x": nx,
+						"y": ny,
+						"z": nz,
+						"name": NotesRoutes.normalize_note_name(str(nd.get("name", ""))),
+						"text": NotesRoutes.normalize_note_text(str(nd.get("text", ""))),
+						"symbol": int(nd.get("symbol", NotesRoutes.DEFAULT_SYMBOL)) & 255,
+						"fg": CP437.clamp_slot(int(nd.get("fg", NotesRoutes.DEFAULT_FG))),
+						"bg": CP437.clamp_slot(int(nd.get("bg", NotesRoutes.DEFAULT_BG))),
+					}
+					sim.notes.append(cleaned_note)
+					sim.notes_by_tile[ti] = cleaned_note
+
+	if data.get("note_defaults") is Dictionary:
+		var def_d: Dictionary = data["note_defaults"] as Dictionary
+		sim.note_defaults = {
+			"symbol": int(def_d.get("symbol", NotesRoutes.DEFAULT_SYMBOL)) & 255,
+			"fg": CP437.clamp_slot(int(def_d.get("fg", NotesRoutes.DEFAULT_FG))),
+			"bg": CP437.clamp_slot(int(def_d.get("bg", NotesRoutes.DEFAULT_BG))),
+		}
+
+	sim.patrol_routes.clear()
+	sim.patrol_routes_by_id.clear()
+	var max_route_id: int = 0
+	if data.get("patrol_routes") is Array:
+		for raw_r in data["patrol_routes"]:
+			if raw_r is Dictionary:
+				var rd: Dictionary = raw_r as Dictionary
+				var rid: int = int(rd.get("id", max_route_id + 1))
+				max_route_id = maxi(max_route_id, rid)
+				var wps_clean: Array = []
+				var raw_wps: Variant = rd.get("waypoints")
+				if raw_wps is Array:
+					for raw_wp in (raw_wps as Array):
+						if raw_wp is Dictionary:
+							var wpd: Dictionary = raw_wp as Dictionary
+							var wx: int = clampi(int(wpd.get("x", 0)), 0, maxi(0, sim.world.width - 1))
+							var wy: int = clampi(int(wpd.get("y", 0)), 0, maxi(0, sim.world.height - 1))
+							var wz: int = clampi(int(wpd.get("z", 0)), 0, maxi(0, sim.world.depth - 1))
+							wps_clean.append({"x": wx, "y": wy, "z": wz})
+				var cleaned_route: Dictionary = {
+					"id": rid,
+					"name": NotesRoutes.normalize_route_name(str(rd.get("name", "")), rid),
+					"waypoints": wps_clean,
+				}
+				sim.patrol_routes.append(cleaned_route)
+				sim.patrol_routes_by_id[rid] = cleaned_route
+
+	if data.get("squads") is Array:
+		sim.squads.clear()
+		for sq in data["squads"]:
+			if sq is Dictionary:
+				sim.squads.append((sq as Dictionary).duplicate(true))
+	if data.get("uniforms") is Array:
+		sim.uniforms.clear()
+		for u in data["uniforms"]:
+			if u is Dictionary:
+				sim.uniforms.append((u as Dictionary).duplicate(true))
+	if data.get("burrows") is Array:
+		sim.burrows.clear()
+		for b in data["burrows"]:
+			if b is Dictionary:
+				sim.burrows.append((b as Dictionary).duplicate(true))
+	if data.get("stockpile_defs") is Array:
+		sim.stockpile_defs.clear()
+		for sp in data["stockpile_defs"]:
+			if sp is Dictionary:
+				sim.stockpile_defs.append((sp as Dictionary).duplicate(true))
+	if data.get("zones") is Array:
+		sim.zones.clear()
+		for z in data["zones"]:
+			if z is Dictionary:
+				sim.zones.append((z as Dictionary).duplicate(true))
+	if data.get("locations") is Array:
+		sim.locations.clear()
+		for loc in data["locations"]:
+			if loc is Dictionary:
+				sim.locations.append((loc as Dictionary).duplicate(true))
+	if data.get("work_orders") is Array:
+		sim.work_orders.clear()
+		for wo in data["work_orders"]:
+			if wo is Dictionary:
+				sim.work_orders.append((wo as Dictionary).duplicate(true))
+	if data.get("macros") is Array:
+		sim.macros.clear()
+		for m in data["macros"]:
+			if m is Dictionary:
+				sim.macros.append((m as Dictionary).duplicate(true))
+
+	var _max_live := func(arr: Array) -> int:
+		var m := 0
+		for e in arr:
+			if e is Dictionary:
+				m = maxi(m, int(e.get("id", 0)))
+		return m
+	sim.next_job_id = RngInputIdContract.restore_counter(int(data.get("next_job_id", 1)), _max_live.call(sim.jobs))
+	sim.next_creature_id = RngInputIdContract.restore_counter(int(data.get("next_creature_id", 1)), maxi(_max_live.call(sim.creatures), _max_live.call(sim.deceased_units)))
+	sim.next_item_id = RngInputIdContract.restore_counter(int(data.get("next_item_id", 1)), _max_live.call(sim.items))
+	sim.next_building_id = RngInputIdContract.restore_counter(int(data.get("next_building_id", 1)), _max_live.call(sim.buildings))
+	sim.next_note_id = maxi(max_note_id + 1, int(data.get("next_note_id", max_note_id + 1)))
+	sim.next_route_id = maxi(max_route_id + 1, int(data.get("next_route_id", max_route_id + 1)))
+	sim.next_squad_id = int(data.get("next_squad_id", sim.squads.size() + 1))
+	sim.next_uniform_id = int(data.get("next_uniform_id", sim.uniforms.size() + 1))
+	sim.next_burrow_id = int(data.get("next_burrow_id", sim.burrows.size() + 1))
+	sim.next_zone_id = int(data.get("next_zone_id", sim.zones.size() + 1))
+	sim.next_location_id = int(data.get("next_location_id", sim.locations.size() + 1))
+	sim.next_work_order_id = int(data.get("next_work_order_id", sim.work_orders.size() + 1))
+	sim.next_macro_id = RngInputIdContract.restore_counter(int(data.get("next_macro_id", 1)), _max_live.call(sim.macros))
+	sim.next_historical_figure_id = RngInputIdContract.restore_counter(int(data.get("next_historical_figure_id", 1)), 0)
+	sim.next_site_id = RngInputIdContract.restore_counter(int(data.get("next_site_id", 1)), 0)
+	sim.next_artifact_id = RngInputIdContract.restore_counter(int(data.get("next_artifact_id", 1)), 0)
+	if data.get("macro_playback_state") is Dictionary:
+		sim.macro_playback_state = (data["macro_playback_state"] as Dictionary).duplicate(true)
+	sim.repath_count = int(data.get("repath_count", 0))
+	sim.river_inflow_volume = int(data.get("river_inflow_volume", 0))
+	sim.river_outflow_volume = int(data.get("river_outflow_volume", 0))
+	sim.edge_arrivals = int(data.get("edge_arrivals", 0))
+	sim.edge_departures = int(data.get("edge_departures", 0))
+
+	if data.get("resources") is Dictionary:
+		for k in sim.resources.keys():
+			if data["resources"].has(k):
+				sim.resources[k] = int(data["resources"][k])
+
+	sim.game_mode = str(data.get("game_mode", "fortress"))
+	sim.announcements.clear()
+	if data.get("announcements") is Array:
+		for a in data["announcements"]:
+			if a is Dictionary:
+				var ad: Dictionary = a.duplicate(true)
+				var cslot: int = CP437.clamp_slot(int(ad.get("color_slot", ad.get("color", CP437.WHITE))))
+				ad["color"] = cslot
+				ad["color_slot"] = cslot
+				if not ad.has("date_str") or str(ad.get("date_str", "")).is_empty():
+					ad["date_str"] = sim.get_date_string_for_tick(int(ad.get("tick", 0)))
+				else:
+					var expected_ds: String = sim.get_date_string_for_tick(int(ad.get("tick", 0)))
+					if str(ad.get("date_str", "")) != expected_ds:
+						ad["date_str"] = expected_ds
+				ad["date"] = str(ad["date_str"])
+				if not ad.has("event_type"):
+					ad["event_type"] = _infer_event_type(str(ad.get("label", "routine")))
+				if not ad.has("category"):
+					ad["category"] = str(ad["event_type"]).to_lower()
+				if not ad.has("has_location"):
+					ad["has_location"] = (ad.get("x", null) != null and ad.get("y", null) != null and ad.get("z", null) != null)
+				if not ad.has("involved_entities"):
+					ad["involved_entities"] = []
+				if not ad.has("routing") or not (ad["routing"] is Dictionary):
+					ad["routing"] = AnnouncementsConfig.get_routing(str(ad["event_type"]))
+				else:
+					var rd: Dictionary = (ad["routing"] as Dictionary).duplicate()
+					if not rd.has("d_display") and rd.has("display"):
+						rd["d_display"] = bool(rd["display"])
+					if not rd.has("a_display"):
+						rd["a_display"] = false
+					if not rd.has("box") and rd.has("popup"):
+						rd["box"] = bool(rd["popup"])
+					if not rd.has("ucr"):
+						rd["ucr"] = false
+					if not rd.has("ucr_a"):
+						rd["ucr_a"] = false
+					ad["routing"] = rd
+				if not ad.has("seq"):
+					ad["seq"] = int(ad.get("id", sim.announcements.size() + 1))
+				sim.announcements.append(ad)
+	while sim.announcements.size() > MAX_ANNOUNCEMENT_LIST:
+		sim.announcements.remove_at(0)
+	sim.total_announcements_added = maxi(sim.announcements.size(), int(data.get("total_announcements_added", sim.announcements.size())))
+	var max_ann_seq: int = sim.total_announcements_added
+	for a_rec in sim.announcements:
+		max_ann_seq = maxi(max_ann_seq, int(a_rec.get("seq", 0)))
+	sim.announcement_seq = maxi(max_ann_seq, int(data.get("announcement_seq", max_ann_seq)))
+	sim._scripted_tick_bursts.clear()
+	if data.get("scripted_tick_bursts") is Array:
+		for sb in data["scripted_tick_bursts"]:
+			if sb is Dictionary:
+				sim._scripted_tick_bursts.append((sb as Dictionary).duplicate(true))
+	sim.session_gamelog.clear()
+
+	# Restore row (g) bottom_announcement_lines and full 7-row announcement_queue_state verbatim (serialise-exactly; never rebuild-from-log).
+	sim.bottom_announcement_lines.clear()
+	var qs_raw: Variant = data.get("announcement_queue_state", null)
+	if qs_raw is Dictionary and not (qs_raw as Dictionary).is_empty():
+		var qs_copy: Dictionary = (qs_raw as Dictionary).duplicate(true)
+		sim.announcement_queue_state = qs_copy
+		var raw_bl: Variant = qs_copy.get("bottom_lines", data.get("bottom_announcement_lines", []))
+		if raw_bl is Array:
+			for bl_item in (raw_bl as Array):
+				if bl_item is Dictionary:
+					sim.bottom_announcement_lines.append(AnnouncementPresentation.normalize_bottom_line_entry(bl_item as Dictionary, sim.tick))
+	else:
+		sim.announcement_queue_state = AnnouncementPresentation.make_empty_queue_state(sim.game_mode)
+		if data.get("bottom_announcement_lines") is Array:
+			for bl_item in (data["bottom_announcement_lines"] as Array):
+				if bl_item is Dictionary:
+					sim.bottom_announcement_lines.append(AnnouncementPresentation.normalize_bottom_line_entry(bl_item as Dictionary, sim.tick))
+		sim.announcement_queue_state["bottom_lines"] = sim.bottom_announcement_lines.duplicate(true)
+	if data.get("time_controls_state") is Dictionary:
+		sim.time_controls_state = (data["time_controls_state"] as Dictionary).duplicate(true)
+	if data.get("calendar_boundary_state") is Dictionary:
+		sim.calendar_boundary_state = (data["calendar_boundary_state"] as Dictionary).duplicate(true)
+
+	sim.reports.clear()
+	var max_rep_id: int = 0
+	var max_ev_id: int = 0
+	if data.get("reports") is Array:
+		for r_item in data["reports"]:
+			if r_item is Dictionary:
+				var rdict: Dictionary = ReportsSystem.normalize_report(r_item as Dictionary)
+				max_rep_id = maxi(max_rep_id, int(rdict.get("id", 0)))
+				var r_evs: Array = rdict.get("events", [])
+				for ev_item in r_evs:
+					if ev_item is Dictionary:
+						max_ev_id = maxi(max_ev_id, int((ev_item as Dictionary).get("event_id", 0)))
+				sim.reports.append(rdict)
+	sim.next_report_id = maxi(max_rep_id + 1, int(data.get("next_report_id", max_rep_id + 1)))
+	sim.next_report_event_id = maxi(max_ev_id + 1, int(data.get("next_report_event_id", max_ev_id + 1)))
+	sim.pending_report_flags = ReportsSystem.normalize_flags(data.get("pending_report_flags", {}))
+	sim.active_report_flags = ReportsSystem.normalize_flags(data.get("active_report_flags", data.get("pending_report_flags", {})))
+	sim.last_report_degradation_tick = int(data.get("last_report_degradation_tick", -1))
+	sim.report_degradation_eval_count = int(data.get("report_degradation_eval_count", 0))
+	sim.report_mode_transition_discharged.clear()
+	if data.get("report_mode_transition_discharged") is Dictionary:
+		for dk in (data["report_mode_transition_discharged"] as Dictionary).keys():
+			sim.report_mode_transition_discharged[str(dk)] = int(data["report_mode_transition_discharged"][dk])
+	if data.get("justice_knowledge") is Dictionary:
+		var jkd: Dictionary = (data["justice_knowledge"] as Dictionary).duplicate(true)
+		sim.justice_knowledge = {
+			"cases": jkd.get("cases", {}) if jkd.get("cases") is Dictionary else {},
+			"conspiracies": jkd.get("conspiracies", {}) if jkd.get("conspiracies") is Dictionary else {},
+			"interrogation_records": jkd.get("interrogation_records", []) if jkd.get("interrogation_records") is Array else [],
+			"known_facts": jkd.get("known_facts", []) if jkd.get("known_facts") is Array else [],
+		}
+	else:
+		sim.justice_knowledge = _make_empty_justice_knowledge()
+	sim.unit_state_last_tick.clear()
+	if data.get("unit_state_last_tick") is Dictionary:
+		for uk in (data["unit_state_last_tick"] as Dictionary).keys():
+			sim.unit_state_last_tick[str(uk)] = int(data["unit_state_last_tick"][uk])
+	sim.adventure_hour = clampi(int(data.get("adventure_hour", 6)), 0, 23)
+	sim.adventure_player_id = int(data.get("adventure_player_id", 0))
+	sim.adventure_companion_ids.clear()
+	if data.get("adventure_companion_ids") is Array:
+		for cid_v in (data["adventure_companion_ids"] as Array):
+			sim.adventure_companion_ids.append(int(cid_v))
+	if data.get("adventure_pos") is Array and (data["adventure_pos"] as Array).size() >= 3:
+		var ap: Array = data["adventure_pos"] as Array
+		sim.adventure_pos = Vector3i(int(ap[0]), int(ap[1]), int(ap[2]))
+	sim.adventure_combat_feed.clear()
+	if data.get("adventure_combat_feed") is Array:
+		for af_v in (data["adventure_combat_feed"] as Array):
+			if af_v is Dictionary:
+				sim.adventure_combat_feed.append((af_v as Dictionary).duplicate(true))
+	sim.announcement_routing_overrides.clear()
+	if data.get("announcement_routing_overrides") is Dictionary:
+		for rk in (data["announcement_routing_overrides"] as Dictionary).keys():
+			if data["announcement_routing_overrides"][rk] is Dictionary:
+				sim.announcement_routing_overrides[str(rk).to_upper()] = (data["announcement_routing_overrides"][rk] as Dictionary).duplicate(true)
+
+	sim.mandates.clear()
+	if data.get("mandates") is Array:
+		for m in data["mandates"]:
+			if m is Dictionary:
+				sim.mandates.append((m as Dictionary).duplicate(true))
+	sim.next_mandate_id = RngInputIdContract.restore_counter(int(data.get("next_mandate_id", 1)), _max_live.call(sim.mandates))
+	sim.petitions.clear()
+	if data.get("petitions") is Array:
+		for pe in data["petitions"]:
+			if pe is Dictionary:
+				sim.petitions.append((pe as Dictionary).duplicate(true))
+	sim.next_petition_id = RngInputIdContract.restore_counter(int(data.get("next_petition_id", 1)), _max_live.call(sim.petitions))
+	sim.siege_active = bool(data.get("siege_active", false))
+	sim.embark_hemisphere = str(data.get("embark_hemisphere", "north")).strip_edges().to_lower()
+	if sim.embark_hemisphere != "south":
+		sim.embark_hemisphere = "north"
+	sim.embark_is_tropical = bool(data.get("embark_is_tropical", false))
+	sim.embark_is_evil = bool(data.get("embark_is_evil", false))
+	sim.current_weather = str(data.get("current_weather", "clear")).strip_edges().to_lower()
+	sim.food_warning_armed = bool(data.get("food_warning_armed", true))
+	sim.job_cancel_filter = JobCancellationCatalogue.normalize_filter(str(data.get("job_cancel_filter", JobCancellationCatalogue.DEFAULT_FILTER)))
+	sim.forbidden_area_tiles.clear()
+	if data.get("forbidden_area_tiles") is Array:
+		for fti in data["forbidden_area_tiles"]:
+			sim.forbidden_area_tiles[int(fti)] = true
+	sim.destroyed_items_log.clear()
+	if data.get("destroyed_items_log") is Dictionary:
+		for dk in (data["destroyed_items_log"] as Dictionary).keys():
+			sim.destroyed_items_log[int(dk)] = str(data["destroyed_items_log"][dk])
+	sim.total_job_cancellations = int(data.get("total_job_cancellations", 0))
+	sim.last_season_idx = int(data.get("last_season_idx", sim._compute_current_season_state()["season_idx"]))
+	sim.last_announced_season_key = str(data.get("last_announced_season_key", sim._compute_current_season_state()["key"]))
+
+	sim.input_history.clear()
+	if data.get("input_history") is Array:
+		for h in data["input_history"]:
+			if h is Dictionary:
+				sim.input_history.append(h.duplicate(true))
+	sim.input_queue.clear()
+	if data.get("input_queue") is Array:
+		for q in data["input_queue"]:
+			if q is Dictionary:
+				if RngInputIdContract.classify_input(q) in ["simulation_orders", "macro_playback"]:
+					sim.input_queue.append(q.duplicate(true))
+
+	sim.fluid_queue.clear()
+	if data.get("fluid_queue") is Array:
+		for fi in data["fluid_queue"]:
+			sim.fluid_queue.append(int(fi))
+
+	sim.temp_queue.clear()
+	if data.get("temp_queue") is Array:
+		for ti in data["temp_queue"]:
+			sim.temp_queue.append(int(ti))
+
+	sim.discovered_features.clear()
+	if data.get("discovered_features") is Array:
+		for df in data["discovered_features"]:
+			sim.discovered_features[int(df)] = true
+
+	if data.get("legends_entries") is Array:
+		sim.legends_entries.clear()
+		for le in data["legends_entries"]:
+			if le is Dictionary:
+				sim.legends_entries.append((le as Dictionary).duplicate(true))
+	if data.get("legends_visited") is Dictionary:
+		sim.legends_visited = (data["legends_visited"] as Dictionary).duplicate(true)
+
+	if data.get("camera") is Dictionary:
+		sim.camera = CameraState.deserialize(data["camera"] as Dictionary, sim.world)
+	else:
+		sim.camera = CameraState.new()
+		sim.camera.reset_for_world(sim.world)
+
+	sim.sync_legends()
+	return sim
+
+
+## Runs two independent simulations with the same seed and identical queued inputs
+## for `ticks` ticks (default 1,000) and verifies identical announcements, creature
+## positions, RNG states, occupant lists, and authoritative 3D world state.
+static func run_determinism_test(test_seed: int, ticks: int = 1000, params: Dictionary = {}) -> Dictionary:
+	var sim_a := Simulation.new(test_seed, params)
+	var sim_b := Simulation.new(test_seed, params)
+
+	var cx: int = sim_a.world.camp_x
+	var cy: int = sim_a.world.camp_y
+	var sz: int = sim_a.world.surface_z
+	var z_entry: int = sim_a.world.z_soil_max
+
+	var scripted_inputs: Dictionary = {
+		10: [{"type": "designate_mine", "x": cx + 4, "y": cy, "z": z_entry}],
+		15: [{"type": "designate_mine", "x": cx + 5, "y": cy, "z": z_entry}],
+		40: [{"type": "designate_smooth", "x": cx + 1, "y": cy, "z": z_entry}],
+		80: [{"type": "build_wall", "x": cx - 2, "y": cy - 2, "z": sz}],
+		120: [{"type": "edit_traffic", "x": cx - 1, "y": cy, "z": sz}],
+		150: [{"type": "build_door", "x": cx - 1, "y": cy - 2, "z": sz}],
+		200: [{"type": "edit_contaminant", "x": cx, "y": cy - 1, "z": sz}],
+		250: [{"type": "set_stockpile", "x": cx + 2, "y": cy - 2, "z": sz, "kind": SimWorld.S_WOOD}],
+		400: [{"type": "designate_channel", "x": cx + 1, "y": cy + 1, "z": z_entry}],
+		450: [{"type": "designate_mine", "x": 0, "y": cy, "z": sz}], # Edge-block test
+	}
+
+	for t in range(1, ticks + 1):
+		if scripted_inputs.has(t):
+			var cmds: Array = scripted_inputs[t]
+			for cmd in cmds:
+				sim_a.queue_input(cmd)
+				sim_b.queue_input(cmd)
+		sim_a.step_tick()
+		sim_b.step_tick()
+
+	var da: Dictionary = sim_a.compute_state_digest()
+	var db: Dictionary = sim_b.compute_state_digest()
+
+	var creatures_match: bool = sim_a.creatures.size() == sim_b.creatures.size()
+	if creatures_match:
+		for i in range(sim_a.creatures.size()):
+			var ca: Dictionary = sim_a.creatures[i]
+			var cb: Dictionary = sim_b.creatures[i]
+			if int(ca["x"]) != int(cb["x"]) or int(ca["y"]) != int(cb["y"]) or int(ca["z"]) != int(cb["z"]) or str(ca["state"]) != str(cb["state"]):
+				creatures_match = false
+				break
+
+	var ann_match: bool = sim_a.announcements.size() == sim_b.announcements.size()
+	if ann_match:
+		for i in range(sim_a.announcements.size()):
+			var aa: Dictionary = sim_a.announcements[i]
+			var ab: Dictionary = sim_b.announcements[i]
+			if int(aa["tick"]) != int(ab["tick"]) or str(aa["text"]) != str(ab["text"]) or int(aa["color"]) != int(ab["color"]):
+				ann_match = false
+				break
+
+	var passed: bool = (
+		creatures_match
+		and ann_match
+		and int(da["world_hash"]) == int(db["world_hash"])
+		and int(da["entities_hash"]) == int(db["entities_hash"])
+		and int(da["rng_hash"]) == int(db["rng_hash"])
+		and int(da["combined_hash"]) == int(db["combined_hash"])
+	)
+
+	return {
+		"passed": passed,
+		"seed": test_seed,
+		"ticks": ticks,
+		"creatures_match": creatures_match,
+		"announcements_match": ann_match,
+		"announcement_count": sim_a.announcements.size(),
+		"hash_a": "%08X" % int(da["combined_hash"]),
+		"hash_b": "%08X" % int(db["combined_hash"]),
+		"rng_hash": "%08X" % int(da["rng_hash"]),
+		"world_hash": "%08X" % int(da["world_hash"]),
+	}
+
+
+## Stages the complete DF 0.47.05 First Glyph Assignment Table acceptance checklist scene
+## on surface_z (and surface_z + 1 for ramp-from-above ▼ and fluids-1-level-below).
+## Returns a dictionary mapping item names to Vector3i world coordinates.
+func load_acceptance_scene() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 1
+	acceptance_landmarks.clear()
+
+	# Clear active creatures/jobs/items/buildings in the gallery so every tile is unobstructed
+	for c in creatures:
+		world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), int(c["id"]))
+	creatures.clear()
+	creatures_by_id.clear()
+	for it in items:
+		world.remove_item_occupant(int(it["x"]), int(it["y"]), int(it["z"]), int(it["id"]))
+	items.clear()
+	items_by_id.clear()
+	for b in buildings:
+		var fp: Vector2i = GlyphTable.get_building_footprint(b)
+		var bx: int = int(b["x"])
+		var by: int = int(b["y"])
+		var bz: int = int(b["z"])
+		var bid: int = int(b["id"])
+		for dy_b in range(fp.y):
+			for dx_b in range(fp.x):
+				world.remove_building_occupant(bx + dx_b, by + dy_b, bz, bid)
+	buildings.clear()
+	buildings_by_id.clear()
+	jobs.clear()
+	fluid_queue.clear()
+	temp_queue.clear()
+
+	var sz: int = world.surface_z
+	var az: int = mini(world.depth - 1, sz + 1)
+	var ox: int = clampi(world.camp_x - 20, 4, world.width - 45)
+	var oy: int = clampi(world.camp_y - 11, 4, world.height - 25)
+
+	# Clear gallery rectangle (40 x 22) on surface_z and open sky on surface_z + 1
+	for dy in range(-2, 22):
+		for dx in range(-2, 40):
+			var gx: int = ox + dx
+			var gy: int = oy + dy
+			if not world.in_bounds(gx, gy, sz):
+				continue
+			var ti: int = world.idx(gx, gy, sz)
+			world.shape[ti] = SimWorld.SHAPE_FLOOR
+			world.material[ti] = SimWorld.M_GRASS
+			world.flora[ti] = SimWorld.FLORA_NONE
+			world.designation[ti] = SimWorld.DF_NONE
+			world.fluid_type[ti] = SimWorld.F_NONE
+			world.fluid_depth[ti] = 0
+			world.smoothing[ti] = SimWorld.SMOOTH_ROUGH
+			world.stockpile[ti] = SimWorld.S_NONE
+			world.traffic_cost[ti] = SimWorld.TRAFFIC_NORMAL
+			world.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+			world.tile_engravings.erase(ti)
+			world.tile_contaminants.erase(ti)
+			world.tile_vapors.erase(ti)
+			world.designation_priority.erase(ti)
+			if az != sz:
+				var ai: int = world.idx(gx, gy, az)
+				world.shape[ai] = SimWorld.SHAPE_OPEN_SPACE
+				world.material[ai] = SimWorld.M_AIR
+				world.flora[ai] = SimWorld.FLORA_NONE
+				world.fluid_type[ai] = SimWorld.F_NONE
+				world.fluid_depth[ai] = 0
+				world.tile_flags[ai] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+
+	# --- ROW 0: Varied Ground, Sand (~), Surface Contexts (~ / ≈), Roads ---
+	for k in range(4):
+		world.material[world.idx(ox + k, oy, sz)] = SimWorld.M_GRASS
+		world.material[world.idx(ox + 5 + k, oy, sz)] = SimWorld.M_SOIL
+		world.material[world.idx(ox + 10 + k, oy, sz)] = SimWorld.M_GRANITE
+	acceptance_landmarks["varied_ground_grass"] = Vector3i(ox, oy, sz)
+	acceptance_landmarks["varied_ground_soil"] = Vector3i(ox + 5, oy, sz)
+	acceptance_landmarks["rough_stone_floor"] = Vector3i(ox + 10, oy, sz)
+
+	world.material[world.idx(ox + 15, oy, sz)] = SimWorld.M_YELLOW_SAND
+	world.material[world.idx(ox + 16, oy, sz)] = SimWorld.M_RED_SAND
+	world.material[world.idx(ox + 17, oy, sz)] = SimWorld.M_WHITE_SAND
+	acceptance_landmarks["sand_yellow"] = Vector3i(ox + 15, oy, sz)
+
+	world.material[world.idx(ox + 19, oy, sz)] = SimWorld.M_SOIL
+	world.add_contaminant(ox + 19, oy, sz, "furrowed_soil", 1, CP437.BROWN)
+	spawn_building("road_dirt", "Dirt Road", SimWorld.M_SOIL, ox + 20, oy, sz)
+	world.add_contaminant(ox + 21, oy, sz, "blood_smear", 1, CP437.RED)
+	world.add_contaminant(ox + 23, oy, sz, "snow", 1, CP437.WHITE)
+	world.add_contaminant(ox + 24, oy, sz, "vomit", 1, CP437.GREEN)
+	world.add_contaminant(ox + 25, oy, sz, "blood_pool", 2, CP437.RED)
+	spawn_building("farm_plot", "Farm Plot", SimWorld.M_SOIL, ox + 26, oy, sz)
+	spawn_building("road_paved", "Granite Paved Road", SimWorld.M_GRANITE, ox + 28, oy, sz)
+	acceptance_landmarks["dirt_road"] = Vector3i(ox + 20, oy, sz)
+	acceptance_landmarks["paved_road"] = Vector3i(ox + 28, oy, sz)
+
+	# --- ROW 2: Shrubs ("), Sapling (τ), Surface Trees (♠ ♣ ↑ Γ ↨ ⌠ ╞), Tree Parts, Plump Helmet ---
+	world.flora[world.idx(ox + 0, oy + 2, sz)] = SimWorld.FLORA_SHRUB
+	world.flora[world.idx(ox + 1, oy + 2, sz)] = SimWorld.FLORA_SUN_BERRY
+	world.flora[world.idx(ox + 2, oy + 2, sz)] = SimWorld.FLORA_FUNGI_SHRUB
+	world.flora[world.idx(ox + 3, oy + 2, sz)] = SimWorld.FLORA_DIMPLE_CUP
+	world.flora[world.idx(ox + 5, oy + 2, sz)] = SimWorld.FLORA_SAPLING
+	world.flora[world.idx(ox + 7, oy + 2, sz)] = SimWorld.FLORA_TREE
+	world.flora[world.idx(ox + 8, oy + 2, sz)] = SimWorld.FLORA_BIRCH
+	world.flora[world.idx(ox + 9, oy + 2, sz)] = SimWorld.FLORA_PINE
+	world.flora[world.idx(ox + 10, oy + 2, sz)] = SimWorld.FLORA_WILLOW
+	world.flora[world.idx(ox + 11, oy + 2, sz)] = SimWorld.FLORA_CEDAR
+	world.flora[world.idx(ox + 12, oy + 2, sz)] = SimWorld.FLORA_SAGUARO
+	world.flora[world.idx(ox + 13, oy + 2, sz)] = SimWorld.FLORA_MANGROVE
+	world.flora[world.idx(ox + 14, oy + 2, sz)] = SimWorld.FLORA_FEATHER_TREE
+	world.flora[world.idx(ox + 16, oy + 2, sz)] = SimWorld.FLORA_TREE_TRUNK
+	world.flora[world.idx(ox + 17, oy + 2, sz)] = SimWorld.FLORA_TREE_BRANCH
+	world.flora[world.idx(ox + 18, oy + 2, sz)] = SimWorld.FLORA_TREE_ROOT
+	world.flora[world.idx(ox + 19, oy + 2, sz)] = SimWorld.FLORA_TREE_CANOPY
+	world.flora[world.idx(ox + 21, oy + 2, sz)] = SimWorld.FLORA_PLUMP_HELMET
+	acceptance_landmarks["shrub"] = Vector3i(ox + 0, oy + 2, sz)
+	acceptance_landmarks["cave_shrub"] = Vector3i(ox + 2, oy + 2, sz)
+	acceptance_landmarks["sapling"] = Vector3i(ox + 5, oy + 2, sz)
+	acceptance_landmarks["oak_tree"] = Vector3i(ox + 7, oy + 2, sz)
+	acceptance_landmarks["pine_tree"] = Vector3i(ox + 9, oy + 2, sz)
+	acceptance_landmarks["willow_tree"] = Vector3i(ox + 10, oy + 2, sz)
+	acceptance_landmarks["feather_tree"] = Vector3i(ox + 14, oy + 2, sz)
+
+	# --- ROW 4: Underground Fungi Trees (exact species colours) ---
+	var fungi_row: Array[Array] = [
+		[0, SimWorld.FLORA_SPORE_TREE, "spore_tree"],
+		[2, SimWorld.FLORA_NETHER_CAP, "nether_cap"],
+		[4, SimWorld.FLORA_BLOOD_THORN, "blood_thorn"],
+		[6, SimWorld.FLORA_GOBLIN_CAP, "goblin_cap"],
+		[8, SimWorld.FLORA_GLUMPRONG, "glumprong"],
+		[10, SimWorld.FLORA_TUNNEL_TUBE, "tunnel_tube"],
+		[12, SimWorld.FLORA_FUNGIWOOD, "fungiwood"],
+		[14, SimWorld.FLORA_FUNGI_TREE, "tower_cap"],
+	]
+	for f_entry in fungi_row:
+		var fx: int = ox + int(f_entry[0])
+		world.flora[world.idx(fx, oy + 4, sz)] = int(f_entry[1])
+		acceptance_landmarks[str(f_entry[2])] = Vector3i(fx, oy + 4, sz)
+
+	# --- ROW 6: Stone Walls (Microcline, Kimberlite, Cobaltite, Garnierite), Ores (£ and *), Gems (☼), Coal (☼) ---
+	var mineral_row: Array[Array] = [
+		[0, SimWorld.M_MICROCLINE, "microcline"],
+		[2, SimWorld.M_KIMBERLITE, "kimberlite"],
+		[4, SimWorld.M_COBALTITE, "cobaltite"],
+		[6, SimWorld.M_GARNIERITE, "garnierite"],
+		[8, SimWorld.M_RAW_ADAMANTINE, "raw_adamantine"],
+		[10, SimWorld.M_GRANITE, "granite_wall"],
+		[11, SimWorld.M_LIMESTONE, "limestone_wall"],
+		[12, SimWorld.M_SLATE, "slate_wall"],
+		[13, SimWorld.M_SANDSTONE, "sandstone_wall"],
+		[14, SimWorld.M_BAUXITE, "bauxite_wall"],
+		[15, SimWorld.M_SERPENTINE, "serpentine_wall"],
+		[17, SimWorld.M_IRON_ORE, "hematite_ore"],
+		[18, SimWorld.M_GOLD_ORE, "native_gold_ore"],
+		[19, SimWorld.M_NATIVE_COPPER, "native_copper_ore"],
+		[20, SimWorld.M_GALENA, "galena_ore"],
+		[21, SimWorld.M_MALACHITE, "malachite_ore"],
+		[23, SimWorld.M_PITCHBLENDE, "pitchblende_ore"],
+		[24, SimWorld.M_SELENITE, "selenite_ore"],
+		[25, SimWorld.M_MAGNETITE, "magnetite_ore"],
+		[26, SimWorld.M_BISMUTHINITE, "bismuthinite_ore"],
+		[28, SimWorld.M_RUBY, "ruby_gem"],
+		[29, SimWorld.M_EMERALD, "emerald_gem"],
+		[30, SimWorld.M_SAPPHIRE, "sapphire_gem"],
+		[31, SimWorld.M_DIAMOND, "diamond_gem"],
+		[33, SimWorld.M_COAL, "bituminous_coal"],
+		[34, SimWorld.M_LIGNITE, "lignite_coal"],
+	]
+	for m_entry in mineral_row:
+		var mx: int = ox + int(m_entry[0])
+		var mi: int = world.idx(mx, oy + 6, sz)
+		world.shape[mi] = SimWorld.SHAPE_WALL
+		world.material[mi] = int(m_entry[1])
+		world.smoothing[mi] = SimWorld.SMOOTH_ROUGH
+		world.tile_flags[mi] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+		acceptance_landmarks[str(m_entry[2])] = Vector3i(mx, oy + 6, sz)
+
+	# --- ROWS 8..12: Joined Double-Line Stone Walls, Single-Line Wood Walls, Smooth/Constructed Floor, Ramp, Stairs, Fortification ---
+	# 5x5 grid with interior cross: shows ╔ ═ ╦ ╗ ║ ╠ ╬ ╣ ╚ ╩ ╝
+	for wy_off in range(5):
+		for wx_off in range(5):
+			var is_wall: bool = (wx_off == 0 or wx_off == 4 or wy_off == 0 or wy_off == 4 or wx_off == 2 or wy_off == 2)
+			var tx: int = ox + wx_off
+			var ty: int = oy + 8 + wy_off
+			var ti: int = world.idx(tx, ty, sz)
+			if is_wall:
+				world.shape[ti] = SimWorld.SHAPE_WALL
+				world.material[ti] = SimWorld.M_STONE_BRICK
+				world.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT | SimWorld.FLAG_CONSTRUCTED
+			else:
+				world.shape[ti] = SimWorld.SHAPE_FLOOR
+				world.material[ti] = SimWorld.M_GRANITE
+				if wx_off == 1:
+					world.smoothing[ti] = SimWorld.SMOOTH_SMOOTHED
+				else:
+					world.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT | SimWorld.FLAG_CONSTRUCTED
+	acceptance_landmarks["wall_join_center"] = Vector3i(ox + 2, oy + 10, sz)
+	acceptance_landmarks["wall_join_north"] = Vector3i(ox + 2, oy + 9, sz)
+	acceptance_landmarks["wall_join_top_t"] = Vector3i(ox + 2, oy + 8, sz)
+	acceptance_landmarks["smooth_floor"] = Vector3i(ox + 1, oy + 9, sz)
+	acceptance_landmarks["constructed_floor"] = Vector3i(ox + 3, oy + 9, sz)
+
+	# Single-line constructed wood wall 5x3 (┌ ─ ┬ ─ ┐ / │   │   │ / └ ─ ┴ ─ ┘)
+	for wy_off in range(3):
+		for wx_off in range(5):
+			var is_wood_w: bool = (wy_off == 0 or wy_off == 2 or wx_off == 0 or wx_off == 2 or wx_off == 4)
+			if is_wood_w:
+				var wi: int = world.idx(ox + 7 + wx_off, oy + 8 + wy_off, sz)
+				world.shape[wi] = SimWorld.SHAPE_WALL
+				world.material[wi] = SimWorld.M_WOOD
+				world.tile_flags[wi] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT | SimWorld.FLAG_CONSTRUCTED
+	acceptance_landmarks["wood_wall_single"] = Vector3i(ox + 7, oy + 8, sz)
+
+	# Ramp (▲ at sz, ▼ at sz+1), Stairs (< > X), Fortification (╬), Support (I), Floor Grate (#)
+	var ramp_i: int = world.idx(ox + 13, oy + 9, sz)
+	world.shape[ramp_i] = SimWorld.SHAPE_RAMP
+	world.material[ramp_i] = SimWorld.M_GRANITE
+	acceptance_landmarks["ramp"] = Vector3i(ox + 13, oy + 9, sz)
+	acceptance_landmarks["ramp_above"] = Vector3i(ox + 13, oy + 9, az)
+
+	world.shape[world.idx(ox + 15, oy + 9, sz)] = SimWorld.SHAPE_STAIRS_UP
+	world.material[world.idx(ox + 15, oy + 9, sz)] = SimWorld.M_GRANITE
+	world.shape[world.idx(ox + 16, oy + 9, sz)] = SimWorld.SHAPE_STAIRS_DOWN
+	world.material[world.idx(ox + 16, oy + 9, sz)] = SimWorld.M_GRANITE
+	world.shape[world.idx(ox + 17, oy + 9, sz)] = SimWorld.SHAPE_STAIRS_UPDOWN
+	world.material[world.idx(ox + 17, oy + 9, sz)] = SimWorld.M_GRANITE
+	acceptance_landmarks["stairs_up"] = Vector3i(ox + 15, oy + 9, sz)
+	acceptance_landmarks["stairs_down"] = Vector3i(ox + 16, oy + 9, sz)
+	acceptance_landmarks["stairs_updown"] = Vector3i(ox + 17, oy + 9, sz)
+
+	var fort_i: int = world.idx(ox + 19, oy + 9, sz)
+	world.shape[fort_i] = SimWorld.SHAPE_FORTIFICATION
+	world.material[fort_i] = SimWorld.M_LIMESTONE
+	acceptance_landmarks["fortification"] = Vector3i(ox + 19, oy + 9, sz)
+
+	spawn_building("support", "Granite Support", SimWorld.M_GRANITE, ox + 21, oy + 9, sz)
+	spawn_building("floor_grate", "Iron Floor Grate", SimWorld.M_IRON, ox + 22, oy + 9, sz)
+	acceptance_landmarks["support"] = Vector3i(ox + 21, oy + 9, sz)
+	acceptance_landmarks["floor_grate"] = Vector3i(ox + 22, oy + 9, sz)
+
+	# --- ROW 14: Bridges, Tracks, Doors (┼ / ║ / ≡), Floodgates (╫ / X / *), Hatches (¢) ---
+	var bridge_orients: Array[String] = ["ew", "ns", "raise_e", "raise_w", "raise_n", "raise_s"]
+	for bi in range(bridge_orients.size()):
+		spawn_building("bridge", "Oak Wood Bridge", SimWorld.M_WOOD, ox + bi, oy + 14, sz, {"orientation": bridge_orients[bi]})
+	acceptance_landmarks["bridge_ew"] = Vector3i(ox + 0, oy + 14, sz)
+
+	var track_dirs: Array[String] = ["ew", "ns", "se", "sw", "ne", "nw", "nsew"]
+	for ti_k in range(track_dirs.size()):
+		spawn_building("track", "Granite Track", SimWorld.M_GRANITE, ox + 7 + ti_k, oy + 14, sz, {"orientation": track_dirs[ti_k]})
+	acceptance_landmarks["track_ew"] = Vector3i(ox + 7, oy + 14, sz)
+
+	spawn_building("door", "Granite Door", SimWorld.M_GRANITE, ox + 15, oy + 14, sz)
+	spawn_building("door", "Oak Wood Door", SimWorld.M_WOOD, ox + 16, oy + 14, sz)
+	spawn_building("door", "Oak Wood Door", SimWorld.M_WOOD, ox + 17, oy + 14, sz, {"locked": true})
+	spawn_building("door", "Iron Door", SimWorld.M_IRON, ox + 18, oy + 14, sz)
+	spawn_building("door", "Gold Door", SimWorld.M_GOLD, ox + 19, oy + 14, sz)
+	acceptance_landmarks["generic_door"] = Vector3i(ox + 15, oy + 14, sz)
+	acceptance_landmarks["wood_door"] = Vector3i(ox + 16, oy + 14, sz)
+	acceptance_landmarks["locked_wood_door"] = Vector3i(ox + 17, oy + 14, sz)
+	acceptance_landmarks["metal_door"] = Vector3i(ox + 18, oy + 14, sz)
+
+	spawn_building("floodgate", "Oak Wood Floodgate", SimWorld.M_WOOD, ox + 21, oy + 14, sz)
+	spawn_building("floodgate", "Bone Floodgate", SimWorld.M_BONE, ox + 22, oy + 14, sz)
+	spawn_building("floodgate", "Iron Floodgate", SimWorld.M_IRON, ox + 23, oy + 14, sz)
+	spawn_building("floodgate", "Rough Ruby Floodgate", SimWorld.M_RUBY, ox + 24, oy + 14, sz)
+	acceptance_landmarks["wood_floodgate"] = Vector3i(ox + 21, oy + 14, sz)
+	acceptance_landmarks["metal_floodgate"] = Vector3i(ox + 23, oy + 14, sz)
+	acceptance_landmarks["gem_floodgate"] = Vector3i(ox + 24, oy + 14, sz)
+
+	spawn_building("hatch", "Oak Wood Hatch Cover", SimWorld.M_WOOD, ox + 26, oy + 14, sz)
+	spawn_building("hatch", "Iron Hatch Cover", SimWorld.M_IRON, ox + 27, oy + 14, sz)
+	acceptance_landmarks["wood_hatch"] = Vector3i(ox + 26, oy + 14, sz)
+	acceptance_landmarks["metal_hatch"] = Vector3i(ox + 27, oy + 14, sz)
+
+	# --- ROW 16: Fluids (Water 0..7, Brook, Magma 1/3/5/7) & Vapors (░ ▒ ▓) ---
+	world.material[world.idx(ox + 0, oy + 16, sz)] = SimWorld.M_GRANITE
+	world.set_fluid(ox + 0, oy + 16, sz, SimWorld.F_NONE, 0)
+	acceptance_landmarks["water_depth_0"] = Vector3i(ox + 0, oy + 16, sz)
+	for d in range(1, 8):
+		world.material[world.idx(ox + d, oy + 16, sz)] = SimWorld.M_GRANITE
+		world.set_fluid(ox + d, oy + 16, sz, SimWorld.F_WATER, d)
+	acceptance_landmarks["water_depth_1"] = Vector3i(ox + 1, oy + 16, sz)
+	acceptance_landmarks["water_depth_7"] = Vector3i(ox + 7, oy + 16, sz)
+	acceptance_landmarks["water_above"] = Vector3i(ox + 7, oy + 16, az)
+
+	world.set_fluid(ox + 9, oy + 16, sz, SimWorld.F_BROOK, 7)
+	acceptance_landmarks["brook_surface"] = Vector3i(ox + 9, oy + 16, sz)
+
+	var magma_depths: Array[int] = [1, 3, 5, 7]
+	for mk in range(magma_depths.size()):
+		world.material[world.idx(ox + 11 + mk, oy + 16, sz)] = SimWorld.M_OBSIDIAN
+		world.set_fluid(ox + 11 + mk, oy + 16, sz, SimWorld.F_MAGMA, magma_depths[mk])
+	acceptance_landmarks["magma_depth_7"] = Vector3i(ox + 14, oy + 16, sz)
+	acceptance_landmarks["magma_above"] = Vector3i(ox + 14, oy + 16, az)
+
+	world.set_vapor(ox + 16, oy + 16, sz, "dust", 1)
+	world.set_vapor(ox + 17, oy + 16, sz, "smoke", 2)
+	world.set_vapor(ox + 18, oy + 16, sz, "steam", 3)
+	world.set_vapor(ox + 19, oy + 16, sz, "mist", 1)
+	world.set_vapor(ox + 20, oy + 16, sz, "miasma", 2)
+	acceptance_landmarks["steam_dense"] = Vector3i(ox + 18, oy + 16, sz)
+
+	# --- ROW 18: Designations (+, _, C, H, L, R, priorities 1..7) ---
+	var dig_i: int = world.idx(ox + 0, oy + 18, sz)
+	world.shape[dig_i] = SimWorld.SHAPE_WALL
+	world.material[dig_i] = SimWorld.M_GRANITE
+	world.set_designation_flag(ox + 0, oy + 18, sz, SimWorld.DF_DIG)
+	world.set_designation_priority(ox + 0, oy + 18, sz, 1)
+
+	world.set_designation_flag(ox + 2, oy + 18, sz, SimWorld.DF_CHANNEL)
+	world.set_designation_priority(ox + 2, oy + 18, sz, 3)
+
+	var rem_i: int = world.idx(ox + 4, oy + 18, sz)
+	world.shape[rem_i] = SimWorld.SHAPE_WALL
+	world.material[rem_i] = SimWorld.M_STONE_BRICK
+	world.tile_flags[rem_i] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT | SimWorld.FLAG_CONSTRUCTED
+	world.set_designation_flag(ox + 4, oy + 18, sz, SimWorld.DF_REMOVE_CONSTRUCTION)
+	world.set_designation_priority(ox + 4, oy + 18, sz, 5)
+
+	world.set_traffic_cost(ox + 6, oy + 18, sz, SimWorld.TRAFFIC_HIGH)
+	world.set_traffic_cost(ox + 7, oy + 18, sz, SimWorld.TRAFFIC_LOW)
+	world.set_traffic_cost(ox + 8, oy + 18, sz, SimWorld.TRAFFIC_RESTRICTED)
+	acceptance_landmarks["desig_mine"] = Vector3i(ox + 0, oy + 18, sz)
+	acceptance_landmarks["desig_channel"] = Vector3i(ox + 2, oy + 18, sz)
+	acceptance_landmarks["desig_remove_const"] = Vector3i(ox + 4, oy + 18, sz)
+
+	world.render_revision += 1
+	world.path_revision += 1
+	camera.z = sz
+	camera.center_on(ox + 18, oy + 9, world)
+	add_announcement("Loaded DF 0.47.05 Table 1 Acceptance Scene at (%d,%d,Z%d). Staged tables via --df-fixture only." % [ox, oy, sz], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the complete DF 0.47.05 Second Glyph Assignment Table acceptance gallery:
+## Furniture (all 25 + inverted + dual-colour), Dual-Colour doors/floodgates/hatches/barrels/bins/cages,
+## all 28 classic 3x3 workshops & furnaces, 5x5 Trade Depot, 3x3 Embark Wagon, moving Wagon (W),
+## walking test dwarf next to a workshop, and full Item Catalogue in a stockpile with quality/wear tags.
+func load_acceptance_scene_table2() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 2
+	acceptance_landmarks.clear()
+
+	# Clear active creatures/jobs/items/buildings
+	for c in creatures:
+		world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), int(c["id"]))
+	creatures.clear()
+	creatures_by_id.clear()
+	for it in items:
+		world.remove_item_occupant(int(it["x"]), int(it["y"]), int(it["z"]), int(it["id"]))
+	items.clear()
+	items_by_id.clear()
+	for b in buildings:
+		var fp: Vector2i = GlyphTable.get_building_footprint(b)
+		var bx: int = int(b["x"])
+		var by: int = int(b["y"])
+		var bz: int = int(b["z"])
+		var bid: int = int(b["id"])
+		for dy_b in range(fp.y):
+			for dx_b in range(fp.x):
+				world.remove_building_occupant(bx + dx_b, by + dy_b, bz, bid)
+	buildings.clear()
+	buildings_by_id.clear()
+	jobs.clear()
+	fluid_queue.clear()
+	temp_queue.clear()
+
+	var sz: int = world.surface_z
+	var ox: int = clampi(world.camp_x - 32, 4, world.width - 70)
+	var oy: int = clampi(world.camp_y - 16, 4, world.height - 38)
+
+	# Clear gallery rectangle (66 x 34) on surface_z with smooth stone floor for crisp legibility
+	for dy in range(-2, 34):
+		for dx in range(-2, 66):
+			var gx: int = ox + dx
+			var gy: int = oy + dy
+			if not world.in_bounds(gx, gy, sz):
+				continue
+			var ti: int = world.idx(gx, gy, sz)
+			world.shape[ti] = SimWorld.SHAPE_FLOOR
+			world.material[ti] = SimWorld.M_SLATE
+			world.flora[ti] = SimWorld.FLORA_NONE
+			world.designation[ti] = SimWorld.DF_NONE
+			world.fluid_type[ti] = SimWorld.F_NONE
+			world.fluid_depth[ti] = 0
+			world.smoothing[ti] = SimWorld.SMOOTH_ROUGH
+			world.stockpile[ti] = SimWorld.S_NONE
+			world.traffic_cost[ti] = SimWorld.TRAFFIC_NORMAL
+			world.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+			world.tile_engravings.erase(ti)
+			world.tile_contaminants.erase(ti)
+			world.tile_vapors.erase(ti)
+			world.designation_priority.erase(ti)
+
+	# --- ROW 0: Complete Furniture Catalogue (25 types + active states + inverted + dual-colour) ---
+	var furn_row: Array[Array] = [
+		["bed", "Oak Wood Bed", SimWorld.M_WOOD, {}, "furn_bed"],
+		["table", "Oak Wood Table", SimWorld.M_WOOD, {}, "furn_table"],
+		["chair", "Oak Wood Chair", SimWorld.M_WOOD, {}, "furn_chair"],
+		["throne", "Gold Throne", SimWorld.M_GOLD, {}, "furn_throne"],
+		["cabinet", "Oak Wood Cabinet", SimWorld.M_WOOD, {}, "furn_cabinet"],
+		["chest", "Oak Wood Chest", SimWorld.M_WOOD, {}, "furn_chest"],
+		["armour_stand", "Iron Armour Stand", SimWorld.M_IRON, {}, "furn_armour_stand"],
+		["weapon_rack", "Iron Weapon Rack", SimWorld.M_IRON, {}, "furn_weapon_rack"],
+		["statue", "Granite Statue", SimWorld.M_GRANITE, {}, "furn_statue"],
+		["coffin", "Granite Coffin", SimWorld.M_GRANITE, {}, "furn_coffin"],
+		["slab", "Limestone Slab", SimWorld.M_LIMESTONE, {}, "furn_slab"],
+		["well", "Granite Well", SimWorld.M_GRANITE, {}, "furn_well"],
+		["lever", "Granite Lever", SimWorld.M_GRANITE, {"active": false}, "furn_lever_off"],
+		["lever", "Granite Lever", SimWorld.M_GRANITE, {"active": true}, "furn_lever_on"],
+		["cage", "Oak Wood Cage", SimWorld.M_WOOD, {}, "furn_cage"],
+		["restraint", "Iron Chain", SimWorld.M_IRON, {}, "furn_restraint"],
+		["trap", "Stone-Fall Trap", SimWorld.M_GRANITE, {}, "furn_trap"],
+		["gear_assembly", "Oak Gear Assembly", SimWorld.M_WOOD, {}, "furn_gear"],
+		["screw_pump", "Oak Screw Pump", SimWorld.M_WOOD, {"active": false}, "furn_pump_idle"],
+		["screw_pump", "Oak Screw Pump", SimWorld.M_WOOD, {"active": true}, "furn_pump_active"],
+		["mechanism", "Granite Mechanism", SimWorld.M_GRANITE, {}, "furn_mechanism"],
+		["anvil", "Iron Anvil", SimWorld.M_IRON, {}, "furn_anvil"],
+		["pedestal", "Granite Pedestal", SimWorld.M_GRANITE, {}, "furn_pedestal"],
+		["altar", "Limestone Altar", SimWorld.M_LIMESTONE, {}, "furn_altar"],
+		["display_case", "Oak Display Case", SimWorld.M_WOOD, {}, "furn_display_case"],
+		["bookcase", "Oak Bookcase", SimWorld.M_WOOD, {}, "furn_bookcase"],
+		["minecart", "Iron Minecart", SimWorld.M_IRON, {}, "furn_minecart"],
+	]
+	for idx_f in range(furn_row.size()):
+		var fe: Array = furn_row[idx_f]
+		var fx: int = ox + idx_f * 2
+		spawn_building(str(fe[0]), str(fe[1]), int(fe[2]), fx, oy, sz, fe[3])
+		acceptance_landmarks[str(fe[4])] = Vector3i(fx, oy, sz)
+
+	# --- ROW 2: Complete Dual-Colour Showcase (doors, floodgates, hatches, cages, empty vs filled barrels & bins) ---
+	var dual_row: Array[Array] = [
+		["door", "Oak Wood Door", SimWorld.M_WOOD, {}, "dual_wood_door"],
+		["door", "Iron Door", SimWorld.M_IRON, {}, "dual_metal_door"],
+		["door", "Gold Door", SimWorld.M_GOLD, {}, "dual_gold_door"],
+		["door", "Rough Ruby Door", SimWorld.M_RUBY, {"artifact_gem": true}, "dual_gem_door"],
+		["floodgate", "Oak Wood Floodgate", SimWorld.M_WOOD, {}, "dual_wood_floodgate"],
+		["floodgate", "Iron Floodgate", SimWorld.M_IRON, {}, "dual_metal_floodgate"],
+		["floodgate", "Rough Emerald Floodgate", SimWorld.M_EMERALD, {}, "dual_gem_floodgate"],
+		["hatch", "Oak Wood Hatch Cover", SimWorld.M_WOOD, {}, "dual_wood_hatch"],
+		["hatch", "Iron Hatch Cover", SimWorld.M_IRON, {}, "dual_metal_hatch"],
+		["cage", "Iron Cage", SimWorld.M_IRON, {}, "dual_iron_cage"],
+		["barrel", "Oak Wood Barrel", SimWorld.M_WOOD, {"filled": false}, "dual_barrel_empty"],
+		["barrel", "Oak Wood Barrel", SimWorld.M_WOOD, {"filled": true}, "dual_barrel_filled"],
+		["bin", "Oak Wood Bin", SimWorld.M_WOOD, {"filled": false}, "dual_bin_empty"],
+		["bin", "Oak Wood Bin", SimWorld.M_WOOD, {"filled": true}, "dual_bin_filled"],
+	]
+	for idx_d in range(dual_row.size()):
+		var de: Array = dual_row[idx_d]
+		var dx_pos: int = ox + idx_d * 2
+		spawn_building(str(de[0]), str(de[1]), int(de[2]), dx_pos, oy + 2, sz, de[3])
+		acceptance_landmarks[str(de[4])] = Vector3i(dx_pos, oy + 2, sz)
+
+	# --- ROWS 4..20: All 28 Classic 3x3 Workshops & Furnaces (10 per row, 4-tile stride) ---
+	var ws_list: Array[Array] = [
+		["carpenter", SimWorld.M_WOOD],
+		["mason", SimWorld.M_GRANITE],
+		["craftsdwarf", SimWorld.M_GRANITE],
+		["jeweler", SimWorld.M_MICROCLINE],
+		["bowyer", SimWorld.M_WOOD],
+		["mechanic", SimWorld.M_GRANITE],
+		["kitchen", SimWorld.M_LIMESTONE],
+		["still", SimWorld.M_WOOD],
+		["ashery", SimWorld.M_SLATE],
+		["tanner", SimWorld.M_WOOD],
+		["butcher", SimWorld.M_GRANITE],
+		["fishery", SimWorld.M_GRANITE],
+		["farmer", SimWorld.M_WOOD],
+		["loom", SimWorld.M_WOOD],
+		["forge", SimWorld.M_IRON],
+		["magma_forge", SimWorld.M_OBSIDIAN],
+		["smelter", SimWorld.M_GRANITE],
+		["magma_smelter", SimWorld.M_OBSIDIAN],
+		["siege", SimWorld.M_WOOD],
+		["clothier", SimWorld.M_WOOD],
+		["dyer", SimWorld.M_WOOD],
+		["leatherworks", SimWorld.M_WOOD],
+		["wood_furnace", SimWorld.M_GRANITE],
+		["glass_furnace", SimWorld.M_GRANITE],
+		["magma_glass_furnace", SimWorld.M_OBSIDIAN],
+		["kiln", SimWorld.M_CLAY],
+		["magma_kiln", SimWorld.M_OBSIDIAN],
+		["soap_maker", SimWorld.M_LIMESTONE],
+		["quern", SimWorld.M_GRANITE],
+		["millstone", SimWorld.M_GRANITE],
+		["kennel", SimWorld.M_WOOD],
+	]
+	for idx_w in range(ws_list.size()):
+		var wtype: String = str(ws_list[idx_w][0])
+		var wmat: int = int(ws_list[idx_w][1])
+		var col_i: int = idx_w % 11
+		var row_i: int = idx_w / 11
+		var wx: int = ox + col_i * 4
+		var wy: int = oy + 4 + row_i * 4
+		var wname: String = str(GlyphTable.WORKSHOP_PATTERNS[wtype]["name"])
+		spawn_building("workshop", wname, wmat, wx, wy, sz, {"workshop_type": wtype})
+		acceptance_landmarks["ws_%s" % wtype] = Vector3i(wx, wy, sz)
+
+	# --- 5x5 Trade Depot + 3x3 Embark Wagon + Moving Wagon Creature (W) ---
+	var depot_x: int = ox + 46
+	var depot_y: int = oy + 4
+	spawn_building("trade_depot", "Oak Wood Trade Depot", SimWorld.M_WOOD, depot_x, depot_y, sz)
+	acceptance_landmarks["trade_depot"] = Vector3i(depot_x, depot_y, sz)
+
+	var wagon_x: int = ox + 53
+	var wagon_y: int = oy + 4
+	spawn_building("embark_wagon", "Oak Wood Embark Wagon", SimWorld.M_WOOD, wagon_x, wagon_y, sz)
+	acceptance_landmarks["embark_wagon"] = Vector3i(wagon_x, wagon_y, sz)
+
+	# Moving caravan wagon creature (W in wood colour), patrolling beside the Trade Depot
+	var demo_wagon: Dictionary = _spawn_edge_creature("wagon", "caravan", "Dwarven Merchant Wagon", "Wagon", "patrol_demo", 0, Vector3i(ox + 58, oy + 5, sz))
+	demo_wagon["patrol_state"] = "Caravan Patrol"
+	demo_wagon["patrol_move_cd"] = 4
+	demo_wagon["patrol_index"] = 1
+	demo_wagon["patrol_waypoints"] = [
+		[ox + 58, oy + 5, sz],
+		[ox + 58, oy + 8, sz],
+	]
+	acceptance_landmarks["moving_wagon"] = Vector3i(ox + 58, oy + 5, sz)
+
+	# Live workshop pathing demonstration dwarf: repeatedly paths from the west side of
+	# Mason's Workshop (ox+4..ox+6, oy+4..oy+6) through its walkable tiles ([ ; ]) to
+	# the east side (ox+7, oy+5), visibly detouring south around its impassable (•) tiles.
+	var dw_x: int = ox + 3
+	var dw_y: int = oy + 5
+	var test_dwarf: Dictionary = spawn_creature("dwarf", "Urist Stonebeard", "Mason", "fortress", "patrol_demo", Vector3i(dw_x, dw_y, sz), {
+		"state": "Pathing Demo (Workshop)",
+		"patrol_state": "Pathing Demo (Workshop)",
+		"patrol_move_cd": 2,
+		"patrol_index": 1,
+		"patrol_waypoints": [
+			[ox + 3, oy + 5, sz], # West side of Mason's Workshop
+			[ox + 5, oy + 5, sz], # Center walkable ';' tile inside Mason's Workshop
+			[ox + 7, oy + 5, sz], # East side (blocked straight across by impassable '•' at ox+6,oy+5)
+			[ox + 5, oy + 5, sz], # Return through walkable ']' and ';' tiles
+		],
+	})
+	acceptance_landmarks["test_dwarf"] = Vector3i(dw_x, dw_y, sz)
+
+	# --- ROWS 18..22: Complete Item Catalogue in a Stockpile (including quality & wear name tags) ---
+	var item_catalogue: Array[Array] = [
+		["log", "Oak Log", SimWorld.M_WOOD, {}],
+		["block", "Granite Block", SimWorld.M_GRANITE, {}],
+		["bar", "Iron Bar", SimWorld.M_IRON, {}],
+		["rough_gem", "Rough Emerald", SimWorld.M_EMERALD, {}],
+		["raw_glass", "Raw Green Glass", SimWorld.M_GARNIERITE, {}],
+		["cut_gem", "Cut Ruby", SimWorld.M_RUBY, {}],
+		["weapon", "Iron Battle Axe", SimWorld.M_IRON, {}],
+		["bolt", "Iron Bolts", SimWorld.M_IRON, {}],
+		["bolt", "Iron Bolt (Flight H)", SimWorld.M_IRON, {"in_flight": "h"}],
+		["arrow", "Oak Arrow (Flight V)", SimWorld.M_WOOD, {"in_flight": "v"}],
+		["armour", "Steel Breastplate", SimWorld.M_STEEL, {}],
+		["clothing", "Pig Tail Tunic", SimWorld.M_LIMESTONE, {"dye_color": CP437.LIGHT_BLUE}],
+		["bin", "Oak Wood Bin", SimWorld.M_WOOD, {"filled": false}],
+		["bin", "Oak Wood Bin", SimWorld.M_WOOD, {"filled": true}],
+		["barrel", "Oak Wood Barrel", SimWorld.M_WOOD, {"filled": false}],
+		["barrel", "Oak Wood Barrel", SimWorld.M_WOOD, {"filled": true}],
+		["large_pot", "Limestone Large Pot", SimWorld.M_LIMESTONE, {}],
+		["bag", "Pig Tail Bag", SimWorld.M_LIMESTONE, {"dye_color": CP437.YELLOW}],
+		["bucket", "Oak Wood Bucket", SimWorld.M_WOOD, {}],
+		["mechanism", "Granite Mechanism", SimWorld.M_GRANITE, {}],
+		["trap_component", "Iron Serrated Disc", SimWorld.M_IRON, {}],
+		["anvil", "Iron Anvil", SimWorld.M_IRON, {}],
+		["coin", "Gold Coins", SimWorld.M_GOLD, {}],
+		["prepared_meal", "Dwarven Roast", SimWorld.M_WOOD, {}],
+		["meat", "Yak Meat", SimWorld.M_SOIL, {}],
+		["leather", "Yak Leather", SimWorld.M_WOOD, {}],
+		["thread", "Cave Spider Silk Thread", SimWorld.M_LIMESTONE, {}],
+		["cloth", "Pig Tail Cloth", SimWorld.M_LIMESTONE, {"dye_color": CP437.LIGHT_MAGENTA}],
+		["seeds", "Plump Helmet Spawn", SimWorld.M_SOIL, {}],
+		["egg", "Helmet Snake Egg", SimWorld.M_LIMESTONE, {}],
+		["toy", "Gold Toy Boat", SimWorld.M_GOLD, {}],
+		["figurine", "Granite Figurine", SimWorld.M_GRANITE, {}],
+		["totem", "Bone Totem", SimWorld.M_BONE, {}],
+		["amulet", "Gold Amulet", SimWorld.M_GOLD, {}],
+		["ring", "Gold Ring", SimWorld.M_GOLD, {}],
+		["earring", "Silver Earring", SimWorld.M_NATIVE_SILVER, {}],
+		["bracelet", "Copper Bracelet", SimWorld.M_COPPER, {}],
+		["crown", "Gold Crown", SimWorld.M_GOLD, {}],
+		["sceptre", "Gold Sceptre", SimWorld.M_GOLD, {}],
+		["mug", "Granite Mug", SimWorld.M_GRANITE, {}],
+		["goblet", "Gold Goblet", SimWorld.M_GOLD, {}],
+		["flask", "Copper Flask", SimWorld.M_COPPER, {}],
+		["waterskin", "Yak Leather Waterskin", SimWorld.M_WOOD, {}],
+		["instrument", "Oak Wood Harp", SimWorld.M_WOOD, {}],
+		["corpse", "Goblin Corpse", SimWorld.M_SOIL, {}],
+		["body_part", "Goblin Skull", SimWorld.M_SOIL, {}],
+		["book", "Bound Book", SimWorld.M_WOOD, {}],
+		["codex", "Leather Codex", SimWorld.M_WOOD, {}],
+		["scroll", "Papyrus Scroll", SimWorld.M_LIMESTONE, {}],
+		["quire", "Paper Quire", SimWorld.M_LIMESTONE, {}],
+	]
+	for idx_i in range(item_catalogue.size()):
+		var ie: Array = item_catalogue[idx_i]
+		var ix: int = ox + (idx_i % 25) * 2
+		var iy: int = oy + 18 + (idx_i / 25) * 2
+		world.stockpile[world.idx(ix, iy, sz)] = SimWorld.S_STONE
+		spawn_item(str(ie[0]), str(ie[1]), int(ie[2]), ix, iy, sz, ie[3])
+		acceptance_landmarks["item_%s_%d" % [str(ie[0]), idx_i]] = Vector3i(ix, iy, sz)
+
+	# --- ROW 23: Quality & Wear Name-Tag Proof (identical map tiles, rich Look-mode text) + Stack Top-Item Proof ---
+	var q_y: int = oy + 23
+	for qx_off in range(8):
+		world.stockpile[world.idx(ox + qx_off * 2, q_y, sz)] = SimWorld.S_STONE
+	# Plain vs Well-Crafted (-) vs Finely Crafted (+) vs Superior (*) vs Exceptional (≡) vs Masterwork (☼) + Wear (x/X/XX)
+	spawn_item("weapon", "Iron Short Sword", SimWorld.M_IRON, ox + 0, q_y, sz, {"quality": 0, "wear": 0})
+	spawn_item("weapon", "Iron Short Sword", SimWorld.M_IRON, ox + 2, q_y, sz, {"quality": 1, "wear": 0})
+	spawn_item("weapon", "Iron Short Sword", SimWorld.M_IRON, ox + 4, q_y, sz, {"quality": 2, "wear": 1})
+	spawn_item("weapon", "Iron Short Sword", SimWorld.M_IRON, ox + 6, q_y, sz, {"quality": 3, "wear": 2})
+	spawn_item("weapon", "Iron Short Sword", SimWorld.M_IRON, ox + 8, q_y, sz, {"quality": 4, "wear": 3})
+	spawn_item("weapon", "Iron Short Sword", SimWorld.M_IRON, ox + 10, q_y, sz, {
+		"quality": 5,
+		"wear": 0,
+		"decoration": "encrusted with rough rubies",
+		"owner": "Urist Ironpick",
+		"artifact_name": "Dawnbreaker",
+	})
+	acceptance_landmarks["quality_plain"] = Vector3i(ox + 0, q_y, sz)
+	acceptance_landmarks["quality_masterwork"] = Vector3i(ox + 10, q_y, sz)
+	acceptance_landmarks["wear_tattered"] = Vector3i(ox + 8, q_y, sz)
+
+	# Stacked items proof: bottom is Granite Block (■), top is Cut Ruby (♦) — must draw ♦, never generic pile
+	spawn_item("block", "Granite Block", SimWorld.M_GRANITE, ox + 14, q_y, sz)
+	spawn_item("cut_gem", "Cut Ruby", SimWorld.M_RUBY, ox + 14, q_y, sz)
+	acceptance_landmarks["stacked_items"] = Vector3i(ox + 14, q_y, sz)
+
+	world.render_revision += 1
+	world.path_revision += 1
+	camera.z = sz
+	camera.center_on(ox + 26, oy + 12, world)
+	add_announcement("Loaded DF 0.47.05 Table 2 Acceptance Scene (Furniture, Dual-Colour, 3x3 Workshops, 5x5 Depot, Items). k: Look, ]: Cycle Table 3.", CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the complete DF 0.47.05 Third Glyph Assignment Table acceptance gallery:
+## Dwarves & Peoples, Animals, Megabeasts, Wagon creature, Vermin swarms, Fish, Undead animal,
+## Ghost, Status-flashing overlays (fire/berserk/legendary/remembered), and Multi-Creature tile cycling.
+func load_acceptance_scene_table3() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 3
+	acceptance_landmarks.clear()
+
+	# Clear active creatures/jobs/items/buildings
+	for c in creatures:
+		world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), int(c["id"]))
+	creatures.clear()
+	creatures_by_id.clear()
+	for it in items:
+		world.remove_item_occupant(int(it["x"]), int(it["y"]), int(it["z"]), int(it["id"]))
+	items.clear()
+	items_by_id.clear()
+	for b in buildings:
+		var fp: Vector2i = GlyphTable.get_building_footprint(b)
+		var bx: int = int(b["x"])
+		var by: int = int(b["y"])
+		var bz: int = int(b["z"])
+		var bid: int = int(b["id"])
+		for dy_b in range(fp.y):
+			for dx_b in range(fp.x):
+				world.remove_building_occupant(bx + dx_b, by + dy_b, bz, bid)
+	buildings.clear()
+	buildings_by_id.clear()
+	jobs.clear()
+	fluid_queue.clear()
+	temp_queue.clear()
+
+	var sz: int = world.surface_z
+	var ox: int = clampi(world.camp_x - 24, 4, world.width - 56)
+	var oy: int = clampi(world.camp_y - 10, 4, world.height - 24)
+
+	# Clear arena gallery floor (48 x 20) on surface_z with dark slate floor for high-contrast CP437 legibility
+	for dy in range(-2, 18):
+		for dx in range(-2, 46):
+			var gx: int = ox + dx
+			var gy: int = oy + dy
+			if not world.in_bounds(gx, gy, sz):
+				continue
+			var ti: int = world.idx(gx, gy, sz)
+			world.shape[ti] = SimWorld.SHAPE_FLOOR
+			world.material[ti] = SimWorld.M_SLATE
+			world.flora[ti] = SimWorld.FLORA_NONE
+			world.designation[ti] = SimWorld.DF_NONE
+			world.fluid_type[ti] = SimWorld.F_NONE
+			world.fluid_depth[ti] = 0
+			world.smoothing[ti] = SimWorld.SMOOTH_ROUGH
+			world.stockpile[ti] = SimWorld.S_NONE
+			world.traffic_cost[ti] = SimWorld.TRAFFIC_NORMAL
+			world.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+			world.tile_engravings.erase(ti)
+			world.tile_contaminants.erase(ti)
+			world.tile_vapors.erase(ti)
+			world.designation_priority.erase(ti)
+
+	# --- ROW 0: Dwarves & Peoples (☺ ☻ @ U Ü e ë g k & ä Ä Ñ ñ G) ---
+	var row0: Array[Array] = [
+		["civilian_dwarf", "dwarf", "Urist Ironpick", "Miner", "fortress", {"military": false}],
+		["military_dwarf", "dwarf", "Kogan Axebeard", "Axedwarf", "fortress", {"military": true}],
+		["adventurer", "dwarf", "Doren Wanderer", "Adventurer", "friendly", {"adventurer": true}],
+		["human", "human", "Alric Merchant", "Merchant", "caravan", {"military": false}],
+		["military_human", "human", "Beren Swordsman", "Swordsman", "friendly", {"military": true}],
+		["elf", "elf", "Aelira Woodshaper", "Ranger", "friendly", {"military": false}],
+		["military_elf", "elf", "Faelar Archer", "Archer", "friendly", {"military": true}],
+		["goblin", "goblin", "Zuglak Lasher", "Invader", "invader", {"hostile": true}],
+		["kobold", "kobold", "Skrik Thief", "Thief", "hostile", {"hostile": true}],
+		["demon", "demon", "Malakor Fiend", "Demon", "hostile", {"hostile": true}],
+		["angel", "angel", "Seraphiel", "Angel", "neutral", {"caste": "lesser"}],
+		["greater_angel", "angel", "Aurelion", "Greater Angel", "neutral", {"caste": "greater"}],
+		["night_creature", "night_creature", "Gloomstalker", "Night Creature", "hostile", {"hostile": true}],
+		["bogeyman", "bogeyman", "Shadow Imp", "Bogeyman", "hostile", {"hostile": true}],
+		["ghost", "ghost", "Ghost of Bomrek", "Spirit", "neutral", {}],
+	]
+	for idx0 in range(row0.size()):
+		var e: Array = row0[idx0]
+		var px: int = ox + idx0 * 2
+		var py: int = oy + 0
+		spawn_creature(str(e[1]), str(e[2]), str(e[3]), str(e[4]), "gallery_static", Vector3i(px, py, sz), e[5])
+		acceptance_landmarks[str(e[0])] = Vector3i(px, py, sz)
+
+	# --- ROW 3: Animals, Trained/War/Hunting, Megabeasts, Wagon Creature ---
+	var row3: Array[Array] = [
+		["cat", "cat", "Cat", "Animal", "fortress", {"tame": true, "owner": "Urist Ironpick"}],
+		["dog", "dog", "Dog", "Animal", "neutral", {"tame": false}],
+		["war_dog", "dog", "Dog", "War Animal", "fortress", {"tame": true, "training": "war", "owner": "Kogan Axebeard"}],
+		["hunting_dog", "dog", "Dog", "Hunting Animal", "fortress", {"tame": true, "training": "hunting"}],
+		["cow", "cow", "Cow", "Livestock", "fortress", {"tame": true}],
+		["horse", "horse", "Horse", "Livestock", "fortress", {"tame": true}],
+		["dragon", "dragon", "Cindermaw the Dragon", "Megabeast", "hostile", {"hostile": true}],
+		["titan", "titan", "Aetheris the Titan", "Titan", "hostile", {"hostile": true}],
+		["wagon", "wagon", "Merchant Wagon", "Wagon", "caravan", {}],
+		["pond_turtle", "pond_turtle", "Pond Turtle", "Wildlife", "wildlife", {}],
+		["floating_guts", "floating_guts", "Floating Guts", "Cavern Creature", "wildlife", {}],
+		["creepy_crawler", "creepy_crawler", "Creepy Crawler", "Cavern Creature", "wildlife", {}],
+		["cephalopod", "giant_octopus", "Giant Octopus", "Cephalopod", "wildlife", {}],
+	]
+	for idx3 in range(row3.size()):
+		var e: Array = row3[idx3]
+		var px: int = ox + idx3 * 2
+		var py: int = oy + 3
+		spawn_creature(str(e[1]), str(e[2]), str(e[3]), str(e[4]), "gallery_static", Vector3i(px, py, sz), e[5])
+		acceptance_landmarks[str(e[0])] = Vector3i(px, py, sz)
+
+	# --- ROW 6: Colour-Disambiguated Wildlife, Vermin Swarms ({ } ∙ ·), Fish (α), Undead Animals ---
+	var row6: Array[Array] = [
+		["mountain_kea", "mountain_kea", "Mountain Kea", "Wildlife", "wildlife", {}],
+		["honey_badger", "honey_badger", "Honey Badger", "Wildlife", "wildlife", {}],
+		["mountain_goat", "mountain_goat", "Mountain Goat", "Wildlife", "wildlife", {}],
+		["timber_wolf", "timber_wolf", "Timber Wolf", "Wildlife", "wildlife", {}],
+		["vermin_bee_swarm", "honey_bee", "Honey Bee Swarm", "Vermin", "wildlife", {"swarm_state": "swarm_a"}],
+		["vermin_fly_swarm", "fly_swarm", "Fly Swarm", "Vermin", "wildlife", {"swarm_state": "swarm_b"}],
+		["vermin_spider", "cave_spider", "Cave Spider", "Vermin", "wildlife", {"swarm_state": "cluster"}],
+		["vermin_bee_single", "honey_bee", "Honey Bee", "Vermin", "wildlife", {"swarm_state": "single"}],
+		["fish_carp", "carp", "Carp", "Fish", "wildlife", {}],
+		["fish_salmon", "salmon", "Salmon", "Fish", "wildlife", {}],
+		["fish_cave", "cave_fish", "Cave Fish", "Fish", "wildlife", {}],
+		["undead_dog", "dog", "Dog", "Undead", "hostile", {"undead": true, "hostile": true}],
+		["undead_cow", "cow", "Cow", "Undead", "hostile", {"undead": true, "hostile": true}],
+		["undead_wolf", "timber_wolf", "Timber Wolf", "Undead", "hostile", {"undead": true, "hostile": true}],
+	]
+	for idx6 in range(row6.size()):
+		var e: Array = row6[idx6]
+		var px: int = ox + idx6 * 2
+		var py: int = oy + 6
+		spawn_creature(str(e[1]), str(e[2]), str(e[3]), str(e[4]), "gallery_static", Vector3i(px, py, sz), e[5])
+		acceptance_landmarks[str(e[0])] = Vector3i(px, py, sz)
+
+	# --- ROW 9: Status Overlays (On Fire, Berserk, Legendary, Remembered) & Multi-Creature Tile Stack ---
+	spawn_creature("dwarf", "Mistem Coalhearth", "Brewer", "fortress", "gallery_static", Vector3i(ox + 0, oy + 9, sz), {"on_fire": true, "state": "On Fire"})
+	acceptance_landmarks["status_on_fire"] = Vector3i(ox + 0, oy + 9, sz)
+
+	spawn_creature("dwarf", "Rith Stonebeard", "Mason", "fortress", "gallery_static", Vector3i(ox + 2, oy + 9, sz), {"berserk": true, "hostile": true, "state": "Berserk"})
+	acceptance_landmarks["status_berserk"] = Vector3i(ox + 2, oy + 9, sz)
+
+	spawn_creature("dwarf", "Thikut Goldforge", "Metalsmith", "fortress", "gallery_static", Vector3i(ox + 4, oy + 9, sz), {"legendary": true, "state": "Legendary"})
+	acceptance_landmarks["status_legendary"] = Vector3i(ox + 4, oy + 9, sz)
+
+	spawn_creature("goblin", "Hidden Scout", "Scout", "hostile", "gallery_static", Vector3i(ox + 6, oy + 9, sz), {"remembered": true, "state": "Remembered"})
+	acceptance_landmarks["status_remembered"] = Vector3i(ox + 6, oy + 9, sz)
+
+	# Multi-creature stack on one tile (3 occupants: Cat c, Dog d, Civilian Dwarf ☺)
+	var stack_pos := Vector3i(ox + 10, oy + 9, sz)
+	spawn_creature("cat", "Mittens", "Animal", "fortress", "gallery_static", stack_pos, {"tame": true})
+	spawn_creature("dog", "Barker", "Animal", "fortress", "gallery_static", stack_pos, {"tame": true})
+	spawn_creature("dwarf", "Kadol Oakhall", "Carpenter", "fortress", "gallery_static", stack_pos, {"military": false})
+	acceptance_landmarks["multi_creature_stack"] = stack_pos
+
+	# --- ROW 12: Authoritative Profession Category Row (12 categories + Child + Monarch + Military ☻; Deceased in unit list) ---
+	deceased_units.clear()
+	var prof_col_idx: int = 0
+	for pentry in CreatureTable.PROFESSION_SHOWCASE_ENTRIES:
+		if bool(pentry.get("deceased", false)):
+			var dead_rec: Dictionary = {
+				"id": next_creature_id,
+				"species": "dwarf",
+				"name": str(pentry["name"]),
+				"profession": str(pentry["profession"]),
+				"faction": "fortress",
+				"deceased": true,
+				"state": str(pentry.get("state", "Deceased")),
+			}
+			next_creature_id += 1
+			deceased_units.append(dead_rec)
+			continue
+		var px_p: int = ox + prof_col_idx * 2
+		var py_p: int = oy + 12
+		var p_extra: Dictionary = {}
+		for ek in ["noble", "child", "monarch", "military"]:
+			if pentry.has(ek):
+				p_extra[ek] = pentry[ek]
+		spawn_creature("dwarf", str(pentry["name"]), str(pentry["profession"]), "fortress", "gallery_static", Vector3i(px_p, py_p, sz), p_extra)
+		acceptance_landmarks[str(pentry["key"])] = Vector3i(px_p, py_p, sz)
+		prof_col_idx += 1
+
+	world.render_revision += 1
+	world.path_revision += 1
+	camera.z = sz
+	camera.center_on(ox + 14, oy + 6, world)
+	add_announcement("Loaded DF 0.47.05 Table 3: Creatures & Professions (%d species, 0 unresolved). k: Look, u: Units, --df-fixture route" % CreatureTable.SPECIES_ACCEPTANCE_COUNT, CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Staged Acceptance Scene (Table 4): 16-Colour Palette, Profession Row & Scheme Swap / Malformed colors.txt Test.
+## Reachable directly in browser play via --df-fixture route
+func load_acceptance_scene_table4() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 4
+	acceptance_landmarks.clear()
+
+	# Clear active creatures/jobs/items/buildings and seed the exact profession showcase dwarves
+	# so both Table 4's in-scene profession row AND u: Units display the exact same single-source table.
+	for c in creatures:
+		world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), int(c["id"]))
+	creatures.clear()
+	creatures_by_id.clear()
+	deceased_units.clear()
+	for it in items:
+		world.remove_item_occupant(int(it["x"]), int(it["y"]), int(it["z"]), int(it["id"]))
+	items.clear()
+	items_by_id.clear()
+	for b in buildings:
+		var fp: Vector2i = GlyphTable.get_building_footprint(b)
+		var bx: int = int(b["x"])
+		var by: int = int(b["y"])
+		var bz: int = int(b["z"])
+		var bid: int = int(b["id"])
+		for dy_b in range(fp.y):
+			for dx_b in range(fp.x):
+				world.remove_building_occupant(bx + dx_b, by + dy_b, bz, bid)
+	buildings.clear()
+	buildings_by_id.clear()
+	jobs.clear()
+	fluid_queue.clear()
+	temp_queue.clear()
+
+	var sz: int = world.surface_z
+	var ox: int = clampi(world.camp_x - 16, 4, world.width - 36)
+	var oy: int = clampi(world.camp_y, 4, world.height - 6)
+	var col_idx: int = 0
+	for pentry in CreatureTable.PROFESSION_SHOWCASE_ENTRIES:
+		if bool(pentry.get("deceased", false)):
+			var dead_rec: Dictionary = {
+				"id": next_creature_id,
+				"species": "dwarf",
+				"name": str(pentry["name"]),
+				"profession": str(pentry["profession"]),
+				"faction": "fortress",
+				"deceased": true,
+				"state": str(pentry.get("state", "Deceased")),
+			}
+			next_creature_id += 1
+			deceased_units.append(dead_rec)
+			continue
+		var px: int = ox + col_idx * 2
+		var py: int = oy
+		var ti: int = world.idx(px, py, sz)
+		world.shape[ti] = SimWorld.SHAPE_FLOOR
+		world.material[ti] = SimWorld.M_SLATE
+		world.flora[ti] = SimWorld.FLORA_NONE
+		world.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+		var extra: Dictionary = {}
+		for ek in ["noble", "child", "monarch", "military"]:
+			if pentry.has(ek):
+				extra[ek] = pentry[ek]
+		spawn_creature("dwarf", str(pentry["name"]), str(pentry["profession"]), "fortress", "gallery_static", Vector3i(px, py, sz), extra)
+		acceptance_landmarks[str(pentry["key"])] = Vector3i(px, py, sz)
+		col_idx += 1
+
+	world.render_revision += 1
+	world.path_revision += 1
+	camera.z = sz
+	camera.center_on(ox + 14, oy, world)
+	add_announcement("Loaded DF 0.47.05 Table 4: 16-Colour Palette, Professions & Scheme Test. u: Units, --df-fixture route", CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Helper: measures actual natural tree percentage over surface floor tiles (excluding river, hillside, camp, edges).
+static func _measure_biome_tree_pct(w: SimWorld) -> Dictionary:
+	var sz: int = w.surface_z
+	var floor_total: int = 0
+	var tree_total: int = 0
+	var shrub_total: int = 0
+	var sapling_total: int = 0
+	var snow_total: int = 0
+	var sand_total: int = 0
+	for y in range(2, w.height - 2):
+		for x in range(2, w.width - 2):
+			if abs(x - w.camp_x) <= 7 and abs(y - w.camp_y) <= 7:
+				continue
+			var ti: int = w.idx(x, y, sz)
+			if w.shape[ti] != SimWorld.SHAPE_FLOOR:
+				continue
+			if w.fluid_type[ti] != SimWorld.F_NONE and w.fluid_depth[ti] > 0:
+				continue
+			if w.biome_id[ti] == SimWorld.BIOME_RIVERBANK:
+				continue
+			floor_total += 1
+			var fl: int = w.flora[ti]
+			if GlyphTable.is_flora_tree(fl):
+				tree_total += 1
+			elif fl == SimWorld.FLORA_SAPLING:
+				sapling_total += 1
+			elif fl != SimWorld.FLORA_NONE:
+				shrub_total += 1
+			var mat: int = w.material[ti]
+			if mat == SimWorld.M_YELLOW_SAND or mat == SimWorld.M_RED_SAND or mat == SimWorld.M_WHITE_SAND:
+				sand_total += 1
+			if w.tile_contaminants.has(ti):
+				for c_item in w.tile_contaminants[ti]:
+					if str(c_item.get("type", "")) == "snow":
+						snow_total += 1
+						break
+	var tree_pct: float = (100.0 * float(tree_total) / float(maxi(1, floor_total)))
+	return {
+		"floor_total": floor_total,
+		"tree_total": tree_total,
+		"shrub_total": shrub_total,
+		"sapling_total": sapling_total,
+		"snow_total": snow_total,
+		"sand_total": sand_total,
+		"tree_pct": tree_pct,
+	}
+
+
+## Staged Acceptance Scene (Table 5): Biome Surfaces (Grassland, Dense Forest, Desert, Tundra),
+## Tuned Density Bands, Camera Round-Trip Ground Stability, and Cleared-Patch Persistence.
+## Reachable directly in browser play via --df-fixture route
+func load_acceptance_scene_table5() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 5
+	acceptance_landmarks.clear()
+	acceptance_biome_data.clear()
+
+	var compact_base: Dictionary = {
+		"embark_blocks_x": 3,
+		"embark_blocks_y": 1,
+		"sky_levels": 2,
+		"soil_levels": 1,
+		"stone_levels": 2,
+		"cavern_levels": 2,
+		"magma_levels": 1,
+		"underworld_levels": 1,
+	}
+
+	var biome_panels: Array[Dictionary] = []
+	var grass_world: SimWorld = null
+	var forest_sim: Simulation = null
+
+	for bdef in BiomeTable.EMBARK_BIOMES:
+		var bkey: String = str(bdef["key"])
+		var bparams: Dictionary = compact_base.duplicate(true)
+		bparams["primary_biome"] = bkey
+		var bw: SimWorld
+		if bkey == "dense_forest":
+			forest_sim = Simulation.new(1337, bparams)
+			bw = forest_sim.world
+		else:
+			bw = SimWorld.new(bparams)
+			bw.world_seed = 1337
+			var brng := SeededRng.new(1337, 101)
+			bw.generate(brng)
+		if bkey == "temperate_grassland":
+			grass_world = bw
+		var stats: Dictionary = _measure_biome_tree_pct(bw)
+		var band: Array = bdef["tree_density_band"]
+		var bmin: int = int(band[0])
+		var bmax: int = int(band[1])
+		var tp: float = float(stats["tree_pct"])
+		biome_panels.append({
+			"key": bkey,
+			"name": str(bdef["name"]),
+			"world": bw,
+			"band_min": bmin,
+			"band_max": bmax,
+			"verify_status": str(bdef.get("verify_status", "tuned")),
+			"summary": str(bdef["summary"]),
+			"tree_pct": tp,
+			"in_band": tp >= float(bmin) - 0.5 and tp <= float(bmax) + 0.5,
+			"sample_x": 65,
+			"sample_y": 2,
+		})
+
+	# --- Ground Stability Proof 1: Camera Round-Trip Identical Glyphs ---
+	var rt_w: int = 18
+	var rt_h: int = 7
+	var rt_ox: int = 70
+	var rt_oy: int = 4
+	var rt_before: Array[Array] = []
+	var rt_after: Array[Array] = []
+	var rt_identical: int = 0
+	var rt_total: int = rt_w * rt_h
+	if grass_world != null:
+		var test_cam := CameraState.new()
+		test_cam.set_viewport_size(rt_w, rt_h, grass_world)
+		test_cam.x = rt_ox
+		test_cam.y = rt_oy
+		test_cam.z = grass_world.surface_z
+		var sz_g: int = grass_world.surface_z
+		for dy in range(rt_h):
+			var row_b: Array[Array] = []
+			for dx in range(rt_w):
+				var wx: int = test_cam.x + dx
+				var wy: int = test_cam.y + dy
+				var ti: int = grass_world.idx(wx, wy, sz_g)
+				var g: int = BiomeTable.resolve_ground_glyph(wx, wy, sz_g, grass_world.world_seed, grass_world.material[ti], true)
+				var fg: int = BiomeTable.resolve_ground_fg(wx, wy, sz_g, grass_world.world_seed, grass_world.material[ti], grass_world.biome_id[ti], true)
+				row_b.append([g, fg, grass_world.material[ti], grass_world.biome_id[ti], wx, wy])
+			rt_before.append(row_b)
+		# Pan camera far away and return to exact original position
+		test_cam.pan(28, 16, grass_world)
+		test_cam.pan(-28, -16, grass_world)
+		for dy in range(rt_h):
+			var row_a: Array[Array] = []
+			for dx in range(rt_w):
+				var wx: int = test_cam.x + dx
+				var wy: int = test_cam.y + dy
+				var ti: int = grass_world.idx(wx, wy, sz_g)
+				var g: int = BiomeTable.resolve_ground_glyph(wx, wy, sz_g, grass_world.world_seed, grass_world.material[ti], true)
+				var fg: int = BiomeTable.resolve_ground_fg(wx, wy, sz_g, grass_world.world_seed, grass_world.material[ti], grass_world.biome_id[ti], true)
+				row_a.append([g, fg, grass_world.material[ti], grass_world.biome_id[ti], wx, wy])
+				if int(rt_before[dy][dx][0]) == g and int(rt_before[dy][dx][1]) == fg:
+					rt_identical += 1
+			rt_after.append(row_a)
+
+	# --- Ground Stability Proof 2: Cleared Patch Stays Clear Across 120 Ticks ---
+	var cp_w: int = 24
+	var cp_h: int = 7
+	var cp_ox: int = 70
+	var cp_oy: int = 4
+	var clr_x0: int = cp_ox + 6
+	var clr_y0: int = cp_oy + 2
+	var clr_x1: int = cp_ox + 17
+	var clr_y1: int = cp_oy + 4
+	var cleared_removed: int = 0
+	var regrown_after: int = 0
+	var cleared_ticks: int = 120
+	if forest_sim != null:
+		var fsz: int = forest_sim.world.surface_z
+		cleared_removed = forest_sim.world.clear_flora_patch(clr_x0, clr_y0, clr_x1, clr_y1, fsz)
+		for _t in range(cleared_ticks):
+			forest_sim.step_tick()
+		for py in range(clr_y0, clr_y1 + 1):
+			for px in range(clr_x0, clr_x1 + 1):
+				if forest_sim.world.flora[forest_sim.world.idx(px, py, fsz)] != SimWorld.FLORA_NONE:
+					regrown_after += 1
+
+	acceptance_biome_data = {
+		"panels": biome_panels,
+		"roundtrip": {
+			"w": rt_w,
+			"h": rt_h,
+			"ox": rt_ox,
+			"oy": rt_oy,
+			"before": rt_before,
+			"after": rt_after,
+			"identical": rt_identical,
+			"total": rt_total,
+			"passed": rt_identical == rt_total and rt_total > 0,
+			"world_seed": grass_world.world_seed if grass_world != null else 1337,
+			"surface_z": grass_world.surface_z if grass_world != null else 7,
+		},
+		"cleared": {
+			"world": forest_sim.world if forest_sim != null else null,
+			"w": cp_w,
+			"h": cp_h,
+			"ox": cp_ox,
+			"oy": cp_oy,
+			"clr_x0": clr_x0,
+			"clr_y0": clr_y0,
+			"clr_x1": clr_x1,
+			"clr_y1": clr_y1,
+			"removed": cleared_removed,
+			"regrown": regrown_after,
+			"ticks": cleared_ticks,
+			"passed": regrown_after == 0,
+		},
+	}
+
+	world.render_revision += 1
+	add_announcement("Loaded DF 0.47.05 Table 5: Biome Surfaces & Ground Stability. Shift+O: Varied Ground, --df-fixture route", CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 6 Acceptance Scene:
+## Level-below substitutions (∙, ·, ▼, BLUE/RED/CYAN fluids, 2+ levels below not drawn),
+## unrevealed noise non-leakage (identical over ore, cavern, solid stone),
+## dug corridor pinned adjacency, and warm/damp stone hazard faces across 3 real z-levels.
+func load_acceptance_scene_table6() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 6
+	acceptance_landmarks.clear()
+
+	creatures.clear()
+	creatures_by_id.clear()
+	items.clear()
+	items_by_id.clear()
+	buildings.clear()
+	buildings_by_id.clear()
+	jobs.clear()
+	world.tile_creatures.clear()
+	world.tile_items.clear()
+	world.tile_buildings.clear()
+	world.tile_contaminants.clear()
+	world.tile_vapors.clear()
+	world.tile_engravings.clear()
+	world.designation_priority.clear()
+
+	var z_top: int = world.surface_z
+	var z_mid: int = maxi(1, z_top - 1)
+	var z_bot: int = maxi(0, z_top - 2)
+	var ox: int = clampi(world.camp_x - 16, 4, world.width - 36)
+	var oy: int = clampi(world.camp_y - 10, 4, world.height - 26)
+	var area_w: int = 32
+	var area_h: int = 22
+
+	# Reset 3-z-level staging volume to solid unrevealed granite rock
+	for z in [z_bot, z_mid, z_top]:
+		for dy in range(area_h):
+			for dx in range(area_w):
+				var tx: int = ox + dx
+				var ty: int = oy + dy
+				var ti: int = world.idx(tx, ty, z)
+				world.shape[ti] = SimWorld.SHAPE_WALL
+				world.material[ti] = SimWorld.M_GRANITE
+				world.flora[ti] = SimWorld.FLORA_NONE
+				world.fluid_type[ti] = SimWorld.F_NONE
+				world.fluid_depth[ti] = 0
+				world.smoothing[ti] = SimWorld.SMOOTH_ROUGH
+				world.stockpile[ti] = SimWorld.S_NONE
+				world.designation[ti] = 0
+				world.tile_flags[ti] = 0
+
+	# --- SECTION 1: 3-Z-Level Pit & Current-Level Bright Reference (rows 0..7) ---
+	# Reveal top platform (rows 0..7, cols 0..22) on z_top as lit rough limestone floor
+	for dy in range(0, 8):
+		for dx in range(0, 23):
+			var tx: int = ox + dx
+			var ty: int = oy + dy
+			var ti: int = world.idx(tx, ty, z_top)
+			world.shape[ti] = SimWorld.SHAPE_FLOOR
+			world.material[ti] = SimWorld.M_LIMESTONE
+			world.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+
+	# Row 1 on z_top: Current-level BRIGHT reference tiles
+	# (Ramp ▲, Water LBLUE, Magma LRED, Brook LCYAN, Oak Tree, Tower-Cap, Boulder, Shrub)
+	var cur_y: int = oy + 1
+	world.shape[world.idx(ox + 2, cur_y, z_top)] = SimWorld.SHAPE_RAMP
+	world.material[world.idx(ox + 2, cur_y, z_top)] = SimWorld.M_LIMESTONE
+	acceptance_landmarks["cur_ramp"] = Vector3i(ox + 2, cur_y, z_top)
+
+	world.fluid_type[world.idx(ox + 4, cur_y, z_top)] = SimWorld.F_WATER
+	world.fluid_depth[world.idx(ox + 4, cur_y, z_top)] = 7
+	acceptance_landmarks["cur_water"] = Vector3i(ox + 4, cur_y, z_top)
+
+	world.fluid_type[world.idx(ox + 6, cur_y, z_top)] = SimWorld.F_MAGMA
+	world.fluid_depth[world.idx(ox + 6, cur_y, z_top)] = 7
+	acceptance_landmarks["cur_magma"] = Vector3i(ox + 6, cur_y, z_top)
+
+	world.fluid_type[world.idx(ox + 8, cur_y, z_top)] = SimWorld.F_BROOK
+	world.fluid_depth[world.idx(ox + 8, cur_y, z_top)] = 7
+	acceptance_landmarks["cur_brook"] = Vector3i(ox + 8, cur_y, z_top)
+
+	world.flora[world.idx(ox + 10, cur_y, z_top)] = SimWorld.FLORA_BIRCH
+	acceptance_landmarks["cur_tree"] = Vector3i(ox + 10, cur_y, z_top)
+
+	world.flora[world.idx(ox + 12, cur_y, z_top)] = SimWorld.FLORA_FUNGI_TREE
+	acceptance_landmarks["cur_fungi_tree"] = Vector3i(ox + 12, cur_y, z_top)
+
+	spawn_item("stone", "Limestone Boulder", SimWorld.M_LIMESTONE, ox + 14, cur_y, z_top)
+	acceptance_landmarks["cur_boulder"] = Vector3i(ox + 14, cur_y, z_top)
+
+	world.flora[world.idx(ox + 16, cur_y, z_top)] = 25 # Sun Berry Shrub (LGREEN ")
+	acceptance_landmarks["cur_plant"] = Vector3i(ox + 16, cur_y, z_top)
+
+	# Plain lit limestone terrain floor on z_top at ox + 18 (current-level terrain reference)
+	acceptance_landmarks["cur_terrain"] = Vector3i(ox + 18, cur_y, z_top)
+
+	# Rows 4..6, cols 1..13: 1-Level-Below Pit (SHAPE_OPEN_SPACE on z_top -> dimmed z_mid)
+	for dy in range(4, 7):
+		for dx in range(1, 14):
+			var tx: int = ox + dx
+			var ty: int = oy + dy
+			var ti_top: int = world.idx(tx, ty, z_top)
+			world.shape[ti_top] = SimWorld.SHAPE_OPEN_SPACE
+			world.material[ti_top] = SimWorld.M_AIR
+			world.tile_flags[ti_top] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+			var ti_mid: int = world.idx(tx, ty, z_mid)
+			world.shape[ti_mid] = SimWorld.SHAPE_FLOOR
+			world.material[ti_mid] = SimWorld.M_LIMESTONE
+			world.tile_flags[ti_mid] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+
+	var pit_y: int = oy + 5
+	# z_mid features visible 1 level below from z_top:
+	world.shape[world.idx(ox + 2, pit_y, z_mid)] = SimWorld.SHAPE_RAMP
+	world.material[world.idx(ox + 2, pit_y, z_mid)] = SimWorld.M_LIMESTONE
+	acceptance_landmarks["below_ramp"] = Vector3i(ox + 2, pit_y, z_top)
+
+	world.fluid_type[world.idx(ox + 3, pit_y, z_mid)] = SimWorld.F_WATER
+	world.fluid_depth[world.idx(ox + 3, pit_y, z_mid)] = 7
+	acceptance_landmarks["below_water"] = Vector3i(ox + 3, pit_y, z_top)
+
+	world.fluid_type[world.idx(ox + 4, pit_y, z_mid)] = SimWorld.F_MAGMA
+	world.fluid_depth[world.idx(ox + 4, pit_y, z_mid)] = 7
+	acceptance_landmarks["below_magma"] = Vector3i(ox + 4, pit_y, z_top)
+
+	world.fluid_type[world.idx(ox + 5, pit_y, z_mid)] = SimWorld.F_BROOK
+	world.fluid_depth[world.idx(ox + 5, pit_y, z_mid)] = 7
+	acceptance_landmarks["below_brook"] = Vector3i(ox + 5, pit_y, z_top)
+
+	world.flora[world.idx(ox + 6, pit_y, z_mid)] = SimWorld.FLORA_BIRCH
+	acceptance_landmarks["below_tree"] = Vector3i(ox + 6, pit_y, z_top)
+
+	world.flora[world.idx(ox + 7, pit_y, z_mid)] = SimWorld.FLORA_FUNGI_TREE
+	acceptance_landmarks["below_fungi_tree"] = Vector3i(ox + 7, pit_y, z_top)
+
+	spawn_item("stone", "Limestone Boulder", SimWorld.M_LIMESTONE, ox + 8, pit_y, z_mid)
+	acceptance_landmarks["below_boulder"] = Vector3i(ox + 8, pit_y, z_top)
+
+	world.flora[world.idx(ox + 9, pit_y, z_mid)] = 25 # Sun Berry Shrub (LGREEN -> · GREEN)
+	acceptance_landmarks["below_plant"] = Vector3i(ox + 9, pit_y, z_top)
+
+	# Plain limestone terrain floor at ox + 10 (WHITE -> · LGRAY)
+	acceptance_landmarks["below_terrain"] = Vector3i(ox + 10, pit_y, z_top)
+
+	# Creature on z_mid at ox + 11 (dimmed dark pair on z_top)
+	spawn_creature("dwarf", "Urist Pitscout", "Miner", "fortress", "wander", Vector3i(ox + 11, pit_y, z_mid))
+	acceptance_landmarks["below_creature"] = Vector3i(ox + 11, pit_y, z_top)
+
+	# Building on z_mid at ox + 12 (dimmed dark pair on z_top)
+	spawn_building("table", "Oak Wood Table", SimWorld.M_WOOD, ox + 12, pit_y, z_mid)
+	acceptance_landmarks["below_building"] = Vector3i(ox + 12, pit_y, z_top)
+
+	# Rows 4..6, cols 16..20: Deep 2-Level Pit (open on BOTH z_top and z_mid, bright magma/floor on z_bot)
+	for dy in range(4, 7):
+		for dx in range(16, 21):
+			var tx: int = ox + dx
+			var ty: int = oy + dy
+			for z_open in [z_top, z_mid]:
+				var tio: int = world.idx(tx, ty, z_open)
+				world.shape[tio] = SimWorld.SHAPE_OPEN_SPACE
+				world.material[tio] = SimWorld.M_AIR
+				world.tile_flags[tio] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+			var ti_bot: int = world.idx(tx, ty, z_bot)
+			world.shape[ti_bot] = SimWorld.SHAPE_FLOOR
+			world.material[ti_bot] = SimWorld.M_LIMESTONE
+			world.tile_flags[ti_bot] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
+			if dx >= 18:
+				world.fluid_type[ti_bot] = SimWorld.F_MAGMA
+				world.fluid_depth[ti_bot] = 7
+	acceptance_landmarks["deep_pit_floor"] = Vector3i(ox + 17, pit_y, z_top)
+	acceptance_landmarks["deep_pit_magma"] = Vector3i(ox + 19, pit_y, z_top)
+
+	# --- SECTION 2: Unrevealed Underground Noise Non-Leakage (rows 10..13 on z_top and z_mid) ---
+	# Three unrevealed pockets: Native Gold Vein, Cavern with Water+Creature, Solid Granite Stone.
+	for z_u in [z_top, z_mid]:
+		# Pocket A: Unrevealed Native Gold Ore Vein (cols 1..5)
+		for dy in range(10, 14):
+			for dx in range(1, 6):
+				var ti: int = world.idx(ox + dx, oy + dy, z_u)
+				world.shape[ti] = SimWorld.SHAPE_WALL
+				world.material[ti] = SimWorld.M_GOLD_ORE
+				world.tile_flags[ti] = 0
+		# Pocket B: Unrevealed Cavern with Water 7/7 (cols 8..12)
+		for dy in range(10, 14):
+			for dx in range(8, 13):
+				var ti: int = world.idx(ox + dx, oy + dy, z_u)
+				world.shape[ti] = SimWorld.SHAPE_FLOOR
+				world.material[ti] = SimWorld.M_CAVE_MOSS
+				world.biome_id[ti] = SimWorld.BIOME_CAVERN
+				world.fluid_type[ti] = SimWorld.F_WATER
+				world.fluid_depth[ti] = 7
+				world.tile_flags[ti] = 0
+		# Pocket C: Unrevealed Solid Granite Stone (cols 15..19)
+		for dy in range(10, 14):
+			for dx in range(15, 20):
+				var ti: int = world.idx(ox + dx, oy + dy, z_u)
+				world.shape[ti] = SimWorld.SHAPE_WALL
+				world.material[ti] = SimWorld.M_GRANITE
+				world.tile_flags[ti] = 0
+	spawn_creature("cave_troll", "Hidden Cave Troll", "Cave Troll", "wildlife", "wander", Vector3i(ox + 10, oy + 11, z_mid))
+	spawn_item("crown", "Hidden Gold Crown", SimWorld.M_GOLD, ox + 10, oy + 12, z_mid, {"quality": 5, "artifact": true})
+	acceptance_landmarks["unrevealed_ore"] = Vector3i(ox + 3, oy + 11, z_top)
+	acceptance_landmarks["unrevealed_cavern"] = Vector3i(ox + 10, oy + 11, z_top)
+	acceptance_landmarks["unrevealed_stone"] = Vector3i(ox + 17, oy + 11, z_top)
+
+	# --- SECTION 3: Dug Corridor Adjacency on z_mid (row 16, cols 2..8) ---
+	for dx in range(2, 9):
+		var tx: int = ox + dx
+		var ty: int = oy + 16
+		var ti: int = world.idx(tx, ty, z_mid)
+		world.shape[ti] = SimWorld.SHAPE_FLOOR
+		world.material[ti] = SimWorld.M_GRANITE
+		world.reveal_tile_and_neighbors(tx, ty, z_mid, false, false)
+	acceptance_landmarks["corridor_floor"] = Vector3i(ox + 5, oy + 16, z_mid)
+	acceptance_landmarks["corridor_rim_wall"] = Vector3i(ox + 5, oy + 15, z_mid)
+	acceptance_landmarks["corridor_beyond_unrevealed"] = Vector3i(ox + 5, oy + 14, z_mid)
+	acceptance_landmarks["corridor_below_unrevealed"] = Vector3i(ox + 5, oy + 16, z_bot)
+
+	# --- SECTION 4: Warm & Damp Stone Faces on z_mid (row 19) ---
+	# Damp stone wall at (ox + 4, oy + 19, z_mid) backed by unrevealed water at (ox + 5, oy + 19, z_mid)
+	world.reveal_tile(ox + 4, oy + 19, z_mid)
+	var damp_fluid_i: int = world.idx(ox + 5, oy + 19, z_mid)
+	world.shape[damp_fluid_i] = SimWorld.SHAPE_FLOOR
+	world.fluid_type[damp_fluid_i] = SimWorld.F_WATER
+	world.fluid_depth[damp_fluid_i] = 7
+	world.tile_flags[damp_fluid_i] = 0
+	acceptance_landmarks["damp_stone"] = Vector3i(ox + 4, oy + 19, z_mid)
+	acceptance_landmarks["damp_fluid_behind"] = Vector3i(ox + 5, oy + 19, z_mid)
+
+	# Warm stone wall at (ox + 10, oy + 19, z_mid) backed by unrevealed magma at (ox + 11, oy + 19, z_mid)
+	world.reveal_tile(ox + 10, oy + 19, z_mid)
+	var warm_fluid_i: int = world.idx(ox + 11, oy + 19, z_mid)
+	world.shape[warm_fluid_i] = SimWorld.SHAPE_FLOOR
+	world.fluid_type[warm_fluid_i] = SimWorld.F_MAGMA
+	world.fluid_depth[warm_fluid_i] = 7
+	world.tile_flags[warm_fluid_i] = 0
+	acceptance_landmarks["warm_stone"] = Vector3i(ox + 10, oy + 19, z_mid)
+	acceptance_landmarks["warm_fluid_behind"] = Vector3i(ox + 11, oy + 19, z_mid)
+
+	if camera != null:
+		camera.clear_follow()
+		camera.x = maxi(0, ox - 2)
+		camera.y = maxi(0, oy - 1)
+		camera.z = z_top
+		camera.clamp_to_world(world)
+
+	world.render_revision += 1
+	add_announcement("Loaded DF 0.47.05 Table 6: Level-Below, Unrevealed Noise & Reveal Adjacency (Z%d..Z%d). </>, k: Look, Shift+F: Flows." % [z_bot, z_top], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 7 Acceptance Scene:
+## Authoritative Tab Arrangement Table (N = 4 rows in exact cycle order, named classic 0.47.05 source,
+## menu width, minimap presence/size, announcement lines, map size formula, and closed 5 edge indicators).
+func load_acceptance_scene_table7() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 7
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	add_announcement("Loaded DF 0.47.05 Table 7: Tab Arrangement Table (N = %d, Cycle 0->1->2->3->4->0). Press Tab to cycle live, --df-fixture route" % FortressLayoutTable.ARRANGEMENT_COUNT, CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 8 Acceptance Scene:
+## Authoritative Announcement Catalogue I showing total T, share(12.2) count,
+## named 0.47.05 source, share arithmetic, and all share(12.2) label IDs enumerated.
+func load_acceptance_scene_table8() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 8
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	var counts: Dictionary = AnnouncementCatalogue.get_share_counts()
+	add_announcement("Loaded DF 0.47.05 Table 8: Announcement Catalogue I (T = %d, share(12.2) = %d). --df-fixture route" % [
+		int(counts.get("T", 0)), int(counts.get("12.2", 0))
+	], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 9 Acceptance Scene:
+## Authoritative Announcement Catalogue II showing total T = 270, share(12.3) = 82,
+## named 0.47.05 source, share arithmetic, substitution rule, VERIFY notes,
+## and all 82 share(12.3) label IDs enumerated.
+func load_acceptance_scene_table9() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 9
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	var counts: Dictionary = AnnouncementCatalogue.get_share_counts()
+	add_announcement("Loaded DF 0.47.05 Table 9: Announcement Catalogue II (T = %d, share(12.3) = %d). --df-fixture route" % [
+		int(counts.get("T", 0)), int(counts.get("12.3", 0))
+	], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 10 Acceptance Scene:
+## Authoritative Announcement Catalogue III showing total T = 270, share(12.4) = 85,
+## named 0.47.05 source, share arithmetic, weather/season/food/collapse VERIFY notes,
+## and all 85 share(12.4) label IDs enumerated.
+func load_acceptance_scene_table10() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 10
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	var counts: Dictionary = AnnouncementCatalogue.get_share_counts()
+	add_announcement("Loaded DF 0.47.05 Table 10: Announcement Catalogue III (T = %d, share(12.4) = %d). --df-fixture route" % [
+		int(counts.get("T", 0)), int(counts.get("12.4", 0))
+	], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 11 Acceptance Scene:
+## Auditable Job Cancellation Taxonomy showing all 25 distinct reasons,
+## monotone filter counts (none=0, some=14, most=22, all=25), standing-order path (o -> c),
+## retry backoff, and VERIFY flags.
+func load_acceptance_scene_table11() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 11
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	var counts: Dictionary = JobCancellationCatalogue.get_tier_counts()
+	add_announcement("Loaded DF 0.47.05 Table 11: Job Cancellation Taxonomy (%d reasons | none=%d some=%d most=%d all=%d | filter=%s). --df-fixture route" % [
+		int(counts["total"]), int(counts["none"]), int(counts["some"]), int(counts["most"]), int(counts["all"]), job_cancel_filter
+	], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 12 Acceptance Scene:
+## Auditable VERIFY Register (Prompt 12.14) loaded directly from VerifyRegister / data/init/verify_register.txt,
+## enumerating all 30 rows (6 Prompt 12.4 + 5 carried + 19 future) with ID, owner, explicit deadline,
+## safe default, status, and bidirectional seed diff.
+func load_acceptance_scene_table12() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 12
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	verify_register_snapshot = VerifyRegister.load_register()
+	verify_register_diff = VerifyRegister.diff_against_seed(verify_register_snapshot)
+	var row_count: int = int(verify_register_snapshot.get("row_count", 0))
+	var expected_count: int = int(verify_register_diff.get("expected_count", VerifyRegister.EXPECTED_SEED_ROW_COUNT))
+	var diff_ok: bool = bool(verify_register_diff.get("ok", false))
+	add_announcement("Loaded DF 0.47.05 Table 12: VERIFY Register (%d/%d rows: 6x 12.4 + 5x carried + 19x future | diff=%s). --df-fixture route" % [
+		row_count, expected_count, "OK" if diff_ok else "MISMATCH"
+	], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 13 Acceptance Scene:
+## Sole-Owner Bottom-Line & Retention Table (Prompt 12.6 Requirement 3) read directly from
+## AnnouncementPresentation.SOLE_OWNER_BOTTOM_LINE_TABLE for Fortress, Adventure, and Arena modes.
+func load_acceptance_scene_table13() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 13
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	var mode_count: int = AnnouncementPresentation.SOLE_OWNER_BOTTOM_LINE_TABLE.size()
+	add_announcement("Loaded DF 0.47.05 Table 13: Sole-Owner Bottom-Line & Retention Table (%d modes: Fortress/Adventure/Arena; VERIFY carried). fixture route: --df-fixture 1..14." % mode_count, CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 14 Acceptance Scene:
+## Authoritative Announcement Catalogue IV (Prompt 12.8) showing total T = 338,
+## share(12.8) = 92 = C(32) Combat + 10 Unit-State + A(50) Adventure,
+## UCR/UCR_A recipient rules, combat sentence coverage, and sparring/adventure isolation.
+func load_acceptance_scene_table14() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 14
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	var counts: Dictionary = AnnouncementCatalogue.get_share_counts()
+	var fam: Dictionary = AnnouncementCatalogue.get_share_12_8_family_counts()
+	add_announcement("Loaded DF 0.47.05 Table 14: Announcement Catalogue IV (T = %d, share(12.8) = %d = C:%d + %d + A:%d). fixture route: --df-fixture 1..14." % [
+		int(counts.get("T", 0)), int(counts.get("12.8", 0)),
+		int(fam.get("combat", 0)), int(fam.get("unit_state", 0)), int(fam.get("adventure", 0))
+	], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+
+
+
+
+
+
+
+
+## Stages the DF 0.47.05 Table 15 Acceptance Scene (Prompt 12.13):
+## Auditable Job Cancellation Matrix (25 reasons x 4 tiers with bucket counts summing to 25),
+## 2-row Suspension Follow-up (VRF_12_13_SUSPENSION_NOTICE), 9-row First-Days Matrix,
+## 9-row First-Days Needs-X Table, 12 Farming-Loop Cells, and Queue Markers.
+func load_acceptance_scene_table15() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 15
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	var bcounts: Dictionary = JobCancellationCatalogue.get_tier_bucket_counts()
+	var inv: Dictionary = JobCancellationCatalogue.validate_prompt_12_13_invariants()
+	add_announcement("Loaded DF 0.47.05 Table 15: Prompt 12.13 Matrix (buckets=%d+%d+%d+%d=%d | 9 first-days | 9 Needs-X | 12 farming | audit=%s). fixture route: --df-fixture 1..16." % [
+		int(bcounts["none"]), int(bcounts["some"]), int(bcounts["most"]), int(bcounts["all"]), int(bcounts["sum"]),
+		"PASS" if bool(inv.get("ok", false)) else "FAIL"
+	], CP437.LIGHT_CYAN)
+	return acceptance_landmarks
+
+
+## Stages the DF 0.47.05 Table 16 Acceptance Scene:
+## Live Layout State Reset & Pane Rectangle Readout printing map/menu/minimap rects in cells
+## for every Tab arrangement (0..4) at the current window size.
+func load_acceptance_scene_table16() -> Dictionary:
+	acceptance_scene_active = true
+	acceptance_table = 16
+	acceptance_landmarks.clear()
+	if world != null:
+		acceptance_landmarks["camp"] = Vector3i(world.camp_x, world.camp_y, world.surface_z)
+		world.render_revision += 1
+	add_announcement("Loaded DF 0.47.05 Table 16: Live Layout State Readout (Arr 0..4 rects in cells). Tab: Cycle Live | fixture route: --df-fixture 1..16.", CP437.LIGHT_CYAN)
+	return acceptance_landmarks
