@@ -7981,3 +7981,13 @@ INTERIM_DEFAULT: candidate project-chosen non-classic: idler Idlers: n pinned re
 EVIDENCE: refs 11/23/30 Idlers: 17, d_init IDLERS:TOP quoted
 CONSUMERS: indicator arrangements
 DISCHARGE: quoted 0.47.05 evidence + rerun
+
+ID: VRF-14.19-scene-d-counts
+TYPE: TABLE
+OWNER: 14.19
+PIN_OWNER: 14.19
+DEADLINE: before Prompt 14.13 is implemented; missed, carried before 28.9 sweep
+INTERIM_DEFAULT: candidate project-chosen non-classic scene D counts citizens200 tame120 pets40 visitors60 cavern80/60/40 items75000 water12000 magma8000 temperature25000 designations5000 jobs5500 embark192x192 z120 breached3
+EVIDENCE: no genuine 0.47.05 source exposes performance scene counts; 14.13 statistics cited
+CONSUMERS: performance budgets scene D scaling report
+DISCHARGE: recorded project decision or quoted 0.47.05 evidence + rerun
