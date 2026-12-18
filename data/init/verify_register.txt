@@ -7871,3 +7871,113 @@ INTERIM: coincident-boundary order year>season>month>scheduled>day, 15-consumer 
 EVIDENCE: genuine d_init AUTOSAVE NONE/SEASONAL/YEARLY + AUTOSAVE_PAUSE:NO and announcements SEASON_* pinned only; no classic consumer order exposed
 CONSUMERS: 14.11
 DISCHARGE: quoted 0.47.05 evidence re-run; STATUS=PARTIAL
+
+ID: VRF-14.12-syndrome-conversion
+TYPE: FORMULA
+OWNER: 14.12
+PIN_OWNER: 28.9
+DEADLINE: before first consumer / 28.9 sweep
+INTERIM_DEFAULT: candidate project-chosen non-classic deliberate deviation: exact remainder, 1 fortress-equiv per 144 adventure, START/PEAK/END fortress ticks
+EVIDENCE: interface.txt A_WAIT/A_SHORT_WAIT/D_ONESTEP keys; syndrome raw START:50:PEAK:500:END:1500 quoted; conversion itself unpinned
+CONSUMERS: syndrome, adventure
+DISCHARGE: quoted 0.47.05 evidence + rerun Check leg
+
+ID: VRF-14.12-remainder-owner
+TYPE: QUIRK
+OWNER: 14.12
+PIN_OWNER: 28.9
+DEADLINE: before first consumer / 28.9 sweep
+INTERIM_DEFAULT: candidate project-chosen non-classic: per-entity remainder serialised cross_mode_remainder exact arithmetic labelled deviation
+EVIDENCE: none genuine exposes remainder owner
+CONSUMERS: all cross-mode timers
+DISCHARGE: quoted 0.47.05 evidence + rerun
+
+ID: VRF-14.12-growth-rate
+TYPE: FORMULA
+OWNER: 14.12
+PIN_OWNER: 28.9
+DEADLINE: before first consumer / 28.9 sweep
+INTERIM_DEFAULT: candidate project-chosen non-classic: GROWDUR base 100 fortress ticks x144 adventure
+EVIDENCE: plant_standard.txt GROWDUR:300/500 quoted; base unit unpinned
+CONSUMERS: crops trees plants
+DISCHARGE: quoted evidence + rerun
+
+ID: VRF-14.12-needs-rate
+TYPE: FORMULA
+OWNER: 14.12
+PIN_OWNER: 28.9
+DEADLINE: before first consumer / 28.9 sweep
+INTERIM_DEFAULT: candidate project-chosen non-classic: pregnancy ageing needs memory rust healing fortress-equiv never 144x never frozen
+EVIDENCE: none genuine pins per-mode rates
+CONSUMERS: needs pregnancy ageing healing
+DISCHARGE: quoted evidence + rerun
+
+ID: VRF-14.12-deadline-self-1
+TYPE: FORMULA
+OWNER: 14.12
+PIN_OWNER: 28.9
+DEADLINE: before Prompt 14.12 implemented; carried to 28.9 before first consumer
+INTERIM_DEFAULT: candidate project-chosen non-classic: per-entity remainder serialised exact arithmetic labelled deviation verbatim
+EVIDENCE: unpinned at deadline, carried in print never dropped
+CONSUMERS: 28.9 sweep
+DISCHARGE: quoted 0.47.05 evidence at 28.9 + rerun
+
+ID: VRF-14.13-perf-reference
+TYPE: verify-decision
+OWNER: 14.13
+PIN_OWNER: 14.13
+DEADLINE: before Prompt 14.13 is implemented; carried PARTIAL
+INTERIM_DEFAULT: candidate project-chosen non-classic: reference profile single x86-64 3GHz release, scenes A mean2/worst5 B mean8/worst16 C mean8/worst25, D quantified 14.19, report-only off profile
+EVIDENCE: genuine init/d_init lever defaults quoted; budgets no classic values
+CONSUMERS: 14.19, 20.10, 23.5
+DISCHARGE: recorded project decision + rerun on reference profile
+
+ID: VRF-14.14-submenu-pause-footer
+TYPE: STRING
+OWNER: 14.14
+PIN_OWNER: 14.14
+DEADLINE: before Prompt 14.14 is implemented
+INTERIM_DEFAULT: discharged exact: no Space footer d/b/p/i/q, squads footer Space: Resume .: One-Step, *PAUSED* top-left indication
+EVIDENCE: genuine 0.47.05 refs 23/56/34/35/38 paused no footer, ref30 squads footer, ref11 main footer; viewed 1920x900
+CONSUMERS: fortress renderer menus
+DISCHARGE: discharged quoted captures + gate rerun
+
+ID: VRF-14.14-verify-1
+TYPE: QUIRK
+OWNER: 14.14
+PIN_OWNER: 28.9
+DEADLINE: before Prompt 14.14 is implemented; carried before 28.9 sweep and first consumer
+INTERIM_DEFAULT: candidate project-chosen non-classic: . while running pauses + exactly 1 tick
+EVIDENCE: interface D_ONESTEP KEY:. quoted; running behaviour unpinned
+CONSUMERS: time controls one-step
+DISCHARGE: quoted 0.47.05 evidence + rerun
+
+ID: VRF-14.14-verify-2
+TYPE: QUIRK
+OWNER: 14.14
+PIN_OWNER: 28.9
+DEADLINE: before Prompt 14.14 is implemented; carried before 28.9 sweep and first consumer
+INTERIM_DEFAULT: candidate project-chosen non-classic: Esc from auto-paused menu remains paused both prior states, Space resumes
+EVIDENCE: auto-pause except squads quoted rule; Esc restoration unpinned
+CONSUMERS: menu entry exit
+DISCHARGE: quoted 0.47.05 evidence + rerun
+
+ID: VRF-14.14-verify-3
+TYPE: QUIRK
+OWNER: 14.14
+PIN_OWNER: 28.9
+DEADLINE: before Prompt 14.14 is implemented; carried before 28.9 sweep and first consumer
+INTERIM_DEFAULT: candidate project-chosen non-classic: Space clears player pause only, announcement pause uncleared keeps game paused
+EVIDENCE: 12.11 composition cited; combinations unpinned
+CONSUMERS: announcement pause player pause
+DISCHARGE: quoted 0.47.05 evidence + rerun
+
+ID: VRF-14.14-verify-4
+TYPE: TABLE
+OWNER: 14.14
+PIN_OWNER: 28.9
+DEADLINE: before Prompt 14.14 is implemented; carried before 28.9 sweep and first consumer
+INTERIM_DEFAULT: candidate project-chosen non-classic: idler Idlers: n pinned refs/d_init, arrangement cells top row; cursor-mode exception none assumed
+EVIDENCE: refs 11/23/30 Idlers: 17, d_init IDLERS:TOP quoted
+CONSUMERS: indicator arrangements
+DISCHARGE: quoted 0.47.05 evidence + rerun

@@ -9,6 +9,9 @@ const FLASH_TICKS_PER_PHASE := 4
 const LOCAL_SAVE_PATH := "user://fortress_save_v3.json"
 const INTRO_DURATION := 27.98  # 335 captured frames @50fps, real 0.47.05 intro
 const ARENA_FACTIONS: Array[String] = ["fortress", "friendly", "invader", "wildlife", "undead"]
+# Explicit preload: direct `godot --path .` launch must not depend on the
+# editor global-class cache having scanned a newly added class_name file.
+const PauseStepIndicatorsOwner = preload("res://scripts/pause_step_indicators.gd")
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
@@ -174,6 +177,10 @@ var ui_state: Dictionary = {
 
 
 func _ready() -> void:
+	InitConfig.init_config()
+	if InitConfig.is_windowed():
+		DisplayServer.window_set_size(InitConfig.launch_window_size())
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, not InitConfig.is_resizable())
 	CP437.init_palette()
 	InitConfig.init_config()
 	AnnouncementsConfig.init_config()
@@ -415,6 +422,8 @@ func _is_options_flow_open() -> bool:
 
 
 func _process(delta: float) -> void:
+	if audio != null:
+		audio.set_context(app_screen)
 	if app_screen == "intro":
 		# Wall clock, not accumulated delta: a hitch or slow frame must
 		# not stretch the movie or shift later frame boundaries.
@@ -1106,6 +1115,8 @@ func _dispatch_screen_hotkey(sid: String, bk: String) -> bool:
 
 func _menu_push(screen_id: String, data: Dictionary = {}) -> void:
 	_clear_box_anchor()
+	# Prompt 14.14: entering all menus except squads auto-pauses.
+	PauseStepIndicatorsOwner.enter_menu(ui_state, screen_id)
 	menu.push(screen_id, data)
 	_sync_ui_from_menu()
 	audio.play_sfx("select")
@@ -1692,7 +1703,7 @@ func _handle_key(ev: InputEventKey) -> void:
 		return
 
 	# . (or rebound one-step key): One-Step directly from main view without opening a menu
-	if sid == "main" and bk == menu.get_binding("main_one_step", "."):
+	if bk == menu.get_binding("main_one_step", "."): # 14.14: . steps in every fortress mode, stays
 		_one_step_simulation()
 		return
 

@@ -169,7 +169,7 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 	var paused: bool = bool(ui.get("paused", false))
 	var under_siege: bool = (sim != null and bool(sim.siege_active))
 	var left_lim: int = maxi(1, title_x0 - 1)
-	var lx: int = 1
+	var lx: int = 0 # ref11 *PAUSED* col0
 	if paused and lx < left_lim:
 		var p_tag: String = "*PAUSED*"
 		var p_len: int = mini(p_tag.length(), left_lim - lx)

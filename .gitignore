@@ -1,15 +1,17 @@
 .godot/
 *.tmp
 
-# Bay 12 Games / original Dwarf Fortress assets — never publish these.
-# They may exist in a local working copy for reference; they are excluded
-# from this repository on purpose.
+# Original Dwarf Fortress audio: local only, never push to public OSDF repo
+assets/audio/local_original/
+
+# Bay 12 / original DF assets — never publish
 assets/fonts/font.ttf
 assets/fonts/font.ttf.import
 assets/fonts/cp437_*.png
 assets/fonts/cp437_*.png.import
 assets/audio/fortress_theme.mp3
 assets/audio/fortress_theme.mp3.import
+assets/audio/local_original/
 data/intro_frames.json
 data/init/announcements.txt
 data/init/colors.txt

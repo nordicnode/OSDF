@@ -1,24 +1,43 @@
 class_name RetroAudio
 extends Node
 
-## Classic Dwarf Fortress 0.47.05 music controller + lightweight UI feedback cues.
-## Music settings (On/Off + bounded Volume 0..255) are loaded from and persisted to
-## classic init data via InitConfig. Unlocks browser audio on first user gesture
-## and defers music startup by 2 frames.
+## Classic Dwarf Fortress 0.47.05 audio.
+## Original DF music/SFX are LOCAL ONLY: copied by the owner into
+## res://assets/audio/local_original/ which is .gitignored and must never be
+## pushed to the public OSDF repo. Without those files (public checkout) the
+## bundled fortress_theme fallback plays on title/fortress and SFX are silent.
+## [SOUND:YES/NO] and [VOLUME:0..255] come from InitConfig (classic init.txt;
+## genuine defaults SOUND:YES VOLUME:255). No [MUSIC] token exists in classic
+## init.txt; InitConfig accepts it only as a legacy alias.
 
-const MUSIC_PATH := "res://assets/audio/fortress_theme.mp3"
+const LOCAL_DIR := "res://assets/audio/local_original/"
+const FALLBACK_MUSIC := "res://assets/audio/fortress_theme.mp3"
 const VOLUME_STEP := 15
 const MIN_VOLUME := 0
 const MAX_VOLUME := 255
 const SILENT_DB := -80.0
-const MAX_MUSIC_DB := -6.0
+
+# Intro movie audio sequence (genuine data/sound files, chained in order).
+const INTRO_SEQUENCE: Array[String] = [
+	"baystart.ogg", "bayquality.ogg", "baybeyond.ogg", "bayend.ogg",
+	"DFINTRO.ogg", "DFINTROEND.ogg",
+]
+const TITLE_SONG := "song_title.ogg"
+const GAME_SONG := "song_game.ogg"
+const SFX_FILES := {
+	"pick": "DFPICK.ogg",
+	"rubble": "DFRUBBLE.ogg",
+}
 
 var muted: bool = false
 var music_enabled: bool = true
 var music_volume: int = MAX_VOLUME
+var context: String = ""
 var _music_player: AudioStreamPlayer
-var _sfx_player: AudioStreamPlayer
-var _sfx_cache: Dictionary = {}
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _stream_cache: Dictionary = {}
+var _intro_index: int = -1
+var _current_song: String = ""
 
 
 func _ready() -> void:
@@ -26,80 +45,137 @@ func _ready() -> void:
 	music_enabled = InitConfig.is_music_enabled()
 	music_volume = clampi(InitConfig.get_music_volume(), MIN_VOLUME, MAX_VOLUME)
 	muted = not music_enabled
-
 	_music_player = AudioStreamPlayer.new()
 	_music_player.bus = "Master"
 	_music_player.autoplay = false
 	add_child(_music_player)
+	_music_player.finished.connect(_on_music_finished)
+	for i in range(4):
+		var p := AudioStreamPlayer.new()
+		p.bus = "Master"
+		p.autoplay = false
+		add_child(p)
+		_sfx_players.append(p)
 
-	_sfx_player = AudioStreamPlayer.new()
-	_sfx_player.bus = "Master"
-	_sfx_player.volume_db = -10.0
-	_sfx_player.autoplay = false
-	add_child(_sfx_player)
 
-	if ResourceLoader.exists(MUSIC_PATH):
-		var stream: AudioStream = load(MUSIC_PATH) as AudioStream
+func has_local_originals() -> bool:
+	return FileAccess.file_exists(LOCAL_DIR + TITLE_SONG)
+
+
+func _load_stream(file_name: String, loop: bool) -> AudioStream:
+	var key := file_name + ("|loop" if loop else "")
+	if _stream_cache.has(key):
+		return _stream_cache[key]
+	var path := LOCAL_DIR + file_name
+	var stream: AudioStream = null
+	if FileAccess.file_exists(path):
+		# Load raw bytes so gitignored files need no .import sidecars.
+		stream = AudioStreamOggVorbis.load_from_file(path)
+	if stream != null:
+		(stream as AudioStreamOggVorbis).loop = loop
+		_stream_cache[key] = stream
+	return stream
+
+
+func _fallback_stream() -> AudioStream:
+	if _stream_cache.has("__fallback"):
+		return _stream_cache["__fallback"]
+	var stream: AudioStream = null
+	if ResourceLoader.exists(FALLBACK_MUSIC):
+		stream = load(FALLBACK_MUSIC) as AudioStream
 		if stream is AudioStreamMP3:
 			(stream as AudioStreamMP3).loop = true
-		_music_player.stream = stream
-
-	_apply_music_state()
-	_build_sfx_bank()
-	_deferred_start_music()
+		_stream_cache["__fallback"] = stream
+	return stream
 
 
-func _deferred_start_music() -> void:
-	await get_tree().process_frame
-	if not is_inside_tree():
-		return
-	await get_tree().process_frame
-	if not is_inside_tree():
-		return
-	_apply_music_state()
-
-
-func _compute_music_db(vol: int) -> float:
-	var clamped: int = clampi(vol, MIN_VOLUME, MAX_VOLUME)
+func _compute_db(vol: int) -> float:
+	var clamped := clampi(vol, MIN_VOLUME, MAX_VOLUME)
 	if clamped <= 0 or not music_enabled:
 		return SILENT_DB
-	var lin: float = float(clamped) / float(MAX_VOLUME)
-	return clampf(linear_to_db(lin) + MAX_MUSIC_DB, SILENT_DB, MAX_MUSIC_DB)
+	return clampf(linear_to_db(float(clamped) / float(MAX_VOLUME)), SILENT_DB, 0.0)
 
 
-func _apply_music_state() -> void:
-	muted = not music_enabled
-	if _music_player == null:
+func _audible() -> bool:
+	return music_enabled and music_volume > 0
+
+
+func _play_stream(stream: AudioStream, song_id: String) -> void:
+	_current_song = song_id
+	if stream == null or not _audible():
+		_music_player.stop()
 		return
-	_music_player.volume_db = _compute_music_db(music_volume)
-	if not music_enabled or music_volume <= 0:
-		if _music_player.playing:
-			_music_player.stop()
+	if _music_player.stream == stream and _music_player.playing:
+		_music_player.volume_db = _compute_db(music_volume)
+		return
+	_music_player.stream = stream
+	_music_player.volume_db = _compute_db(music_volume)
+	_music_player.play()
+
+
+## Screen-context routing, called by main whenever app_screen changes.
+## intro -> intro sequence; title* -> song_title; fortress/adventurer/arena
+## -> song_game. Exact classic behaviour: one looping song per context.
+func set_context(screen: String) -> void:
+	if screen == context:
+		return
+	context = screen
+	_intro_index = -1
+	if screen == "intro":
+		if has_local_originals():
+			_intro_index = 0
+			_play_stream(_load_stream(INTRO_SEQUENCE[0], false), INTRO_SEQUENCE[0])
+		else:
+			_play_stream(null, "")
+	elif screen in ["fortress", "adventurer", "arena"]:
+		var s := _load_stream(GAME_SONG, true)
+		_play_stream(s if s != null else _fallback_stream(), GAME_SONG)
 	else:
-		if _music_player.stream != null and not _music_player.playing:
-			_music_player.play()
+		var s := _load_stream(TITLE_SONG, true)
+		_play_stream(s if s != null else _fallback_stream(), TITLE_SONG)
+
+
+func _on_music_finished() -> void:
+	if context == "intro" and _intro_index >= 0:
+		_intro_index += 1
+		if _intro_index < INTRO_SEQUENCE.size():
+			var f := INTRO_SEQUENCE[_intro_index]
+			_play_stream(_load_stream(f, false), f)
+		else:
+			_intro_index = -1
 
 
 func ensure_unlocked() -> void:
-	if music_enabled and music_volume > 0 and _music_player != null and _music_player.stream != null and not _music_player.playing:
-		_music_player.volume_db = _compute_music_db(music_volume)
+	if _audible() and _music_player != null and _music_player.stream != null and not _music_player.playing:
+		_music_player.volume_db = _compute_db(music_volume)
 		_music_player.play()
 
 
 func is_music_playing() -> bool:
-	return _music_player != null and _music_player.playing and music_enabled and music_volume > 0
+	return _music_player != null and _music_player.playing and _audible()
+
+
+func current_song() -> String:
+	return _current_song
 
 
 func get_music_volume_db() -> float:
 	if _music_player != null:
 		return _music_player.volume_db
-	return _compute_music_db(music_volume)
+	return _compute_db(music_volume)
 
 
 func set_music_enabled(enabled: bool, persist: bool = true) -> bool:
 	music_enabled = enabled
 	muted = not music_enabled
-	_apply_music_state()
+	if not _audible():
+		_music_player.stop()
+		for p in _sfx_players:
+			p.stop()
+	elif context != "":
+		var ctx := context
+		context = ""
+		set_context(ctx)
 	if persist:
 		InitConfig.set_music_enabled(music_enabled, true)
 	return music_enabled
@@ -107,7 +183,11 @@ func set_music_enabled(enabled: bool, persist: bool = true) -> bool:
 
 func set_music_volume(vol: int, persist: bool = true) -> int:
 	music_volume = clampi(vol, MIN_VOLUME, MAX_VOLUME)
-	_apply_music_state()
+	_music_player.volume_db = _compute_db(music_volume)
+	if not _audible():
+		_music_player.stop()
+	elif _music_player.stream != null and not _music_player.playing and context != "intro":
+		_music_player.play()
 	if persist:
 		InitConfig.set_music_volume(music_volume, true)
 	return music_volume
@@ -122,67 +202,17 @@ func toggle_mute() -> bool:
 	return muted
 
 
+## Classic DF has no UI click sounds; only genuine SFX (pick, rubble) play.
+## Legacy invented cue names (select/order/pause/...) are silent no-ops.
 func play_sfx(sfx_name: String) -> void:
-	if not music_enabled or music_volume <= 0 or _sfx_player == null:
+	if not _audible() or not SFX_FILES.has(sfx_name):
 		return
-	if _sfx_cache.has(sfx_name):
-		_sfx_player.stream = _sfx_cache[sfx_name]
-		_sfx_player.play()
-
-
-func _build_sfx_bank() -> void:
-	_sfx_cache["select"] = _make_tone(660.0, 0.045, 0.25, "square")
-	_sfx_cache["z_up"] = _make_sweep(380.0, 560.0, 0.07, 0.22)
-	_sfx_cache["z_down"] = _make_sweep(520.0, 320.0, 0.07, 0.22)
-	_sfx_cache["pause"] = _make_tone(330.0, 0.06, 0.22, "triangle")
-	_sfx_cache["resume"] = _make_tone(495.0, 0.06, 0.22, "triangle")
-	_sfx_cache["order"] = _make_sweep(440.0, 660.0, 0.065, 0.24)
-	_sfx_cache["announce"] = _make_sweep(587.0, 784.0, 0.09, 0.18)
-	_sfx_cache["pass"] = _make_sweep(523.0, 1046.0, 0.16, 0.25)
-	_sfx_cache["fail"] = _make_sweep(300.0, 150.0, 0.20, 0.28)
-
-
-static func _make_tone(freq: float, dur: float, amp: float, wave: String) -> AudioStreamWAV:
-	var mix_rate: int = 22050
-	var count: int = int(float(mix_rate) * dur)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i in range(count):
-		var t: float = float(i) / float(mix_rate)
-		var env: float = 1.0 - (float(i) / float(count))
-		var phase: float = fmod(t * freq, 1.0)
-		var sample: float = 0.0
-		if wave == "square":
-			sample = 1.0 if phase < 0.5 else -1.0
-		else:
-			sample = 4.0 * absf(phase - 0.5) - 1.0
-		var v: int = clampi(int(sample * amp * env * 32767.0), -32768, 32767)
-		data.encode_s16(i * 2, v)
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = mix_rate
-	wav.stereo = false
-	wav.data = data
-	return wav
-
-
-static func _make_sweep(f0: float, f1: float, dur: float, amp: float) -> AudioStreamWAV:
-	var mix_rate: int = 22050
-	var count: int = int(float(mix_rate) * dur)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	var phase: float = 0.0
-	for i in range(count):
-		var u: float = float(i) / float(count)
-		var freq: float = lerpf(f0, f1, u)
-		phase = fmod(phase + freq / float(mix_rate), 1.0)
-		var env: float = 1.0 - u
-		var sample: float = 1.0 if phase < 0.5 else -1.0
-		var v: int = clampi(int(sample * amp * env * 32767.0), -32768, 32767)
-		data.encode_s16(i * 2, v)
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = mix_rate
-	wav.stereo = false
-	wav.data = data
-	return wav
+	var stream := _load_stream(SFX_FILES[sfx_name], false)
+	if stream == null:
+		return
+	for p in _sfx_players:
+		if not p.playing:
+			p.stream = stream
+			p.volume_db = _compute_db(music_volume)
+			p.play()
+			return

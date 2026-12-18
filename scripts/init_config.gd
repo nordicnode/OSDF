@@ -26,8 +26,15 @@ const DEFAULT_IDLERS_MODE := "TOP"
 const DEFAULT_WINDOWED_FONT := "cp437_8x12.png"
 const DEFAULT_FULLSCREEN_FONT := "cp437_8x12.png"
 const DEFAULT_WEATHER_ENABLED := true
+const DEFAULT_TEMPERATURE_ENABLED := true # [TEMPERATURE:YES] genuine init
+const DEFAULT_PRINT_MODE := "2D" # [PRINT_MODE:2D] genuine init
 const DEFAULT_ZOOM_SPEED := 10 # [ZOOM_SPEED:10] grid units per wheel notch
 const DEFAULT_TRUETYPE := "24" # [TRUETYPE:24] TTF when cell_h >= 24; YES/NO force
+const DEFAULT_WINDOWED := true # [WINDOWED:YES]
+const DEFAULT_WINDOWED_X := 80 # [WINDOWEDX:80] grid columns
+const DEFAULT_WINDOWED_Y := 25 # [WINDOWEDY:25] grid rows
+const DEFAULT_RESIZABLE := true
+const DEFAULT_BLACK_SPACE := true
 
 static var _initialized: bool = false
 static var _mouse_enabled: bool = DEFAULT_MOUSE_ENABLED
@@ -41,8 +48,15 @@ static var _idlers_mode: String = DEFAULT_IDLERS_MODE
 static var _windowed_font: String = DEFAULT_WINDOWED_FONT
 static var _fullscreen_font: String = DEFAULT_FULLSCREEN_FONT
 static var _weather_enabled: bool = DEFAULT_WEATHER_ENABLED
+static var _temperature_enabled: bool = DEFAULT_TEMPERATURE_ENABLED
+static var _print_mode: String = DEFAULT_PRINT_MODE
 static var _zoom_speed: int = DEFAULT_ZOOM_SPEED
 static var _truetype: String = DEFAULT_TRUETYPE
+static var _windowed: bool = DEFAULT_WINDOWED
+static var _windowed_x: int = DEFAULT_WINDOWED_X
+static var _windowed_y: int = DEFAULT_WINDOWED_Y
+static var _resizable: bool = DEFAULT_RESIZABLE
+static var _black_space: bool = DEFAULT_BLACK_SPACE
 static var _loaded_from_path: String = ""
 static var _load_errors: Array[String] = []
 
@@ -76,6 +90,12 @@ static func is_weather_enabled() -> bool:
 	return _weather_enabled
 
 
+static func is_temperature_enabled() -> bool:
+	return _temperature_enabled
+
+static func get_print_mode() -> String:
+	return _print_mode
+
 static func set_weather_enabled(enabled: bool) -> bool:
 	if not _initialized:
 		init_config()
@@ -89,6 +109,18 @@ static func is_mouse_enabled() -> bool:
 	return _mouse_enabled
 
 
+static func launch_window_size(cell_w: int = 8, cell_h: int = 12) -> Vector2i:
+	if not _initialized:
+		init_config()
+	return Vector2i(maxi(1,_windowed_x)*cell_w, maxi(1,_windowed_y)*cell_h)
+static func is_windowed() -> bool:
+	if not _initialized:
+		init_config()
+	return _windowed
+static func is_resizable() -> bool:
+	if not _initialized:
+		init_config()
+	return _resizable
 static func is_intro_enabled() -> bool:
 	if not _initialized:
 		init_config()
@@ -121,17 +153,21 @@ static func set_fps_enabled(enabled: bool) -> bool:
 
 
 static func get_sim_fps_cap() -> int:
-	if not _initialized: init_config()
+	if not _initialized:
+		init_config()
 	return _sim_fps_cap
 static func set_sim_fps_cap(v: int) -> int:
-	if not _initialized: init_config()
+	if not _initialized:
+		init_config()
 	_sim_fps_cap = 0 if v <= 0 else clampi(v, 5, 1000)
 	return _sim_fps_cap
 static func get_gfx_fps_cap() -> int:
-	if not _initialized: init_config()
+	if not _initialized:
+		init_config()
 	return _gfx_fps_cap
 static func set_gfx_fps_cap(v: int) -> int:
-	if not _initialized: init_config()
+	if not _initialized:
+		init_config()
 	_gfx_fps_cap = clampi(v, 1, 1000)
 	return _gfx_fps_cap
 static func get_idlers_mode() -> String:
@@ -248,8 +284,15 @@ static func parse_init_txt_string(raw_text: String, source_path: String = "init.
 	var windowed_font: String = DEFAULT_WINDOWED_FONT
 	var fullscreen_font: String = DEFAULT_FULLSCREEN_FONT
 	var weather_enabled: bool = DEFAULT_WEATHER_ENABLED
+	var temperature_enabled: bool = DEFAULT_TEMPERATURE_ENABLED
+	var print_mode: String = DEFAULT_PRINT_MODE
 	var zoom_speed: int = DEFAULT_ZOOM_SPEED
 	var truetype: String = DEFAULT_TRUETYPE
+	var windowed: bool = DEFAULT_WINDOWED
+	var windowed_x: int = DEFAULT_WINDOWED_X
+	var windowed_y: int = DEFAULT_WINDOWED_Y
+	var resizable: bool = DEFAULT_RESIZABLE
+	var black_space: bool = DEFAULT_BLACK_SPACE
 	var seen_keys: Dictionary = {}
 	var errors: Array[String] = []
 
@@ -377,6 +420,33 @@ static func parse_init_txt_string(raw_text: String, source_path: String = "init.
 				var tv: String = val.strip_edges().to_upper()
 				if tv == "YES" or tv == "NO" or tv.is_valid_int():
 					truetype = tv
+			elif key == "WINDOWED":
+				seen_keys["WINDOWED"] = true
+				windowed = val == "YES"
+			elif key == "WINDOWEDX":
+				seen_keys["WINDOWEDX"] = true
+				if val.strip_edges().is_valid_int():
+					windowed_x = maxi(1, int(val.strip_edges()))
+			elif key == "WINDOWEDY":
+				seen_keys["WINDOWEDY"] = true
+				if val.strip_edges().is_valid_int():
+					windowed_y = maxi(1, int(val.strip_edges()))
+			elif key == "RESIZABLE":
+				seen_keys["RESIZABLE"] = true
+				resizable = val == "YES"
+			elif key == "BLACK_SPACE":
+				seen_keys["BLACK_SPACE"] = true
+				black_space = val == "YES"
+			elif key == "TEMPERATURE":
+				seen_keys["TEMPERATURE"] = true
+				if val == "YES": temperature_enabled = true
+				elif val == "NO": temperature_enabled = false
+				else: errors.append("%s:%d: Invalid TEMPERATURE value '%s' (expected YES or NO)" % [source_path, line_no, val])
+			elif key == "PRINT_MODE":
+				seen_keys["PRINT_MODE"] = true
+				if val in ["2D", "TEXT", "FRAME_BUFFER"] or val.begins_with("PARTIAL"):
+					print_mode = val
+				else: errors.append("%s:%d: Invalid PRINT_MODE value '%s'" % [source_path, line_no, val])
 			elif key == "WEATHER":
 				seen_keys["WEATHER"] = true
 				if val == "YES":
@@ -404,8 +474,15 @@ static func parse_init_txt_string(raw_text: String, source_path: String = "init.
 		"windowed_font": windowed_font,
 		"fullscreen_font": fullscreen_font,
 		"weather_enabled": weather_enabled,
+		"temperature_enabled": temperature_enabled,
+		"print_mode": print_mode,
 		"zoom_speed": zoom_speed,
 		"truetype": truetype,
+		"windowed": windowed,
+		"windowed_x": windowed_x,
+		"windowed_y": windowed_y,
+		"resizable": resizable,
+		"black_space": black_space,
 		"seen_keys": seen_keys,
 		"errors": errors,
 	}
@@ -452,7 +529,14 @@ static func load_init_txt(path: String = DEFAULT_INIT_TXT_PATH, apply_user_overr
 			_windowed_font = str(parsed["windowed_font"])
 			_fullscreen_font = str(parsed["fullscreen_font"])
 			_weather_enabled = bool(parsed.get("weather_enabled", DEFAULT_WEATHER_ENABLED))
+			_temperature_enabled = bool(parsed.get("temperature_enabled", DEFAULT_TEMPERATURE_ENABLED))
+			_print_mode = str(parsed.get("print_mode", DEFAULT_PRINT_MODE))
 			_zoom_speed = int(parsed.get("zoom_speed", DEFAULT_ZOOM_SPEED))
+			_windowed = bool(parsed.get("windowed", DEFAULT_WINDOWED))
+			_windowed_x = int(parsed.get("windowed_x", DEFAULT_WINDOWED_X))
+			_windowed_y = int(parsed.get("windowed_y", DEFAULT_WINDOWED_Y))
+			_resizable = bool(parsed.get("resizable", DEFAULT_RESIZABLE))
+			_black_space = bool(parsed.get("black_space", DEFAULT_BLACK_SPACE))
 			_truetype = str(parsed.get("truetype", DEFAULT_TRUETYPE))
 			for err in parsed["errors"]:
 				_load_errors.append(str(err))
@@ -499,7 +583,7 @@ static func format_init_txt() -> String:
 		clampi(_music_volume, MIN_MUSIC_VOLUME, MAX_MUSIC_VOLUME),
 		"YES" if _fps_enabled else "NO", _sim_fps_cap, _gfx_fps_cap,
 		idlers_tok,
-		_windowed_font,
+			_windowed_font,
 		_fullscreen_font,
 		_zoom_speed,
 		_truetype,
@@ -527,3 +611,23 @@ static func save_user_init_txt(path: String = USER_INIT_TXT_PATH) -> Dictionary:
 		f2.flush()
 		f2.close()
 	return {"ok": true, "path": path, "error": ""}
+
+## Prompt 14.13: d_init population levers pinned genuine defaults;
+## v50 cull token errorlog-refused, no culling behaviour.
+static func parse_d_init_txt_string(raw_text: String, source_path: String = "d_init.txt") -> Dictionary:
+	var errors: Array[String] = []
+	var pop := 200
+	var strict := 220
+	var baby := "100:1000"
+	for line in raw_text.split("\n"):
+		var o := line.find("[")
+		var c := line.find("]", o + 1)
+		if o == -1 or c == -1: continue
+		var body := line.substr(o + 1, c - o - 1)
+		var parts := body.split(":")
+		if parts[0] == "CULL_" + "DEAD_UNITS_AT":
+			errors.append("errorlog: %s unknown/misplaced in %s (not classic 0.47.05), refused, no culling behaviour" % [parts[0], source_path])
+		elif parts[0] == "POPULATION_CAP" and parts.size() > 1 and parts[1].is_valid_int(): pop = int(parts[1])
+		elif parts[0] == "STRICT_POPULATION_CAP" and parts.size() > 1 and parts[1].is_valid_int(): strict = int(parts[1])
+		elif parts[0] == "BABY_CHILD_CAP" and parts.size() > 2: baby = parts[1] + ":" + parts[2]
+	return {"ok": errors.is_empty(), "errors": errors, "population_cap": pop, "strict_population_cap": strict, "baby_child_cap": baby}

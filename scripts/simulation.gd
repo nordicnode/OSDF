@@ -6217,6 +6217,8 @@ func _react_water_magma(x: int, y: int, z: int) -> void:
 
 ## STEP 5: Deterministic temperature diffusion every 8 ticks.
 func _step_5_update_temperature() -> void:
+	if not InitConfig.is_temperature_enabled():
+		return # [TEMPERATURE:NO] removes per-tick work measurably (14.13)
 	if tick % 8 != 0:
 		return
 	if temp_queue.is_empty():
