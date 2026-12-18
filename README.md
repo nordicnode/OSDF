@@ -9,7 +9,7 @@
 ---
 
 OSDF is a from-scratch, open-source recreation of classic *Dwarf Fortress*
-(0.47.05) in the Godot engine — ASCII/CP437 rendering, keyboard-first,
+(0.47.05) in the Godot engine - ASCII/CP437 rendering, keyboard-first,
 fortress, legends and adventure modes, rebuilt system by system against the
 original's behaviour.
 
@@ -44,7 +44,7 @@ copies if you want the exact original look locally.
 ## Disclaimer
 
 OSDF is an unofficial fan recreation. It is not affiliated with, endorsed by,
-or connected to Bay 12 Games or Tarn Adams. *Dwarf Fortress* is their work —
+or connected to Bay 12 Games or Tarn Adams. *Dwarf Fortress* is their work -
 go play the original, it's free and it's a masterpiece:
 [bay12games.com/dwarves](https://www.bay12games.com/dwarves/)
 
