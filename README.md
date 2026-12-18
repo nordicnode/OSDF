@@ -11,8 +11,7 @@
 OSDF is a from-scratch, open-source recreation of classic *Dwarf Fortress*
 (0.47.05) in the Godot engine — ASCII/CP437 rendering, keyboard-first,
 fortress, legends and adventure modes, rebuilt system by system against the
-original's behaviour: menus, announcements, zoom and font switching, air
-rendering, tick cadence, the lot.
+original's behaviour.
 
 It is **early and unfinished**: the interface, rendering and simulation
 foundations are in and growing daily, but this is not yet a complete game.
