@@ -93,6 +93,12 @@ var _patched_atlas_tex: ImageTexture
 var _tinted_atlases: Array[Image] = []
 var _backbuffer: Image
 var _backbuffer_tex: ImageTexture
+# Zoom-perf caches: backbuffers by grid size (zoom revisits sizes), TTF string
+# widths by (font_size, text), resolved palette colours, blank-glyph table.
+var _backbuffer_cache: Dictionary = {}
+var _ttf_width_cache: Dictionary = {}
+var _palette_cache: Array[Color] = []
+var _blank_glyphs := PackedByteArray()
 
 # Isolated alternate-scheme preview strip overlay (used ONLY in staged Table 4 scheme test)
 var _preview_cells: Array[Dictionary] = []
@@ -225,11 +231,19 @@ func _window_px() -> Vector2i:
 
 
 ## dir +1 zoom in (wheel down), -1 zoom out (wheel up), 0 reset (F10).
-func apply_zoom(dir: int) -> void:
+## Returns true when zoom_steps actually changed (silent bound = no work).
+## emit_resize=false lets the caller do its single refresh itself instead of
+## paying for the grid_resized refresh AND an explicit refresh (was 2x).
+func apply_zoom(dir: int, emit_resize: bool = true) -> bool:
 	var win := _window_px()
-	zoom_steps = DisplayControls.apply_zoom_steps(win.x, win.y, base_cell_w, base_cell_h, zoom_steps, dir, InitConfig.get_zoom_speed())
+	var next_steps: int = DisplayControls.apply_zoom_steps(win.x, win.y, base_cell_w, base_cell_h, zoom_steps, dir, InitConfig.get_zoom_speed())
+	if next_steps == zoom_steps and dir != 0:
+		return false
+	zoom_steps = next_steps
 	_rebuild_grid_size()
-	grid_resized.emit()
+	if emit_resize:
+		grid_resized.emit()
+	return true
 
 
 func refresh_ttf_mode() -> void:
@@ -268,22 +282,7 @@ func _rebuild_grid_size() -> void:
 	rows = new_rows
 	var total: int = cols * rows
 
-	_glyphs = PackedInt32Array()
-	_fgs = PackedInt32Array()
-	_bgs = PackedInt32Array()
-	_flash_modes = PackedByteArray()
-	_alt_glyphs = PackedInt32Array()
-	_alt_fgs = PackedInt32Array()
-	_alt_bgs = PackedInt32Array()
-
-	_drawn_glyphs = PackedInt32Array()
-	_drawn_fgs = PackedInt32Array()
-	_drawn_bgs = PackedInt32Array()
-
-	_dirty_flags = PackedByteArray()
-	_dirty_list = PackedInt32Array()
-	_flashing_cells = PackedInt32Array()
-	_flashing_flags = PackedByteArray()
+	# Resize in place: packed arrays keep capacity across zoom steps.
 
 	_glyphs.resize(total)
 	_fgs.resize(total)
@@ -312,9 +311,18 @@ func _rebuild_grid_size() -> void:
 	flashing_cell_count = 0
 	_all_dirty = true
 
-	_backbuffer = Image.create_empty(cols * base_cell_w, rows * base_cell_h, false, Image.FORMAT_RGBA8)
+	var bb_key: int = cols * 100000 + rows
+	if _backbuffer_cache.has(bb_key):
+		var cached: Array = _backbuffer_cache[bb_key]
+		_backbuffer = cached[0]
+		_backbuffer_tex = cached[1]
+	else:
+		_backbuffer = Image.create_empty(cols * base_cell_w, rows * base_cell_h, false, Image.FORMAT_RGBA8)
+		_backbuffer_tex = ImageTexture.create_from_image(_backbuffer)
+		if _backbuffer_cache.size() >= 12:
+			_backbuffer_cache.clear()
+		_backbuffer_cache[bb_key] = [_backbuffer, _backbuffer_tex]
 	_backbuffer.fill(CP437.color(CP437.BLACK))
-	_backbuffer_tex = ImageTexture.create_from_image(_backbuffer)
 
 	clear()
 
@@ -555,10 +563,8 @@ func commit() -> int:
 	var phase: bool = flash_phase
 
 	if _all_dirty:
-		for i in range(total):
-			if _blit_cell_if_changed(i, phase):
-				redrawn += 1
-			_dirty_flags[i] = 0
+		redrawn = _blit_all_cells(phase, total)
+		_dirty_flags.fill(0)
 		_dirty_count = 0
 		_all_dirty = false
 	else:
@@ -589,6 +595,77 @@ func commit() -> int:
 		total_commits += 1
 		_backbuffer_tex.update(_backbuffer)
 		queue_redraw()
+	return redrawn
+
+
+func _ensure_blit_tables() -> void:
+	if _palette_cache.size() < 16:
+		_palette_cache.clear()
+		for c in range(16):
+			_palette_cache.append(CP437.color(c))
+	if _blank_glyphs.size() < 256:
+		_blank_glyphs.resize(256)
+		for g in range(256):
+			_blank_glyphs[g] = 1 if CP437Atlas.is_blank_byte(g) else 0
+
+
+## Full-grid blit (zoom/resize path): inlined, local refs, no per-cell call,
+## no % or / per cell, cached palette + blank table. Identical output to
+## _blit_cell_if_changed over every cell.
+func _blit_all_cells(phase: bool, total: int) -> int:
+	_ensure_blit_tables()
+	var redrawn: int = 0
+	var glyphs := _glyphs
+	var fgs := _fgs
+	var bgs := _bgs
+	var flash_modes := _flash_modes
+	var alt_glyphs := _alt_glyphs
+	var alt_fgs := _alt_fgs
+	var alt_bgs := _alt_bgs
+	var drawn_g := _drawn_glyphs
+	var drawn_f := _drawn_fgs
+	var drawn_b := _drawn_bgs
+	var palette := _palette_cache
+	var blank := _blank_glyphs
+	var tinted := _tinted_atlases
+	var atlas_img := _atlas_img
+	var bb := _backbuffer
+	var bw: int = base_cell_w
+	var bh: int = base_cell_h
+	var g_space: int = CP437.G_SPACE
+	var g_nul: int = CP437.G_NUL
+	var c_black: int = CP437.BLACK
+	var c_dgray: int = CP437.DGRAY
+	var i: int = 0
+	for ry in range(rows):
+		var dst_y: int = ry * bh
+		for rx in range(cols):
+			var eg: int = glyphs[i]
+			var efg: int = fgs[i]
+			var ebg: int = bgs[i]
+			var fm: int = flash_modes[i]
+			if phase and fm != FLASH_NONE:
+				if (fm & FLASH_GLYPH) != 0:
+					eg = alt_glyphs[i]
+				if (fm & FLASH_COLOR) != 0:
+					efg = alt_fgs[i]
+					ebg = alt_bgs[i]
+			if eg != g_space and eg != g_nul and efg == c_black and ebg == c_black:
+				efg = c_dgray
+			if drawn_g[i] != eg or drawn_f[i] != efg or drawn_b[i] != ebg:
+				drawn_g[i] = eg
+				drawn_f[i] = efg
+				drawn_b[i] = ebg
+				var dst_x: int = rx * bw
+				bb.fill_rect(Rect2i(dst_x, dst_y, bw, bh), palette[ebg & 15])
+				if eg != g_space and blank[eg & 255] == 0 and atlas_img != null and tinted.size() > efg:
+					var src_x: int = (eg % ATLAS_COLS) * bw
+					var src_y: int = (eg / ATLAS_COLS) * bh
+					bb.blit_rect_mask(tinted[efg], atlas_img, Rect2i(src_x, src_y, bw, bh), Vector2i(dst_x, dst_y))
+				redrawn += 1
+			i += 1
+			if i >= total:
+				return redrawn
 	return redrawn
 
 
@@ -855,7 +932,15 @@ func _ttf_segment_parts(text: String) -> Array:
 
 
 func _ttf_text_width_px(text: String, font_size: int) -> float:
-	return _ttf_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+	var key: String = str(font_size) + "|" + text
+	var hit: Variant = _ttf_width_cache.get(key, -1.0)
+	if float(hit) >= 0.0:
+		return float(hit)
+	var w: float = _ttf_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+	if _ttf_width_cache.size() >= 4096:
+		_ttf_width_cache.clear()
+	_ttf_width_cache[key] = w
+	return w
 
 
 func _draw_ttf_runs() -> void:

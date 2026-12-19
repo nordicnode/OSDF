@@ -48,6 +48,15 @@ const CLASSIC_INDICATORS: Array[Dictionary] = FortressLayoutTable.EDGE_INDICATOR
 var _cell_buf := PackedInt32Array()
 var _below_buf := PackedInt32Array()
 var _build_job_at: Dictionary = {}
+# Zoom-perf caches. Minimap sampled cells keyed by (render_revision, z, clip
+# size); map tile visuals per tile idx, valid for one (render_revision, tick,
+# show_flow) -- zoom refreshes within a tick hit instead of re-resolving
+# every tile. Overlays (creatures/designations/cursor/notes/build) are
+# applied after the cached sample in _render_map, never cached.
+var _minimap_caches: Dictionary = {}
+var _flora_tree_memo: Dictionary = {}
+var _tile_cache_key: Array = []
+var _tile_cache: Dictionary = {}
 
 
 func _init() -> void:
@@ -748,6 +757,22 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 	var clip_h: int = maxi(0, clip_y1 - clip_y0)
 
 	var cell: PackedInt32Array = _cell_buf
+	# Direct grid array writes: render() clear() already set _all_dirty, so
+	# per-cell set_cell dirty marking is redundant work on the hot path.
+	var grid_glyphs := grid._glyphs
+	var grid_fgs := grid._fgs
+	var grid_bgs := grid._bgs
+	var grid_flash := grid._flash_modes
+	var grid_cols: int = grid.cols
+	var tile_creatures: Dictionary = w.tile_creatures
+	var notes_by_tile: Dictionary = sim.notes_by_tile
+	var has_notes: bool = not notes_by_tile.is_empty()
+	var tile_flags := w.tile_flags
+	var world_w: int = w.width
+	var tile_key: Array = [w.render_revision, sim.tick, show_flow_amounts, sim.acceptance_scene_active, sim.varied_ground_tiles]
+	if tile_key != _tile_cache_key:
+		_tile_cache_key = tile_key
+		_tile_cache.clear()
 	for sy in range(clip_h):
 		var wy: int = cam_y + sy
 		var gy: int = clip_y0 + sy
@@ -763,7 +788,16 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 					grid.set_cell(gx, gy, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK)
 				continue
 
-			_sample_tile_glyph_into(cell, sim, wx, wy, cur_z, show_flow_amounts, true)
+			var sample_ti: int = w.idx(wx, wy, cur_z)
+			var cached_cell: Variant = _tile_cache.get(sample_ti, null)
+			if cached_cell != null:
+				cell = cached_cell
+			else:
+				_sample_tile_glyph_into(_cell_buf, sim, wx, wy, cur_z, show_flow_amounts, true)
+				cell = _cell_buf.duplicate()
+				if _tile_cache.size() >= 65536:
+					_tile_cache.clear()
+				_tile_cache[sample_ti] = cell
 			var glyph: int = cell[0]
 			var fg: int = cell[1]
 			var bg: int = cell[2]
@@ -772,9 +806,9 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			var alt_fg: int = cell[5]
 			var alt_bg: int = cell[6]
 
-			var flat_key: int = wy * w.width + wx
-			var ti: int = w.idx(wx, wy, cur_z)
-			var is_rev: bool = w.is_revealed_idx(ti)
+			var flat_key: int = wy * world_w + wx
+			var ti: int = sample_ti
+			var is_rev: bool = (tile_flags[ti] & SimWorld.FLAG_REVEALED) != 0
 
 			if is_rev:
 				# Queued build blueprint flash (dark/bright cyan pair)
@@ -850,8 +884,8 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 				# Creature occupant(s) from authoritative tile_creatures list (revealed tiles only).
 				# Multiple creatures on one tile cycle deterministically on the tick/animation phase
 				# rather than stacking or silently picking a favourite.
-				if w.tile_creatures.has(ti):
-					var cids: Array = w.tile_creatures[ti]
+				if tile_creatures.has(ti):
+					var cids: Array = tile_creatures[ti]
 					if not cids.is_empty():
 						var cycle_step: int = sim.tick / 4
 						var c_idx: int = cycle_step % cids.size()
@@ -876,8 +910,8 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 
 			# Persistent fortress note at its own z-level only (never deletes or blocks occupants).
 			# Renders over terrain/buildings/items/fluids; alternates with any creature sharing the tile.
-			if sim.notes_by_tile.has(ti):
-				var note: Dictionary = sim.notes_by_tile[ti]
+			if has_notes and notes_by_tile.has(ti):
+				var note: Dictionary = notes_by_tile[ti]
 				var ng: int = int(note["symbol"]) & 255
 				var nfg: int = CP437.clamp_slot(int(note["fg"]))
 				var nbg: int = CP437.clamp_slot(int(note["bg"]))
@@ -949,7 +983,11 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			if flash_mode != TerminalGrid.FLASH_NONE:
 				grid.set_flashing_cell(gx, gy, glyph, fg, bg, flash_mode, alt_glyph, alt_fg, alt_bg)
 			else:
-				grid.set_cell(gx, gy, glyph, fg, bg)
+				var gi: int = gy * grid_cols + gx
+				grid_glyphs[gi] = glyph & 255
+				grid_fgs[gi] = fg & 15
+				grid_bgs[gi] = bg & 15
+				grid_flash[gi] = TerminalGrid.FLASH_NONE
 
 	# Patrol route overlay when in N -> r (routes / route_edit) view
 	if mode == "notes" and str(ui.get("notes_sub", "notes")) in ["routes", "route_edit"]:
@@ -3341,14 +3379,46 @@ func _render_minimap(grid: TerminalGrid, sim: Simulation, ox: int, oy: int, mm_w
 	var wh: float = float(maxi(1, w.height))
 
 	# Single-pass whole-embark mapping: non-overlapping partition 0..clip_h-1 -> 0..world_h-1 and 0..clip_w-1 -> 0..world_w-1 ONCE (no tiling/wrap).
-	for my in range(clip_h):
-		var wy0: int = clampi(int(floor(float(my) * wh / float(clip_h))), 0, maxi(0, w.height - 1))
-		var wy1: int = clampi(maxi(wy0 + 1, int(floor(float(my + 1) * wh / float(clip_h)))), wy0 + 1, w.height)
-		for mx in range(clip_w):
-			var wx0: int = clampi(int(floor(float(mx) * ww / float(clip_w))), 0, maxi(0, w.width - 1))
-			var wx1: int = clampi(maxi(wx0 + 1, int(floor(float(mx + 1) * ww / float(clip_w)))), wx0 + 1, w.width)
-			var cell_info: Array[int] = _sample_minimap_block(sim, wx0, wy0, wx1, wy1, cur_z, 1, 1)
-			grid.set_cell(clip_x0 + mx, clip_y0 + my, cell_info[0], cell_info[1], cell_info[2])
+	# Sampled cells cached by (render_revision, z, clip size): terrain/fluid/
+	# flora changes bump render_revision via mark_dirty_render, so a zoom or
+	# camera move replays the cache; only the X marker below is live.
+	var mm_key: String = "%d|%d|%d|%d|%d|%d" % [w.render_revision, cur_z, clip_w, clip_h, w.width, w.height]
+	var mm_cached: Variant = _minimap_caches.get(mm_key, null)
+	if mm_cached != null and (mm_cached as PackedInt32Array).size() == clip_w * clip_h * 3:
+		var cache_arr: PackedInt32Array = mm_cached
+		var gg := grid._glyphs
+		var gf := grid._fgs
+		var gb := grid._bgs
+		var gfl := grid._flash_modes
+		var ci: int = 0
+		for my in range(clip_h):
+			var gi2: int = (clip_y0 + my) * grid.cols + clip_x0
+			for mx in range(clip_w):
+				gg[gi2] = cache_arr[ci]
+				gf[gi2] = cache_arr[ci + 1]
+				gb[gi2] = cache_arr[ci + 2]
+				gfl[gi2] = TerminalGrid.FLASH_NONE
+				gi2 += 1
+				ci += 3
+	else:
+		var _minimap_cache := PackedInt32Array()
+		_minimap_cache.resize(clip_w * clip_h * 3)
+		if _minimap_caches.size() >= 24:
+			_minimap_caches.clear()
+		_minimap_caches[mm_key] = _minimap_cache
+		var ci2: int = 0
+		for my in range(clip_h):
+			var wy0: int = clampi(int(floor(float(my) * wh / float(clip_h))), 0, maxi(0, w.height - 1))
+			var wy1: int = clampi(maxi(wy0 + 1, int(floor(float(my + 1) * wh / float(clip_h)))), wy0 + 1, w.height)
+			for mx in range(clip_w):
+				var wx0: int = clampi(int(floor(float(mx) * ww / float(clip_w))), 0, maxi(0, w.width - 1))
+				var wx1: int = clampi(maxi(wx0 + 1, int(floor(float(mx + 1) * ww / float(clip_w)))), wx0 + 1, w.width)
+				var cell_info: Array[int] = _sample_minimap_block(sim, wx0, wy0, wx1, wy1, cur_z, 1, 1)
+				_minimap_cache[ci2] = cell_info[0]
+				_minimap_cache[ci2 + 1] = cell_info[1]
+				_minimap_cache[ci2 + 2] = cell_info[2]
+				ci2 += 3
+				grid.set_cell(clip_x0 + mx, clip_y0 + my, cell_info[0], cell_info[1], cell_info[2])
 
 	# Classic DF 0.47.05 minimap: single whole-embark view clipped strictly to minimap_pane_rect
 	# with ONLY the yellow 'X' camera-center marker (no yellow rectangle box splitting the pane vertically).
@@ -3365,6 +3435,15 @@ func _render_minimap(grid: TerminalGrid, sim: Simulation, ox: int, oy: int, mm_w
 
 ## Samples live SimWorld tile block for a single minimap cell; returns [glyph, fg, bg].
 ## Unrevealed underground blocks return pure black with zero terrain leakage.
+func _is_flora_tree(flora_id: int) -> bool:
+	var hit: Variant = _flora_tree_memo.get(flora_id, null)
+	if hit != null:
+		return bool(hit)
+	var v: bool = GlyphTable.is_flora_tree(flora_id)
+	_flora_tree_memo[flora_id] = v
+	return v
+
+
 func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: int, z: int, step_x: int, step_y: int) -> Array[int]:
 	var w: SimWorld = sim.world
 	var any_revealed: bool = false
@@ -3389,70 +3468,81 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 	var air_canopy_n: int = 0
 	var wall_mat: int = SimWorld.M_GRANITE
 
+	var ww2: int = w.width
+	var z_off: int = z * w.height * ww2
+	var tile_flags := w.tile_flags
+	var fluid_type := w.fluid_type
+	var fluid_depth := w.fluid_depth
+	var shape_arr := w.shape
+	var material_arr := w.material
+	var flora_arr := w.flora
+	var tile_buildings := w.tile_buildings
+	var tile_contaminants := w.tile_contaminants
 	var sy: int = wy0
 	while sy < wy1:
 		var sx: int = wx0
+		var row_off: int = z_off + sy * ww2
 		while sx < wx1:
-			var i: int = w.idx(sx, sy, z)
-			if w.is_revealed_idx(i):
+			var i: int = row_off + sx
+			if (tile_flags[i] & SimWorld.FLAG_REVEALED) != 0:
 				any_revealed = true
-				var ft: int = w.fluid_type[i]
-				var fd: int = w.fluid_depth[i]
-				var sh: int = w.shape[i]
+				var ft: int = fluid_type[i]
+				var fd: int = fluid_depth[i]
+				var sh: int = shape_arr[i]
 				if ft == SimWorld.F_MAGMA and fd > 0:
 					magma_n += 1
 				elif ft == SimWorld.F_WATER and fd > 0:
 					water_n += 1
 				elif ft == SimWorld.F_BROOK and fd > 0:
 					brook_n += 1
-				elif w.tile_buildings.has(i):
+				elif tile_buildings.has(i):
 					bld_n += 1
 				elif sh == SimWorld.SHAPE_WALL or sh == SimWorld.SHAPE_FORTIFICATION:
 					wall_n += 1
-					wall_mat = w.material[i]
+					wall_mat = material_arr[i]
 				elif sh == SimWorld.SHAPE_RAMP:
 					ramp_n += 1
 				elif sh == SimWorld.SHAPE_OPEN_SPACE:
 					if z >= w.surface_z + 2:
 						open_air_deep_n += 1
 						if z <= w.surface_z + 5:
-							var sfl: int = w.flora[w.idx(sx, sy, w.surface_z)]
-							if sfl != SimWorld.FLORA_NONE and GlyphTable.is_flora_tree(sfl):
+							var sfl: int = flora_arr[(w.surface_z * w.height + sy) * ww2 + sx]
+							if sfl != SimWorld.FLORA_NONE and _is_flora_tree(sfl):
 								air_canopy_n += 1
 					elif z > 0:
-						var bi: int = w.idx(sx, sy, z - 1)
-						if w.is_revealed_idx(bi):
-							var b_ft: int = w.fluid_type[bi]
-							var b_fd: int = w.fluid_depth[bi]
-							var b_sh: int = w.shape[bi]
-							if b_sh == SimWorld.SHAPE_OPEN_SPACE and (b_ft == SimWorld.F_NONE or b_fd <= 0) and not w.tile_buildings.has(bi):
+						var bi: int = i - w.height * ww2
+						if (tile_flags[bi] & SimWorld.FLAG_REVEALED) != 0:
+							var b_ft: int = fluid_type[bi]
+							var b_fd: int = fluid_depth[bi]
+							var b_sh: int = shape_arr[bi]
+							if b_sh == SimWorld.SHAPE_OPEN_SPACE and (b_ft == SimWorld.F_NONE or b_fd <= 0) and not tile_buildings.has(bi):
 								open_air_deep_n += 1
 							elif (b_ft == SimWorld.F_WATER or b_ft == SimWorld.F_BROOK) and b_fd > 0:
 								open_below_1_water += 1
-							elif b_sh == SimWorld.SHAPE_FLOOR and w.flora[bi] != SimWorld.FLORA_NONE and GlyphTable.is_flora_tree(w.flora[bi]):
+							elif b_sh == SimWorld.SHAPE_FLOOR and flora_arr[bi] != SimWorld.FLORA_NONE and _is_flora_tree(flora_arr[bi]):
 								open_below_1_tree += 1
 							else:
 								open_below_1_solid += 1
 				else:
-					var fl: int = w.flora[i]
-					if fl != SimWorld.FLORA_NONE and GlyphTable.is_flora_tree(fl):
+					var fl: int = flora_arr[i]
+					if fl != SimWorld.FLORA_NONE and _is_flora_tree(fl):
 						tree_n += 1
 					elif fl != SimWorld.FLORA_NONE:
 						shrub_n += 1
 						grass_n += 1
-					elif w.tile_contaminants.has(i):
-						var c_arr: Array = w.tile_contaminants[i]
+					elif tile_contaminants.has(i):
+						var c_arr: Array = tile_contaminants[i]
 						if not c_arr.is_empty() and str(c_arr[c_arr.size() - 1].get("type", "")) == "snow":
 							snow_n += 1
 						else:
 							soil_n += 1
-					elif w.material[i] == SimWorld.M_GRASS:
+					elif material_arr[i] == SimWorld.M_GRASS:
 						grass_n += 1
-					elif w.material[i] == SimWorld.M_YELLOW_SAND or w.material[i] == SimWorld.M_RED_SAND or w.material[i] == SimWorld.M_WHITE_SAND:
+					elif material_arr[i] == SimWorld.M_YELLOW_SAND or material_arr[i] == SimWorld.M_RED_SAND or material_arr[i] == SimWorld.M_WHITE_SAND:
 						sand_n += 1
-					elif w.material[i] == SimWorld.M_CAVE_MOSS:
+					elif material_arr[i] == SimWorld.M_CAVE_MOSS:
 						moss_n += 1
-					elif w.material[i] == SimWorld.M_SOIL or w.material[i] == SimWorld.M_CLAY:
+					elif material_arr[i] == SimWorld.M_SOIL or material_arr[i] == SimWorld.M_CLAY:
 						soil_n += 1
 					else:
 						stone_floor_n += 1

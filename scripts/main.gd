@@ -625,10 +625,17 @@ func _sync_screen_zoom() -> void:
 func _apply_display_zoom(dir: int) -> void:
 	if terminal == null or app_screen == "intro":
 		return
-	terminal.apply_zoom(dir)
+	# emit_resize=false: grid_resized would refresh once here and the explicit
+	# _refresh_screen below refreshed again -- every wheel notch paid for two
+	# full fortress rebuilds. One refresh, and none at the silent bound.
+	if not terminal.apply_zoom(dir, false):
+		return
 	ui_state["zoom_steps"] = terminal.zoom_steps
 	if app_screen == "fortress" and sim != null:
 		_recompute_layout_from_scratch()
+		if sim.camera.is_following():
+			_update_follow_camera()
+		_sync_ui_from_camera()
 	_refresh_screen()
 
 
