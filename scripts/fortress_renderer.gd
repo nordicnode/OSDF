@@ -1193,7 +1193,7 @@ func _sample_tile_glyph(sim: Simulation, x: int, y: int, z: int, _is_look_mode: 
 ## (leaf peak +3, branchier +2, thinning +4), black tops at +5.
 func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var w: SimWorld = sim.world
-	var radius: int = 2
+	var radius: int = 3
 	var best: Array = []
 	var best_d: int = 99
 	var lvl: int = 0
@@ -1230,11 +1230,20 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		return []
 	# Holes so canopy is not a solid block; leaf peak at +3 (fewest holes),
 	# branchier at +2, thinning at +4 -- gradual transition, not a switch.
+	# Genuine canopy spread is radius ~3 at +2/+3 (branch/leaf blobs in
+	# refs 04-06 span 7+ cells), shrinking to radius 2 at +4 and black
+	# tops at +5. Radius 2 at +2 left the sky mostly stipple in one step
+	# (user report 2026-12-19, second pass): blue must arrive as canopy
+	# coverage shrinks level by level.
+	if lvl == 4 and best_d > 2:
+		return []
 	var hole_mod: int = 6 if lvl == 3 else (4 if lvl == 2 else 3)
-	if best_d == radius and (h % 2) == 0:
+	if best_d == 3 and (h % 2) == 0:
 		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK] if (h % 4) == 0 else []
 	if best_d > 0 and (h % hole_mod) == 0:
-		return []
+		# Canopy gaps are black, not stipple: genuine +2 canopy blobs
+		# have black interiors, stipple only outside the canopy.
+		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
 	var fdata: Dictionary = GlyphTable.get_flora(int(best[0]))
 	var fg: int = CP437.clamp_slot(int(fdata.get("fg", CP437.GREEN)))
 	if best_d == 0:
@@ -1338,6 +1347,11 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 						var unrev_noise2: Vector2i = VisibilityRules.sample_unrevealed_noise(x, y, z - 2, w.world_seed)
 						_write_cell(out, unrev_noise2.x, unrev_noise2.y, CP437.BLACK, TerminalGrid.FLASH_NONE, unrev_noise2.x, unrev_noise2.y, CP437.BLACK)
 						return
+				if z > w.surface_z:
+					var canopy: Array = _air_canopy(sim, x, y, z)
+					if not canopy.is_empty():
+						_write_cell(out, int(canopy[0]), int(canopy[1]), int(canopy[2]), TerminalGrid.FLASH_NONE, int(canopy[0]), int(canopy[1]), int(canopy[2]))
+						return
 				_write_cell(out, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK, TerminalGrid.FLASH_NONE, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK)
 				return
 
@@ -1419,33 +1433,38 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 				_write_cell(out, sg, sfg_b, CP437.BLACK, TerminalGrid.FLASH_NONE, sg, sfg_b, CP437.BLACK)
 				return
 
-			# 2h) Olive tree canopy branches at +1 above surface around adjacent surface trunks (03-air-plus1-z149.png)
-			if not sim.acceptance_scene_active and z == w.surface_z + 1 and below_sh == SimWorld.SHAPE_FLOOR:
-				var adj_tree: bool = false
-				var adj_h: bool = false
-				var adj_v: bool = false
-				if x > 0 and VisibilityRules.is_tree_flora_below(w.flora[w.idx(x - 1, y, bz)]):
-					adj_tree = true
-					adj_h = true
-				if x + 1 < w.width and VisibilityRules.is_tree_flora_below(w.flora[w.idx(x + 1, y, bz)]):
-					adj_tree = true
-					adj_h = true
-				if y > 0 and VisibilityRules.is_tree_flora_below(w.flora[w.idx(x, y - 1, bz)]):
-					adj_tree = true
-					adj_v = true
-				if y + 1 < w.height and VisibilityRules.is_tree_flora_below(w.flora[w.idx(x, y + 1, bz)]):
-					adj_tree = true
-					adj_v = true
-				if adj_tree:
+			# 2h) Olive tree branches one level above ground, spread radius
+			# ~3 from the trunk (genuine +1 branch networks, refs 03-04):
+			# adjacency-only branches made +1 read as bare dots, so +2
+			# stipple arrived in one jump (user report 2026-12-19).
+			if not sim.acceptance_scene_active and below_sh == SimWorld.SHAPE_FLOOR:
+				var branch_d: int = 99
+				var branch_h: bool = false
+				for bdy in range(-3, 4):
+					for bdx in range(-3, 4):
+						var tx2: int = x + bdx
+						var ty2: int = y + bdy
+						if tx2 < 0 or ty2 < 0 or tx2 >= w.width or ty2 >= w.height:
+							continue
+						if VisibilityRules.is_tree_flora_below(w.flora[w.idx(tx2, ty2, bz)]):
+							var bd: int = maxi(absi(bdx), absi(bdy))
+							if bd < branch_d:
+								branch_d = bd
+								branch_h = absi(bdx) >= absi(bdy)
+				if branch_d <= 3:
 					var ch: int = _tile_hash(x, y, z + 19)
-					var cg: int = CP437.G_O_UPPER
-					if (ch % 3) == 0:
-						cg = CP437.G_BOX_H if adj_h else (CP437.G_BOX_V if adj_v else CP437.G_O_UPPER)
-					elif (ch % 5) == 0:
-						cg = CP437.G_SPADE
-					var cfg_canopy: int = CP437.BROWN if (ch % 7) != 0 else CP437.GREEN
-					_write_cell(out, cg, cfg_canopy, CP437.BLACK, TerminalGrid.FLASH_NONE, cg, cfg_canopy, CP437.BLACK)
-					return
+					# Density thins with distance: trunk-adjacent half,
+					# radius 2 quarter, radius 3 eighth (genuine +1 olive
+					# branch share is single-digit percent of map cells).
+					if (ch % (2 if branch_d <= 1 else (4 if branch_d == 2 else 8))) == 0:
+						var cg: int = CP437.G_O_UPPER
+						if (ch % 3) == 0:
+							cg = CP437.G_BOX_H if branch_h else CP437.G_BOX_V
+						elif (ch % 5) == 0:
+							cg = CP437.G_SPADE
+						var cfg_canopy: int = CP437.BROWN if (ch % 7) != 0 else CP437.GREEN
+						_write_cell(out, cg, cfg_canopy, CP437.BLACK, TerminalGrid.FLASH_NONE, cg, cfg_canopy, CP437.BLACK)
+						return
 
 			# 2i) Terrain / Wall 1 level below: walls keep wall glyph, ground floors show as normal-colour dots (·) on BLACK
 			_sample_tile_glyph_into(_below_buf, sim, x, y, bz, show_flow_amounts, false)
@@ -3507,6 +3526,24 @@ func _is_flora_tree(flora_id: int) -> bool:
 	return v
 
 
+## Minimap air canopy: genuine minimap keeps canopy glyphs at +1..+4
+## because real canopy spreads radius ~3 from each trunk; a point sample
+## of the trunk tile alone made the minimap jump straight to stipple.
+func _minimap_canopy_near(w: SimWorld, x: int, y: int, z: int) -> bool:
+	for base_z in range(maxi(0, z - 5), z):
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var tx: int = x + dx
+				var ty: int = y + dy
+				if tx < 0 or ty < 0 or tx >= w.width or ty >= w.height:
+					continue
+				var fl: int = w.flora[w.idx(tx, ty, base_z)]
+				if fl != SimWorld.FLORA_NONE and _is_flora_tree(fl):
+					return true
+	return false
+
+
+
 func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: int, z: int, step_x: int, step_y: int) -> Array[int]:
 	var w: SimWorld = sim.world
 	var any_revealed: bool = false
@@ -3568,10 +3605,8 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 				elif sh == SimWorld.SHAPE_OPEN_SPACE:
 					if z >= w.surface_z + 2:
 						open_air_deep_n += 1
-						if z <= w.surface_z + 5:
-							var sfl: int = flora_arr[(w.surface_z * w.height + sy) * ww2 + sx]
-							if sfl != SimWorld.FLORA_NONE and _is_flora_tree(sfl):
-								air_canopy_n += 1
+						if z <= w.surface_z + 5 and _minimap_canopy_near(w, sx, sy, z):
+							air_canopy_n += 1
 					elif z > 0:
 						var bi: int = i - w.height * ww2
 						if (tile_flags[bi] & SimWorld.FLAG_REVEALED) != 0:
@@ -3582,7 +3617,7 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 								open_air_deep_n += 1
 							elif (b_ft == SimWorld.F_WATER or b_ft == SimWorld.F_BROOK) and b_fd > 0:
 								open_below_1_water += 1
-							elif b_sh == SimWorld.SHAPE_FLOOR and flora_arr[bi] != SimWorld.FLORA_NONE and _is_flora_tree(flora_arr[bi]):
+							elif b_sh == SimWorld.SHAPE_FLOOR and _minimap_canopy_near(w, sx, sy, z):
 								open_below_1_tree += 1
 							else:
 								open_below_1_solid += 1
