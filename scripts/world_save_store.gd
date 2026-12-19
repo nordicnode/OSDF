@@ -24,6 +24,8 @@ const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd")
 # Prompt 20.2 owner, cited: slots/naming/collision contract.
 const SlotsOwner = preload("res://scripts/autosave_slots_naming.gd")
+# Prompt 20.3 owner, cited: save folder anatomy/staging.
+const AnatomyOwner = preload("res://scripts/save_folder_anatomy.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -90,6 +92,33 @@ func _ensure_save_root() -> void:
 		DirAccess.make_dir_recursive_absolute(_root())
 
 
+## Prompt 20.3: write classic anatomy into a folder:
+## world.sav (encoded record) + derived .dat slices +
+## raw/readme.txt snapshot manifest.
+func _write_anatomy(folder_path: String, copy_rec: Dictionary,
+		encoded: PackedByteArray) -> bool:
+	if not DirAccess.dir_exists_absolute(folder_path):
+		if DirAccess.make_dir_recursive_absolute(folder_path) != OK:
+			return false
+	var wf := FileAccess.open(folder_path + "/"
+		+ AnatomyOwner.WORLD_FILE_FORTRESS, FileAccess.WRITE)
+	if wf == null:
+		return false
+	wf.store_buffer(encoded)
+	wf.close()
+	for name in AnatomyOwner.derived_files(copy_rec):
+		var path: String = folder_path + "/" + str(name)
+		var parent := path.get_base_dir()
+		if not DirAccess.dir_exists_absolute(parent):
+			DirAccess.make_dir_recursive_absolute(parent)
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			return false
+		f.store_string(str(AnatomyOwner.derived_files(copy_rec)[name]))
+		f.close()
+	return true
+
+
 func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 	# Prompt 20.1: COMPRESSED_SAVES form chosen at write time;
 	# load detects the form in front of it either way.
@@ -103,6 +132,13 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 			"error": str(fm.get("error", "Save failed: disk full."))}
 
 	_ensure_save_root()
+	# Prompt 20.3 staging: data/save/current/ first, then
+	# copy out; a torn staging write never touches the
+	# previous good save. Staging is never listed.
+	var staging_path: String = "%s/%s" % [_root(), AnatomyOwner.STAGING_NAME]
+	if not _write_anatomy(staging_path, copy_rec, encoded):
+		return {"ok": false, "path": staging_path,
+			"error": "Save failed: could not write staging folder %s; previous save preserved." % staging_path}
 	var folder_path: String = "%s/%s" % [_root(), folder]
 	if not DirAccess.dir_exists_absolute(folder_path):
 		var mk_err: int = DirAccess.make_dir_recursive_absolute(folder_path)
@@ -134,6 +170,8 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 		DirAccess.remove_absolute(tmp_path)
 		return {"ok": false, "path": file_path, "error": "Save failed: could not commit %s (error %d); previous save preserved." % [file_path, ren_err]}
 
+	# Copy-out: classic anatomy beside world.json.
+	_write_anatomy(folder_path, copy_rec, encoded)
 	return {"ok": true, "path": file_path, "error": ""}
 
 
@@ -158,6 +196,8 @@ func list_world_folders() -> Array[String]:
 	var folders: Array[String] = []
 	for k in names_map.keys():
 		var fname: String = str(k)
+		if not AnatomyOwner.is_listable_folder(fname):
+			continue
 		if fname.begins_with("fixture_") or fname.begins_with("fixtures"):
 			continue
 		if _mem_worlds.has(fname) and _mem_worlds[fname] is Dictionary and bool((_mem_worlds[fname] as Dictionary).get("fixture_forced", false)):
@@ -335,6 +375,12 @@ func load_world_fresh(folder: String) -> Dictionary:
 	if FileAccess.file_exists(base + "/" + WORLD_FILE + ".tmp"):
 		DirAccess.remove_absolute(base + "/" + WORLD_FILE + ".tmp")
 	var rec := _read_record_file(base + "/" + WORLD_FILE, folder)
+	if rec.is_empty() and not FileAccess.file_exists(base + "/" + WORLD_FILE):
+		# Anatomy-only folder (copy/rename): world.sav is
+		# the record. A torn world.json is corruption and
+		# is never silently rescued by the mirror.
+		rec = _read_record_file(base + "/"
+			+ AnatomyOwner.WORLD_FILE_FORTRESS, folder)
 	if not rec.is_empty():
 		_mem_worlds[folder] = rec.duplicate(true)
 		return rec
