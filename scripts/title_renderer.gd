@@ -152,6 +152,22 @@ static func _put_rich_centered(grid: TerminalGrid, y: int, segments: Array, bg: 
 		x += txt.length()
 
 
+## Audit #5: genuine subtitle randomises per launch. 24 launches of
+## expendable 0.47.05 sampled: first word Avarice/Cupidity/Gluttony/
+## Greed/Jealousy, second Diligence/Dynamism/Enterprise/Exertion/
+## Industry/Labor/Mettle/Resourcefulness/Toil. Pool completeness
+## PARTIAL (sampled, not transcribed); form exact.
+const SUBTITLE_FIRST: Array[String] = ["Avarice", "Cupidity", "Gluttony", "Greed", "Jealousy"]
+const SUBTITLE_SECOND: Array[String] = ["Diligence", "Dynamism", "Enterprise", "Exertion", "Industry", "Labor", "Mettle", "Resourcefulness", "Toil"]
+static var _subtitle_cache: String = ""
+static func _subtitle() -> String:
+	if _subtitle_cache.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		_subtitle_cache = "Histories of %s and %s" % [SUBTITLE_FIRST[rng.randi_range(0, SUBTITLE_FIRST.size() - 1)], SUBTITLE_SECOND[rng.randi_range(0, SUBTITLE_SECOND.size() - 1)]]
+	return _subtitle_cache
+
+
 static func render_title(grid: TerminalGrid, entries: Array[Dictionary], sel_idx: int, status_msg: String, status_fg: int) -> void:
 	# Exact Classic DF 0.47.05 Title Screen (Reference 02-title.png)
 	grid.clear(CP437.BLACK)
@@ -171,7 +187,7 @@ static func render_title(grid: TerminalGrid, entries: Array[Dictionary], sel_idx
 	# Exact classic 0.47.05 centred title lines
 	_put_centered(grid, top_y, "Slaves to Armok:  God of Blood", CP437.LRED)
 	_put_centered(grid, top_y + 1, "Chapter II: Dwarf Fortress", CP437.WHITE)
-	_put_centered(grid, top_y + 3, "Histories of Jealousy and Toil", CP437.LGRAY)
+	_put_centered(grid, top_y + 3, _subtitle(), CP437.LGRAY)
 
 	# Centred single-spaced menu entries:
 	# Selected entry is bright WHITE (or LGRAY if unavailable), unselected entries are DGRAY

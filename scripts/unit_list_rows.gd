@@ -52,7 +52,10 @@ static func status(c: Dictionary, tab: int) -> String:
 	if bool(c.get("melancholy", false)): return "Melancholy"
 	if bool(c.get("catatonic", false)): return "Catatonic"
 	var state := str(c.get("state", ""))
-	return "No Job" if state.is_empty() or state == "Idle" else state
+	if state.is_empty() or state == "Idle":
+		# Audit #5 / audit3 fresh genuine: idle child plays, not No Job.
+		return "Play Make Believe" if bool(c.get("child", false)) else "No Job"
+	return state
 
 ## Status colour names; renderer maps to CP437. Captured exact:
 ## No Job yellow, Tame blue, Undead grey, Deceased magenta,
@@ -64,7 +67,9 @@ static func status_colour(c: Dictionary, tab: int) -> String:
 		"Berserk": return "red"
 		"Melancholy", "Catatonic": return "blue"
 		"Tame": return "blue"
-		_: return "yellow"
+		"No Job": return "yellow"
+		# Audit #5 genuine units: Sleep/working status cyan, No Job yellow.
+		_: return "cyan"
 
 ## Left row text from base name + profession/species label.
 ## Pets captured: stray form carries (Tame) suffix, named form
@@ -94,6 +99,9 @@ static func validate() -> Array[String]:
 	var errs: Array[String] = []
 	if FOOTER.size() != 9: errs.append("footer")
 	if status({}, 0) != "No Job": errs.append("no job")
+	if status({"child": true}, 0) != "Play Make Believe": errs.append("child play")
+	if status_colour({}, 0) != "yellow": errs.append("no job colour")
+	if status_colour({"state": "Sleep"}, 0) != "cyan": errs.append("sleep colour")
 	if status({"deceased": true}, 3) != "Deceased": errs.append("deceased")
 	if status({"missing": true}, 3) != "Missing": errs.append("missing")
 	if status({}, 1) != "Tame": errs.append("tame")

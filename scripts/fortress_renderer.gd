@@ -1244,9 +1244,11 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	# coverage shrinks level by level.
 	if lvl == 4 and best_d > 2:
 		return []
-	var hole_mod: int = 6 if lvl == 3 else (4 if lvl == 2 else 3)
-	if best_d == 3 and (h % 2) == 0:
-		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK] if (h % 4) == 0 else []
+	var hole_mod: int = 6 if lvl == 3 else (6 if lvl == 2 else 5) # audit5: denser canopy glyphs, fewer black holes
+	if best_d == 3 and (h % 4) == 0:
+		# audit5: trunk density cut toward genuine; canopy edge kept
+		# fuller so air stipple transition stays gradual.
+		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
 	if best_d > 0 and (h % hole_mod) == 0:
 		# Canopy gaps are black, not stipple: genuine +2 canopy blobs
 		# have black interiors, stipple only outside the canopy.
@@ -3840,7 +3842,16 @@ func describe_tile_for_look(sim: Simulation, x: int, y: int, z: int, show_flow_a
 			headline = "Smooth %s Floor" % mat_name
 		elif mat_cat == GlyphTable.CAT_SAND:
 			headline = "%s Floor" % mat_name
-		elif mat_id == SimWorld.M_GRASS or mat_id == SimWorld.M_SOIL or mat_id == SimWorld.M_CLAY:
+		elif mat_id == SimWorld.M_GRASS:
+			# Audit #5: genuine look names the grass species with density
+			# prefix ("Dense meadow-grass", ref25), never bare "Grass".
+			# Species pool from genuine plant_grasses names; per-tile
+			# assignment/density interim PARTIAL.
+			var gh: int = BiomeTable.ground_hash(x, y, z, w.world_seed)
+			var gspecies: Array[String] = ["meadow-grass", "hair grass", "bentgrass", "ryegrass", "fescue grass", "knotgrass", "velvet grass", "downy grass"]
+			var gname: String = gspecies[gh % gspecies.size()]
+			headline = ("Dense " + gname) if (gh % 3) == 0 else gname.capitalize()
+		elif mat_id == SimWorld.M_SOIL or mat_id == SimWorld.M_CLAY:
 			headline = mat_name
 		else:
 			headline = "Rough %s Floor" % mat_name
@@ -4344,7 +4355,7 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 			grid.put_text(content_x, y, display_left, row_fg, row_bg, maxi(1, job_x - content_x - 1))
 			if job_x < right_lim:
 				# Ref 53: No Job yellow (black on highlight bar).
-				var scol: int = {"yellow": CP437.YELLOW, "blue": CP437.BLUE, "red": CP437.LRED, "grey": CP437.LGRAY, "magenta": CP437.LMAGENTA}.get(UnitListRowsOwner.status_colour(c, active_tab), CP437.YELLOW)
+				var scol: int = {"yellow": CP437.YELLOW, "blue": CP437.BLUE, "red": CP437.LRED, "grey": CP437.LGRAY, "magenta": CP437.LMAGENTA, "cyan": CP437.LCYAN}.get(UnitListRowsOwner.status_colour(c, active_tab), CP437.YELLOW)
 				grid.put_text(job_x, y, job_str, CP437.BLACK if is_sel else scol, row_bg, maxi(0, right_lim - job_x))
 			y += 1
 
@@ -4862,8 +4873,8 @@ func _render_jobs_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -
 			"is_job": false,
 			"has_worker": true,
 			"has_bld": false,
-			"col1": "No Job",
-			"col1_fg": CP437.DGRAY,
+			"col1": "Play Make Believe" if bool(c.get("child", false)) else "No Job",
+			"col1_fg": CP437.LCYAN if bool(c.get("child", false)) else CP437.DGRAY,
 			"col2": "%s, %s" % [CreatureTable.format_creature_name(c), prof2],
 			"col2_fg": CP437.YELLOW,
 			"col3": "",

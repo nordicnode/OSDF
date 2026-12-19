@@ -1584,9 +1584,9 @@ func generate(rng: SeededRng) -> Dictionary:
 					if vh < 32 and not is_border:
 						add_contaminant(x, y, surface_z, "mud", 1 + (vh % 2), CP437.BROWN)
 				elif gprof == "forest":
-					material[i_surf] = M_GRASS if vh < 86 else M_SOIL
+					material[i_surf] = M_GRASS if vh < 95 else M_SOIL # audit5: bare-soil speckle 14% -> 5%
 				else:
-					material[i_surf] = M_GRASS if vh < 82 else M_SOIL
+					material[i_surf] = M_GRASS if vh < 96 else M_SOIL # audit5: bare-soil speckle 18% -> 4% (olive census)
 
 				# Snow coverage in cold biomes (tundra / glacier) via smooth drift noise
 				var snow_pct: int = int(bdef.get("snow_pct", 0))
