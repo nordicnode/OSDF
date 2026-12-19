@@ -886,6 +886,10 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 					if not cids.is_empty():
 						var cycle_step: int = sim.tick / 4
 						var c_idx: int = cycle_step % cids.size()
+						# 16.2: selected creature shown, not stack cycle.
+						var sel_id_r: int = int(ui.get("view_unit_selected_id", -1)) if str(ui.get("mode", "")) == "view_units" else -1
+						if sel_id_r >= 0 and cids.has(sel_id_r):
+							c_idx = cids.find(sel_id_r)
 						var c: Dictionary = sim.get_creature_by_id(int(cids[c_idx]))
 						if not c.is_empty():
 							var cvis: Dictionary = CreatureTable.resolve_creature_visual(c)
@@ -904,6 +908,13 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 									alt_glyph = int(nvis["glyph"])
 									alt_fg = int(nvis["fg"])
 									alt_bg = int(nvis["bg"])
+							# 16.2 flashing marker: same glyph, fg/bg swapped
+							# on the 100-graphical-tick interim cycle.
+							if sel_id_r >= 0 and int(c.get("id", -2)) == sel_id_r:
+								flash_mode = TerminalGrid.FLASH_COLOR
+								alt_glyph = glyph
+								alt_fg = bg
+								alt_bg = fg
 
 			# Persistent fortress note at its own z-level only (never deletes or blocks occupants).
 			# Renders over terrain/buildings/items/fluids; alternates with any creature sharing the tile.
@@ -955,7 +966,7 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 				bg = CP437.BLACK
 				flash_mode = TerminalGrid.FLASH_NONE
 			# Cursor highlight (flashing classic yellow X)
-			elif cursor_active and wx == cursor_x and wy == cursor_y:
+			elif cursor_active and wx == cursor_x and wy == cursor_y and not (str(ui.get("mode", "")) == "view_units" and int(ui.get("view_unit_selected_id", -1)) >= 0 and tile_creatures.has(ti) and (tile_creatures[ti] as Array).has(int(ui.get("view_unit_selected_id", -1)))):
 				flash_mode = TerminalGrid.FLASH_BOTH
 				fg = CP437.BLACK
 				bg = CP437.YELLOW
@@ -2782,7 +2793,10 @@ func _render_view_units_panel(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 		cids = sim.world.get_creatures_at(cx, cy, cur_z)
 
 	var c: Dictionary = {}
-	if not cids.is_empty():
+	var sel_id_p: int = int(ui.get("view_unit_selected_id", -1))
+	if sel_id_p >= 0:
+		c = sim.get_creature_by_id(sel_id_p) # 16.2 selected, not stack order
+	if c.is_empty() and not cids.is_empty():
 		var u_idx: int = clampi(int(ui.get("view_unit_cursor_idx", 0)), 0, cids.size() - 1)
 		c = sim.get_creature_by_id(int(cids[u_idx]))
 

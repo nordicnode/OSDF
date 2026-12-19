@@ -406,9 +406,9 @@ func _update_follow_camera() -> void:
 
 
 func _compute_flash_phase() -> bool:
-	if sim == null:
-		return false
-	return ((sim.tick / FLASH_TICKS_PER_PHASE) % 2) == 1
+	# Prompt 16.2 interim VRF-16.2-flash-marker-timing: graphical
+	# ticks (rendered frames, incl. paused), 50 normal / 50 swapped.
+	return (int(ui_state.get("graphical_tick", 0)) / 50) % 2 == 1
 
 
 func _is_options_flow_open() -> bool:
@@ -482,6 +482,7 @@ func _process(delta: float) -> void:
 			_refresh_screen()
 		return
 
+	ui_state["graphical_tick"] = int(ui_state.get("graphical_tick", 0)) + 1
 	# Fixed-timestep simulation loop, completely independent of frame rate.
 	# Classic rule: Opening Options (or any Options subscreen), Announcements/Reports, or an active modal popup
 	# freezes simulation time cleanly without altering the player's saved pause state.
@@ -2870,6 +2871,7 @@ func _queue_live_tile_edit(edit_type: String) -> void:
 
 
 func _change_z(delta_z: int) -> void:
+	ui_state["view_anchor_valid"] = false # 16.2: z move resets tie cycle
 	var prev_z: int = sim.camera.z
 	var changed: bool = sim.camera.change_z(delta_z, sim.world)
 	if changed:
@@ -2882,6 +2884,7 @@ func _change_z(delta_z: int) -> void:
 
 
 func _move_view_or_cursor(dx: int, dy: int) -> void:
+	ui_state["view_anchor_valid"] = false # 16.2: cursor move resets tie cycle
 	sim.camera.clear_follow()
 	if bool(ui_state["cursor_active"]):
 		ui_state["cursor_x"] = clampi(int(ui_state["cursor_x"]) + dx, 0, sim.world.width - 1)
@@ -3242,17 +3245,26 @@ func _run_menu_action(action_id: String) -> void:
 		"building_remove_at_cursor":
 			_building_remove_at_cursor()
 		"push_view_units":
+			# 16.2: nearest creature, no exact-tile placement; entering
+			# resets tie cycle to first (lowest id) tied creature.
 			ui_state["view_unit_tab"] = "g"
 			var vcx0: int = int(ui_state["cursor_x"])
 			var vcy0: int = int(ui_state["cursor_y"])
 			var vcz0: int = sim.camera.z
+			ui_state["view_anchor_x"] = vcx0
+			ui_state["view_anchor_y"] = vcy0
+			ui_state["view_anchor_z"] = vcz0
+			ui_state["view_anchor_valid"] = true
 			var IM = preload("res://scripts/inspection_modes.gd")
 			var ties: Array = IM.nearest_creatures(sim, vcx0, vcy0, vcz0)
 			if not ties.is_empty():
-				var sel: Dictionary = IM.cycle_tie(ties, int(ui_state.get("view_unit_selected_id", -1)))
+				var sel: Dictionary = ties[0]
 				ui_state["view_unit_selected_id"] = int(sel["id"])
 				ui_state["cursor_x"] = int(sel["x"])
 				ui_state["cursor_y"] = int(sel["y"])
+				sim.camera.z = int(sel.get("z", vcz0))
+			else:
+				ui_state["view_unit_selected_id"] = -1
 			ui_state["view_unit_cursor_idx"] = 0
 			_menu_push("view_units")
 		"view_unit_tab_g":
@@ -3289,15 +3301,33 @@ func _run_menu_action(action_id: String) -> void:
 					var sidx: int = clampi(int(ui_state.get("view_unit_cursor_idx", 0)), 0, scids.size() - 1)
 					_menu_push("unit_detail", {"data": {"unit_id": int(scids[sidx])}})
 		"view_unit_next":
-			var ncx: int = int(ui_state["cursor_x"])
-			var ncy: int = int(ui_state["cursor_y"])
-			var ncz: int = sim.camera.z
-			if sim.world.is_revealed(ncx, ncy, ncz):
-				var ncids: Array = sim.world.get_creatures_at(ncx, ncy, ncz)
-				if ncids.size() > 1:
-					ui_state["view_unit_cursor_idx"] = (int(ui_state.get("view_unit_cursor_idx", 0)) + 1) % ncids.size()
-					audio.play_sfx("select")
-					_refresh_screen()
+			# 16.2: repeated v cycles equal-distance ties from the
+			# anchor cursor, ascending id, wrapping; stack cyclable
+			# creature by creature. Anchor invalid (cursor/z moved)
+			# resets to first tied creature at the new cursor.
+			var IMn = preload("res://scripts/inspection_modes.gd")
+			var anchor_ok: bool = bool(ui_state.get("view_anchor_valid", false))
+			var ncx: int = int(ui_state.get("view_anchor_x", ui_state["cursor_x"])) if anchor_ok else int(ui_state["cursor_x"])
+			var ncy: int = int(ui_state.get("view_anchor_y", ui_state["cursor_y"])) if anchor_ok else int(ui_state["cursor_y"])
+			var ncz: int = int(ui_state.get("view_anchor_z", sim.camera.z)) if anchor_ok else sim.camera.z
+			if not anchor_ok:
+				ui_state["view_anchor_x"] = ncx
+				ui_state["view_anchor_y"] = ncy
+				ui_state["view_anchor_z"] = ncz
+				ui_state["view_anchor_valid"] = true
+			var nties: Array = IMn.nearest_creatures(sim, ncx, ncy, ncz)
+			if nties.is_empty():
+				ui_state["view_unit_selected_id"] = -1
+			else:
+				var nsel: Dictionary = IMn.cycle_tie(nties, int(ui_state.get("view_unit_selected_id", -1))) if anchor_ok else nties[0]
+				ui_state["view_unit_selected_id"] = int(nsel["id"])
+				ui_state["cursor_x"] = int(nsel["x"])
+				ui_state["cursor_y"] = int(nsel["y"])
+				sim.camera.z = int(nsel.get("z", ncz))
+				var stack_ids: Array = sim.world.get_creatures_at(int(nsel["x"]), int(nsel["y"]), sim.camera.z)
+				ui_state["view_unit_cursor_idx"] = maxi(0, stack_ids.find(int(nsel["id"])))
+			audio.play_sfx("select")
+			_refresh_screen()
 		"follow_view_unit":
 			_follow_view_unit()
 		"view_unit_nickname":
