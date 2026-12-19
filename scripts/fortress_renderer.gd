@@ -6722,23 +6722,23 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 	if trade_y + wealth_gap + 1 < ph - 1:
 		grid.put_text(col1_x, trade_y + wealth_gap + 1, "the appraisal skill.", CP437.WHITE, CP437.BLACK, col1_w)
 
-	var res: Dictionary = sim.resources if sim != null else {}
-	const Shell19f = preload("res://scripts/status_stocks_shell.gd")
-	var food19: Dictionary = Shell19f.food_summary(sim.items if sim != null else [])
-	var plant_n: int = int(food19.get("plant", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("food", 0))
-	var drink_n: int = int(food19.get("drink", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("drink", 0))
-	var seeds_n: int = int(food19.get("seeds", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("seeds", 10))
-	var meat_n: int = int(food19.get("meat", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("meat", 0))
-	var fish_n: int = int(food19.get("fish", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("fish", 0))
-	var other_n: int = int(food19.get("other", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("other_food", 0))
-	var food_tot: int = plant_n + drink_n + seeds_n + meat_n + fish_n + other_n
-
+	const Food19f = preload("res://scripts/status_food_stores.gd")
+	var food_level: int = clampi(int(ui.get("bookkeeper_level", 1)), 1, 5)
+	var food19: Dictionary = Food19f.summary(sim.items if sim != null else [], food_level)
+	var plant_n: int = int(food19.get("plant", 0))
+	var drink_n: int = int(food19.get("drink", 0))
+	var seeds_n: int = int(food19.get("seeds", 0))
+	var meat_n: int = int(food19.get("meat", 0))
+	var fish_n: int = int(food19.get("fish", 0))
+	var other_n: int = int(food19.get("other", 0))
+	var food_tot: int = int(food19.get("total", 0))
+	var food_disp: Dictionary = food19.get("display", {})
 	var food_step: int = clampi(body_span / 24, 1, 3)
 	var food_y: int = clampi(body_y + int(round(float(body_span) * 0.72)), trade_y + wealth_gap + 3, ph - (3 * food_step + 3))
 	var food_r_off: int = 16 if col1_w >= 32 else 14
 	if food_y < ph - 1:
 		grid.put_text(col1_x, food_y, "Food Stores:", CP437.WHITE, CP437.BLACK, 13)
-		var tot_s: String = ("%d?" % food_tot) if food_tot > 0 else "None"
+		var tot_s: String = str(food_disp.get("total", "None"))
 		grid.put_text(col1_x + food_r_off, food_y, tot_s, CP437.BROWN if food_tot > 0 else CP437.LGRAY, CP437.BLACK, 8)
 	var f_rows: Array = [
 		[["Meat", CP437.LRED, meat_n], ["Seeds", CP437.BROWN, seeds_n]],
@@ -6754,9 +6754,9 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 		var lv: int = int(lp[2])
 		var rv: int = int(rp[2])
 		grid.put_text(col1_x + 1, ry_f, str(lp[0]), int(lp[1]), CP437.BLACK, 6)
-		grid.put_text(col1_x + 8, ry_f, ("%d?" % lv) if lv > 0 else "None", CP437.BROWN if lv > 0 else CP437.LGRAY, CP437.BLACK, 6)
+		grid.put_text(col1_x + 8, ry_f, str(food_disp.get(str(lp[0]).to_lower(), "None")), CP437.BROWN if lv > 0 else CP437.LGRAY, CP437.BLACK, 6)
 		grid.put_text(col1_x + food_r_off, ry_f, str(rp[0]), int(rp[1]), CP437.BLACK, 6)
-		grid.put_text(col1_x + food_r_off + 7, ry_f, ("%d?" % rv) if rv > 0 else "None", CP437.BROWN if rv > 0 else CP437.LGRAY, CP437.BLACK, 6)
+		grid.put_text(col1_x + food_r_off + 7, ry_f, str(food_disp.get(str(rp[0]).to_lower(), "None")), CP437.BROWN if rv > 0 else CP437.LGRAY, CP437.BLACK, 6)
 
 	# Middle column: Population + 15 civilian/animal rows (exact DF 0.47.05 order & colours)
 	if body_y < ph - 1:

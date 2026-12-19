@@ -61,31 +61,8 @@ static func apply_flag(items: Array, item_id: int, key: String) -> Dictionary:
 				"item_id": item_id}
 	return {"ok": false, "reason": "no_item"}
 static func food_summary(items: Array, precision: int = 0) -> Dictionary:
-	var s := {"meat": 0, "fish": 0, "plant": 0, "seeds": 0,
-		"drink": 0, "other": 0}
-	for it in items:
-		var k := _kind(it)
-		var nm := str(it.get("name", "")).to_lower()
-		var q := _qty(it)
-		if k in ["drink", "ale", "beer", "wine", "mead"] or "ale" in nm or "beer" in nm:
-			s["drink"] = int(s["drink"]) + q
-		elif k in ["seed", "seeds"] or "seed" in nm:
-			s["seeds"] = int(s["seeds"]) + q
-		elif k == "fish" or "fish" in nm:
-			s["fish"] = int(s["fish"]) + q
-		elif k in ["meat"] or "meat" in nm:
-			s["meat"] = int(s["meat"]) + q
-		elif k in ["plant", "plant_food", "food", "meal"]:
-			s["plant"] = int(s["plant"]) + q
-		elif bool(it.get("edible", false)):
-			s["other"] = int(s["other"]) + q
-	var total := 0
-	for k in s.keys(): total += int(s[k])
-	s["total"] = total
-	s["display"] = {}
-	for k in ["meat", "fish", "plant", "seeds", "drink", "other", "total"]:
-		s["display"][k] = count_display(int(s[k]), precision)
-	return s
+	const Food19 = preload("res://scripts/status_food_stores.gd")
+	return Food19.summary(items, precision + 1)
 static func wealth(items: Array, creatures: Array) -> Dictionary:
 	var has_broker := false
 	for c in creatures:
