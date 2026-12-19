@@ -47,6 +47,10 @@ static func status(c: Dictionary, tab: int) -> String:
 		if str(c.get("faction", "")) in ["visitor", "guest"]:
 			return "Guest"
 		return "Wild"
+	# Cascade terminal forms (17.3 a-C11): never rendered merely stressed.
+	if bool(c.get("berserk", false)): return "Berserk"
+	if bool(c.get("melancholy", false)): return "Melancholy"
+	if bool(c.get("catatonic", false)): return "Catatonic"
 	var state := str(c.get("state", ""))
 	return "No Job" if state.is_empty() or state == "Idle" else state
 
@@ -57,6 +61,8 @@ static func status_colour(c: Dictionary, tab: int) -> String:
 	match status(c, tab):
 		"Deceased": return "magenta"
 		"Missing", "Undead": return "grey"
+		"Berserk": return "red"
+		"Melancholy", "Catatonic": return "blue"
 		"Tame": return "blue"
 		_: return "yellow"
 

@@ -1,6 +1,7 @@
 class_name FortressRenderer
 extends RefCounted
 const UnitListShellOwner = preload("res://scripts/unit_list_shell.gd")
+const UnitListGeometryOwner = preload("res://scripts/unit_list_geometry.gd")
 const UnitListRowsOwner = preload("res://scripts/unit_list_rows.gd")
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
@@ -4202,9 +4203,9 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 
 	var visible_units: Array = tab_lists[active_tab]
 	var frame: Dictionary = _get_active_menu_frame(ui)
-	var list_top: int = 3
-	var foot_row1: int = ph - 4
-	var foot_row2: int = ph - 3
+	var list_top: int = UnitListGeometryOwner.LIST_TOP
+	var foot_row1: int = UnitListGeometryOwner.footer_rows(ph)[0]
+	var foot_row2: int = UnitListGeometryOwner.footer_rows(ph)[1]
 	var vis_rows: int = maxi(1, foot_row1 - list_top - 1)
 	MenuSystem.clamp_list(frame, visible_units.size(), vis_rows)
 	var sel_idx: int = int(frame.get("list_index", 0))
@@ -4214,7 +4215,7 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	# CHR-LIST interim: fx = 0 (frame border), col 0 = fx+1 ('>' LGREEN), col 1 = fx+2 (blank),
 	# col 2 = fx+3 (content). Selected text WHITE, unselected LGRAY, no inversion bar on BLACK.
 	var content_x: int = 2
-	var job_x: int = clampi(int(round(float(pw) * 0.50)), 36, maxi(36, pw - 20))
+	var job_x: int = UnitListGeometryOwner.job_x(pw)
 	var y: int = list_top
 	var sel_has_job: bool = false
 	if visible_units.is_empty():
@@ -4246,7 +4247,7 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 			grid.put_text(content_x, y, display_left, row_fg, row_bg, maxi(1, job_x - content_x - 1))
 			if job_x < right_lim:
 				# Ref 53: No Job yellow (black on highlight bar).
-				var scol: int = {"yellow": CP437.YELLOW, "blue": CP437.BLUE, "grey": CP437.LGRAY, "magenta": CP437.LMAGENTA}.get(UnitListRowsOwner.status_colour(c, active_tab), CP437.YELLOW)
+				var scol: int = {"yellow": CP437.YELLOW, "blue": CP437.BLUE, "red": CP437.LRED, "grey": CP437.LGRAY, "magenta": CP437.LMAGENTA}.get(UnitListRowsOwner.status_colour(c, active_tab), CP437.YELLOW)
 				grid.put_text(job_x, y, job_str, CP437.BLACK if is_sel else scol, row_bg, maxi(0, right_lim - job_x))
 			y += 1
 
@@ -4260,13 +4261,13 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 				break
 	var avail: Dictionary = ListSharedKeysOwner.availability(ListSharedKeysOwner.context(sel_unit, sel_job))
 	_put_key_label(grid, 2, foot_row1, 18, "v", "View Unit", CP437.WHITE if avail["v"] else CP437.DGRAY)
-	_put_key_label(grid, 18, foot_row1, 32, "z", "Go to Unit", CP437.WHITE if avail["z"] else CP437.DGRAY)
+	_put_key_label(grid, 15, foot_row1, 32, "z", "Go to Unit", CP437.WHITE if avail["z"] else CP437.DGRAY)
 	_put_key_label(grid, 32, foot_row1, 46, "b", "Go to Bld", CP437.WHITE if avail["b"] else CP437.DGRAY)
-	_put_key_label(grid, 46, foot_row1, 60, "m", "Manager", CP437.WHITE)
+	_put_key_label(grid, 47, foot_row1, 62, "m", "Manager", CP437.WHITE)
 	_put_key_label(grid, 62, foot_row1, pw - 1, "x", "Remove Worker", CP437.WHITE if avail["x"] else CP437.DGRAY)
 	_put_key_label(grid, 2, foot_row2, 32, "r", "Set Job Repeat", CP437.WHITE if avail["r"] else CP437.DGRAY)
 	_put_key_label(grid, 32, foot_row2, 46, "j", "View Job", CP437.WHITE if avail["j"] else CP437.DGRAY)
-	_put_key_label(grid, 46, foot_row2, 60, "s", "Suspend Job", CP437.WHITE if avail["s"] else CP437.DGRAY)
+	_put_key_label(grid, 47, foot_row2, 62, "s", "Suspend Job", CP437.WHITE if avail["s"] else CP437.DGRAY)
 	_put_key_label(grid, 62, foot_row2, pw - 1, "c", "Cancel Job", CP437.WHITE if avail["c"] else CP437.DGRAY)
 
 
