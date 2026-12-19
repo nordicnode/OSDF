@@ -44,7 +44,7 @@ const CATEGORIES := [
 	["Doors", ["door"]],
 	["Drinks", ["drink", "ale", "beer", "wine", "mead"]],
 	["Earrings", ["earring"]],
-	["Eggs", ["egg"]],
+	["Egg", ["egg"]], # audit2: real label singular
 	["Figurines", ["figurine"]],
 	["Fish", ["fish"]],
 	["Flasks", ["flask", "waterskin"]],

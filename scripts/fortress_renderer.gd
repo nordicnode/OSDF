@@ -2042,7 +2042,10 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			if mx_cur < right_lim:
 				var mo_s: String = "Marker Only"
 				grid.put_text(mx_cur, mark_y, mo_s, CP437.LCYAN if marker_only else CP437.CYAN, CP437.BLACK, mini(mo_s.length(), right_lim - mx_cur))
-		var ent_y: int = mini(mark_y + 2, max_y - 2)
+		# audit2: real footer has a: Designating All (cyan) between m and Enter
+		if mark_y + 1 < max_y:
+			_put_key_label(grid, rx, mark_y + 1, right_lim, "a", "Designating All", CP437.CYAN)
+		var ent_y: int = mini(mark_y + 3, max_y - 2)
 		if ent_y <= mark_y:
 			ent_y = mark_y + 1
 		if ent_y < max_y:
@@ -4036,7 +4039,7 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 			var is_lit: bool = bool(rec["lit"])
 			var is_above: bool = (cz >= w.surface_z) or is_out
 			var out_lbl: String = "Outside" if is_out else "Inside"
-			var out_fg: int = CP437.LGRAY if is_out else CP437.BROWN
+			var out_fg: int = CP437.LCYAN if is_out else CP437.YELLOW # audit2 real env colours
 			var lit_lbl: String = "Light" if is_lit else "Dark"
 			var lit_fg: int = CP437.YELLOW if is_lit else CP437.DGRAY
 			var abv_lbl: String = "Above Ground" if is_above else "Subterranean"
@@ -6608,8 +6611,8 @@ func _render_status_tab_bar(grid: TerminalGrid, active_tab: int, row_y: int = 2,
 	if show_justice:
 		TABS.append("Justice")
 	var act: int = clampi(active_tab, 0, TABS.size() - 1)
-	var col1_x: int = clampi(int(round(float(pw) * 0.02)), 2, 5)
-	var tab_gap: int = clampi(pw / 38, 3, 6)
+	var col1_x: int = 4 # audit2: fixed, real tabs at col4 any grid
+	var tab_gap: int = 2
 	var tx: int = col1_x
 	for ti in range(TABS.size()):
 		var tlbl: String = TABS[ti]
@@ -6642,7 +6645,7 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 		grid.put_text(dx, 0, date_bar, CP437.BLACK, CP437.LGRAY, mini(date_bar.length(), pw - 1 - dx))
 
 	# Row 2: Sub-header tab row (Main  Animals  Kitchen  Stone  Stocks  Justice)
-	var col1_x: int = clampi(int(round(float(pw) * 0.02)), 2, 5)
+	var col1_x: int = 2 # audit2 fixed
 	const Health19m = preload("res://scripts/health_screen.gd")
 	const StatusMain19m = preload("res://scripts/status_main_screen.gd")
 	_render_status_tab_bar(grid, 0, 2, false, sim != null and Health19m.tab_visible(sim.creatures), sim != null and StatusMain19m.justice_official_count(sim.creatures) >= 1)
@@ -6671,7 +6674,9 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 			if sp == "dwarf" and fac == "fortress":
 				pop_total += 1
 				var prof: String = CreatureTable.get_display_profession(c)
-				if mil_counts.has(prof):
+				if bool(c.get("child", false)) or prof in ["Child", "Dwarven Child", "Baby"]:
+					civ_counts["Dwarven Childrn"] = int(civ_counts["Dwarven Childrn"]) + 1
+				elif mil_counts.has(prof):
 					mil_counts[prof] = int(mil_counts[prof]) + 1
 				elif prof in ["Miner"]:
 					civ_counts["Miners"] = int(civ_counts["Miners"]) + 1
@@ -6705,22 +6710,22 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 				else:
 					civ_counts["Other Animals"] = int(civ_counts["Other Animals"]) + 1
 
-	# Proportional 3-column horizontal layout across full frame width
-	var col2_x: int = clampi(int(round(float(pw) * 0.36)), 29, maxi(29, pw - 50))
-	var col3_x: int = clampi(int(round(float(pw) * 0.68)), 54, maxi(54, pw - 26))
-	var col1_w: int = maxi(22, col2_x - col1_x - 3)
-	var glyph_off: int = 17 if pw >= 120 else 16
-	var count_off: int = 21 if pw >= 120 else 19
-
-	# Proportional vertical distribution across full frame height (body_y .. list_y1)
-	var body_y: int = 7 if ph >= 40 else 6
-	var list_y0: int = body_y + (4 if ph >= 48 else (3 if ph >= 32 else 2))
-	var list_y1: int = maxi(list_y0 + 14, ph - (5 if ph >= 40 else 3))
-	var body_span: int = maxi(16, list_y1 - body_y)
+	# audit2: fixed classic geometry at any grid (real 200x75 measured:
+	# col1=2 col2=30 glyph+16 count+19 col3=55; body row6, list rows8-22).
+	# Proportional stretch was invented; real block stays top-left, rest black.
+	var col2_x: int = 30
+	var col3_x: int = 55
+	var col1_w: int = 25
+	var glyph_off: int = 16
+	var count_off: int = 19
+	var body_y: int = 6
+	var list_y0: int = 8
+	var list_y1: int = 22
+	var body_span: int = 16
 
 	# Left column: Created Wealth (top), Trade Information (middle), Food Stores (lower)
 	var wealth_y: int = body_y
-	var wealth_gap: int = 2 if ph < 40 else 3
+	var wealth_gap: int = 2
 	if wealth_y < ph - 1:
 		grid.put_text(col1_x, wealth_y, "Created Wealth:", CP437.WHITE, CP437.BLACK, col1_w)
 	if wealth_y + wealth_gap < ph - 1:
@@ -6728,7 +6733,7 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 	if wealth_y + wealth_gap + 1 < ph - 1:
 		grid.put_text(col1_x, wealth_y + wealth_gap + 1, "the appraisal skill.", CP437.WHITE, CP437.BLACK, col1_w)
 
-	var trade_y: int = clampi(body_y + int(round(float(body_span) * 0.36)), wealth_y + wealth_gap + 3, ph - 10)
+	var trade_y: int = 12
 	if trade_y < ph - 1:
 		grid.put_text(col1_x, trade_y, "Trade Information:", CP437.WHITE, CP437.BLACK, col1_w)
 	if trade_y + wealth_gap < ph - 1:
@@ -6747,9 +6752,9 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 	var other_n: int = int(food19.get("other", 0))
 	var food_tot: int = int(food19.get("total", 0))
 	var food_disp: Dictionary = food19.get("display", {})
-	var food_step: int = clampi(body_span / 24, 1, 3)
-	var food_y: int = clampi(body_y + int(round(float(body_span) * 0.72)), trade_y + wealth_gap + 3, ph - (3 * food_step + 3))
-	var food_r_off: int = 16 if col1_w >= 32 else 14
+	var food_step: int = 1
+	var food_y: int = 19
+	var food_r_off: int = 14
 	# 19.17 exact-widen: food counts never clip (100000? stays ?).
 	const Cols19 = preload("res://scripts/stocks_count_columns.gd")
 	var flay19: Dictionary = Cols19.food_layout(food_disp)
@@ -6764,7 +6769,7 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 		[["Plant", CP437.LGREEN, plant_n], ["Other", CP437.LGRAY, other_n]],
 	]
 	for fi in range(f_rows.size()):
-		var ry_f: int = food_y + (2 if food_step >= 2 else 1) + fi * food_step
+		var ry_f: int = food_y + 1 + fi * food_step
 		if ry_f >= ph - 1:
 			break
 		var lp: Array = f_rows[fi][0]
@@ -6799,7 +6804,7 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 		["Other Animals", CP437.WHITE, "A".unicode_at(0)],
 	]
 	for ci in range(civ_spec.size()):
-		var cy_r: int = list_y0 + int(round(float(ci) * float(list_y1 - list_y0) / float(maxi(1, civ_spec.size() - 1))))
+		var cy_r: int = list_y0 + ci
 		if cy_r >= ph - 1:
 			break
 		var cs: Array = civ_spec[ci]
@@ -6830,7 +6835,7 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 		["Recruit/Others", CP437.DGRAY],
 	]
 	for mi in range(mil_spec.size()):
-		var my_r: int = list_y0 + int(round(float(mi) * float(list_y1 - list_y0) / float(maxi(1, mil_spec.size() - 1))))
+		var my_r: int = list_y0 + mi
 		if my_r >= ph - 1:
 			break
 		var ms: Array = mil_spec[mi]

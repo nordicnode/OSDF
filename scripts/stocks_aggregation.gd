@@ -46,7 +46,7 @@ const PRECEDENCE := [
 const KITCHEN_ELIGIBLE := {
 	"Plants": [1, 1], "Leaves": [1, 1], "Seeds": [1, 0],
 	"Drinks": [0, 1], "Meat": [1, 0], "Fish": [1, 0],
-	"Raw fish": [1, 0], "Eggs": [1, 0], "Cheese": [1, 0],
+	"Raw fish": [1, 0], "Egg": [1, 0], "Cheese": [1, 0],
 	"Prepared meals": [1, 0], "Glob": [1, 0],
 }
 static func _kind(it: Dictionary) -> String:
