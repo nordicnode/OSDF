@@ -60,7 +60,7 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [5, 10],
 		"shrub_density_band": [1, 4],
 		"sapling_density_band": [1, 3],
-		"tree_pct_dense": 4, "tree_pct_mid": 2, "tree_pct_open": 1, # audit5: trunk cells 2.95% vs genuine fresh ~1%
+		"tree_pct_dense": 2, "tree_pct_mid": 1, "tree_pct_open": 1, # audit6: trunk/olive still ~2x genuine
 		"shrub_pct_dense": 3, "shrub_pct_mid": 2, "shrub_pct_open": 1,
 		"sapling_pct_dense": 1, "sapling_pct_mid": 0, "sapling_pct_open": 0, # audit5: sapling cells 0.85% vs genuine rare
 		"tree_species": [1, 1, 1, 6, 7, 9, 8],
@@ -76,7 +76,7 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [6, 14],
 		"shrub_density_band": [2, 6],
 		"sapling_density_band": [1, 4],
-		"tree_pct_dense": 6, "tree_pct_mid": 3, "tree_pct_open": 1, # audit5 trunk density
+		"tree_pct_dense": 3, "tree_pct_mid": 2, "tree_pct_open": 1, # audit6 trunk density
 		"shrub_pct_dense": 5, "shrub_pct_mid": 3, "shrub_pct_open": 1,
 		"sapling_pct_dense": 1, "sapling_pct_mid": 1, "sapling_pct_open": 0, # audit5 sapling density
 		"tree_species": [8, 8, 11, 1, 6],
@@ -305,11 +305,13 @@ static func resolve_ground_fg(x: int, y: int, z: int, world_seed: int, mat_id: i
 		# NOT the old 74% dark / 6% bright mix (OSDF census was 6.22/0.76).
 		# Audit #5 map census: OSDF olive 2.98% vs genuine fresh 0.75%;
 		# olive/yellow grass share halved.
-		if r < 45:
+		# Audit #6: olive census still 1.63% vs genuine 0.75%;
+		# olive/yellow grass share cut to ~4%.
+		if r < 47:
 			return CP437.GREEN
-		if r < 91:
+		if r < 96:
 			return CP437.LGREEN
-		if r < 98:
+		if r < 99:
 			return CP437.BROWN
 		return CP437.YELLOW
 

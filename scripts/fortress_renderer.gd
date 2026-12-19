@@ -1193,7 +1193,7 @@ func _sample_tile_glyph(sim: Simulation, x: int, y: int, z: int, _is_look_mode: 
 ## (leaf peak +3, branchier +2, thinning +4), black tops at +5.
 func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var w: SimWorld = sim.world
-	var radius: int = 3
+	var radius: int = 4 # audit6: wider canopy after trunk cut
 	var best: Array = []
 	var best_d: int = 99
 	var lvl: int = 0
@@ -1242,13 +1242,21 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	# tops at +5. Radius 2 at +2 left the sky mostly stipple in one step
 	# (user report 2026-12-19, second pass): blue must arrive as canopy
 	# coverage shrinks level by level.
-	if lvl == 4 and best_d > 2:
+	if lvl == 4 and best_d > 3: # audit6
 		return []
-	var hole_mod: int = 6 if lvl == 3 else (6 if lvl == 2 else 5) # audit5: denser canopy glyphs, fewer black holes
-	if best_d == 3 and (h % 4) == 0:
-		# audit5: trunk density cut toward genuine; canopy edge kept
-		# fuller so air stipple transition stays gradual.
-		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
+	if lvl == 5 and best_d > 1:
+		return []
+	if best_d == 4 and lvl >= 4:
+		return []
+	var hole_mod: int = 10 if lvl == 3 else (10 if lvl == 2 else 8) # audit6: trunk cut compensated, fuller canopy
+	if best_d >= 3:
+		# audit6: canopy edge glyphs (not solid black rectangles),
+		# hash-eroded so blobs are organic, not Chebyshev squares.
+		if absi(int(best[1])) >= 3 and absi(int(best[2])) >= 3 and (h % 4) != 0:
+			return [] # corner erosion only
+		if (h % 3) == 0:
+			return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
+		return [CP437.G_SEMICOLON if (h & 1) == 0 else 30, CP437.BROWN if (h & 2) == 0 else CP437.RED, CP437.BLACK]
 	if best_d > 0 and (h % hole_mod) == 0:
 		# Canopy gaps are black, not stipple: genuine +2 canopy blobs
 		# have black interiors, stipple only outside the canopy.
@@ -3722,13 +3730,13 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		# audit4 genuine minimap +1/+2: red/green stipple, not green blobs
 		return [CP437.G_SHADE_MED, CP437.RED if (bh % 3) == 0 else CP437.GREEN, CP437.BLACK]
 	if air_canopy_n > 0 and z <= w.surface_z + 4:
-		# audit4 genuine +4: mostly cyan stipple, sparse green tops
-		if (bh % 4) == 0:
+		# audit6 genuine +3/+4 minimap: dense green stipple, not sparse cyan
+		if (bh % 2) == 0:
 			return [239 if (bh & 1) == 0 else 110, CP437.GREEN, CP437.BLACK]
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if air_canopy_n > 0 and z <= w.surface_z + 5:
 		# audit4 genuine +5: green stipple lines in cyan air
-		return [CP437.G_SHADE_DARK, CP437.GREEN if (bh % 3) == 0 else CP437.CYAN, CP437.BLACK]
+		return [CP437.G_SHADE_DARK, CP437.GREEN if (bh % 2) == 0 else CP437.CYAN, CP437.BLACK] # audit6 minimap +5 denser green
 	if air_canopy_n > 0:
 		return [CP437.G_SHADE_DARK, CP437.RED if (bh % 4) == 0 else CP437.CYAN, CP437.BLACK]
 	if open_air_deep_n > 0 and (z >= w.surface_z + 2 or (open_below_1_solid == 0 and open_below_1_water == 0 and open_below_1_tree == 0)):
@@ -3850,7 +3858,7 @@ func describe_tile_for_look(sim: Simulation, x: int, y: int, z: int, show_flow_a
 			var gh: int = BiomeTable.ground_hash(x, y, z, w.world_seed)
 			var gspecies: Array[String] = ["meadow-grass", "hair grass", "bentgrass", "ryegrass", "fescue grass", "knotgrass", "velvet grass", "downy grass"]
 			var gname: String = gspecies[gh % gspecies.size()]
-			headline = ("Dense " + gname) if (gh % 3) == 0 else gname.capitalize()
+			headline = ("Dense " + gname) if (gh % 3) == 0 else (gname.substr(0, 1).to_upper() + gname.substr(1)) # audit6 sentence case, not Title Case
 		elif mat_id == SimWorld.M_SOIL or mat_id == SimWorld.M_CLAY:
 			headline = mat_name
 		else:

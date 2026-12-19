@@ -235,14 +235,16 @@ static func sample_unrevealed_noise(x: int, y: int, z: int, world_seed: int) -> 
 	h = _mix_u32(h ^ (((z + 0x30005) * 0x9E3779B1) & 0xFFFFFFFF))
 	var r: int = ((h >> 8) & 0xFFFFFF) % 10000
 	var glyph: int = CP437.G_SPACE
-	if r < 9990:
-		glyph = CP437.G_SPACE      # ' ' (032) — 99.90% pure black
-	elif r < 9995:
-		glyph = CP437.G_DOT        # . (046) — 0.05%
-	elif r < 9998:
-		glyph = CP437.G_APOSTROPHE # ' (039) — 0.03%
+	# Audit #6 census: genuine unrevealed speckle ~1.7% of cells
+	# (% . ' in dark grey), OSDF was 0.1% and read as empty black.
+	if r < 9830:
+		glyph = CP437.G_SPACE      # ' ' (032) — 98.30% pure black
+	elif r < 9890:
+		glyph = CP437.G_DOT        # . (046) — 0.60%
+	elif r < 9940:
+		glyph = CP437.G_APOSTROPHE # ' (039) — 0.50%
 	else:
-		glyph = CP437.G_PERCENT    # % (037) — 0.02%
+		glyph = CP437.G_PERCENT    # % (037) — 0.60%
 	return Vector2i(glyph, CP437.DGRAY)
 
 

@@ -305,7 +305,16 @@ func _get_continue_saves() -> Array[Dictionary]:
 
 
 func get_title_entries() -> Array[Dictionary]:
-	var has_worlds: bool = world_store != null and world_store.has_any_worlds()
+	# Audit #6 staged genuine: Start Playing only when a world has
+	# no active game. One active fort, and even two active forts,
+	# show Continue Playing with no Start Playing entry.
+	var has_worlds: bool = false
+	if world_store != null:
+		for folder in world_store.list_world_folders():
+			var rec: Dictionary = world_store.load_world(folder)
+			if not rec.is_empty() and not (str(rec.get("active_mode", "")) in ["fortress", "adventurer"]):
+				has_worlds = true
+				break
 	var continue_folder: String = _find_continue_world_folder()
 	var out: Array[Dictionary] = []
 	if not continue_folder.is_empty():
