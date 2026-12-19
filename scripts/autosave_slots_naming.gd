@@ -43,8 +43,8 @@ const VRF_ROWS: Array = [
 		"owner": "20.2",
 		"type": "verify-decision",
 		"deadline": "before Prompt 23.1 is implemented",
-		"interim": "candidate interim project-chosen non-classic; AUTOBACKUP copy folder is <folder>-<year>-<month>-<day> with unpadded month/day, accumulating without a slot cap, listed in Load Game like any save folder; exact classic pattern/padding not yet captured from a staged genuine autosave",
-		"evidence": "genuine d_init AUTOBACKUP copy-to-another-folder/several-copies wording and NONE/SEASONAL/YEARLY values pinned; dated folder pattern is a wiki lead, not staged",
+		"interim": "candidate interim project-chosen non-classic; AUTOBACKUP copy folder is <folder>-<year>-<month>-<day> with 5-digit year and 2-digit month/day (genuine dated folders on disk: gen2-region6-01050-01-15, region2-00125-04-01), accumulating without a slot cap, listed in Load Game like any save folder; staged genuine seasonal firing not yet captured (VM genuine launch blocked on graphics libraries 2026-12-19)",
+		"evidence": "genuine d_init AUTOBACKUP copy-to-another-folder/several-copies wording and NONE/SEASONAL/YEARLY values pinned; dated padded pattern from genuine save folders on disk; firing leg not staged",
 	},
 	{
 		"id": "VRF-20.2-namespace-collisions",
@@ -116,7 +116,7 @@ static func record_date(record: Dictionary) -> Dictionary:
 
 static func autobackup_folder(folder: String, record: Dictionary) -> String:
 	var d := record_date(record)
-	return "%s-%d-%d-%d" % [folder, int(d["year"]), int(d["month"]), int(d["day"])]
+	return "%s-%05d-%02d-%02d" % [folder, int(d["year"]), int(d["month"]), int(d["day"])]
 
 ## Next world folder: max region number present + 1.
 ## A number present on disk is never reused, and a
@@ -130,7 +130,7 @@ static func next_region_folder(existing: Array) -> String:
 		var low := name.to_lower()
 		if low.begins_with("region"):
 			var rest := low.substr(6)
-			# Dated copies region1-1053-1-1 do not claim a number.
+			# Dated copies region1-01053-01-01 do not claim a number.
 			if rest.is_valid_int():
 				top = maxi(top, int(rest))
 	var n := top + 1

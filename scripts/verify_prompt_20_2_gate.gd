@@ -63,32 +63,32 @@ func _init() -> void:
 		fails += 1
 		print("FAIL naming/census/status")
 	var rec := {"start_year": 1053, "fortress_sim": {"tick": 0}}
-	if O.autobackup_folder("region1", rec) != "region1-1053-1-1":
+	if O.autobackup_folder("region1", rec) != "region1-01053-01-01":
 		fails += 1
 		print("FAIL dated folder ", O.autobackup_folder("region1", rec))
 	rec["fortress_sim"] = {"tick": 1200 * 28 * 3 + 1200 * 4}
-	if O.autobackup_folder("region1", rec) != "region1-1053-4-5":
+	if O.autobackup_folder("region1", rec) != "region1-01053-04-05":
 		fails += 1
 		print("FAIL dated folder 2 ", O.autobackup_folder("region1", rec))
 	# Region number never reused; case-variant counts.
 	if O.next_region_folder(["region1", "region3"]) != "region4" \
 			or O.next_region_folder(["Region2"]) != "region3" \
-			or O.next_region_folder(["region1-1053-1-1"]) != "region1" \
+			or O.next_region_folder(["region1-01053-01-01"]) != "region1" \
 			or O.next_region_folder([]) != "region1":
 		fails += 1
 		print("FAIL next region")
 	# Collision rulings.
 	var foreign: Dictionary = O.copy_target_ruling(
-		"region1-1053-1-1", ["region1", "region1-1053-1-1"], false)
+		"region1-01053-01-01", ["region1", "region1-01053-01-01"], false)
 	var casev: Dictionary = O.copy_target_ruling(
-		"region1-1053-1-1", ["Region1-1053-1-1"], false)
+		"region1-01053-01-01", ["Region1-01053-01-01"], false)
 	var own: Dictionary = O.copy_target_ruling(
-		"region1-1053-1-1", ["region1-1053-1-1"], true)
+		"region1-01053-01-01", ["region1-01053-01-01"], true)
 	if foreign.ok or not str(foreign.report).contains("left untouched") \
 			or casev.ok or not own.ok or str(own.action) != "replace_own":
 		fails += 1
 		print("FAIL collision rulings ", foreign, " ", casev, " ", own)
-	if O.save_target_after_load("region1-1053-1-1") != "region1-1053-1-1":
+	if O.save_target_after_load("region1-01053-01-01") != "region1-01053-01-01":
 		fails += 1
 		print("FAIL save target after load")
 	# Exact Load Game entry form measured from genuine
@@ -130,24 +130,24 @@ func _init() -> void:
 		fails += 1
 		print("FAIL second save")
 	var folders: Array = store.list_world_folders()
-	if not ("region1-1053-1-1" in folders) or not ("region1" in folders):
+	if not ("region1-01053-01-01" in folders) or not ("region1" in folders):
 		fails += 1
 		print("FAIL dated copy not listed ", folders)
-	var copy_rec: Dictionary = store.load_world_fresh("region1-1053-1-1")
+	var copy_rec: Dictionary = store.load_world_fresh("region1-01053-01-01")
 	if int((copy_rec.get("fortress_sim", {}) as Dictionary).get("tick", -1)) != 0:
 		fails += 1
 		print("FAIL dated copy content ", copy_rec.get("fortress_sim", {}))
 	# Foreign folder in the next copy slot: untouched.
-	DirAccess.make_dir_recursive_absolute(root + "/region1-1053-1-2")
-	var marker := FileAccess.open(root + "/region1-1053-1-2/keep.txt", FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(root + "/region1-01053-01-02")
+	var marker := FileAccess.open(root + "/region1-01053-01-02/keep.txt", FileAccess.WRITE)
 	marker.store_string("foreign")
 	marker.close()
 	world["fortress_sim"] = {"schemaVersion": 3, "tick": 2400, "jobs": []}
 	if not store.save_world_checked("region1", world).ok:
 		fails += 1
 		print("FAIL third save")
-	if FileAccess.get_file_as_string(root + "/region1-1053-1-2/keep.txt") != "foreign" \
-			or FileAccess.file_exists(root + "/region1-1053-1-2/world.json"):
+	if FileAccess.get_file_as_string(root + "/region1-01053-01-02/keep.txt") != "foreign" \
+			or FileAccess.file_exists(root + "/region1-01053-01-02/world.json"):
 		fails += 1
 		print("FAIL foreign folder overwritten")
 	if str(store.last_autobackup_report).is_empty():
@@ -157,18 +157,18 @@ func _init() -> void:
 	store.save_config["autobackup"] = false
 	world["fortress_sim"] = {"schemaVersion": 3, "tick": 3600, "jobs": []}
 	if not store.save_world_checked("region1", world).ok \
-			or DirAccess.dir_exists_absolute(root + "/region1-1053-1-3"):
+			or DirAccess.dir_exists_absolute(root + "/region1-01053-01-03"):
 		fails += 1
 		print("FAIL autobackup off still copied")
 	# Load the dated copy, save back: lands in that folder.
 	store.save_config["autobackup"] = true
-	var loaded: Dictionary = store.load_world_fresh("region1-1053-1-1")
+	var loaded: Dictionary = store.load_world_fresh("region1-01053-01-01")
 	loaded["fortress_sim"] = {"schemaVersion": 3, "tick": 4800, "jobs": []}
 	if not store.save_world_checked(
-			O.save_target_after_load("region1-1053-1-1"), loaded).ok:
+			O.save_target_after_load("region1-01053-01-01"), loaded).ok:
 		fails += 1
 		print("FAIL save back into copy")
-	var back: Dictionary = store.load_world_fresh("region1-1053-1-1")
+	var back: Dictionary = store.load_world_fresh("region1-01053-01-01")
 	if int((back.get("fortress_sim", {}) as Dictionary).get("tick", -1)) != 4800:
 		fails += 1
 		print("FAIL save-back target")

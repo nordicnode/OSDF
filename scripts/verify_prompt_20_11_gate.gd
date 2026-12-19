@@ -78,18 +78,18 @@ func _init() -> void:
 	# abandoned later tick never win; marker increments.
 	var marked: Dictionary = O.mark_recovery_load(
 		{"branch_generation": 0, "fortress_sim": {"tick": 100}},
-		"region1-1053-1-1")
+		"region1-01053-01-01")
 	if int(marked["branch_generation"]) != 1:
 		fails += 1
 		print("FAIL branch increment")
 	var newest: Dictionary = O.newest_recovery_point([
 		{"folder": "region1", "branch_generation": 0,
 			"tick": 999999, "mtime": 9999999999},
-		{"folder": "region1-1053-1-1", "branch_generation": 1,
+		{"folder": "region1-01053-01-01", "branch_generation": 1,
 			"tick": 100, "mtime": 1},
-		{"folder": "region1-1053-1-2", "branch_generation": 1,
+		{"folder": "region1-01053-01-02", "branch_generation": 1,
 			"tick": 200, "mtime": 0}])
-	if str(newest.get("folder", "")) != "region1-1053-1-2":
+	if str(newest.get("folder", "")) != "region1-01053-01-02":
 		fails += 1
 		print("FAIL newest branch+tick ", newest)
 	# Validation legs.
@@ -132,7 +132,7 @@ func _init() -> void:
 	_hash_tree(root, h0, "")
 	# Load oldest dated copy: recovery branch increments,
 	# load itself writes nothing.
-	var loaded: Dictionary = store.load_world_fresh("region1-1053-1-1")
+	var loaded: Dictionary = store.load_world_fresh("region1-01053-01-01")
 	var h_load: Dictionary = {}
 	_hash_tree(root, h_load, "")
 	if int(loaded.get("branch_generation", 0)) != 1 \
@@ -144,7 +144,7 @@ func _init() -> void:
 	# Manual save back: loaded folder overwritten (hazard),
 	# region1 and other dated copies byte-identical.
 	loaded["fortress_sim"] = {"schemaVersion": 3, "tick": 4800, "jobs": []}
-	if not store.save_world_checked("region1-1053-1-1", loaded).ok:
+	if not store.save_world_checked("region1-01053-01-01", loaded).ok:
 		fails += 1
 		print("FAIL manual save-back")
 	var h1: Dictionary = {}
@@ -152,28 +152,28 @@ func _init() -> void:
 	for k in h0:
 		var key := str(k)
 		if key.begins_with("region1/") \
-				or key.begins_with("region1-1053-1-2/") \
-				or key.begins_with("region1-1053-1-3/"):
+				or key.begins_with("region1-01053-01-02/") \
+				or key.begins_with("region1-01053-01-03/"):
 			if str(h1.get(key, "")) != str(h0[key]):
 				fails += 1
 				print("FAIL untouched folder changed ", key)
-	var back: Dictionary = store.load_world_fresh("region1-1053-1-1")
+	var back: Dictionary = store.load_world_fresh("region1-01053-01-01")
 	if int((back.get("fortress_sim", {}) as Dictionary).get("tick", -1)) != 4800:
 		fails += 1
 		print("FAIL save-back spent the copy as printed")
 	# Autosave-tick save + full rotation inside loaded folder.
 	for tick in [100800, 201600, 302400, 403200, 504000]:
 		loaded["fortress_sim"] = {"schemaVersion": 3, "tick": tick, "jobs": []}
-		if not store.save_world_checked("region1-1053-1-1", loaded).ok:
+		if not store.save_world_checked("region1-01053-01-01", loaded).ok:
 			fails += 1
 			print("FAIL rotation save tick ", tick)
 	for i in [1, 2, 3]:
 		if not FileAccess.file_exists(
-				"%s/region1-1053-1-1/autobackup-%d/world.json" % [root, i]):
+				"%s/region1-01053-01-01/autobackup-%d/world.json" % [root, i]):
 			fails += 1
 			print("FAIL internal depth slot ", i)
 	# Pre-disaster dated copies still reachable after rotation.
-	var old: Dictionary = store.load_world_fresh("region1-1053-1-2")
+	var old: Dictionary = store.load_world_fresh("region1-01053-01-02")
 	if int((old.get("fortress_sim", {}) as Dictionary).get("tick", -1)) != 1200:
 		fails += 1
 		print("FAIL dated copy horizon ", old.get("fortress_sim", {}))
@@ -186,10 +186,10 @@ func _init() -> void:
 		"jobs": [], "creatures": [{"id": 7}, {"id": 7}]}
 	for attempt in 4:
 		var res: Dictionary = store.save_world_checked(
-			"region1-1053-1-1", broken_world)
+			"region1-01053-01-01", broken_world)
 		if bool(res.get("ok", true)) \
 				or not ("failed validation" in str(res.get("error", ""))) \
-				or not ("region1-1053-1-1" in str(res.get("error", ""))):
+				or not ("region1-01053-01-01" in str(res.get("error", ""))):
 			fails += 1
 			print("FAIL broken save not halted ", res)
 	var h_after_broken: Dictionary = {}
@@ -197,7 +197,7 @@ func _init() -> void:
 	if not _changed(h_before_broken, h_after_broken).is_empty():
 		fails += 1
 		print("FAIL broken series rotated ", _changed(h_before_broken, h_after_broken))
-	var survived: Dictionary = store.load_world_fresh("region1-1053-1-1")
+	var survived: Dictionary = store.load_world_fresh("region1-01053-01-01")
 	if int((survived.get("fortress_sim", {}) as Dictionary).get("tick", -1)) != 504000:
 		fails += 1
 		print("FAIL recoverable slot after broken series")

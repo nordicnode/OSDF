@@ -246,7 +246,7 @@ func _init() -> void:
 	store = Store.new()
 	store.save_root_override = root
 	store.hydrate_from_durable()
-	if store.list_world_folders() != ["region1", "region1-1053-1-1", "region2"] \
+	if store.list_world_folders() != ["region1", "region1-01053-01-01", "region2"] \
 			or not DirAccess.dir_exists_absolute(root + "/current") \
 			or _names(root + "/current") != [] \
 			or str(store.load_world_fresh("region1").get("fortress_name", "")) != "Zokunthob":
