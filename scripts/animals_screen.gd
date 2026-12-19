@@ -9,6 +9,7 @@ extends RefCounted
 ## Gates interim VRF-19.3-screen-gates; tameness cited
 ## VRF-180-tameness-decay owner Prompt 180.
 const TitleCustody = preload("res://scripts/animal_title_custody.gd") # Prompt 19.29
+const BulkIdentity = preload("res://scripts/bulk_livestock_identity.gd") # Prompt 19.39
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -140,3 +141,19 @@ static func transition_delta(transition: String) -> Dictionary:
 	# Cite 441.2 unretire / 443.2 reclaim; interim preserved.
 	return {"transition": transition, "delta": "preserved",
 		"tameness": "decay only by cited 180 absence rule"}
+
+# Prompt 19.39: bulk order identity binding delegates to
+# bulk_livestock_identity (snapshot ID set at issuance,
+# newcomers never captured, merged rows never merge
+# orders). Action names map to its order vocabulary.
+static func bulk_order(animals: Array, action: String,
+		order_id: int, tick: int) -> Dictionary:
+	var order: String = {"slaughter": "slaughter",
+		"geld": "geld", "war": "train_war",
+		"hunting": "train_hunting",
+		"pasture": "pasture_assign",
+		"trainer": "assign_trainer",
+		"adoption": "adoption_availability"}.get(action, "")
+	if order == "":
+		return {"ok": false, "reason": "unknown_action"}
+	return BulkIdentity.issue(order, order_id, animals, tick)
