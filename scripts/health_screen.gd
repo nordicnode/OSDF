@@ -9,6 +9,8 @@ const PatientIdentity = preload(
 	"res://scripts/health_patient_identity.gd")
 const OutcomeDistribution = preload(
 	"res://scripts/health_outcome_distribution.gd") # Prompt 19.43
+const TreatmentAtomicity = preload(
+	"res://scripts/treatment_atomicity.gd") # Prompt 19.46
 
 # Prompt 19.40: patient/body-part identity through
 # transformation, amputation and death delegates to the
@@ -24,6 +26,13 @@ static func health_outcome_census() -> Dictionary:
 	return {"rows": OutcomeDistribution.census().size(),
 		"verify_row": "VERIFY-38.11-health-distributions",
 		"template_owner": OutcomeDistribution.TEMPLATE_OWNER}
+
+# Prompt 19.46: concurrent treatment atomicity
+# delegates to the sole owner; restates none.
+static func treatment_atomicity_census() -> Dictionary:
+	return {"rows": TreatmentAtomicity.census().size(),
+		"verify_row": "VERIFY-39.11-19-46-concurrency",
+		"template_owner": TreatmentAtomicity.TEMPLATE_OWNER}
 
 static func patient_identity_transition(state: Dictionary,
 		transition: String,
