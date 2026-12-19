@@ -91,6 +91,8 @@ var ui_state: Dictionary = {
 	"mode": "main",
 	"sub_tool": "mine",
 	"desig_marker_only": false,
+	"desig_tool_selected": false,
+	"desig_automining": false,
 	"desig_prop_tool": "reclaim",
 	"military_tab": "positions",
 	"military_alert_idx": 0,
@@ -1922,6 +1924,11 @@ func _handle_key(ev: InputEventKey) -> void:
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
+		if hk == "a" and bool(ui_state.get("desig_tool_selected", false)):
+			ui_state["desig_automining"] = not bool(ui_state.get("desig_automining", false))
+			audio.play_sfx("select")
+			_refresh_screen()
+			return
 	elif sid == "stockpile" or sid == "build_place":
 		if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 			_confirm_cursor_tool()
@@ -3487,6 +3494,8 @@ func _run_menu_action(action_id: String) -> void:
 			_one_step_simulation()
 		"push_designate":
 			ui_state["sub_tool"] = "mine"
+			ui_state["desig_tool_selected"] = false
+			ui_state["desig_automining"] = false
 			_menu_push("designate")
 		"push_build_root":
 			_open_build_root()
@@ -4071,6 +4080,8 @@ func _run_menu_action(action_id: String) -> void:
 			elif action_id.begins_with("tool_"):
 				_clear_box_anchor()
 				ui_state["sub_tool"] = action_id.substr(5)
+				ui_state["desig_tool_selected"] = true
+				ui_state["desig_automining"] = false
 				audio.play_sfx("select")
 				_refresh_screen()
 

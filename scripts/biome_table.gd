@@ -60,7 +60,7 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [5, 10],
 		"shrub_density_band": [1, 4],
 		"sapling_density_band": [1, 3],
-		"tree_pct_dense": 12, "tree_pct_mid": 5, "tree_pct_open": 2,
+		"tree_pct_dense": 7, "tree_pct_mid": 3, "tree_pct_open": 1, # audit3: genuine woodland trunk census ~1%
 		"shrub_pct_dense": 3, "shrub_pct_mid": 2, "shrub_pct_open": 1,
 		"sapling_pct_dense": 2, "sapling_pct_mid": 1, "sapling_pct_open": 0,
 		"tree_species": [1, 1, 1, 6, 7, 9, 8],
@@ -76,7 +76,7 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [6, 14],
 		"shrub_density_band": [2, 6],
 		"sapling_density_band": [1, 4],
-		"tree_pct_dense": 18, "tree_pct_mid": 9, "tree_pct_open": 3,
+		"tree_pct_dense": 10, "tree_pct_mid": 5, "tree_pct_open": 2,
 		"shrub_pct_dense": 5, "shrub_pct_mid": 3, "shrub_pct_open": 1,
 		"sapling_pct_dense": 3, "sapling_pct_mid": 2, "sapling_pct_open": 1,
 		"tree_species": [8, 8, 11, 1, 6],
@@ -92,7 +92,7 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [2, 7],
 		"shrub_density_band": [1, 3],
 		"sapling_density_band": [0, 2],
-		"tree_pct_dense": 9, "tree_pct_mid": 4, "tree_pct_open": 1,
+		"tree_pct_dense": 5, "tree_pct_mid": 2, "tree_pct_open": 1,
 		"shrub_pct_dense": 2, "shrub_pct_mid": 1, "shrub_pct_open": 0,
 		"sapling_pct_dense": 1, "sapling_pct_mid": 1, "sapling_pct_open": 0,
 		"tree_species": [7, 7, 9, 9, 1],
@@ -140,7 +140,7 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [4, 9],
 		"shrub_density_band": [1, 3],
 		"sapling_density_band": [0, 2],
-		"tree_pct_dense": 12, "tree_pct_mid": 5, "tree_pct_open": 1,
+		"tree_pct_dense": 6, "tree_pct_mid": 2, "tree_pct_open": 0,
 		"shrub_pct_dense": 3, "shrub_pct_mid": 1, "shrub_pct_open": 0,
 		"sapling_pct_dense": 2, "sapling_pct_mid": 1, "sapling_pct_open": 0,
 		"tree_species": [1, 6, 8, 9],
@@ -290,21 +290,25 @@ static func resolve_ground_fg(x: int, y: int, z: int, world_seed: int, mat_id: i
 			if r < 96:
 				return CP437.DGRAY
 			return CP437.LGREEN
-		if biome_id == 10: # Savanna: slightly drier grass balance, still dark at a glance
-			if r < 56:
+		if biome_id == 10: # Savanna: drier balance, more olive/yellow dry grass
+			if r < 32:
 				return CP437.GREEN
-			if r < 88:
-				return CP437.BROWN
-			if r < 94:
+			if r < 60:
 				return CP437.LGREEN
+			if r < 94:
+				return CP437.BROWN
 			return CP437.YELLOW
-		# Temperate Grassland, Dense Forest, Riverbank, Highland
-		if r < 74:
+		# Temperate Grassland, Dense Forest, Riverbank, Highland.
+		# Audit #3 genuine Temperate Shrubland embark (200x75, 2026-12-19):
+		# map-pixel census dark green 3.36% / bright green 3.29% / olive
+		# 1.36% -- grass is roughly half dark, half bright green species,
+		# NOT the old 74% dark / 6% bright mix (OSDF census was 6.22/0.76).
+		if r < 42:
 			return CP437.GREEN
-		if r < 92:
-			return CP437.BROWN
-		if r < 98:
+		if r < 82:
 			return CP437.LGREEN
+		if r < 96:
+			return CP437.BROWN
 		return CP437.YELLOW
 
 	# Loam Soil (M_SOIL = 1): BROWN & DGRAY family only (no orange noise)

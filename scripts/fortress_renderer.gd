@@ -1533,11 +1533,19 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 		return
 
 	# 8) Flora on floor (strictly keyed to GlyphTable.FLORA_TABLE)
-	#    Shrubs are ALWAYS " in species colour; saplings are τ; trees by species family.
+	#    Shrubs are ALWAYS " in species colour; saplings are τ.
+	#    Audit #3 genuine Temperate Shrubland embark: at ground level a
+	#    tree shows its TRUNK -- olive 0 (white for birch/feather) -- not
+	#    the canopy ♣/♠/↑/Γ, which lives on the levels above (air canopy
+	#    derivation is unchanged, keyed to flora id). Saguaro/mangrove
+	#    keep their species glyphs. Fungi trees keep theirs underground.
 	if sh == SimWorld.SHAPE_FLOOR and fl != SimWorld.FLORA_NONE:
 		var fdata: Dictionary = GlyphTable.get_flora(fl)
 		var fg_fl: int = CP437.clamp_slot(int(fdata.get("fg", CP437.GREEN)))
 		var g_fl: int = int(fdata.get("glyph", CP437.G_QUOTE))
+		if str(fdata.get("kind", "")) == "tree" and fl != SimWorld.FLORA_SAGUARO and fl != SimWorld.FLORA_MANGROVE:
+			g_fl = CP437.G_O_UPPER
+			fg_fl = CP437.WHITE if fl == SimWorld.FLORA_FEATHER_TREE else (CP437.LGRAY if fl == SimWorld.FLORA_BIRCH else CP437.BROWN)
 		if not lit and not GlyphTable.is_flora_fungi(fl):
 			fg_fl = _unlit_dark_pair(fg_fl)
 		_write_cell(out, g_fl, fg_fl, bg, flash_mode, g_fl, fg_fl, bg)
@@ -2063,9 +2071,13 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			if mx_cur < right_lim:
 				var mo_s: String = "Marker Only"
 				grid.put_text(mx_cur, mark_y, mo_s, CP437.LCYAN if marker_only else CP437.CYAN, CP437.BLACK, mini(mo_s.length(), right_lim - mx_cur))
-		# audit2: real footer has a: Designating All (cyan) between m and Enter
-		if mark_y + 1 < max_y:
-			_put_key_label(grid, rx, mark_y + 1, right_lim, "a", "Designating All", CP437.CYAN)
+		# Audit #3 genuine capture: the a: line appears ONLY after a
+		# designation tool is selected (initial menu footer is priority /
+		# marker / Enter only); a toggles Designating All <-> Automining
+		# Ore/Gems for the mine tool. Audit #2 drew it unconditionally.
+		if bool(ui.get("desig_tool_selected", false)) and mark_y + 1 < max_y:
+			var a_label: String = "Automining Ore/Gems" if bool(ui.get("desig_automining", false)) else "Designating All"
+			_put_key_label(grid, rx, mark_y + 1, right_lim, "a", a_label, CP437.CYAN)
 		var ent_y: int = mini(mark_y + 3, max_y - 2)
 		if ent_y <= mark_y:
 			ent_y = mark_y + 1

@@ -6664,7 +6664,7 @@ func _step_6_update_events() -> void:
 		var edge_lbl: String = world.get_edge_name(pos.x, pos.y)
 		var wc: Dictionary = _spawn_edge_creature(sp_id, "wildlife", sp_name, "Wildlife", "wildlife_roam", rng_events.next_int(45, 80), pos)
 		add_announcement(
-			"Wildlife: A %s entered at the %s edge (%d,%d,Z%d)." % [sp_name, edge_lbl, pos.x, pos.y, pos.z],
+			"Wildlife: A %s entered at the %s edge." % [sp_name, edge_lbl], # audit3: genuine announcements never print debug coordinates
 			"wildlife",
 			"WILDLIFE",
 			pos,
