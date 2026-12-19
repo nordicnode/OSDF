@@ -15,6 +15,17 @@ extends RefCounted
 const SAVE_ROOT := "user://save"
 const WORLD_FILE := "world.json"
 const SCHEMA_VERSION := 1
+# Prompt 20.6 owner, cited: header/version/compat/corruption/raw
+# snapshot contract. Delegation only; no rival scheme here.
+const SaveHeaderCompat = preload("res://scripts/save_header_compat.gd")
+
+func save_header_compat() -> Dictionary:
+	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
+		"taxonomy": SaveHeaderCompat.corruption_taxonomy(),
+		"status": SaveHeaderCompat.status()}
+
+func validate_save_folder(dir: String) -> Dictionary:
+	return SaveHeaderCompat.validate_folder(dir)
 
 signal hydrated
 
