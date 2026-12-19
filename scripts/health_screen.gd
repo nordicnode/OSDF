@@ -7,6 +7,8 @@ extends RefCounted
 ## units, zoom/view keys unpinned: VERIFY rows, interim labelled.
 const PatientIdentity = preload(
 	"res://scripts/health_patient_identity.gd")
+const OutcomeDistribution = preload(
+	"res://scripts/health_outcome_distribution.gd") # Prompt 19.43
 
 # Prompt 19.40: patient/body-part identity through
 # transformation, amputation and death delegates to the
@@ -15,6 +17,13 @@ static func patient_identity_census() -> Dictionary:
 	return {"rows": PatientIdentity.census().size(),
 		"verify_row": "VERIFY-37.13-identity",
 		"template_owner": PatientIdentity.TEMPLATE_OWNER}
+
+# Prompt 19.43: health outcome distributions delegate
+# to the sole owner; this screen restates none of it.
+static func health_outcome_census() -> Dictionary:
+	return {"rows": OutcomeDistribution.census().size(),
+		"verify_row": "VERIFY-38.11-health-distributions",
+		"template_owner": OutcomeDistribution.TEMPLATE_OWNER}
 
 static func patient_identity_transition(state: Dictionary,
 		transition: String,
