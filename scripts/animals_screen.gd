@@ -16,6 +16,7 @@ const LivestockLifecycle = preload("res://scripts/livestock_lifecycle_state_mach
 const CausalAttribution = preload("res://scripts/livestock_causal_attribution.gd") # Prompt 19.53
 const LivestockAbsence = preload("res://scripts/livestock_absence_forms.gd") # Prompt 19.56
 const LivestockSymmetry = preload("res://scripts/livestock_symmetry_forms.gd") # Prompt 19.59
+const LivestockBoundary = preload("res://scripts/livestock_boundary_forms.gd") # Prompt 19.62
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -251,3 +252,25 @@ static func symmetry_link(surface: String,
 		reverse_id: int) -> Dictionary:
 	return LivestockSymmetry.make_link(
 		surface, form, forward_id, reverse_id)
+
+
+# Prompt 19.62: livestock boundary forms delegate to
+# livestock_boundary_forms (pasture/pen capacity
+# inclusive at the edge, one past refused unassigned
+# with reason, grazer saturation gradient with
+# starving cliff and hysteresis dead band, trainer
+# cap queue waits, readiness latches at threshold).
+static func boundary_census() -> Dictionary:
+	return {"rows": LivestockBoundary.census().size(),
+		"verify_row": LivestockBoundary.VERIFY_ID,
+		"hazards": LivestockBoundary.HAZARDS.size()}
+
+static func boundary_admit(cap: int, assigned: Array,
+		animal_id: int) -> Dictionary:
+	return LivestockBoundary.admit(
+		cap, assigned, animal_id)
+
+static func boundary_grazing(tiles: int, grazers: int,
+		was_saturated: bool) -> Dictionary:
+	return LivestockBoundary.grazing(
+		tiles, grazers, was_saturated)
