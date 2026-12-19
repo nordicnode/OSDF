@@ -15,6 +15,7 @@ const PauseStepIndicatorsOwner = preload("res://scripts/pause_step_indicators.gd
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd") # Prompt 20.1
+const MomentOwner = preload("res://scripts/save_load_screen_moment.gd") # Prompt 20.5
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
@@ -67,6 +68,8 @@ var _mission_anim_accum: float = 0.0
 var _speed_idx: int = 2  # Default 10 ticks/sec
 var _last_ann_count: int = 0
 var _save_in_progress: bool = false
+var _moment_kind: String = "" # Prompt 20.5 save/load screen moment
+var _moment_stage_log: Array = []
 var _save_config: Dictionary = {}
 var _mouse_drag_active: bool = false
 var _mouse_drag_start_x: int = -1
@@ -504,7 +507,7 @@ func _process(delta: float) -> void:
 	var log_screen_open: bool = menu != null and (menu.current_id() == "announcements" or menu.current_id() == "reports" or menu.current_id() == "reports_detail")
 	if bool(ui_state["paused"]) or popup_active:
 		_tick_accum = 0.0  # Prompt 14: pause halts accumulator; menus/camera/input continue
-	if not bool(ui_state["paused"]) and not _is_options_flow_open() and not popup_active and not log_screen_open:
+	if _moment_kind.is_empty() and not bool(ui_state["paused"]) and not _is_options_flow_open() and not popup_active and not log_screen_open:
 		var tps: int = TimeControls.effective_tps(SPEED_STEPS[_speed_idx], int(ui_state.get("sim_fps_cap", 100)))
 		ui_state["tps"] = tps
 		var step_dt: float = 1.0 / float(tps)
@@ -733,6 +736,7 @@ func _refresh_screen() -> void:
 		return
 	elif app_screen == "title_continue_list":
 		TitleRenderer.render_continue_list(terminal, _get_continue_saves(), continue_list_sel_idx)
+		_draw_moment_overlay()
 		terminal.commit()
 		return
 	elif app_screen == "title_halted":
@@ -798,6 +802,7 @@ func _refresh_screen() -> void:
 	_sync_ui_from_menu()
 	renderer.render(terminal, sim, ui_state)
 	sim.world.consume_dirty_render()
+	_draw_moment_overlay()
 	terminal.commit()
 
 
@@ -958,7 +963,20 @@ func _resolve_binding_key(ev: InputEventKey) -> String:
 	return _resolve_hotkey_char(ev)
 
 
+func _draw_moment_overlay() -> void:
+	# Prompt 20.5 interim: candidate text row 0 cell 0 white
+	# on black over the frozen screen, no progress indication.
+	if _moment_kind.is_empty():
+		return
+	terminal.put_text(MomentOwner.TEXT_COL, MomentOwner.TEXT_ROW,
+		MomentOwner.moment_text(_moment_kind), CP437.WHITE, CP437.BLACK)
+
+
 func _input(event: InputEvent) -> void:
+	if not _moment_kind.is_empty():
+		# Prompt 20.5 interim freeze: input swallowed, no echo.
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		var ev: InputEventKey = event as InputEventKey
 		if text_entry != null and text_entry.active:
@@ -4247,7 +4265,7 @@ func _close_options_and_continue() -> void:
 	_refresh_screen()
 
 
-func _save_active_fortress_world() -> Dictionary:
+func _save_active_fortress_world(moment_kind: String = "saving") -> Dictionary:
 	if sim == null or sim.world == null:
 		return {"ok": false, "folder": "", "error": "Save failed: no active fortress to save."}
 	if active_world_folder.is_empty():
@@ -4280,8 +4298,30 @@ func _save_active_fortress_world() -> Dictionary:
 	sim.announcement_queue_state = AnnouncementPresentation.capture_queue_state(ui_state, sim)
 	rec["fortress_sim"] = sim.serialize(true)
 	rec["fortress_queue_discharged"] = false
+	# Prompt 20.5: freeze moment shown before the write;
+	# pause/camera captured and restored exactly after.
+	var captured: Dictionary = {
+		"paused": bool(ui_state.get("paused", false)),
+		"cam_x": sim.camera.x, "cam_y": sim.camera.y,
+		"cam_z": sim.camera.z,
+		"arrangement": sim.camera.menu_arrangement}
+	_moment_kind = moment_kind
+	_refresh_screen()
+	await get_tree().process_frame
 	var res: Dictionary = await world_store.save_world_checked_async(active_world_folder, rec)
 	res["folder"] = active_world_folder
+	res["save_target"] = MomentOwner.manual_save_target(active_world_folder)
+	if not bool(res.get("ok", false)) and ("full" in str(res.get("error", "")).to_lower() or "space" in str(res.get("error", "")).to_lower()):
+		_moment_kind = "disk_full"
+		_refresh_screen()
+		await get_tree().process_frame
+	_moment_kind = ""
+	var restored: Dictionary = MomentOwner.restore_after_save(captured)
+	ui_state["paused"] = bool(restored["paused"])
+	sim.camera.x = int(restored["cam_x"])
+	sim.camera.y = int(restored["cam_y"])
+	sim.camera.z = int(restored["cam_z"])
+	sim.camera.menu_arrangement = int(restored["arrangement"])
 	return res
 
 
@@ -4289,12 +4329,17 @@ func _autosave_fortress() -> void:
 	if _save_in_progress or sim == null:
 		return
 	_save_in_progress = true
-	var res: Dictionary = await _save_active_fortress_world()
+	# Prompt 20.5 ordering: announcement, freeze, pause.
+	_moment_stage_log = ["announcement"]
+	_process_new_announcements()
+	_moment_stage_log.append("freeze")
+	var res: Dictionary = await _save_active_fortress_world("autosave")
 	_save_in_progress = false
 	if not is_inside_tree():
 		return
 	if bool(res.get("ok", false)):
 		if bool(_save_config.get("autosave_pause", false)):
+			_moment_stage_log.append("pause_per_autosave_pause")
 			ui_state["paused"] = true
 	else:
 		sim.add_announcement(str(res.get("error", "Autosave failed.")), CP437.LRED)
@@ -5745,8 +5790,12 @@ func _execute_create_world_advanced() -> void:
 
 
 func _launch_fortress_for_world(folder: String) -> void:
+	_moment_kind = "loading"
+	_refresh_screen()
+	await get_tree().process_frame
 	var rec: Dictionary = world_store.load_world(folder)
 	if rec.is_empty():
+		_moment_kind = ""
 		mode_status_msg = "Failed to load saved world folder %s." % folder
 		audio.play_sfx("fail")
 		_refresh_screen()
@@ -5837,6 +5886,7 @@ func _launch_fortress_for_world(folder: String) -> void:
 	else:
 		_sync_camera_to_world()
 	app_screen = "fortress"
+	_moment_kind = ""
 	audio.play_sfx("pass")
 	_refresh_screen()
 
