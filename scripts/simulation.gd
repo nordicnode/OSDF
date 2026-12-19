@@ -23,6 +23,7 @@ const JobIdentityOwner = preload("res://scripts/job_identity.gd") # Prompt 18.8
 const JobTerminationOwner = preload("res://scripts/job_termination_cleanup.gd") # Prompt 18.12
 const JobInputRightsOwner = preload("res://scripts/job_input_rights.gd") # Prompt 18.13
 const KitchenPermissionsOwner = preload("res://scripts/kitchen_permissions.gd") # Prompt 19.1
+const StonePermissionsOwner = preload("res://scripts/stone_permissions.gd") # Prompt 19.2
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -120,6 +121,7 @@ var buildings: Array[Dictionary] = []
 var jobs: Array[Dictionary] = []
 var job_tombstones: Dictionary = {} # Prompt 18.8, keyed str(job_id)
 var kitchen_permissions: Dictionary = {} # Prompt 19.1, keyed definition_id
+var stone_permissions: Dictionary = {} # Prompt 19.2, keyed definition_id
 var notes: Array[Dictionary] = []
 var patrol_routes: Array[Dictionary] = []
 var squads: Array[Dictionary] = []
@@ -4507,9 +4509,24 @@ func toggle_kitchen_permission(definition_id: String, which: String) -> Dictiona
 	return r
 
 
+func present_layer_stones() -> Array:
+	var out: Array = []
+	if world != null and world.material != null:
+		var seen := {}
+		for m in world.material:
+			seen[int(m)] = true
+		var mp := {SimWorld.M_GRANITE: "granite", SimWorld.M_LIMESTONE: "limestone", SimWorld.M_SLATE: "slate", SimWorld.M_OBSIDIAN: "obsidian", SimWorld.M_SANDSTONE: "sandstone"}
+		for k in mp.keys():
+			if seen.has(int(k)):
+				out.append(str(mp[k]))
+	return out
+func toggle_stone_restriction(definition_id: String) -> Dictionary:
+	return StonePermissionsOwner.toggle(stone_permissions, definition_id, present_layer_stones())
 func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
 	# Prompt 19.1: kitchen/still/manager jobs obey permissions.
 	if not KitchenPermissionsOwner.job_allowed(kitchen_permissions, jtype, extra):
+		return {}
+	if not StonePermissionsOwner.job_allowed(stone_permissions, jtype, extra, present_layer_stones()):
 		return {}
 	var j: Dictionary = {
 		"id": next_job_id,
@@ -8398,6 +8415,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"jobs": jobs.duplicate(true),
 		"job_tombstones": job_tombstones.duplicate(true),
 		"kitchen_permissions": kitchen_permissions.duplicate(true),
+		"stone_permissions": stone_permissions.duplicate(true),
 		"notes": notes.duplicate(true),
 		"note_defaults": note_defaults.duplicate(true),
 		"patrol_routes": patrol_routes.duplicate(true),
@@ -8688,6 +8706,8 @@ static func deserialize(data: Dictionary) -> Simulation:
 				sim.work_orders.append((wo as Dictionary).duplicate(true))
 	if data.get("kitchen_permissions") is Dictionary:
 		sim.kitchen_permissions = (data["kitchen_permissions"] as Dictionary).duplicate(true)
+	if data.get("stone_permissions") is Dictionary:
+		sim.stone_permissions = (data["stone_permissions"] as Dictionary).duplicate(true)
 	if data.get("macros") is Array:
 		sim.macros.clear()
 		for m in data["macros"]:

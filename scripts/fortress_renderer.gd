@@ -6980,37 +6980,14 @@ func _render_status_stone(grid: TerminalGrid, _sim: Simulation, ui: Dictionary) 
 	grid.put_text(2, 4, "Economic Stone", CP437.WHITE if cat_idx == 0 else CP437.LGRAY, CP437.BLACK, 16)
 	grid.put_text(21, 4, "Other Stone", CP437.WHITE if cat_idx == 1 else CP437.LGRAY, CP437.BLACK, 14)
 
+	const Stone19 = preload("res://scripts/stone_permissions.gd")
+	var present19: Array = _sim.present_layer_stones() if _sim != null else []
+	var srows19: Array = Stone19.rows(_sim.stone_permissions if _sim != null else {}, cat_idx, present19)
 	var stones: Array = []
-	if cat_idx == 0:
-		stones = [
-			["Alabaster", true, false, "Make plaster powder"],
-			["Bismuthinite", true, false, "Smelt ore"],
-			["Bituminous coal", true, false, "Make coke"],
-			["Calcite", true, true, "Flux stone"],
-			["Cassiterite", true, true, "Smelt ore"],
-			["Chalk", false, false, "Flux stone"],
-			["Copper nuggets", true, false, "Smelt ore"],
-			["Dolomite", true, true, "Flux stone"],
-			["Galena", true, true, "Smelt ore"],
-			["Garnierite", true, false, "Smelt ore"],
-			["Gold nuggets", true, false, "Smelt ore"],
-			["Gypsum", true, false, "Make plaster powder"],
-			["Hematite", true, true, "Smelt ore"],
-			["Horn silver", true, false, "Smelt ore"],
-			["Kaolinite", true, true, "Make porcelain"],
-		]
-	else:
-		stones = [
-			["Granite", false, false, "General stone"],
-			["Basalt", false, true, "General stone"],
-			["Diorite", false, false, "General stone"],
-			["Gabbro", false, true, "General stone"],
-			["Sandstone", false, false, "General stone"],
-			["Shale", false, false, "General stone"],
-			["Slate", false, false, "General stone"],
-			["Obsidian", false, true, "General stone"],
-		]
-
+	for r19 in srows19:
+		var rx19: Array = r19["reactions"]
+		var ridx19: int = clampi(int(ui.get("status_stone_reaction_idx", 0)), 0, maxi(0, rx19.size() - 1))
+		stones.append([str(r19["name"]), bool(r19["restricted"]), bool(r19["magma_safe"]), str(rx19[ridx19]) if not rx19.is_empty() else ""])
 	var right_lim: int = pw - 1
 	var magma_x: int = clampi(int(round(float(pw) * 0.375)), 28, 60)
 	var task_x: int = clampi(int(round(float(pw) * 0.51)), 40, 86)
@@ -7054,7 +7031,7 @@ func _render_status_stone(grid: TerminalGrid, _sim: Simulation, ui: Dictionary) 
 		var fx3: int = clampi(int(round(float(pw) * 0.48)), 36, 72)
 		var fx4: int = clampi(int(round(float(pw) * 0.74)), 56, pw - 12)
 		_put_key_label(grid, 2, fy, fx2, "Enter", "Set", CP437.WHITE)
-		_put_key_label(grid, fx2, fy, fx3, "1-2", "Stone type", CP437.WHITE)
+		_put_key_label(grid, fx2, fy, fx3, "Tab", "Stone type", CP437.WHITE)
 		_put_arrow_key_label(grid, fx3, fy, fx4, "Scroll", CP437.WHITE)
 		_put_key_label(grid, fx4, fy, right_lim, "ESC", "Done", CP437.WHITE)
 

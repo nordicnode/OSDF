@@ -1610,14 +1610,28 @@ func _handle_key(ev: InputEventKey) -> void:
 						get_viewport().set_input_as_handled()
 						return
 				elif sub_s == "stone":
-					if hk in ["1", "2"]:
-						ui_state["status_stone_cat"] = int(hk) - 1
+					# Prompt 19.2 ref48: Tab Stone type, Enter Set toggle.
+					if kc == KEY_TAB:
+						ui_state["status_stone_cat"] = (int(ui_state.get("status_stone_cat", 0)) + 1) % 2
 						ui_state["status_sub_list_idx"] = 0
+						ui_state["status_stone_reaction_idx"] = 0
+						audio.play_sfx("select")
+						_refresh_screen()
+						get_viewport().set_input_as_handled()
+						return
+					elif kc == KEY_LEFT or kc == KEY_RIGHT:
+						var rstep: int = -1 if kc == KEY_LEFT else 1
+						ui_state["status_stone_reaction_idx"] = maxi(0, int(ui_state.get("status_stone_reaction_idx", 0)) + rstep)
 						audio.play_sfx("select")
 						_refresh_screen()
 						get_viewport().set_input_as_handled()
 						return
 					elif kc == KEY_ENTER or kc == KEY_KP_ENTER:
+						const Stone19 = preload("res://scripts/stone_permissions.gd")
+						var srows: Array = Stone19.rows(sim.stone_permissions, int(ui_state.get("status_stone_cat", 0)), sim.present_layer_stones())
+						if not srows.is_empty():
+							var ssel: int = clampi(int(ui_state.get("status_sub_list_idx", 0)), 0, srows.size() - 1)
+							sim.toggle_stone_restriction(str(srows[ssel]["definition_id"]))
 						audio.play_sfx("select")
 						_refresh_screen()
 						get_viewport().set_input_as_handled()
