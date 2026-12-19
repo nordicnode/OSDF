@@ -3229,23 +3229,17 @@ func _run_menu_action(action_id: String) -> void:
 			_building_remove_at_cursor()
 		"push_view_units":
 			ui_state["view_unit_tab"] = "g"
-			ui_state["view_unit_cursor_idx"] = 0
 			var vcx0: int = int(ui_state["cursor_x"])
 			var vcy0: int = int(ui_state["cursor_y"])
 			var vcz0: int = sim.camera.z
-			if sim != null and sim.world != null and sim.world.get_creatures_at(vcx0, vcy0, vcz0).is_empty():
-				var best_d: int = 999999
-				var best_x: int = vcx0
-				var best_y: int = vcy0
-				for cr in sim.creatures:
-					if int(cr.get("z", -1)) == vcz0 and sim.world.is_revealed(int(cr["x"]), int(cr["y"]), vcz0):
-						var dd: int = abs(int(cr["x"]) - vcx0) + abs(int(cr["y"]) - vcy0)
-						if dd < best_d:
-							best_d = dd
-							best_x = int(cr["x"])
-							best_y = int(cr["y"])
-				ui_state["cursor_x"] = best_x
-				ui_state["cursor_y"] = best_y
+			var IM = preload("res://scripts/inspection_modes.gd")
+			var ties: Array = IM.nearest_creatures(sim, vcx0, vcy0, vcz0)
+			if not ties.is_empty():
+				var sel: Dictionary = IM.cycle_tie(ties, int(ui_state.get("view_unit_selected_id", -1)))
+				ui_state["view_unit_selected_id"] = int(sel["id"])
+				ui_state["cursor_x"] = int(sel["x"])
+				ui_state["cursor_y"] = int(sel["y"])
+			ui_state["view_unit_cursor_idx"] = 0
 			_menu_push("view_units")
 		"view_unit_tab_g":
 			ui_state["view_unit_tab"] = "g"
