@@ -11,6 +11,7 @@ extends RefCounted
 const TitleCustody = preload("res://scripts/animal_title_custody.gd") # Prompt 19.29
 const BulkIdentity = preload("res://scripts/bulk_livestock_identity.gd") # Prompt 19.39
 const BirthDistribution = preload("res://scripts/livestock_birth_distribution.gd") # Prompt 19.42
+const KnowledgeCeiling = preload("res://scripts/animal_knowledge_ceiling.gd") # Prompt 19.49
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -168,3 +169,17 @@ static func birth_distribution(outcome: String,
 		parents: String) -> Dictionary:
 	return BirthDistribution.tuple_for(outcome, species,
 		caste, parents)
+
+# Prompt 19.49: animal knowledge ceiling delegates to
+# animal_knowledge_ceiling (undiscovered/rumoured
+# animals change no row, count or order; missing
+# belief resolves only via sighting/corpse/report;
+# unobserved state refreshes at observation only).
+static func animal_knowledge_census() -> Dictionary:
+	return {"rows": KnowledgeCeiling.census().size(),
+		"verify_row": KnowledgeCeiling.VERIFY_ID,
+		"hazards": KnowledgeCeiling.HAZARDS.size()}
+
+static func animal_knowledge_surface(
+		state: Dictionary) -> Dictionary:
+	return KnowledgeCeiling.surface(state)
