@@ -8,7 +8,7 @@ const SPEED_STEPS: Array[int] = [2, 5, 10, 20, 40]
 const FLASH_TICKS_PER_PHASE := 4
 const LOCAL_SAVE_PATH := "user://fortress_save_v3.json"
 const INTRO_DURATION := 27.98  # 335 captured frames @50fps, real 0.47.05 intro
-const ARENA_FACTIONS: Array[String] = ["fortress", "friendly", "invader", "wildlife", "undead"]
+const ArenaLayoutOwner = preload("res://scripts/arena_layout.gd")
 # Explicit preload: direct `godot --path .` launch must not depend on the
 # editor global-class cache having scanned a newly added class_name file.
 const PauseStepIndicatorsOwner = preload("res://scripts/pause_step_indicators.gd")
@@ -437,7 +437,7 @@ func _process(delta: float) -> void:
 		return
 
 	if app_screen == "arena":
-		if arena_sim != null and not bool(arena_ui.get("paused", false)) and not bool(arena_ui.get("arena_picker_open", false)):
+		if arena_sim != null and not bool(arena_ui.get("paused", false)) and str(arena_ui.get("arena_mode", "main")) in ["main", "look", "view", "hotkeys", "tree"]:
 			var a_step_dt: float = 0.1
 			_arena_tick_accum = minf(_arena_tick_accum + delta, a_step_dt * 5.0)
 			var a_stepped: bool = false
@@ -724,12 +724,14 @@ func _refresh_screen() -> void:
 		return
 	elif app_screen == "arena":
 		if arena_sim != null:
-			renderer.compute_layout(terminal.cols, terminal.rows, CameraState.ARRANGEMENT_MENU_AND_MINIMAP)
+			renderer.compute_layout(terminal.cols, terminal.rows, arena_sim.camera.menu_arrangement)
 			var amw: int = maxi(1, renderer.map_rect.size.x)
 			var amh: int = maxi(1, renderer.map_rect.size.y)
 			if arena_sim.camera.viewport_cols != amw or arena_sim.camera.viewport_rows != amh:
 				arena_sim.camera.set_viewport_size(amw, amh, arena_sim.world)
-			arena_sim.camera.clamp_to_world(arena_sim.world)
+			arena_sim.camera.x = clampi(arena_sim.camera.x, 0, 72)
+			arena_sim.camera.y = clampi(arena_sim.camera.y, 0, 72)
+			arena_sim.camera.z = clampi(arena_sim.camera.z, arena_sim.world.surface_z + ArenaLayoutOwner.MIN_REL_Z, arena_sim.world.surface_z + ArenaLayoutOwner.MAX_REL_Z)
 			arena_ui["cam_x"] = arena_sim.camera.x
 			arena_ui["cam_y"] = arena_sim.camera.y
 			arena_ui["current_z"] = arena_sim.camera.z
@@ -1304,7 +1306,7 @@ func _handle_key(ev: InputEventKey) -> void:
 	# Tab (or rebound arrange key): Cycles menu/map arrangements on fortress main view
 	# without cancelling active cursor/menu modes, moving cursor, changing z, unpausing,
 	# dismissing announcement boxes, or altering follow target.
-	if not _is_options_flow_open() and not menu.is_fullscreen() and not (sid == "status" and not str(ui_state.get("status_subscreen", "")).is_empty()) and bk == menu.get_binding("main_arrange", "Tab"):
+	if not _is_options_flow_open() and not menu.is_fullscreen() and bk == menu.get_binding("main_arrange", "Tab"):
 		_cycle_menu_arrangement()
 		get_viewport().set_input_as_handled()
 		return
@@ -1543,21 +1545,14 @@ func _handle_key(ev: InputEventKey) -> void:
 			var STATUS_TABS: Array[String] = [""]
 			STATUS_TABS.append_array(StatusMain19.tabs(sim.creatures))
 			var cur_tidx: int = clampi(int(ui_state.get("status_tab_idx", 0)), 0, STATUS_TABS.size() - 1)
-			# Prompt 19.10 precedence: inside a z sub-screen Tab/Left/Right
-			# do only their local job; arrangement/submenu globals inert.
-			const Chrome19 = preload("res://scripts/status_subscreens_chrome.gd")
-			var sub_now: String = str(ui_state.get("status_subscreen", ""))
-			var prec_key: String = "Tab" if kc == KEY_TAB else ("Left" if kc in [KEY_LEFT, KEY_KP_4] else ("Right" if kc in [KEY_RIGHT, KEY_KP_6] else ""))
-			if not sub_now.is_empty() and not prec_key.is_empty() and not Chrome19.is_local_action(sub_now, prec_key):
-				get_viewport().set_input_as_handled(); return
 			var tab_step: int = 0
 			if kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "stocks":
 				ui_state["status_stocks_mode"] = "single" if str(ui_state.get("status_stocks_mode", "grouped")) != "single" else "grouped"
 				ui_state["status_stocks_single_idx"] = 0
 				audio.play_sfx("select"); _refresh_screen()
 				get_viewport().set_input_as_handled(); return
-			elif kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) in ["kitchen", "stone"]:
-				tab_step = 0 # 19.10: Tab local (kitchen category / stone type)
+			elif kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "kitchen":
+				tab_step = 0 # Prompt 19.1: Tab changes kitchen category
 			elif kc == KEY_TAB:
 				tab_step = -1 if shift else 1
 			elif (kc == KEY_LEFT or kc == KEY_KP_4 or kc == KEY_RIGHT or kc == KEY_KP_6) and str(ui_state.get("status_subscreen", "")) == "animals":
@@ -1565,9 +1560,9 @@ func _handle_key(ev: InputEventKey) -> void:
 				ui_state["status_sub_list_idx"] = 0
 				audio.play_sfx("select"); _refresh_screen()
 				get_viewport().set_input_as_handled(); return
-			elif (kc == KEY_LEFT or kc == KEY_KP_4) and str(ui_state.get("status_subscreen", "")) != "stone":
+			elif kc == KEY_LEFT or kc == KEY_KP_4:
 				tab_step = -1
-			elif (kc == KEY_RIGHT or kc == KEY_KP_6) and str(ui_state.get("status_subscreen", "")) != "stone":
+			elif kc == KEY_RIGHT or kc == KEY_KP_6:
 				tab_step = 1
 			if tab_step != 0:
 				var next_tidx: int = (cur_tidx + tab_step + STATUS_TABS.size()) % STATUS_TABS.size()
@@ -5974,14 +5969,17 @@ func _handle_adventurer_key(kc: int, hk: String) -> void:
 
 
 func _launch_object_testing_arena() -> void:
+	# Exact 0.47.05 arena: 144x144, nine levels Z=-4..+4 (live-captured
+	# 2026-12-18). Sky 4 gives surface+4; soil/stone/cavern strata below
+	# surface-4 exist in the host world but camera/play clamp to the nine.
 	var arena_params: Dictionary = {
 		"primary_biome": "temperate_grassland",
 		"embark_blocks_x": 3,
 		"embark_blocks_y": 3,
-		"sky_levels": 2,
+		"sky_levels": 4,
 		"soil_levels": 1,
 		"stone_levels": 2,
-		"cavern_levels": 1,
+		"cavern_levels": 2,
 		"magma_levels": 1,
 		"underworld_levels": 1,
 		"world_name": "Object Testing Arena",
@@ -5989,144 +5987,451 @@ func _launch_object_testing_arena() -> void:
 		"group_name": "Arena Testers",
 	}
 	arena_sim = Simulation.new(4705, arena_params)
-	# Clear starter creatures and build a clean, flat revealed CP437 arena floor
-	for c in arena_sim.creatures:
-		arena_sim.world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), int(c["id"]))
-	arena_sim.creatures.clear()
-	arena_sim.creatures_by_id.clear()
-	var az: int = arena_sim.world.surface_z
-	var w: SimWorld = arena_sim.world
-	var cx: int = w.width / 2
-	var cy: int = w.height / 2
-	# Build classic DF 0.47.05 Object Testing Arena geometry (Reference 08-arena-main.png):
-	# Constructed '+' floor filling the map pane to the menu divider, proportionally scaled
-	# central double-line wall oval, flanking water/magma '≈' channels, and south grass.
-	for y in range(w.height):
-		for x in range(w.width):
-			var ti: int = w.idx(x, y, az)
-			w.flora[ti] = 0
-			w.fluid_type[ti] = SimWorld.F_NONE
-			w.fluid_depth[ti] = 0
-			w.smoothing[ti] = SimWorld.SMOOTH_SMOOTHED
-			var dx: float = float(x - cx) / 22.0
-			var dy: float = float(y - cy) / 22.0
-			var dist: float = sqrt(dx * dx + dy * dy)
-			var is_border: bool = (x == 0 or y == 0 or x == w.width - 1 or y == w.height - 1)
-			var is_oval_wall: bool = (dist >= 0.91 and dist <= 1.04)
-			if is_border or is_oval_wall:
-				w.shape[ti] = SimWorld.SHAPE_WALL
-				w.material[ti] = SimWorld.M_LIMESTONE
-				w.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT | SimWorld.FLAG_CONSTRUCTED
-			elif y >= cy + 27 and x >= cx - 6 and x <= cx + 44:
-				w.shape[ti] = SimWorld.SHAPE_FLOOR
-				w.material[ti] = SimWorld.M_GRASS
-				w.smoothing[ti] = SimWorld.SMOOTH_ROUGH
-				w.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
-			else:
-				w.shape[ti] = SimWorld.SHAPE_FLOOR
-				w.material[ti] = SimWorld.M_LIMESTONE
-				w.tile_flags[ti] = SimWorld.FLAG_REVEALED | SimWorld.FLAG_OUTSIDE | SimWorld.FLAG_LIT
-				# Outer water (≈ blue) and magma (≈ red) testing channels flanking the central oval
-				var band_y: int = y - cy
-				var band_x: int = x - cx
-				if dist > 1.12 and abs(band_y) <= 28 and abs(band_x) <= 58 and ((y % 2) == 0):
-					if band_y <= -10 and band_x < -10:
-						w.fluid_type[ti] = SimWorld.F_MAGMA
-						w.fluid_depth[ti] = 7
-					elif abs(band_x) >= 10 or abs(band_y) >= 24:
-						w.fluid_type[ti] = SimWorld.F_WATER
-						w.fluid_depth[ti] = 7
-	# Keep embark wagon off the arena floor
-	w.camp_x = -100
-	w.camp_y = -100
-	arena_sim.camera.clear_follow()
-	arena_sim.camera.z = az
-	if terminal != null and renderer != null:
-		renderer.compute_layout(terminal.cols, terminal.rows, CameraState.ARRANGEMENT_MENU_AND_MINIMAP)
-		arena_sim.camera.set_viewport_size(maxi(1, renderer.map_rect.size.x), maxi(1, renderer.map_rect.size.y), w)
-	arena_sim.camera.center_on(cx, cy, w)
+	ArenaLayoutOwner.build(arena_sim)
 	arena_sim.announcements.clear()
-
+	arena_sim.camera.clear_follow()
+	arena_sim.camera.menu_arrangement = CameraState.ARRANGEMENT_MENU_AND_MINIMAP
+	arena_sim.camera.z = arena_sim.world.surface_z
+	if terminal != null and renderer != null:
+		renderer.compute_layout(terminal.cols, terminal.rows, arena_sim.camera.menu_arrangement)
+		arena_sim.camera.set_viewport_size(maxi(1, renderer.map_rect.size.x), maxi(1, renderer.map_rect.size.y), arena_sim.world)
+	# Real arena opens paused with camera top-left at arena centre (72,72):
+	# SE quadrant visible, black beyond east/south edges (live capture).
+	arena_sim.camera.x = 72
+	arena_sim.camera.y = 72
 	arena_ui = {
-		"cam_x": arena_sim.camera.x,
-		"cam_y": arena_sim.camera.y,
-		"current_z": az,
-		"cursor_x": cx,
-		"cursor_y": cy,
-		"cursor_active": false,
-		"mode": "main",
-		"paused": true,
-		"show_flow_amounts": false,
-		"show_desig_priority": false,
-		"arena_picker_open": false,
-		"arena_species_idx": 0,
-		"arena_faction_idx": 0,
-		"arena_faction": ARENA_FACTIONS[0],
-		"arena_conflict_level": "No Quarter",
-		"arena_morale_on": false,
+		"cam_x": 72, "cam_y": 72, "current_z": arena_sim.camera.z,
+		"cursor_x": 72, "cursor_y": 72, "cursor_active": false,
+		"mode": "main", "arena_mode": "main", "paused": true,
+		"show_flow_amounts": false, "show_desig_priority": false,
+		"arena_conflict_idx": 0, "arena_conflict_level": "No Quarter",
+		"arena_morale_on": false, "arena_side": 0,
+		"arena_species_idx": 0, "arena_skill_idx": 0, "arena_item_idx": 0,
+		"arena_selector_col": 0, "arena_skills": [], "arena_items": [],
+		"arena_tame": true, "arena_effect_idx": 0, "arena_filter": "",
+		"arena_filtering": false, "arena_item_cat_idx": 0, "arena_item_sel_idx": 0,
+		"arena_item_filter": "", "arena_tree_idx": 0, "arena_tree_age_idx": 0,
+		"arena_tree_filter": "", "arena_tree_filtering": false,
+		"arena_weather_col": 0, "arena_weather_row": 0,
+		"arena_cumulus_idx": 0, "arena_stratus_idx": 0, "arena_fog_idx": 0,
+		"arena_temp_idx": 5, "arena_time_idx": 3,
+		"arena_options_idx": 0, "arena_created_count": 0,
+		"arena_mount_rider_id": 0, "arena_possessed_id": 0,
+		"arena_source": _get_arena_sources()[clampi(arena_source_sel_idx, 0, maxi(0, _get_arena_sources().size() - 1))],
 	}
+	for i in range(ArenaLayoutOwner.SKILLS.size()):
+		(arena_ui["arena_skills"] as Array).append(0)
 	_arena_tick_accum = 0.0
 	app_screen = "arena"
 	audio.play_sfx("pass")
 	_refresh_screen()
 
 
+func _arena_species_entries() -> Array:
+	var out: Array = []
+	var ids: Array = CreatureTable.SPAWNABLE_SPECIES_IDS.duplicate()
+	ids.sort_custom(func(a: Variant, b: Variant) -> bool:
+		return str(CreatureTable.SPECIES_TABLE.get(str(a), {}).get("name", a)).to_lower() < str(CreatureTable.SPECIES_TABLE.get(str(b), {}).get("name", b)).to_lower())
+	for sid_v in ids:
+		var sid: String = str(sid_v)
+		var nm: String = str(CreatureTable.SPECIES_TABLE.get(sid, {}).get("name", sid)).to_lower()
+		out.append({"id": sid, "label": "%s, ♀" % nm, "sex": "female", "name": nm})
+		out.append({"id": sid, "label": "%s, ♂" % nm, "sex": "male", "name": nm})
+		if sid in ["dwarf", "human", "elf", "goblin", "kobold"]:
+			out.append({"id": sid, "label": "%s woman, ♀" % nm, "sex": "female", "name": nm})
+			out.append({"id": sid, "label": "%s man, ♂" % nm, "sex": "male", "name": nm})
+	var filt: String = str(arena_ui.get("arena_filter", "")).to_lower()
+	if not filt.is_empty():
+		out = out.filter(func(e: Variant) -> bool: return filt in str((e as Dictionary)["label"]))
+	return out
+
+
+func _arena_item_catalogue() -> Array:
+	# Categories/items in live-captured Select Item order (iron defaults).
+	return [
+		{"cat": "Weapons", "items": ["iron whips", "iron battle axes", "iron war hammers", "iron short swords", "iron spears", "iron maces", "iron picks", "iron pikes", "iron halberds", "iron two-handed swords", "iron long swords", "iron mauls", "iron great axes", "large iron daggers", "iron scourges", "iron flails"]},
+		{"cat": "Training Weapons", "items": ["wooden training axes", "wooden training swords", "wooden training spears"]},
+		{"cat": "Ammo", "items": ["iron bolts", "iron arrows", "iron blowdarts"]},
+		{"cat": "Bodywear", "items": ["iron breastplates", "iron mail shirts", "leather armor"]},
+		{"cat": "Headwear", "items": ["iron helms", "iron caps"]},
+		{"cat": "Handwear", "items": ["iron gauntlets", "leather gloves"]},
+		{"cat": "Footwear", "items": ["iron high boots", "leather shoes"]},
+		{"cat": "Legwear", "items": ["iron greaves", "leather leggings"]},
+		{"cat": "Shields", "items": ["iron shields", "iron bucklers"]},
+		{"cat": "Tools", "items": ["iron picks", "iron axes"]},
+		{"cat": "Crutches", "items": ["wooden crutches"]},
+	]
+
+
+func _arena_tree_names() -> Array[String]:
+	return ["abaca tree", "banana tree", "carambola tree", "cashew tree", "coffee tree", "durian tree", "guava tree", "papaya tree", "paradise nut tree", "rambutan tree", "tea tree", "avocado tree", "lime tree", "pomelo tree", "citron tree", "orange tree", "bitter orange tree", "finger lime tree", "round lime tree", "desert lime tree", "kumquat tree", "custard-apple tree", "date palm", "lychee tree", "macadamia tree", "olive tree", "pomegranate tree", "apricot tree", "bayberry tree", "cherry tree", "ginkgo tree", "hazel tree", "peach tree", "pear tree", "pecan tree", "persimmon tree", "plum tree", "sand pear tree", "walnut tree", "mangrove", "saguaro", "pine", "cedar", "oak", "mahogany", "acacia", "kapok", "maple", "willow", "tower-cap", "black-cap", "nether-cap", "goblin-cap", "fungiwood", "tunnel tube", "spore tree", "blood thorn", "glumprong"]
+
+
+func _arena_set_mode(mode: String) -> void:
+	arena_ui["arena_mode"] = mode
+	arena_ui["cursor_active"] = mode in ["look", "view", "tree"]
+	audio.play_sfx("select")
+	_refresh_screen()
+
+
+func _arena_clamp_z() -> void:
+	arena_sim.camera.z = clampi(arena_sim.camera.z, arena_sim.world.surface_z + ArenaLayoutOwner.MIN_REL_Z, arena_sim.world.surface_z + ArenaLayoutOwner.MAX_REL_Z)
+
+
+func _arena_pan(dir: Vector2i, shift: bool) -> void:
+	# Main-screen arrows pan the camera (1 tile, Shift fast); clamps are
+	# the 144x144 arena edges. Cursor rides along in look/view modes.
+	var step: int = 10 if shift else 1
+	# DF arena camera top-left range is 0..72 on both axes (centre start,
+	# NW/SE clamps live-captured), regardless of viewport size.
+	arena_sim.camera.x = clampi(arena_sim.camera.x + dir.x * step, 0, 72)
+	arena_sim.camera.y = clampi(arena_sim.camera.y + dir.y * step, 0, 72)
+	_refresh_screen()
+
+
+func _arena_move_cursor(dir: Vector2i, shift: bool) -> void:
+	var step: int = 10 if shift else 1
+	arena_ui["cursor_x"] = clampi(int(arena_ui["cursor_x"]) + dir.x * step, 0, arena_sim.world.width - 1)
+	arena_ui["cursor_y"] = clampi(int(arena_ui["cursor_y"]) + dir.y * step, 0, arena_sim.world.height - 1)
+	# Camera follows only enough to keep the cursor visible.
+	var cx: int = int(arena_ui["cursor_x"])
+	var cy: int = int(arena_ui["cursor_y"])
+	if cx < arena_sim.camera.x:
+		arena_sim.camera.x = cx
+	elif cx >= arena_sim.camera.x + arena_sim.camera.viewport_cols:
+		arena_sim.camera.x = cx - arena_sim.camera.viewport_cols + 1
+	if cy < arena_sim.camera.y:
+		arena_sim.camera.y = cy
+	elif cy >= arena_sim.camera.y + arena_sim.camera.viewport_rows:
+		arena_sim.camera.y = cy - arena_sim.camera.viewport_rows + 1
+	arena_sim.camera.x = clampi(arena_sim.camera.x, 0, 72)
+	arena_sim.camera.y = clampi(arena_sim.camera.y, 0, 72)
+	_arena_clamp_z()
+	_refresh_screen()
+
+
+func _arena_creatures_at_cursor() -> Array:
+	var out: Array = []
+	for c in arena_sim.creatures:
+		if int(c["x"]) == int(arena_ui["cursor_x"]) and int(c["y"]) == int(arena_ui["cursor_y"]) and int(c["z"]) == arena_sim.camera.z:
+			out.append(c)
+	return out
+
+
+func _arena_create_creature() -> void:
+	var entries: Array = _arena_species_entries()
+	if entries.is_empty():
+		return
+	var e: Dictionary = entries[clampi(int(arena_ui["arena_species_idx"]), 0, entries.size() - 1)]
+	var sid: String = str(e["id"])
+	var sp_name: String = str(CreatureTable.SPECIES_TABLE.get(sid, {}).get("name", sid))
+	arena_ui["arena_created_count"] = int(arena_ui["arena_created_count"]) + 1
+	var side: int = int(arena_ui["arena_side"])
+	var pos := Vector3i(int(arena_ui["cursor_x"]), int(arena_ui["cursor_y"]), arena_sim.camera.z)
+	var c: Dictionary = arena_sim.spawn_creature(sid, "%s %d" % [sp_name, int(arena_ui["arena_created_count"])], sp_name, "arena_side_%d" % side, "wildlife_roam", pos, {
+		"arena_side": side, "arena_side_label": ArenaLayoutOwner.side_label(side),
+		"sex": str(e["sex"]), "arena_skills": (arena_ui["arena_skills"] as Array).duplicate(),
+		"arena_items": (arena_ui["arena_items"] as Array).duplicate(),
+		"arena_tame": bool(arena_ui["arena_tame"]), "arena_effect_idx": int(arena_ui["arena_effect_idx"]),
+	})
+	for item_name_v in arena_ui["arena_items"]:
+		var it: Dictionary = arena_sim.spawn_item("weapon", str(item_name_v), SimWorld.M_IRON, pos.x, pos.y, pos.z)
+		it["owner_id"] = int(c["id"])
+	_arena_set_mode("look")
+
+
 func _handle_arena_key(kc: int, shift: bool, hk: String) -> void:
 	if arena_sim == null:
 		_return_to_title()
 		return
-
-	if bool(arena_ui.get("arena_picker_open", false)):
-		if kc == KEY_ESCAPE:
-			arena_ui["arena_picker_open"] = false
-			audio.play_sfx("select")
-			_refresh_screen()
-			return
-		var sp_ids: Array = CreatureTable.SPAWNABLE_SPECIES_IDS
+	var mode: String = str(arena_ui.get("arena_mode", "main"))
+	# --- Full-screen lists ---
+	if mode in ["announcements", "reports", "units", "help", "movies"]:
+		if kc == KEY_ESCAPE or _is_enter(kc):
+			_arena_set_mode("main")
+		return
+	if mode == "options":
+		var opts: Array[String] = ["Return to Game", "Save Game", "Key Bindings", "Export Local Image", "Music and Sound", "Abort Game"]
 		if _is_nav_up(kc, hk):
-			arena_ui["arena_species_idx"] = (int(arena_ui["arena_species_idx"]) - 1 + sp_ids.size()) % sp_ids.size()
-			audio.play_sfx("select")
+			arena_ui["arena_options_idx"] = posmod(int(arena_ui["arena_options_idx"]) - 1, opts.size())
 			_refresh_screen()
-			return
-		if _is_nav_down(kc, hk):
-			arena_ui["arena_species_idx"] = (int(arena_ui["arena_species_idx"]) + 1) % sp_ids.size()
-			audio.play_sfx("select")
+		elif _is_nav_down(kc, hk):
+			arena_ui["arena_options_idx"] = posmod(int(arena_ui["arena_options_idx"]) + 1, opts.size())
 			_refresh_screen()
-			return
-		if hk == "f":
-			var fi: int = (int(arena_ui["arena_faction_idx"]) + 1) % ARENA_FACTIONS.size()
-			arena_ui["arena_faction_idx"] = fi
-			arena_ui["arena_faction"] = ARENA_FACTIONS[fi]
-			audio.play_sfx("select")
-			_refresh_screen()
-			return
-		if _is_enter(kc):
-			var sidx: int = clampi(int(arena_ui["arena_species_idx"]), 0, sp_ids.size() - 1)
-			var sid: String = str(sp_ids[sidx])
-			var sp_def: Dictionary = CreatureTable.SPECIES_TABLE.get(sid, {})
-			var sp_name: String = str(sp_def.get("name", sid))
-			var fac: String = str(arena_ui["arena_faction"])
-			var pos := Vector3i(int(arena_ui["cursor_x"]), int(arena_ui["cursor_y"]), arena_sim.camera.z)
-			arena_sim.spawn_creature(sid, "Arena %s" % sp_name, sp_name, fac, "wander", pos)
-			arena_sim.add_announcement("Spawned %s (%s) at (%d,%d,Z:%02d)." % [sp_name, fac, pos.x, pos.y, pos.z], CP437.LGREEN)
-			arena_ui["arena_picker_open"] = false
-			audio.play_sfx("order")
-			_refresh_screen()
+		elif kc == KEY_ESCAPE:
+			_arena_set_mode("main")
+		elif _is_enter(kc):
+			match int(arena_ui["arena_options_idx"]):
+				0: _arena_set_mode("main")
+				5: _return_to_title()
+				_: _arena_set_mode("main")
 		return
-
-	if kc == KEY_ESCAPE:
-		_return_to_title()
-		return
-	if hk == "c":
-		arena_ui["arena_picker_open"] = true
-		audio.play_sfx("select")
+	# --- Create a Creature ---
+	if mode == "create":
+		if bool(arena_ui.get("arena_filtering", false)):
+			if kc == KEY_ESCAPE or _is_enter(kc):
+				arena_ui["arena_filtering"] = false
+				arena_ui["arena_species_idx"] = 0
+			elif kc == KEY_BACKSPACE:
+				var f: String = str(arena_ui["arena_filter"])
+				arena_ui["arena_filter"] = f.substr(0, maxi(0, f.length() - 1))
+				arena_ui["arena_species_idx"] = 0
+			elif hk.length() == 1 and hk >= " ":
+				arena_ui["arena_filter"] = str(arena_ui["arena_filter"]) + hk
+				arena_ui["arena_species_idx"] = 0
+			_refresh_screen()
+			return
+		var entries: Array = _arena_species_entries()
+		var col: int = int(arena_ui["arena_selector_col"])
+		match hk:
+			"s":
+				arena_ui["arena_side"] = ArenaLayoutOwner.cycle_side(int(arena_ui["arena_side"]), -1)
+			"d":
+				arena_ui["arena_side"] = ArenaLayoutOwner.cycle_side(int(arena_ui["arena_side"]), 1)
+			"n":
+				_arena_set_mode("item")
+				return
+			"b":
+				arena_ui["arena_skills"] = []
+				for i in range(ArenaLayoutOwner.SKILLS.size()):
+					(arena_ui["arena_skills"] as Array).append(0)
+				arena_ui["arena_items"] = []
+				arena_ui["arena_tame"] = true
+				arena_ui["arena_effect_idx"] = 0
+			"r":
+				if col == 2 and not (arena_ui["arena_items"] as Array).is_empty():
+					(arena_ui["arena_items"] as Array).remove_at(clampi(int(arena_ui["arena_item_idx"]), 0, (arena_ui["arena_items"] as Array).size() - 1))
+			"t":
+				arena_ui["arena_tame"] = not bool(arena_ui["arena_tame"])
+			"u":
+				arena_ui["arena_effect_idx"] = posmod(int(arena_ui["arena_effect_idx"]) + 1, 7)
+			"f":
+				arena_ui["arena_filtering"] = true
+			"2":
+				_arena_create_move_selector(0, 1)
+			"8":
+				_arena_create_move_selector(0, -1)
+			"4":
+				arena_ui["arena_selector_col"] = maxi(0, col - 1)
+			"6":
+				arena_ui["arena_selector_col"] = mini(2, col + 1)
+			"9":
+				_arena_create_move_selector(0, -10)
+			"3":
+				_arena_create_move_selector(0, 10)
+			"-", "+", "*":
+				if col == 1:
+					var si: int = clampi(int(arena_ui["arena_skill_idx"]), 0, ArenaLayoutOwner.SKILLS.size() - 1)
+					var delta: int = -1 if hk == "-" else (10 if hk == "*" else 1)
+					var skills: Array = arena_ui["arena_skills"]
+					skills[si] = clampi(int(skills[si]) + delta, 0, ArenaLayoutOwner.SKILL_LEVELS.size() - 1)
+				elif col == 0 and hk in ["-", "+"]:
+					_arena_create_move_selector(0, -1 if hk == "-" else 1)
+			_:
+				if kc == KEY_ESCAPE:
+					_arena_set_mode("look")
+					return
+				if _is_enter(kc):
+					_arena_create_creature()
+					return
+				if kc == KEY_DOWN:
+					_arena_create_move_selector(0, 1)
+				elif kc == KEY_UP:
+					_arena_create_move_selector(0, -1)
+				elif kc == KEY_LEFT:
+					arena_ui["arena_selector_col"] = maxi(0, col - 1)
+				elif kc == KEY_RIGHT:
+					arena_ui["arena_selector_col"] = mini(2, col + 1)
 		_refresh_screen()
 		return
-	if hk == "f":
-		var fi2: int = (int(arena_ui["arena_faction_idx"]) + 1) % ARENA_FACTIONS.size()
-		arena_ui["arena_faction_idx"] = fi2
-		arena_ui["arena_faction"] = ARENA_FACTIONS[fi2]
-		audio.play_sfx("select")
+	if mode == "item":
+		var cats: Array = _arena_item_catalogue()
+		var cat_idx: int = clampi(int(arena_ui["arena_item_cat_idx"]), 0, cats.size() - 1)
+		var items: Array = (cats[cat_idx] as Dictionary)["items"]
+		var filt: String = str(arena_ui.get("arena_item_filter", "")).to_lower()
+		if not filt.is_empty():
+			items = items.filter(func(v: Variant) -> bool: return filt in str(v))
+		if kc == KEY_ESCAPE:
+			arena_ui["arena_item_filter"] = ""
+			_arena_set_mode("create")
+		elif _is_enter(kc):
+			if not items.is_empty():
+				(arena_ui["arena_items"] as Array).append(str(items[clampi(int(arena_ui["arena_item_sel_idx"]), 0, items.size() - 1)]))
+				arena_ui["arena_selector_col"] = 2
+			arena_ui["arena_item_filter"] = ""
+			_arena_set_mode("create")
+		elif kc == KEY_BACKSPACE:
+			var f2: String = str(arena_ui["arena_item_filter"])
+			arena_ui["arena_item_filter"] = f2.substr(0, maxi(0, f2.length() - 1))
+			arena_ui["arena_item_sel_idx"] = 0
+			_refresh_screen()
+		elif hk in ["8", "-"] or kc == KEY_UP:
+			arena_ui["arena_item_sel_idx"] = maxi(0, int(arena_ui["arena_item_sel_idx"]) - 1)
+			_refresh_screen()
+		elif hk in ["2", "+"] or kc == KEY_DOWN:
+			arena_ui["arena_item_sel_idx"] = mini(maxi(0, items.size() - 1), int(arena_ui["arena_item_sel_idx"]) + 1)
+			_refresh_screen()
+		elif hk in ["4"] or kc == KEY_LEFT:
+			arena_ui["arena_item_cat_idx"] = maxi(0, cat_idx - 1)
+			arena_ui["arena_item_sel_idx"] = 0
+			_refresh_screen()
+		elif hk in ["6"] or kc == KEY_RIGHT:
+			arena_ui["arena_item_cat_idx"] = mini(cats.size() - 1, cat_idx + 1)
+			arena_ui["arena_item_sel_idx"] = 0
+			_refresh_screen()
+		elif hk == "9":
+			arena_ui["arena_item_sel_idx"] = maxi(0, int(arena_ui["arena_item_sel_idx"]) - 10)
+			_refresh_screen()
+		elif hk == "3":
+			arena_ui["arena_item_sel_idx"] = mini(maxi(0, items.size() - 1), int(arena_ui["arena_item_sel_idx"]) + 10)
+			_refresh_screen()
+		elif hk.length() == 1 and hk >= "a" and hk <= "z":
+			arena_ui["arena_item_filter"] = str(arena_ui["arena_item_filter"]) + hk
+			arena_ui["arena_item_sel_idx"] = 0
+			_refresh_screen()
+		return
+	# --- Weather / temp / time overlay ---
+	if mode == "weather":
+		if kc == KEY_ESCAPE or _is_enter(kc):
+			_arena_set_mode("main")
+			return
+		var cols: Array = [5, 4, 4, 13, 13] # cumulus/stratus/fog groups in col0 rows, temp, time
+		var wcol: int = int(arena_ui["arena_weather_col"])
+		var wrow: int = int(arena_ui["arena_weather_row"])
+		if hk in ["s", "m", "x"]:
+			arena_ui["arena_spatter"] = {"s": "snow", "m": "mud", "x": ""}[hk]
+		elif kc == KEY_LEFT or hk == "4":
+			arena_ui["arena_weather_col"] = maxi(0, wcol - 1)
+		elif kc == KEY_RIGHT or hk == "6":
+			arena_ui["arena_weather_col"] = mini(2, wcol + 1)
+		elif kc == KEY_UP or hk in ["8", "-"]:
+			arena_ui["arena_weather_row"] = maxi(0, wrow - 1)
+			_arena_weather_apply()
+		elif kc == KEY_DOWN or hk in ["2", "+"]:
+			arena_ui["arena_weather_row"] = mini(12, wrow + 1)
+			_arena_weather_apply()
+		_refresh_screen()
+		return
+	# --- Tree creation (side pane) ---
+	if mode == "tree":
+		if bool(arena_ui.get("arena_tree_filtering", false)):
+			if kc == KEY_ESCAPE or _is_enter(kc):
+				arena_ui["arena_tree_filtering"] = false
+			elif kc == KEY_BACKSPACE:
+				var tf: String = str(arena_ui["arena_tree_filter"])
+				arena_ui["arena_tree_filter"] = tf.substr(0, maxi(0, tf.length() - 1))
+			elif hk.length() == 1 and hk >= " ":
+				arena_ui["arena_tree_filter"] = str(arena_ui["arena_tree_filter"]) + hk
+				arena_ui["arena_tree_idx"] = 0
+			_refresh_screen()
+			return
+		if kc == KEY_ESCAPE:
+			_arena_set_mode("look")
+		elif _is_enter(kc):
+			var w: SimWorld = arena_sim.world
+			var ti: int = w.idx(int(arena_ui["cursor_x"]), int(arena_ui["cursor_y"]), arena_sim.camera.z)
+			if w.shape[ti] == SimWorld.SHAPE_FLOOR:
+				w.flora[ti] = SimWorld.FLORA_TREE
+				w.path_revision += 1
+			_arena_set_mode("look")
+		elif hk == "f":
+			arena_ui["arena_tree_filtering"] = true
+			_refresh_screen()
+		elif hk == "a":
+			arena_ui["arena_tree_age_idx"] = posmod(int(arena_ui["arena_tree_age_idx"]) + 1, 4)
+			_refresh_screen()
+		elif hk in ["-", "8"] or kc == KEY_UP:
+			arena_ui["arena_tree_idx"] = maxi(0, int(arena_ui["arena_tree_idx"]) - 1)
+			_refresh_screen()
+		elif hk in ["+", "2"] or kc == KEY_DOWN:
+			arena_ui["arena_tree_idx"] = int(arena_ui["arena_tree_idx"]) + 1
+			_refresh_screen()
+		elif hk == "*":
+			arena_ui["arena_tree_idx"] = int(arena_ui["arena_tree_idx"]) + 10
+			_refresh_screen()
+		elif hk == "/":
+			arena_ui["arena_tree_idx"] = maxi(0, int(arena_ui["arena_tree_idx"]) - 10)
+			_refresh_screen()
+		return
+	# --- Look Around / Create and View Units ---
+	if mode in ["look", "view"]:
+		if kc == KEY_ESCAPE:
+			_arena_set_mode("main")
+			return
+		if kc == KEY_TAB:
+			arena_sim.camera.cycle_arrangement()
+			_refresh_screen()
+			return
+		if hk == "<":
+			arena_sim.camera.z = mini(arena_sim.world.surface_z + ArenaLayoutOwner.MAX_REL_Z, arena_sim.camera.z + 1)
+			_refresh_screen()
+			return
+		if hk == ">":
+			arena_sim.camera.z = maxi(arena_sim.world.surface_z + ArenaLayoutOwner.MIN_REL_Z, arena_sim.camera.z - 1)
+			_refresh_screen()
+			return
+		var dir: Vector2i = _get_pan_direction(kc)
+		if dir != Vector2i.ZERO:
+			_arena_move_cursor(dir, shift)
+			return
+		if mode == "look":
+			match hk:
+				"c":
+					_arena_set_mode("create")
+				"t":
+					_arena_set_mode("tree")
+				"w", "l":
+					var w2: SimWorld = arena_sim.world
+					var ti2: int = w2.idx(int(arena_ui["cursor_x"]), int(arena_ui["cursor_y"]), arena_sim.camera.z)
+					w2.fluid_type[ti2] = SimWorld.F_WATER if hk == "w" else SimWorld.F_MAGMA
+					w2.fluid_depth[ti2] = 7
+					if not arena_sim.fluid_queue.has(ti2):
+						arena_sim.fluid_queue.append(ti2)
+					w2.render_revision += 1
+					_refresh_screen()
+				"a":
+					var here: Array = _arena_creatures_at_cursor()
+					if not here.is_empty():
+						arena_ui["arena_possessed_id"] = int((here[0] as Dictionary)["id"])
+					_refresh_screen()
+				"r":
+					var here2: Array = _arena_creatures_at_cursor()
+					if int(arena_ui.get("arena_mount_rider_id", 0)) == 0:
+						if not here2.is_empty():
+							arena_ui["arena_mount_rider_id"] = int((here2[0] as Dictionary)["id"])
+					elif not here2.is_empty():
+						var mount: Dictionary = here2[0]
+						mount["arena_rider_id"] = int(arena_ui["arena_mount_rider_id"])
+						arena_ui["arena_mount_rider_id"] = 0
+					_refresh_screen()
+				"F":
+					var here3: Array = _arena_creatures_at_cursor()
+					if not here3.is_empty():
+						arena_sim.camera.set_follow_target(int((here3[0] as Dictionary)["id"]))
+					_refresh_screen()
+				"-", "+", "*", "/":
+					_refresh_screen()
+				_:
+					if _is_enter(kc):
+						_refresh_screen()
+		else:
+			if hk == "f":
+				var here4: Array = _arena_creatures_at_cursor()
+				if not here4.is_empty():
+					arena_sim.camera.set_follow_target(int((here4[0] as Dictionary)["id"]))
+			_refresh_screen()
+		return
+	if mode == "hotkeys":
+		if kc == KEY_ESCAPE:
+			_arena_set_mode("main")
+		return
+	# --- Main arena menu ---
+	if kc == KEY_ESCAPE:
+		arena_ui["arena_options_idx"] = 0
+		_arena_set_mode("options")
+		return
+	if kc == KEY_TAB:
+		arena_sim.camera.cycle_arrangement()
 		_refresh_screen()
 		return
 	if kc == KEY_SPACE:
@@ -6134,53 +6439,84 @@ func _handle_arena_key(kc: int, shift: bool, hk: String) -> void:
 		audio.play_sfx("pause" if bool(arena_ui["paused"]) else "resume")
 		_refresh_screen()
 		return
-	if hk == ".":
-		arena_ui["paused"] = true
-		arena_sim.step_tick()
-		audio.play_sfx("select")
-		_refresh_screen()
-		return
-	if hk == "<":
-		arena_sim.camera.change_z(1, arena_sim.world)
-		audio.play_sfx("z_up")
-		_refresh_screen()
-		return
-	if hk == ">":
-		arena_sim.camera.change_z(-1, arena_sim.world)
-		audio.play_sfx("z_down")
-		_refresh_screen()
-		return
-	if hk == "x":
-		var cx: int = int(arena_ui["cursor_x"])
-		var cy: int = int(arena_ui["cursor_y"])
-		var cz: int = arena_sim.camera.z
-		var removed: int = 0
-		for i in range(arena_sim.creatures.size() - 1, -1, -1):
-			var c: Dictionary = arena_sim.creatures[i]
-			if int(c["x"]) == cx and int(c["y"]) == cy and int(c["z"]) == cz:
-				var cid: int = int(c["id"])
-				arena_sim.world.remove_creature_occupant(cx, cy, cz, cid)
-				arena_sim.creatures_by_id.erase(cid)
-				arena_sim.creatures.remove_at(i)
-				removed += 1
-		if removed > 0:
-			arena_sim.add_announcement("Cleared %d unit(s) at (%d,%d,Z:%02d)." % [removed, cx, cy, cz], CP437.YELLOW)
-			audio.play_sfx("select")
+	match hk:
+		".":
+			arena_ui["paused"] = true
+			arena_sim.step_tick()
 			_refresh_screen()
-		return
-	if hk == "X":
-		for c in arena_sim.creatures:
-			arena_sim.world.remove_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]), int(c["id"]))
-		arena_sim.creatures.clear()
-		arena_sim.creatures_by_id.clear()
-		arena_sim.add_announcement("Cleared all units from Object Testing Arena.", CP437.YELLOW)
-		audio.play_sfx("select")
-		_refresh_screen()
-		return
-	var dir: Vector2i = _get_pan_direction(kc)
-	if dir != Vector2i.ZERO:
-		var step: int = 5 if shift else 1
-		arena_ui["cursor_x"] = clampi(int(arena_ui["cursor_x"]) + dir.x * step, 1, arena_sim.world.width - 2)
-		arena_ui["cursor_y"] = clampi(int(arena_ui["cursor_y"]) + dir.y * step, 1, arena_sim.world.height - 2)
-		arena_sim.camera.center_on(int(arena_ui["cursor_x"]), int(arena_ui["cursor_y"]), arena_sim.world)
-		_refresh_screen()
+		"a":
+			_arena_set_mode("announcements")
+		"r":
+			_arena_set_mode("reports")
+		"u":
+			_arena_set_mode("units")
+		"k":
+			# Cursor starts at the centre of the visible map.
+			arena_ui["cursor_x"] = clampi(arena_sim.camera.x + arena_sim.camera.viewport_cols / 2, 0, arena_sim.world.width - 1)
+			arena_ui["cursor_y"] = clampi(arena_sim.camera.y + arena_sim.camera.viewport_rows / 2, 0, arena_sim.world.height - 1)
+			_arena_set_mode("look")
+		"v":
+			arena_ui["cursor_x"] = clampi(arena_sim.camera.x + arena_sim.camera.viewport_cols / 2, 0, arena_sim.world.width - 1)
+			arena_ui["cursor_y"] = clampi(arena_sim.camera.y + arena_sim.camera.viewport_rows / 2, 0, arena_sim.world.height - 1)
+			_arena_set_mode("view")
+		"H":
+			_arena_set_mode("hotkeys")
+		"c":
+			arena_ui["arena_conflict_idx"] = ArenaLayoutOwner.cycle_conflict(int(arena_ui["arena_conflict_idx"]), 1)
+			arena_ui["arena_conflict_level"] = ArenaLayoutOwner.CONFLICT_LEVELS[int(arena_ui["arena_conflict_idx"])]
+			_refresh_screen()
+		"C":
+			arena_ui["arena_conflict_idx"] = ArenaLayoutOwner.cycle_conflict(int(arena_ui["arena_conflict_idx"]), -1)
+			arena_ui["arena_conflict_level"] = ArenaLayoutOwner.CONFLICT_LEVELS[int(arena_ui["arena_conflict_idx"])]
+			_refresh_screen()
+		"m":
+			arena_ui["arena_morale_on"] = not bool(arena_ui["arena_morale_on"])
+			_refresh_screen()
+		"w":
+			_arena_set_mode("weather")
+		"?":
+			_arena_set_mode("help")
+		";":
+			_arena_set_mode("movies")
+		"<":
+			arena_sim.camera.z = mini(arena_sim.world.surface_z + ArenaLayoutOwner.MAX_REL_Z, arena_sim.camera.z + 1)
+			audio.play_sfx("z_up")
+			_refresh_screen()
+		">":
+			arena_sim.camera.z = maxi(arena_sim.world.surface_z + ArenaLayoutOwner.MIN_REL_Z, arena_sim.camera.z - 1)
+			audio.play_sfx("z_down")
+			_refresh_screen()
+		_:
+			var dir2: Vector2i = _get_pan_direction(kc)
+			if dir2 != Vector2i.ZERO:
+				_arena_pan(dir2, shift)
+
+
+func _arena_create_move_selector(_col: int, delta: int) -> void:
+	var col: int = int(arena_ui["arena_selector_col"])
+	if col == 0:
+		var n: int = _arena_species_entries().size()
+		if n > 0:
+			arena_ui["arena_species_idx"] = clampi(int(arena_ui["arena_species_idx"]) + delta, 0, n - 1)
+	elif col == 1:
+		arena_ui["arena_skill_idx"] = clampi(int(arena_ui["arena_skill_idx"]) + delta, 0, ArenaLayoutOwner.SKILLS.size() - 1)
+	else:
+		var n2: int = (arena_ui["arena_items"] as Array).size()
+		if n2 > 0:
+			arena_ui["arena_item_idx"] = clampi(int(arena_ui["arena_item_idx"]) + delta, 0, n2 - 1)
+
+
+func _arena_weather_apply() -> void:
+	var col: int = int(arena_ui["arena_weather_col"])
+	var row: int = int(arena_ui["arena_weather_row"])
+	if col == 0:
+		if row < 5:
+			arena_ui["arena_cumulus_idx"] = row
+		elif row < 9:
+			arena_ui["arena_stratus_idx"] = row - 5
+		else:
+			arena_ui["arena_fog_idx"] = row - 9
+	elif col == 1:
+		arena_ui["arena_temp_idx"] = clampi(row, 0, 12)
+	else:
+		arena_ui["arena_time_idx"] = clampi(row, 0, 12)

@@ -1250,133 +1250,540 @@ static func render_halted(grid: TerminalGrid) -> void:
 	_put_centered(grid, mid_y + 2, "Press Enter or Esc to return to the Title Screen.", CP437.LGRAY)
 
 
-static func render_arena(grid: TerminalGrid, renderer: FortressRenderer, arena_sim: Simulation, arena_ui: Dictionary) -> void:
-	# Exact Classic DF 0.47.05 Object Testing Arena Main Screen (Reference 08-arena-main.png)
+static func _arena_species_entries(arena_ui: Dictionary) -> Array:
+	var out: Array = []
+	var ids: Array = CreatureTable.SPAWNABLE_SPECIES_IDS.duplicate()
+	ids.sort_custom(func(a: Variant, b: Variant) -> bool:
+		return str(CreatureTable.SPECIES_TABLE.get(str(a), {}).get("name", a)).to_lower() < str(CreatureTable.SPECIES_TABLE.get(str(b), {}).get("name", b)).to_lower())
+	for sid_v in ids:
+		var sid: String = str(sid_v)
+		var nm: String = str(CreatureTable.SPECIES_TABLE.get(sid, {}).get("name", sid)).to_lower()
+		out.append({"id": sid, "label": "%s, ♀" % nm, "name": nm})
+		out.append({"id": sid, "label": "%s, ♂" % nm, "name": nm})
+		if sid in ["dwarf", "human", "elf", "goblin", "kobold"]:
+			out.append({"id": sid, "label": "%s woman, ♀" % nm, "name": nm})
+			out.append({"id": sid, "label": "%s man, ♂" % nm, "name": nm})
+	var filt: String = str(arena_ui.get("arena_filter", "")).to_lower()
+	if not filt.is_empty():
+		out = out.filter(func(e: Variant) -> bool: return filt in str((e as Dictionary)["label"]))
+	return out
+
+
+static func _arena_fullscreen_frame(grid: TerminalGrid, title: String) -> void:
 	grid.clear(CP437.BLACK)
-	renderer.compute_layout(grid.cols, grid.rows, CameraState.ARRANGEMENT_MENU_AND_MINIMAP)
+	FortressRenderer._draw_classic_frame(grid, grid.cols, grid.rows, false)
+	if not title.is_empty():
+		FortressRenderer._draw_top_title(grid, title, 0, grid.cols)
 
-	# 0) Top header bar (no grey vertical pane dividers or bottom-right Z-strip)
+
+static func _render_arena_create(grid: TerminalGrid, arena_ui: Dictionary) -> void:
+	_arena_fullscreen_frame(grid, "Create a Creature")
+	var side: int = int(arena_ui.get("arena_side", 0))
+	var side_lbl: String = "Independent" if side <= 0 else "#%d" % side
+	var x: int = _put_key_label(grid, 2, 2, "sd", ": Side = ", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+	grid.put_text(x, 2, side_lbl, CP437.LRED if side <= 0 else CP437.LBLUE, CP437.BLACK, maxi(0, grid.cols - x))
+	var col: int = int(arena_ui.get("arena_selector_col", 0))
+	if col == 1:
+		_put_key_label(grid, 34, 2, "-+/*", ": Change value", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+	var entries: Array = _arena_species_entries(arena_ui)
+	var sel: int = clampi(int(arena_ui.get("arena_species_idx", 0)), 0, maxi(0, entries.size() - 1))
+	var vis: int = 15
+	var off: int = clampi(sel - vis + 1, 0, maxi(0, entries.size() - vis)) if sel >= vis else 0
+	for i in range(vis):
+		var idx: int = off + i
+		if idx >= entries.size():
+			break
+		var fg: int = CP437.LCYAN if idx == sel and col == 0 else CP437.LGRAY
+		grid.put_text(2, 4 + i, str((entries[idx] as Dictionary)["label"]), fg, CP437.BLACK, 30)
+	var skills: Array[String] = ["Fighter", "Archer", "Axeman", "Swordsman", "Knife User", "Maceman", "Hammerman", "Spearman", "Pikeman", "Lasher", "Crossbowman", "Bowman", "Blowgunner", "Wrestler", "Striker"]
+	var sel_name: String = str((entries[sel] as Dictionary).get("name", "")) if not entries.is_empty() else ""
+	if sel_name == "dwarf":
+		skills = ["Fighter", "Archer", "Axedwarf", "Swordsdwarf", "Knife User", "Macedwarf", "Hammerdwarf", "Speardwarf", "Pikedwarf", "Lasher", "Crossbowdwarf", "Bowdwarf", "Blowgunner", "Wrestler", "Striker"]
+	var levels: Array[String] = ["Not", "Novice", "Adequate", "Competent", "Skilled", "Proficient", "Talented", "Adept", "Expert", "Professional", "Accomplished", "Great", "Master", "High Master", "Grand Master", "Legendary"]
+	var skill_vals: Array = arena_ui.get("arena_skills", [])
+	for i in range(skills.size()):
+		var lvl: int = clampi(int(skill_vals[i]) if i < skill_vals.size() else 0, 0, levels.size() - 1)
+		var lbl: String = "%s %s" % [levels[lvl], skills[i]]
+		if lbl.length() > 20:
+			lbl = lbl.substr(0, 20)
+		var fg2: int = CP437.LCYAN if i == int(arena_ui.get("arena_skill_idx", 0)) and col == 1 else CP437.LGRAY
+		grid.put_text(34, 4 + i, lbl, fg2, CP437.BLACK, 24)
+	var items: Array = arena_ui.get("arena_items", [])
+	for i in range(mini(15, items.size())):
+		var fg3: int = CP437.LCYAN if i == int(arena_ui.get("arena_item_idx", 0)) and col == 2 else CP437.LGRAY
+		grid.put_text(58, 4 + i, str(items[i]), fg3, CP437.BLACK, maxi(0, grid.cols - 58))
+	var fy: int = 20
+	_put_key_label(grid, 2, fy, "Enter", ": Create", 30, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, 34, fy, "n", ": New item", 56, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, 58, fy, "t", ": %s" % ("Tame/mountable" if bool(arena_ui.get("arena_tame", true)) else "Not tame/mountable"), grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+	var blank_fg: int = CP437.LGRAY if items.is_empty() else CP437.LGREEN
+	_put_key_label(grid, 2, fy + 1, "b", ": Blank list", 30, blank_fg, CP437.DGRAY if items.is_empty() else CP437.LGRAY)
+	if not items.is_empty():
+		_put_key_label(grid, 34, fy + 1, "r", ": Remove item", 56, CP437.LGREEN, CP437.LGRAY)
+	var effects: Array[String] = ["No Effect", "Necromancer", "Animated corpse", "Raised returned stalker", "Disturbed dead", "Cursed", "Raised crypt hunter"]
+	_put_key_label(grid, 58, fy + 1, "u", ": %s" % effects[posmod(int(arena_ui.get("arena_effect_idx", 0)), effects.size())], grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, 2, fy + 2, "ESC", ": Abort", 30, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, 34, fy + 2, "234689", ": Move selector", 56, CP437.LGREEN, CP437.LGRAY)
+	if bool(arena_ui.get("arena_filtering", false)):
+		var fx: int = _put_key_label(grid, 58, fy + 2, "f", ": ", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+		var ftxt: String = str(arena_ui.get("arena_filter", "")) + "_"
+		grid.put_text(fx, fy + 2, ftxt, CP437.WHITE, CP437.GREEN, maxi(0, grid.cols - fx))
+	else:
+		_put_key_label(grid, 58, fy + 2, "f", ": Filter name", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+
+
+static func _render_arena_item(grid: TerminalGrid, arena_ui: Dictionary) -> void:
+	_arena_fullscreen_frame(grid, "Select Item")
+	var x: int = _put_key_label(grid, 2, 2, "Enter", " to select.  ", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, x, 2, "ESC", " to abort.", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, 2, 3, "468293", " scroll.  Type in parts of the name to narrow your search.", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+	var cats: Array = [
+		["Weapons", ["iron whips", "iron battle axes", "iron war hammers", "iron short swords", "iron spears", "iron maces", "iron picks", "iron pikes", "iron halberds", "iron two-handed swords", "iron long swords", "iron mauls", "iron great axes", "large iron daggers", "iron scourges", "iron flails"]],
+		["Training Weapons", ["wooden training axes", "wooden training swords", "wooden training spears"]],
+		["Ammo", ["iron bolts", "iron arrows", "iron blowdarts"]],
+		["Bodywear", ["iron breastplates", "iron mail shirts", "leather armor"]],
+		["Headwear", ["iron helms", "iron caps"]],
+		["Handwear", ["iron gauntlets", "leather gloves"]],
+		["Footwear", ["iron high boots", "leather shoes"]],
+		["Legwear", ["iron greaves", "leather leggings"]],
+		["Shields", ["iron shields", "iron bucklers"]],
+		["Tools", ["iron picks", "iron axes"]],
+		["Crutches", ["wooden crutches"]],
+	]
+	var cat_idx: int = clampi(int(arena_ui.get("arena_item_cat_idx", 0)), 0, cats.size() - 1)
+	for i in range(cats.size()):
+		grid.put_text(2, 5 + i, str((cats[i] as Array)[0]), CP437.LCYAN if i == cat_idx else CP437.LGRAY, CP437.BLACK, 30)
+	var items: Array = (cats[cat_idx] as Array)[1]
+	var filt: String = str(arena_ui.get("arena_item_filter", "")).to_lower()
+	if not filt.is_empty():
+		items = items.filter(func(v: Variant) -> bool: return filt in str(v))
+	var sel: int = clampi(int(arena_ui.get("arena_item_sel_idx", 0)), 0, maxi(0, items.size() - 1))
+	for i in range(items.size()):
+		grid.put_text(34, 5 + i, str(items[i]), CP437.LCYAN if i == sel else CP437.CYAN, CP437.BLACK, maxi(0, grid.cols - 34))
+	if not filt.is_empty():
+		grid.put_text(2, 4, filt + "_", CP437.WHITE, CP437.GREEN, 30)
+
+
+static func _arena_look_lines(arena_sim: Simulation, arena_ui: Dictionary) -> Array:
+	var w: SimWorld = arena_sim.world
+	var cx: int = clampi(int(arena_ui.get("cursor_x", 0)), 0, w.width - 1)
+	var cy: int = clampi(int(arena_ui.get("cursor_y", 0)), 0, w.height - 1)
+	var cz: int = arena_sim.camera.z
+	var lines: Array = []
+	for c in arena_sim.creatures:
+		if int(c["x"]) == cx and int(c["y"]) == cy and int(c["z"]) == cz:
+			lines.append([str(c.get("name", "Creature")), CP437.WHITE])
+	for it in arena_sim.items:
+		if int(it["x"]) == cx and int(it["y"]) == cy and int(it["z"]) == cz:
+			lines.append([str(it.get("name", "Item")), CP437.LGRAY])
+	var ti: int = w.idx(cx, cy, cz)
+	var sh: int = w.shape[ti]
+	var mat: int = w.material[ti]
+	var fl: int = w.flora[ti]
+	if fl != SimWorld.FLORA_NONE:
+		lines.append([str(GlyphTable.get_flora(fl).get("name", "Tree")), CP437.BLUE])
+	elif w.fluid_depth[ti] > 0 and sh == SimWorld.SHAPE_OPEN_SPACE:
+		lines.append(["Open Space", CP437.BLUE])
+	elif sh == SimWorld.SHAPE_OPEN_SPACE:
+		lines.append(["Open Space", CP437.BLUE])
+	elif sh == SimWorld.SHAPE_WALL:
+		lines.append(["Rock Block Wall", CP437.BLUE])
+	elif sh == SimWorld.SHAPE_FORTIFICATION:
+		lines.append(["Rock Block Fortification", CP437.BLUE])
+	elif sh == SimWorld.SHAPE_RAMP:
+		lines.append(["Rock Block Ramp", CP437.BLUE])
+	elif mat == SimWorld.M_GRASS:
+		lines.append(["Dense meadow-grass", CP437.BLUE])
+	elif mat == SimWorld.M_YELLOW_SAND:
+		lines.append(["yellow sand", CP437.BLUE])
+	elif mat == SimWorld.M_RED_SAND:
+		lines.append(["red sand", CP437.BLUE])
+	elif mat == SimWorld.M_WHITE_SAND:
+		lines.append(["white sand", CP437.BLUE])
+	elif mat == SimWorld.M_CLAY:
+		lines.append(["fire clay", CP437.BLUE])
+	elif mat == SimWorld.M_SOIL:
+		lines.append(["loam", CP437.BLUE])
+	else:
+		lines.append(["Rock Block Floor", CP437.BLUE])
+	if w.fluid_depth[ti] > 0:
+		lines.append(["%s %d/7" % ["Water" if w.fluid_type[ti] == SimWorld.F_WATER else "Magma", int(w.fluid_depth[ti])], CP437.LBLUE if w.fluid_type[ti] == SimWorld.F_WATER else CP437.LRED])
+	return lines
+
+
+static func render_arena(grid: TerminalGrid, renderer: FortressRenderer, arena_sim: Simulation, arena_ui: Dictionary) -> void:
+	var mode: String = str(arena_ui.get("arena_mode", "main"))
+	if mode == "create":
+		_render_arena_create(grid, arena_ui)
+		return
+	if mode == "item":
+		_render_arena_item(grid, arena_ui)
+		return
+	if mode in ["announcements", "reports"]:
+		_arena_fullscreen_frame(grid, "Dwarf Fortress")
+		grid.put_text(1, 0, " Page 1/1 ", CP437.BLACK, CP437.LGRAY, 10)
+		var date_str: String = " 1st Granite, 1 "
+		grid.put_text(maxi(1, grid.cols - 1 - date_str.length()), 0, date_str, CP437.BLACK, CP437.LGRAY, date_str.length())
+		grid.put_text(2, 2, "No recent announcements." if mode == "announcements" else "No recent reports.", CP437.LGRAY, CP437.BLACK, grid.cols - 4)
+		return
+	if mode == "units":
+		_arena_fullscreen_frame(grid, "Dwarf Fortress")
+		var n: int = arena_sim.creatures.size()
+		grid.put_text(2, 2, "Citizens (0)    Pets/Livestock (%d)    Others (%d)    Dead/Missing (0)" % [n, n], CP437.LGRAY, CP437.BLACK, grid.cols - 4)
+		if n == 0:
+			grid.put_text(2, 4, "You have not created any creatures yet.", CP437.LGRAY, CP437.BLACK, grid.cols - 4)
+		else:
+			var y: int = 4
+			for c in arena_sim.creatures:
+				grid.put_text(2, y, "%s    %s" % [str(c.get("name", "")), str(c.get("arena_side_label", "Independent"))], CP437.LGRAY, CP437.BLACK, grid.cols - 4)
+				y += 1
+		_put_key_label(grid, 2, grid.rows - 3, "ESC", " to return", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+		return
+	if mode == "options":
+		_arena_fullscreen_frame(grid, "Dwarf Fortress Options")
+		var opts: Array[String] = ["Return to Game", "Save Game", "Key Bindings", "Export Local Image", "Music and Sound", "Abort Game"]
+		var sel: int = clampi(int(arena_ui.get("arena_options_idx", 0)), 0, opts.size() - 1)
+		var ox: int = maxi(2, grid.cols / 2 - 12)
+		for i in range(opts.size()):
+			grid.put_text(ox, 2 + i, opts[i], CP437.WHITE if i == sel else CP437.LGRAY, CP437.BLACK, 30)
+		return
+	if mode in ["help", "movies"]:
+		_arena_fullscreen_frame(grid, "Dwarf Fortress")
+		grid.put_text(2, 2, "Object Testing Arena" if mode == "help" else "Movies", CP437.WHITE, CP437.BLACK, grid.cols - 4)
+		grid.put_text(2, 4, "k: Look Around / Create    Tab: Move this menu/map" if mode == "help" else "No movies.", CP437.LGRAY, CP437.BLACK, grid.cols - 4)
+		_put_key_label(grid, 2, grid.rows - 3, "ESC", " to return", grid.cols - 1, CP437.LGREEN, CP437.LGRAY)
+		return
+	# Map modes: main / look / view / hotkeys / tree / weather.
+	grid.clear(CP437.BLACK)
+	renderer.compute_layout(grid.cols, grid.rows, arena_sim.camera.menu_arrangement)
 	FortressRenderer._draw_classic_frame(grid, grid.cols, grid.rows, true)
-
+	for dx in renderer.divider_xs:
+		if dx > 0 and dx < grid.cols - 1:
+			grid.fill_rect(dx, 0, 1, grid.rows, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 	var frame_right: int = grid.cols - 1
 	FortressRenderer._draw_top_title(grid, "Dwarf Fortress", 0, frame_right + 1)
 	if bool(arena_ui.get("paused", false)):
-		var p_tag: String = "*PAUSED*"
-		grid.put_text(1, 0, p_tag, CP437.LGREEN, CP437.GREEN, mini(p_tag.length(), maxi(0, frame_right - 1)))
+		grid.put_text(0, 0, "*PAUSED*", CP437.LCYAN, CP437.GREEN, 8)
 	var idl_str: String = " Idlers: 0 "
-	var ix: int = maxi(1, frame_right - idl_str.length())
-	grid.put_text(ix, 0, idl_str, CP437.BLACK, CP437.BROWN, mini(idl_str.length(), maxi(0, frame_right - ix)))
-
-	# 1) Left pane: live arena map through the authoritative FortressRenderer
+	grid.put_text(maxi(1, frame_right - idl_str.length()), 0, idl_str, CP437.YELLOW, CP437.BROWN, idl_str.length())
 	renderer._render_map(grid, arena_sim, arena_ui)
-
-	# 2) If creature spawn picker is active, render it cleanly over the map area
-	var picker_open: bool = bool(arena_ui.get("arena_picker_open", false))
-	if picker_open:
-		_render_arena_creature_picker(grid, renderer.map_rect, arena_ui)
-
-	# 3) Middle pane: classic DF 0.47.05 Arena command menu
+	_arena_map_postprocess(grid, renderer, arena_sim)
+	# Menu pane.
 	var rx: int = renderer.menu_rect.position.x + 1
 	var rw: int = maxi(0, renderer.menu_rect.size.x - 1)
 	var ry0: int = renderer.menu_rect.position.y
 	var ry1: int = ry0 + renderer.menu_rect.size.y
 	if rw > 0:
 		grid.fill_rect(renderer.menu_rect.position.x, ry0, renderer.menu_rect.size.x, renderer.menu_rect.size.y, CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
-		var y: int = ry0 + 1
 		var max_x: int = rx + rw
-		var _put_arena_line := func(ky: int, key_str: String, lbl: String) -> void:
-			if ky >= ry1:
-				return
-			var nx: int = _put_key_label(grid, rx, ky, key_str, "", max_x, CP437.LGREEN, CP437.LGRAY)
-			if nx < max_x:
-				grid.put_text(nx, ky, ": " + lbl, CP437.LGRAY, CP437.BLACK, max_x - nx)
-
-		_put_arena_line.call(y, "a", "View Announcements")
-		y += 1
-		_put_arena_line.call(y, "r", "Reports")
-		y += 1
-		_put_arena_line.call(y, "u", "Unit List")
-		y += 1
-		_put_arena_line.call(y, "k", "Look Around / Create")
-		y += 1
-		_put_arena_line.call(y, "v", "View Units")
-		y += 1
-		_put_arena_line.call(y, "H", "Hot Keys")
-		y += 1
-		_put_arena_line.call(y, "cC", "Conflict Level")
-		y += 1
-		if y < ry1:
+		var put_line := func(ky: int, key_str: String, lbl: String) -> void:
+			if ky < ry1:
+				var nx: int = _put_key_label(grid, rx, ky, key_str, "", max_x, CP437.LGREEN, CP437.LGRAY)
+				if nx < max_x:
+					grid.put_text(nx, ky, ": " + lbl, CP437.LGRAY, CP437.BLACK, max_x - nx)
+		if mode == "main":
+			var y: int = ry0 + 1
+			put_line.call(y, "a", "View Announcements"); y += 1
+			put_line.call(y, "r", "Reports"); y += 1
+			put_line.call(y, "u", "Unit List"); y += 1
+			put_line.call(y, "k", "Look Around / Create"); y += 1
+			put_line.call(y, "v", "View Units"); y += 1
+			put_line.call(y, "H", "Hot Keys"); y += 1
+			put_line.call(y, "cC", "Conflict Level"); y += 1
 			var conflict_lbl: String = str(arena_ui.get("arena_conflict_level", "No Quarter"))
-			grid.put_text(rx + 4, y, conflict_lbl, CP437.LMAGENTA, CP437.BLACK, maxi(0, rw - 4))
-		y += 1
-		var morale_lbl: String = "Morale/Fear %s" % ("On" if bool(arena_ui.get("arena_morale_on", false)) else "Off")
-		_put_arena_line.call(y, "m", morale_lbl)
-		y += 1
-		_put_arena_line.call(y, "w", "Set Weather/Temp/Time")
-
-		# Bottom classic Arena controls anchored cleanly near bottom of middle pane
-		var bot_y: int = maxi(y + 2, ry1 - 6)
-		if bot_y + 4 < ry1:
-			_put_arena_line.call(bot_y, "Tab", "Move this menu/map")
-			var h_end: int = _put_key_label(grid, rx, bot_y + 1, "?", ": Help   ", max_x, CP437.LGREEN, CP437.LGRAY)
-			if h_end < max_x:
-				var e_end: int = _put_key_label(grid, h_end, bot_y + 1, "ESC", "", max_x, CP437.LGREEN, CP437.LGRAY)
-				if e_end < max_x:
-					grid.put_text(e_end, bot_y + 1, ": Options", CP437.LGRAY, CP437.BLACK, max_x - e_end)
-			_put_arena_line.call(bot_y + 2, ";", "Movies")
-
+			var conflict_cols: Array[int] = [CP437.LMAGENTA, CP437.LRED, CP437.YELLOW, CP437.LGREEN, CP437.LCYAN, CP437.WHITE, CP437.LGRAY]
+			grid.put_text(rx + 4, y, conflict_lbl, conflict_cols[clampi(int(arena_ui.get("arena_conflict_idx", 0)), 0, 6)], CP437.BLACK, maxi(0, rw - 4))
+			y += 1
+			put_line.call(y, "m", "Morale/Fear %s" % ("On" if bool(arena_ui.get("arena_morale_on", false)) else "Off")); y += 1
+			put_line.call(y, "w", "Set Weather/Temp/Time"); y += 1
+			y += 1
+			put_line.call(y, "Tab", "Move this menu/map"); y += 1
+			var h_end: int = _put_key_label(grid, rx, y, "?", ": Help   ", max_x, CP437.LGREEN, CP437.LGRAY)
+			var e_end: int = _put_key_label(grid, h_end, y, "ESC", "", max_x, CP437.LGREEN, CP437.LGRAY)
+			if e_end < max_x:
+				grid.put_text(e_end, y, ": Options", CP437.LGRAY, CP437.BLACK, max_x - e_end)
+			y += 1
+			put_line.call(y, ";", "Movies"); y += 2
 			var p_lbl: String = "Resume" if bool(arena_ui.get("paused", false)) else "Pause"
-			var sp_end: int = _put_key_label(grid, rx, bot_y + 4, "Space", ": %s " % p_lbl, max_x, CP437.LGREEN, CP437.LGRAY)
-			if sp_end < max_x:
-				var dot_end: int = _put_key_label(grid, sp_end, bot_y + 4, ".", "", max_x, CP437.LGREEN, CP437.LGRAY)
-				if dot_end < max_x:
-					grid.put_text(dot_end, bot_y + 4, ": One-Step", CP437.LGRAY, CP437.BLACK, max_x - dot_end)
-
-	# 4) Right pane: live arena minimap with yellow X marker
-	if renderer.minimap_pane_rect.size.x > 0 and renderer.minimap_pane_rect.size.y > 0 and arena_sim != null and arena_sim.world != null:
+			var sp_end: int = _put_key_label(grid, rx, y, "Space", ": %s " % p_lbl, max_x, CP437.LGREEN, CP437.LGRAY)
+			var dot_end: int = _put_key_label(grid, sp_end, y, ".", "", max_x, CP437.LGREEN, CP437.LGRAY)
+			if dot_end < max_x:
+				grid.put_text(dot_end, y, ": One-Step", CP437.LGRAY, CP437.BLACK, max_x - dot_end)
+		elif mode == "look":
+			var lines: Array = _arena_look_lines(arena_sim, arena_ui)
+			var ly: int = ry0 + 1
+			for ln in lines:
+				grid.put_text(rx, ly, str((ln as Array)[0]), int((ln as Array)[1]), CP437.BLACK, rw)
+				ly += 1
+			var fy: int = maxi(ly + 2, ry1 - 16)
+			put_line.call(fy, "c", "Create creature"); fy += 1
+			put_line.call(fy, "t", "Create tree"); fy += 1
+			put_line.call(fy, "w", "Place water"); fy += 1
+			put_line.call(fy, "l", "Place magma"); fy += 1
+			var here: bool = false
+			for c in arena_sim.creatures:
+				if int(c["x"]) == int(arena_ui["cursor_x"]) and int(c["y"]) == int(arena_ui["cursor_y"]) and int(c["z"]) == arena_sim.camera.z:
+					here = true
+			if here:
+				put_line.call(fy, "a", "Assume control"); fy += 1
+				put_line.call(fy, "r", "Mount"); fy += 1
+			fy += 1
+			var w: SimWorld = arena_sim.world
+			var above_open: bool = true
+			if arena_sim.camera.z + 1 < w.depth:
+				var ai: int = w.idx(clampi(int(arena_ui["cursor_x"]), 0, w.width - 1), clampi(int(arena_ui["cursor_y"]), 0, w.height - 1), arena_sim.camera.z + 1)
+				above_open = w.shape[ai] == SimWorld.SHAPE_OPEN_SPACE
+			var rel_z: int = arena_sim.camera.z - w.surface_z
+			var ground_lbl: String = "Above Ground" if rel_z >= 0 else "Below Ground"
+			var sx: int = rx
+			var out_lbl: String = "Outside " if above_open else "Inside "
+			grid.put_text(sx, fy, out_lbl, CP437.LCYAN if above_open else CP437.YELLOW, CP437.BLACK, maxi(0, max_x - sx))
+			sx += out_lbl.length()
+			grid.put_text(sx, fy, "Light ", CP437.YELLOW, CP437.BLACK, maxi(0, max_x - sx))
+			sx += 6
+			grid.put_text(sx, fy, ground_lbl, CP437.LGREEN, CP437.BLACK, maxi(0, max_x - sx))
+			fy += 2
+			if here:
+				var ex: int = _put_key_label(grid, rx, fy, "Enter", ": View   ", max_x, CP437.LGREEN, CP437.LGRAY)
+				_put_key_label(grid, ex, fy, "F", ": Follow", max_x, CP437.LGREEN, CP437.LGRAY)
+				fy += 1
+			var ex2: int = _put_key_label(grid, rx, fy, "ESC", ": Done   ", max_x, CP437.LGREEN, CP437.LGRAY)
+			_put_key_label(grid, ex2, fy, "+-*/", ": Scroll", max_x, CP437.LGREEN, CP437.LGRAY)
+		elif mode == "view":
+			var best: Dictionary = {}
+			var best_d: int = 1000000
+			for c in arena_sim.creatures:
+				var d: int = absi(int(c["x"]) - int(arena_ui["cursor_x"])) + absi(int(c["y"]) - int(arena_ui["cursor_y"]))
+				if d < best_d:
+					best_d = d
+					best = c
+			if not best.is_empty():
+				grid.put_text(rx, ry0 + 1, str(best.get("name", "")), CP437.LCYAN, CP437.BLACK, rw)
+				grid.put_text(rx, ry0 + 2, str(best.get("arena_side_label", "Independent")), CP437.LRED, CP437.BLACK, rw)
+				grid.put_text(rx, ry0 + 3, "♀" if str(best.get("sex", "female")) == "female" else "♂", CP437.LGRAY, CP437.BLACK, rw)
+				var cy2: int = ry0 + 12
+				var cx2: int = _put_key_label(grid, rx, cy2, "c", ": Combat ", max_x, CP437.LGREEN, CP437.LGRAY)
+				cx2 = _put_key_label(grid, cx2, cy2, "b", ": Labor ", max_x, CP437.LGREEN, CP437.LGRAY)
+				_put_key_label(grid, cx2, cy2, "m", ": Misc", max_x, CP437.LGREEN, CP437.LGRAY)
+				_put_key_label(grid, rx, cy2 + 1, "Enter", ": View Job", max_x, CP437.LGREEN, CP437.DGRAY)
+			var fy2: int = maxi(ry0 + 4, ry1 - 5)
+			var vx: int = rx
+			for pair in [["g", ":Gen "], ["i", ":Inv "], ["p", ":Prf "], ["w", ":Wnd "], ["z", ":St"]]:
+				vx = _put_key_label(grid, vx, fy2, str((pair as Array)[0]), str((pair as Array)[1]), max_x, CP437.LGREEN, CP437.LGRAY)
+			var ex3: int = _put_key_label(grid, rx, fy2 + 1, "ESC", ": Done   ", max_x, CP437.LGREEN, CP437.LGRAY)
+			_put_key_label(grid, ex3, fy2 + 1, "f", ": Follow", max_x, CP437.LGREEN, CP437.LGRAY)
+		elif mode == "hotkeys":
+			for i in range(16):
+				var key_lbl: String = "F%d" % (i + 1) if i < 8 else "Shift+F%d" % (i - 7)
+				grid.put_text(rx, ry0 + 1 + i, "Hotkey %d  None " % (i + 1), CP437.LGRAY, CP437.BLACK, rw)
+				grid.put_text(rx + 14, ry0 + 1 + i, key_lbl, CP437.LGREEN, CP437.BLACK, maxi(0, rw - 14))
+			var hy: int = ry0 + 18
+			put_line.call(hy, "n", "Change Name"); hy += 1
+			put_line.call(hy, "z", "Zoom Here"); hy += 1
+			put_line.call(hy, "ESC", "Back")
+		elif mode == "tree":
+			var names: Array[String] = ["abaca tree", "banana tree", "carambola tree", "cashew tree", "coffee tree", "durian tree", "guava tree", "papaya tree", "paradise nut tree", "rambutan tree", "tea tree", "avocado tree", "lime tree", "pomelo tree", "citron tree", "orange tree", "bitter orange tree", "finger lime tree", "round lime tree", "desert lime tree", "kumquat tree", "custard-apple tree", "date palm", "lychee tree", "macadamia tree", "olive tree", "pomegranate tree", "apricot tree", "bayberry tree", "cherry tree", "ginkgo tree", "hazel tree", "peach tree", "pear tree", "pecan tree", "persimmon tree", "plum tree", "sand pear tree", "walnut tree", "mangrove", "saguaro", "pine", "cedar", "oak", "mahogany", "acacia", "kapok", "maple", "willow", "tower-cap", "black-cap", "nether-cap", "goblin-cap", "fungiwood", "tunnel tube", "spore tree", "blood thorn", "glumprong"]
+			var filt: String = str(arena_ui.get("arena_tree_filter", "")).to_lower()
+			if not filt.is_empty():
+				names = names.filter(func(v: String) -> bool: return filt in v)
+			var sel: int = clampi(int(arena_ui.get("arena_tree_idx", 0)), 0, maxi(0, names.size() - 1))
+			arena_ui["arena_tree_idx"] = sel
+			var vis: int = maxi(1, ry1 - ry0 - 7)
+			var off: int = clampi(sel - vis + 1, 0, maxi(0, names.size() - vis)) if sel >= vis else 0
+			for i in range(vis):
+				if off + i >= names.size():
+					break
+				grid.put_text(rx, ry0 + 1 + i, names[off + i], CP437.LCYAN if off + i == sel else CP437.LGRAY, CP437.BLACK, rw)
+			var ages: Array[String] = ["100 Years Old", "10 Years Old", "1 Year Old", "Sapling"]
+			var fy3: int = ry1 - 6
+			put_line.call(fy3, "Enter", "Place tree"); fy3 += 1
+			if bool(arena_ui.get("arena_tree_filtering", false)):
+				var fx: int = _put_key_label(grid, rx, fy3, "f", ": ", max_x, CP437.LGREEN, CP437.LGRAY)
+				grid.put_text(fx, fy3, str(arena_ui.get("arena_tree_filter", "")) + "_", CP437.WHITE, CP437.GREEN, maxi(0, max_x - fx))
+			else:
+				put_line.call(fy3, "f", "Filter")
+			fy3 += 1
+			put_line.call(fy3, "a", ages[posmod(int(arena_ui.get("arena_tree_age_idx", 0)), ages.size())]); fy3 += 1
+			put_line.call(fy3, "+-*/", "Select"); fy3 += 1
+			put_line.call(fy3, "ESC", "Done")
+	# Minimap pane.
+	if renderer.minimap_pane_rect.size.x > 0 and renderer.minimap_pane_rect.size.y > 0:
 		grid.fill_rect(renderer.minimap_pane_rect.position.x, renderer.minimap_pane_rect.position.y, renderer.minimap_pane_rect.size.x, renderer.minimap_pane_rect.size.y, CP437.G_SPACE, CP437.BLACK, CP437.BLACK)
 		renderer.minimap_rect = renderer.compute_minimap_draw_rect(arena_sim, renderer.minimap_pane_rect)
-		renderer._render_minimap(grid, arena_sim, renderer.minimap_rect.position.x, renderer.minimap_rect.position.y, renderer.minimap_rect.size.x, renderer.minimap_rect.size.y)
-
-	# 5) Bottom announcement lines (single presentation owner)
+		_render_arena_minimap(grid, arena_sim, renderer.minimap_rect)
+	# Weather overlay centred over the map.
+	if mode == "weather":
+		_render_arena_weather(grid, renderer, arena_ui)
+	# Absolute-elevation strip: surface is 114 of 228 (live-captured).
+	_render_arena_z_strip(grid, arena_sim)
 	var arena_ann_rect: Rect2i = renderer.announcement_rect if (renderer.announcement_rect.size.x > 0 and renderer.announcement_rect.size.y > 0) else renderer.map_rect
 	AnnouncementPresentation.render_bottom_lines(grid, arena_sim, arena_ann_rect)
 
 
-static func _render_arena_creature_picker(grid: TerminalGrid, map_rect: Rect2i, arena_ui: Dictionary) -> void:
-	var px: int = map_rect.position.x
-	var py: int = map_rect.position.y
-	var pw: int = map_rect.size.x
-	var ph: int = map_rect.size.y
-	var iw: int = pw - 2
-	grid.fill_rect(px, py, pw, ph, CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
+static func _arena_map_postprocess(grid: TerminalGrid, renderer: FortressRenderer, arena_sim: Simulation) -> void:
+	# Arena surface/underground open tiles look down to the first solid or
+	# fluid (dots/walls/fluid on black), never cyan air stipple; cyan
+	# stipple is only +2..+4 air. Block floors are '+' (live capture).
+	var w: SimWorld = arena_sim.world
+	var cam: CameraState = arena_sim.camera
+	var rel_z: int = cam.z - w.surface_z
+	for sy in range(renderer.map_rect.size.y):
+		for sx in range(renderer.map_rect.size.x):
+			var wx: int = cam.x + sx
+			var wy: int = cam.y + sy
+			var gx: int = renderer.map_rect.position.x + sx
+			var gy: int = renderer.map_rect.position.y + sy
+			if wx < 0 or wy < 0 or wx >= w.width or wy >= w.height:
+				grid.set_cell(gx, gy, CP437.G_SPACE, CP437.BLACK, CP437.BLACK)
+				continue
+			var ti: int = w.idx(wx, wy, cam.z)
+			if w.shape[ti] == SimWorld.SHAPE_FLOOR and w.material[ti] == SimWorld.M_LIMESTONE and w.is_constructed_idx(ti):
+				if w.fluid_depth[ti] <= 0 and w.flora[ti] == SimWorld.FLORA_NONE and not w.tile_creatures.has(ti) and not w.tile_items.has(ti):
+					grid.set_cell(gx, gy, CP437.char_to_code("+"), CP437.LGRAY, CP437.BLACK)
+				continue
+			if rel_z >= 2:
+				continue
+			if w.shape[ti] != SimWorld.SHAPE_OPEN_SPACE or w.fluid_depth[ti] > 0:
+				continue
+			if w.tile_creatures.has(ti) or w.tile_items.has(ti) or w.tile_buildings.has(ti):
+				continue
+			var placed: bool = false
+			for bz in range(cam.z - 1, maxi(-1, w.surface_z - 5), -1):
+				var bi: int = w.idx(wx, wy, bz)
+				if w.fluid_depth[bi] > 0:
+					var fg: int = CP437.LRED if w.fluid_type[bi] == SimWorld.F_MAGMA else CP437.LBLUE
+					grid.set_cell(gx, gy, CP437.char_to_code("~"), fg, CP437.BLACK)
+					placed = true
+					break
+				if w.shape[bi] == SimWorld.SHAPE_WALL or w.shape[bi] == SimWorld.SHAPE_FORTIFICATION:
+					grid.set_cell(gx, gy, CP437.G_MID_DOT, CP437.LGRAY, CP437.BLACK)
+					placed = true
+					break
+				if w.shape[bi] != SimWorld.SHAPE_OPEN_SPACE:
+					grid.set_cell(gx, gy, CP437.G_MID_DOT, CP437.LGRAY, CP437.BLACK)
+					placed = true
+					break
+			if not placed:
+				grid.set_cell(gx, gy, CP437.G_SPACE, CP437.BLACK, CP437.BLACK)
 
-	var y: int = py + 1
-	grid.put_text(px + 1, y, "Spawn Creature in Arena (Faction: %s)" % str(arena_ui.get("arena_faction", "fortress")), CP437.WHITE, CP437.BLACK, iw)
-	y += 1
-	grid.put_text(px + 1, y, "Up/Down or -/+: Select   Enter: Spawn at Cursor   f: Faction   Esc: Cancel", CP437.LGRAY, CP437.BLACK, iw)
-	y += 2
 
-	var species_ids: Array = CreatureTable.SPAWNABLE_SPECIES_IDS
-	var sel: int = clampi(int(arena_ui.get("arena_species_idx", 0)), 0, maxi(0, species_ids.size() - 1))
-	var vis: int = maxi(1, ph - 6)
-	var off: int = 0
-	if sel >= vis:
-		off = sel - vis + 1
-	var end_i: int = mini(species_ids.size(), off + vis)
-	for i in range(off, end_i):
-		var sid: String = str(species_ids[i])
-		var sp: Dictionary = CreatureTable.SPECIES_TABLE.get(sid, {})
-		var is_sel: bool = (i == sel)
-		var bg: int = CP437.BLUE if is_sel else CP437.BLACK
-		var fg: int = CP437.WHITE if is_sel else CP437.LGRAY
-		if is_sel:
-			grid.fill_rect(px + 1, y, iw, 1, CP437.G_SPACE, fg, bg)
-		var g: int = int(sp.get("glyph", CP437.G_AT))
-		var gcol: int = int(sp.get("color", CP437.WHITE))
-		grid.set_cell(px + 2, y, g, gcol, bg)
-		grid.put_text(px + 4, y, "%-24s  [%s]" % [str(sp.get("name", sid)), str(sp.get("category", ""))], fg, bg, iw - 4)
-		y += 1
+static func _render_arena_minimap(grid: TerminalGrid, arena_sim: Simulation, rect: Rect2i) -> void:
+	# Whole 144x144 arena sampled into the pane; priority magma, water,
+	# grass/sand/soil, wall '0', block floor '+', open cyan stipple.
+	var w: SimWorld = arena_sim.world
+	var cam: CameraState = arena_sim.camera
+	if rect.size.x <= 0 or rect.size.y <= 0:
+		return
+	for my in range(rect.size.y):
+		var wy0: int = my * w.height / rect.size.y
+		var wy1: int = maxi(wy0 + 1, (my + 1) * w.height / rect.size.y)
+		for mx in range(rect.size.x):
+			var wx0: int = mx * w.width / rect.size.x
+			var wx1: int = maxi(wx0 + 1, (mx + 1) * w.width / rect.size.x)
+			var magma: int = 0
+			var water: int = 0
+			var grass: int = 0
+			var sand: int = 0
+			var soil: int = 0
+			var wall: int = 0
+			var floor_n: int = 0
+			var open_n: int = 0
+			for wy in range(wy0, wy1):
+				for wx in range(wx0, wx1):
+					var ti: int = w.idx(wx, wy, cam.z)
+					# Open tiles sample the first solid/fluid below, as the map does.
+					if w.shape[ti] == SimWorld.SHAPE_OPEN_SPACE and w.fluid_depth[ti] <= 0 and cam.z - w.surface_z < 2:
+						for bz in range(cam.z - 1, maxi(-1, w.surface_z - 5), -1):
+							var bi: int = w.idx(wx, wy, bz)
+							if w.fluid_depth[bi] > 0 or w.shape[bi] != SimWorld.SHAPE_OPEN_SPACE:
+								ti = bi
+								break
+					if w.fluid_depth[ti] > 0 and w.fluid_type[ti] == SimWorld.F_MAGMA:
+						magma += 1
+					elif w.fluid_depth[ti] > 0 and w.fluid_type[ti] == SimWorld.F_WATER:
+						water += 1
+					elif w.material[ti] == SimWorld.M_GRASS:
+						grass += 1
+					elif w.material[ti] in [SimWorld.M_YELLOW_SAND, SimWorld.M_RED_SAND, SimWorld.M_WHITE_SAND]:
+						sand += 1
+					elif w.material[ti] in [SimWorld.M_SOIL, SimWorld.M_CLAY]:
+						soil += 1
+					elif w.shape[ti] == SimWorld.SHAPE_WALL or w.shape[ti] == SimWorld.SHAPE_FORTIFICATION:
+						wall += 1
+					elif w.shape[ti] == SimWorld.SHAPE_FLOOR:
+						floor_n += 1
+					else:
+						open_n += 1
+			var glyph: int = CP437.G_SHADE_MED
+			var fg: int = CP437.CYAN
+			var best: int = open_n
+			if floor_n > best:
+				best = floor_n; glyph = CP437.char_to_code("+"); fg = CP437.LGRAY
+			if wall >= best and wall > 0:
+				best = wall; glyph = CP437.char_to_code("0"); fg = CP437.LGRAY
+			if soil > best:
+				best = soil; glyph = CP437.char_to_code(","); fg = CP437.LRED
+			if sand > best:
+				best = sand; glyph = CP437.char_to_code("~"); fg = CP437.YELLOW
+			if grass > best:
+				best = grass; glyph = CP437.char_to_code("n"); fg = CP437.LGREEN
+			if water > best:
+				best = water; glyph = CP437.char_to_code("~"); fg = CP437.LBLUE
+			if magma > best:
+				best = magma; glyph = CP437.char_to_code("~"); fg = CP437.LRED
+			grid.set_cell(rect.position.x + mx, rect.position.y + my, glyph, fg, CP437.BLACK)
+	var vx: int = clampi((cam.x + cam.viewport_cols / 2) * rect.size.x / w.width, 0, rect.size.x - 1)
+	var vy: int = clampi((cam.y + cam.viewport_rows / 2) * rect.size.y / w.height, 0, rect.size.y - 1)
+	grid.set_cell(rect.position.x + vx, rect.position.y + vy, CP437.G_X_UPPER, CP437.YELLOW, CP437.BLACK)
+
+
+static func _render_arena_z_strip(grid: TerminalGrid, arena_sim: Simulation) -> void:
+	var zx: int = grid.cols - 1
+	var h: int = grid.rows
+	if h < 8:
+		return
+	var abs_z: int = 114 + (arena_sim.camera.z - arena_sim.world.surface_z)
+	var digits: String = str(abs_z)
+	var digit_start: int = h - digits.length()
+	var bar_top: int = 1
+	var bar_bottom: int = digit_start - 2
+	var norm: float = 1.0 - float(abs_z) / 227.0
+	var marker: int = bar_top + clampi(int(round(norm * float(maxi(0, bar_bottom - bar_top)))), 0, maxi(0, bar_bottom - bar_top))
+	for y in range(bar_top, bar_bottom + 1):
+		var bg: int = CP437.CYAN if y < marker else (CP437.YELLOW if y == marker else CP437.BROWN)
+		grid.set_cell(zx, y, CP437.G_SPACE, CP437.BLACK, bg)
+	grid.set_cell(zx, 0, CP437.char_to_code(">"), CP437.LGRAY, CP437.DGRAY)
+	if digit_start - 1 >= 0:
+		grid.set_cell(zx, digit_start - 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
+	for di in range(digits.length()):
+		grid.set_cell(zx, digit_start + di, CP437.char_to_code(digits.substr(di, 1)), CP437.LGRAY, CP437.BLACK)
+
+
+static func _render_arena_weather(grid: TerminalGrid, renderer: FortressRenderer, arena_ui: Dictionary) -> void:
+	var bw: int = 68
+	var bh: int = 18
+	var bx: int = clampi(renderer.map_rect.position.x + (renderer.map_rect.size.x - bw) / 2, 1, maxi(1, grid.cols - bw - 1))
+	var by: int = 2
+	_draw_single_box(grid, bx, by, bw, bh, CP437.LGRAY, CP437.BLACK)
+	grid.put_text(bx + 2, by + 1, "Set the weather, temperature and time.", CP437.LGRAY, CP437.BLACK, bw - 4)
+	var col0: Array[String] = ["No cumulus clouds", "Scattered cumulus", "Many cumulus (rain)", "Cumulonimbus (rain)", "Cirrus", "No stratus", "Altostratus", "Stratus (rain)", "Nimbostratus (rain)", "No fog", "Thin mist", "Fog", "Thick fog"]
+	var temps: Array[String] = ["Dragonfire", "Magma", "Fire", "Scorching", "Hot", "Warm", "Cool", "Cold", "Subterranean", "Freezing", "Below freezing", "Deathly cold", "Absolute zero"]
+	var times: Array[String] = ["Dawn", "Morning", "Late morning", "Noon", "Early afternoon", "Late afternoon", "Early evening", "Evening", "Dusk", "Night", "Midnight", "Late night", "Early morning"]
+	var cum: int = int(arena_ui.get("arena_cumulus_idx", 0))
+	var strat: int = int(arena_ui.get("arena_stratus_idx", 0))
+	var fog: int = int(arena_ui.get("arena_fog_idx", 0))
+	for i in range(13):
+		var active: bool = (i < 5 and i == cum) or (i >= 5 and i < 9 and i - 5 == strat) or (i >= 9 and i - 9 == fog)
+		grid.put_text(bx + 2, by + 3 + i, col0[i], CP437.LGREEN if active else CP437.LGRAY, CP437.BLACK, 22)
+		grid.put_text(bx + 28, by + 3 + i, temps[i], CP437.LGREEN if i == int(arena_ui.get("arena_temp_idx", 5)) else CP437.LGRAY, CP437.BLACK, 18)
+		grid.put_text(bx + 48, by + 3 + i, times[i], CP437.LGREEN if i == int(arena_ui.get("arena_time_idx", 3)) else CP437.LGRAY, CP437.BLACK, 18)
+	var fy: int = by + bh - 2
+	var x: int = _put_key_label(grid, bx + 2, fy, "s", ": Snow everywhere  ", bx + bw - 1, CP437.LGREEN, CP437.LGRAY)
+	x = _put_key_label(grid, x, fy, "m", ": Mud everywhere  ", bx + bw - 1, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, x, fy, "x", ": Clear spatter", bx + bw - 1, CP437.LGREEN, CP437.LGRAY)
+	x = _put_key_label(grid, bx + 2, fy + 1, "Enter", ": Set  ", bx + bw - 1, CP437.LGREEN, CP437.LGRAY)
+	x = _put_key_label(grid, x, fy + 1, "824693", ": Select  ", bx + bw - 1, CP437.LGREEN, CP437.LGRAY)
+	_put_key_label(grid, x, fy + 1, "ESC", ": Done", bx + bw - 1, CP437.LGREEN, CP437.LGRAY)
 
 
 static func _draw_double_box(grid: TerminalGrid, x: int, y: int, w: int, h: int, border_fg: int = CP437.DGRAY, bg: int = CP437.BLACK) -> void:
