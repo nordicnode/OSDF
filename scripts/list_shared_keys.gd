@@ -36,8 +36,9 @@ static func availability(ctx: Dictionary) -> Dictionary:
 	var hu := bool(ctx.get("has_unit", false))
 	var hj := bool(ctx.get("has_job", false))
 	return {
-		# v live with a unit; interim also live on job rows (ref26 olive).
-		"v": hu or hj,
+		# v live with living unit; dead/missing v grey captured 17.2;
+		# interim also live on job rows (ref26 olive).
+		"v": (hu and not bool(ctx.get("unit_dead", false))) or (hj and not hu),
 		# z interim inert for dead/missing (VRF liveness), live living unit.
 		"z": hu and not bool(ctx.get("unit_dead", false)),
 		"b": hj and bool(ctx.get("has_building", false)),

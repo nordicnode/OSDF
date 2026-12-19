@@ -32,9 +32,9 @@ func _init() -> void:
 	for p in pets:
 		if int(p.get("id", 0)) == 9004:
 			dog_found = true
-			if M.row_status(p, 1) != "Dog Pet War": fails += 1; lines.append("pet status " + M.row_status(p, 1))
+			if M.row_status(p, 1) != "War": fails += 1; lines.append("pet status " + M.row_status(p, 1))
 	if not dog_found: fails += 1; lines.append("pet missing")
-	if dead.is_empty() or M.row_status(dead[dead.size() - 1], 3) != "Dead":
+	if dead.is_empty() or M.row_status(dead[dead.size() - 1], 3) != "Deceased":
 		fails += 1; lines.append("dead tab")
 	if M.tab_label(1, pets.size()) != "Pets/Livestock (%d)" % pets.size():
 		fails += 1; lines.append("tab label")

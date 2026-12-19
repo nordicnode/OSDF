@@ -23,10 +23,10 @@ func _init() -> void:
 	var a3: Dictionary = M.availability(M.context(citizen, wjob))
 	for k in M.KEYS:
 		if not bool(a3[k]): fails += 1; lines.append("all-live " + k)
-	# Dead row: v/m live, z/job verbs inert interim.
+	# Dead row: only m live (17.2 capture supersedes interim v).
 	var dead := {"id": 9102, "name": "Dead One", "species": "dwarf", "deceased": true, "alive": false}
 	var a4: Dictionary = M.availability(M.context(dead, {}))
-	if not a4["v"] or a4["z"] or a4["c"]: fails += 1; lines.append("dead availability")
+	if a4["v"] or a4["z"] or a4["c"] or not a4["m"]: fails += 1; lines.append("dead availability")
 	# r/s toggle same dict visible both lists; x keeps job frees worker; c distinct.
 	if M.apply_job_verb(wjob, citizen, "toggle_repeat") != "repeat" or not bool(wjob["repeat"]): fails += 1; lines.append("r on")
 	if M.apply_job_verb(wjob, citizen, "toggle_suspend") != "suspend" or not bool(wjob["suspended"]): fails += 1; lines.append("s on")

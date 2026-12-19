@@ -1,6 +1,7 @@
 class_name FortressRenderer
 extends RefCounted
 const UnitListShellOwner = preload("res://scripts/unit_list_shell.gd")
+const UnitListRowsOwner = preload("res://scripts/unit_list_rows.gd")
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
 
@@ -4234,7 +4235,7 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 			var prof_s: String = CreatureTable.get_display_profession(c)
 			if prof_s in ["Expedition Leader", "Manager", "Broker", "Bookkeeper", "Chief Medical Dwarf"]:
 				prof_s = prof_s.to_lower() # ref 53: expedition leader / manager lowercase
-			var display_left: String = cname_fmt if (prof_s.is_empty() or cname_fmt.find(prof_s) >= 0) else ("%s, %s" % [cname_fmt, prof_s])
+			var display_left: String = UnitListRowsOwner.left_text(c, active_tab, cname_fmt, prof_s)
 			var row_fg: int = CP437.BLACK if is_sel else CreatureTable.resolve_unit_profession_text_color(c)
 
 			var raw_state: String = str(c.get("state", ""))
@@ -4245,7 +4246,8 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 			grid.put_text(content_x, y, display_left, row_fg, row_bg, maxi(1, job_x - content_x - 1))
 			if job_x < right_lim:
 				# Ref 53: No Job yellow (black on highlight bar).
-				grid.put_text(job_x, y, job_str, CP437.BLACK if is_sel else CP437.YELLOW, row_bg, maxi(0, right_lim - job_x))
+				var scol: int = {"yellow": CP437.YELLOW, "blue": CP437.BLUE, "grey": CP437.LGRAY, "magenta": CP437.LMAGENTA}.get(UnitListRowsOwner.status_colour(c, active_tab), CP437.YELLOW)
+				grid.put_text(job_x, y, job_str, CP437.BLACK if is_sel else scol, row_bg, maxi(0, right_lim - job_x))
 			y += 1
 
 	# Ref 53 two-row verb footer; Prompt 17.1 availability owner.

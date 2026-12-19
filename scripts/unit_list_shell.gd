@@ -1,5 +1,6 @@
 class_name UnitListShell
 extends RefCounted
+const RowsOwner = preload("res://scripts/unit_list_rows.gd")
 ## Prompt 17 sole owner: unit list (u) shell.
 ## Exact evidence ref 53-unit-list (genuine 0.47.05): tabs
 ## Citizens (n) / Pets/Livestock (n) / Others (n) / Dead/Missing (n),
@@ -50,7 +51,7 @@ static func units_for_tab(creatures: Array, deceased: Array, tab: int, revealed:
 	for c in creatures:
 		if categorize(c) != tab:
 			continue
-		if tab == 2 and not bool(revealed.get(int(c.get("id", -1)), false)):
+		if tab == 2 and not RowsOwner.visible_other(c, bool(revealed.get(int(c.get("id", -1)), false))):
 			continue
 		out.append(c)
 	return out
@@ -62,29 +63,7 @@ static func _has_id(rows: Array, cid: int) -> bool:
 	return false
 
 static func row_status(c: Dictionary, tab: int) -> String:
-	if tab == 3:
-		return "Missing" if bool(c.get("missing", false)) and not bool(c.get("deceased", false)) else "Dead"
-	if tab == 1:
-		var bits: Array[String] = []
-		var sp := str(c.get("species", ""))
-		if not sp.is_empty():
-			bits.append(sp.capitalize())
-		if int(c.get("owner_id", 0)) > 0:
-			bits.append("Pet")
-		var tr := str(c.get("training_level", ""))
-		if not tr.is_empty():
-			bits.append(tr)
-		return " ".join(bits) if not bits.is_empty() else "Animal"
-	if tab == 2:
-		if bool(c.get("hostile", false)) or str(c.get("faction", "")) == "invader":
-			return "Hostile"
-		var fac := str(c.get("faction", ""))
-		if fac in ["visitor", "guest"]:
-			return "Guest"
-		var st := str(c.get("state", ""))
-		return st if not st.is_empty() and st != "Idle" else "Visitor"
-	var state := str(c.get("state", ""))
-	return "No Job" if state.is_empty() or state == "Idle" else state
+	return RowsOwner.status(c, tab)
 
 static func row(c: Dictionary, tab: int) -> Dictionary:
 	return {"id": int(c.get("id", 0)), "tab": tab,

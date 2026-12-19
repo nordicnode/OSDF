@@ -2307,12 +2307,19 @@ func _units_zoom_selected() -> void:
 	if not ListSharedKeysOwner.live(ListSharedKeysOwner.context(c, {}), "z"):
 		audio.play_sfx("fail")
 		return
+	# 17.2 captured exact: z lands in v View Units mode on unit.
 	sim.camera.clear_follow()
 	sim.camera.z = clampi(int(c["z"]), 0, sim.world.depth - 1)
 	ui_state["cursor_x"] = int(c["x"])
 	ui_state["cursor_y"] = int(c["y"])
+	ui_state["view_unit_tab"] = "g"
+	ui_state["view_unit_selected_id"] = int(c.get("id", -1))
+	ui_state["view_anchor_x"] = int(c["x"])
+	ui_state["view_anchor_y"] = int(c["y"])
+	ui_state["view_anchor_z"] = int(c["z"])
+	ui_state["view_anchor_valid"] = true
 	menu.reset_to_main()
-	menu.push("look")
+	menu.push("view_units")
 	_sync_ui_from_menu()
 	_center_camera_on(int(c["x"]), int(c["y"]))
 	audio.play_sfx("select")
