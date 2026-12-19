@@ -1,5 +1,6 @@
 class_name JobsListAnatomy
 extends RefCounted
+const JobNameCatalogueOwner = preload("res://scripts/job_name_catalogue.gd")
 ## Prompt 18.1 sole owner: [j] jobs-list anatomy + job-name
 ## catalogue. Exact evidence ref 26-job-list (genuine 0.47.05)
 ## viewed decent-sized: cyan job name, worker column "Inactive"
@@ -68,7 +69,7 @@ static func shares() -> Dictionary:
 ## One catalogue, every consumer: unknown type is an error form
 ## naming the missing row, never a composed/generic name.
 static func name_for(job: Dictionary) -> String:
-	return JobCancellationCatalogue.get_job_display_name(job)
+	return JobNameCatalogueOwner.resolve(job)
 
 static func worker_cell(row: Dictionary) -> String:
 	if not bool(row.get("is_job", false)):

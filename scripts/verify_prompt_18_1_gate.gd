@@ -13,9 +13,9 @@ func _init() -> void:
 	if A.name_for(job) != "Store Item in Stockpile": fails += 1
 	if A.name_for({"type": "construct_building"}) != \
 			"Construct Building": fails += 1
-	# unknown job: error form, never composed name
+	# unknown job: 18.3 report-and-skip form, never composed
 	var unk: String = A.name_for({"type": "frobnicate_widget"})
-	if not unk.begins_with("UNKNOWN JOB"): fails += 1; print(unk)
+	if unk != "Unknown job": fails += 1; print(unk)
 	# ordering display-only: re-sort changes no selection (16.2)
 	var ids := [9, 3, 7]
 	ids.sort()
