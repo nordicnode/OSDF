@@ -2429,6 +2429,7 @@ func _units_job_verb(verb: String) -> void:
 const JobsListShellOwner = preload("res://scripts/jobs_list_shell.gd")
 const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
 const StaleRowActionsOwner = preload("res://scripts/stale_row_actions.gd")
+const JobIdentityOwner = preload("res://scripts/job_identity.gd") # Prompt 18.8
 
 
 func _jobs_rows() -> Array[Dictionary]:
@@ -2680,7 +2681,11 @@ func _jobs_cancel_selected() -> void:
 	if j.is_empty():
 		audio.play_sfx("fail")
 		return
-	if sim.cancel_job_by_id(int(j["id"])):
+	# 18.8: cancel keyed by stable ID+generation, never row/label;
+	# a successor in the reused slot cannot absorb this action.
+	var token: Dictionary = JobIdentityOwner.action_token(j, int(menu.top().get("list_index", 0)))
+	var resolved: Dictionary = sim.resolve_job_action(token, "cancel")
+	if str(resolved.get("outcome", "")) == "act" and sim.cancel_job_by_id(int(j["id"])):
 		MenuSystem.clamp_list(menu.top(), _jobs_row_count(), int(menu.top().get("page_size", 10)))
 		audio.play_sfx("select")
 	else:

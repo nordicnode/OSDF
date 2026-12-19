@@ -19,6 +19,7 @@ const CalendarBoundaryOwner = preload("res://scripts/calendar_boundary.gd") # Pr
 const ParallelWorkOwner = preload("res://scripts/parallel_work.gd")
 const UnitListPrecedenceOwner = preload("res://scripts/unit_list_precedence.gd") # Prompt 17.10
 const DeadMissingExitsOwner = preload("res://scripts/dead_missing_exits.gd") # Prompt 17.11
+const JobIdentityOwner = preload("res://scripts/job_identity.gd") # Prompt 18.8
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -114,6 +115,7 @@ var deceased_units: Array[Dictionary] = []
 var items: Array[Dictionary] = []
 var buildings: Array[Dictionary] = []
 var jobs: Array[Dictionary] = []
+var job_tombstones: Dictionary = {} # Prompt 18.8, keyed str(job_id)
 var notes: Array[Dictionary] = []
 var patrol_routes: Array[Dictionary] = []
 var squads: Array[Dictionary] = []
@@ -302,6 +304,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	items.clear()
 	buildings.clear()
 	jobs.clear()
+	job_tombstones.clear()
 	notes.clear()
 	patrol_routes.clear()
 	squads.clear()
@@ -4284,6 +4287,7 @@ func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) 
 	}
 	for k in extra.keys():
 		j[k] = extra[k]
+	JobIdentityOwner.stamp(j)
 	jobs.append(j)
 	next_job_id += 1
 
@@ -4316,6 +4320,31 @@ func get_active_jobs() -> Array[Dictionary]:
 	return active
 
 
+func resolve_job_action(token: Dictionary, action: String) -> Dictionary:
+	return JobIdentityOwner.resolve_action(token, jobs, job_tombstones, action)
+
+
+func merge_jobs_by_id(job_ids: Array) -> Dictionary:
+	var r: Dictionary = JobIdentityOwner.merge_jobs(jobs, job_tombstones, job_ids)
+	if bool(r.get("ok", false)):
+		jobs.clear()
+		for j in r["jobs"]:
+			jobs.append(j)
+		job_tombstones = r["tombstones"]
+	return r
+
+
+func split_job_by_id(job_id: int, split_required: int) -> Dictionary:
+	var r: Dictionary = JobIdentityOwner.split_job(jobs, job_tombstones, job_id, next_job_id, split_required)
+	if bool(r.get("ok", false)):
+		jobs.clear()
+		for j in r["jobs"]:
+			jobs.append(j)
+		job_tombstones = r["tombstones"]
+		next_job_id += 1
+	return r
+
+
 func cancel_job_by_id(jid: int, reason: String = "") -> bool:
 	for idx in range(jobs.size()):
 		var j: Dictionary = jobs[idx]
@@ -4346,6 +4375,7 @@ func cancel_job_by_id(jid: int, reason: String = "") -> bool:
 					cit["claimed_by_job_id"] = 0
 				j["claimed_item_id"] = 0
 			j["cancel_reason"] = reason
+			job_tombstones = JobIdentityOwner.tombstone(job_tombstones, j, "cancelled")
 			jobs.remove_at(idx)
 			var msg: String = "Cancelled %s job #%d%s at (%d,%d,Z%d)." % [
 				jtype,
@@ -4476,6 +4506,7 @@ func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) ->
 	}
 	for k in extra.keys():
 		j[k] = extra[k]
+	JobIdentityOwner.stamp(j)
 	jobs.append(j)
 	next_job_id += 1
 	return j
@@ -8338,6 +8369,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"items": items.duplicate(true),
 		"buildings": buildings.duplicate(true),
 		"jobs": jobs.duplicate(true),
+		"job_tombstones": job_tombstones.duplicate(true),
 		"notes": notes.duplicate(true),
 		"note_defaults": note_defaults.duplicate(true),
 		"patrol_routes": patrol_routes.duplicate(true),
@@ -8522,6 +8554,9 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for j in data["jobs"]:
 			if j is Dictionary:
 				sim.jobs.append(j.duplicate(true))
+	sim.job_tombstones.clear()
+	if data.get("job_tombstones") is Dictionary:
+		sim.job_tombstones = (data["job_tombstones"] as Dictionary).duplicate(true)
 
 	sim.notes.clear()
 	sim.notes_by_tile.clear()
