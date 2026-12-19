@@ -27,6 +27,7 @@ const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
 const Decay19 = preload("res://scripts/food_seed_decay_lifecycle.gd") # Prompt 19.52
 const Causal19 = preload("res://scripts/food_seed_causal_attribution.gd") # Prompt 19.55
 const Absence19 = preload("res://scripts/food_seed_absence_forms.gd") # Prompt 19.58
+const Symmetry19 = preload("res://scripts/food_seed_symmetry_forms.gd") # Prompt 19.61
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
 static func _kind(it: Dictionary) -> String:
@@ -274,3 +275,11 @@ static func food_seed_absence_census() -> Dictionary:
 static func food_seed_absence_evaluate(
 		state: Dictionary) -> Dictionary:
 	return Absence19.evaluate(state)
+
+static func food_seed_symmetry_census() -> Dictionary:
+	# Prompt 19.61 owner: food/seed symmetry forms;
+	# no reverse/reciprocal marker invented.
+	return {"rows": Symmetry19.census().size(),
+		"verify_row": Symmetry19.VERIFY_ID,
+		"template_owner": Symmetry19.TEMPLATE_OWNER,
+		"status": "PARTIAL"}
