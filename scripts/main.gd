@@ -1546,6 +1546,11 @@ func _handle_key(ev: InputEventKey) -> void:
 				tab_step = 0 # Prompt 19.1: Tab changes kitchen category
 			elif kc == KEY_TAB:
 				tab_step = -1 if shift else 1
+			elif (kc == KEY_LEFT or kc == KEY_KP_4 or kc == KEY_RIGHT or kc == KEY_KP_6) and str(ui_state.get("status_subscreen", "")) == "animals":
+				ui_state["status_animals_view"] = 1 - int(ui_state.get("status_animals_view", 0))
+				ui_state["status_sub_list_idx"] = 0
+				audio.play_sfx("select"); _refresh_screen()
+				get_viewport().set_input_as_handled(); return
 			elif kc == KEY_LEFT or kc == KEY_KP_4:
 				tab_step = -1
 			elif kc == KEY_RIGHT or kc == KEY_KP_6:
@@ -1638,6 +1643,12 @@ func _handle_key(ev: InputEventKey) -> void:
 						return
 				elif sub_s == "animals":
 					if kc == KEY_ENTER or kc == KEY_KP_ENTER or hk in ["b", "x", "t", "w", "h"]:
+						const Animals19 = preload("res://scripts/animals_screen.gd")
+						var arows: Array = Animals19.rows(sim.creatures, int(ui_state.get("status_animals_view", 0)))
+						if not arows.is_empty():
+							var asel: int = clampi(int(ui_state.get("status_sub_list_idx", 0)), 0, arows.size() - 1)
+							var act: String = "adoption" if kc in [KEY_ENTER, KEY_KP_ENTER] else {"b": "slaughter", "x": "geld", "t": "trainer", "w": "war", "h": "hunting"}[hk]
+							sim.toggle_animal_action(int(arows[asel]["id"]), act)
 						audio.play_sfx("select")
 						_refresh_screen()
 						get_viewport().set_input_as_handled()

@@ -6831,11 +6831,11 @@ func _render_status_animals(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 	grid.fill_rect(0, 0, pw, ph, CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
 	_draw_classic_frame(grid, pw, ph, false)
 	_draw_top_title(grid, "Dwarf Fortress")
-	_render_status_tab_bar(grid, 1, 1, true)
+	var aview: int = int(ui.get("status_animals_view", 0)) # 19.3 ref46 no tab bar
 
 	# Sub-tabs and status line
-	grid.put_text(2, 4, "Creatures", CP437.WHITE, CP437.BLACK, 10)
-	grid.put_text(15, 4, "Overall Training", CP437.LGRAY, CP437.BLACK, 18)
+	grid.put_text(2, 4, "Creatures", CP437.WHITE if aview == 0 else CP437.LGRAY, CP437.BLACK, 10)
+	grid.put_text(15, 4, "Overall Training", CP437.WHITE if aview == 1 else CP437.LGRAY, CP437.BLACK, 18)
 	grid.put_text(2, 6, "Status:", CP437.WHITE, CP437.BLACK, 7)
 	grid.put_text(10, 6, "Domesticated", CP437.LGREEN, CP437.BLACK, 14)
 
@@ -6846,11 +6846,12 @@ func _render_status_animals(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 	if owner_x < right_lim:
 		grid.put_text(owner_x, 8, "Owner", CP437.WHITE, CP437.BLACK, mini(10, right_lim - owner_x))
 
-	var animals: Array[Dictionary] = []
+	const Animals19 = preload("res://scripts/animals_screen.gd")
+	var animals: Array = []
 	if sim != null:
-		for c in sim.creatures:
-			if str(c.get("species", "")) != "dwarf":
-				animals.append(c)
+		for r in Animals19.rows(sim.creatures, aview):
+			var c: Dictionary = sim.get_creature_by_id(int(r["id"]))
+			if not c.is_empty(): animals.append(c)
 
 	var vis_rows: int = maxi(1, ph - 13)
 	var sel: int = clampi(int(ui.get("status_sub_list_idx", 0)), 0, maxi(0, animals.size() - 1))
@@ -6883,6 +6884,13 @@ func _render_status_animals(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 				grid.put_text(sx, y, " (Tame)", fg_a, CP437.BLACK, d_x - 1 - sx)
 			if d_x < right_lim:
 				grid.put_text(d_x, y, "D", CP437.LGREEN, CP437.BLACK, 1)
+				var marks := ""
+				if bool(a.get("mark_slaughter", false)): marks += "S"
+				if bool(a.get("mark_geld", false)): marks += "G"
+				if bool(a.get("mark_war", false)): marks += "W"
+				if bool(a.get("mark_hunting", false)): marks += "H"
+				if marks != "" and d_x + 2 < right_lim:
+					grid.put_text(d_x + 2, y, marks, CP437.LRED, CP437.BLACK, mini(4, right_lim - d_x - 2))
 			if owner_x < right_lim:
 				var owner_name: String = str(a.get("owner_name", ""))
 				if not owner_name.is_empty():
@@ -6890,7 +6898,7 @@ func _render_status_animals(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 				elif sp_raw.to_lower().find("cat") >= 0 or sp_raw.to_lower().find("kitten") >= 0:
 					grid.put_text(owner_x, y, "Uninterested", CP437.LGRAY, CP437.BLACK, right_lim - owner_x)
 				else:
-					grid.put_text(owner_x, y, "Unavailable", CP437.LRED, CP437.BLACK, right_lim - owner_x)
+					grid.put_text(owner_x, y, "Available" if bool(a.get("pet_available", false)) else "Unavailable", CP437.LGREEN if bool(a.get("pet_available", false)) else CP437.LRED, CP437.BLACK, right_lim - owner_x)
 			y += 1
 
 	# Bottom 2-row classic DF footer

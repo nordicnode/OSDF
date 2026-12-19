@@ -24,6 +24,7 @@ const JobTerminationOwner = preload("res://scripts/job_termination_cleanup.gd") 
 const JobInputRightsOwner = preload("res://scripts/job_input_rights.gd") # Prompt 18.13
 const KitchenPermissionsOwner = preload("res://scripts/kitchen_permissions.gd") # Prompt 19.1
 const StonePermissionsOwner = preload("res://scripts/stone_permissions.gd") # Prompt 19.2
+const AnimalsScreenOwner = preload("res://scripts/animals_screen.gd") # Prompt 19.3
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -4522,6 +4523,42 @@ func present_layer_stones() -> Array:
 	return out
 func toggle_stone_restriction(definition_id: String) -> Dictionary:
 	return StonePermissionsOwner.toggle(stone_permissions, definition_id, present_layer_stones())
+func toggle_animal_action(animal_id: int, action: String) -> Dictionary:
+	var a: Dictionary = get_creature_by_id(animal_id)
+	if a.is_empty() or not AnimalsScreenOwner.eligible(a, action):
+		return {"ok": false, "reason": "ineligible", "jobs": 0}
+	if action == "trainer":
+		var dwarves: Array = []
+		for c in creatures:
+			if str(c.get("species", "")) == "dwarf":
+				dwarves.append(int(c["id"]))
+		if dwarves.is_empty():
+			return {"ok": false, "reason": "no_trainer", "jobs": 0}
+		var cur: int = dwarves.find(int(a.get("trainer_id", 0)))
+		a["trainer_id"] = dwarves[(cur + 1) % dwarves.size()]
+		return {"ok": true, "trainer_id": int(a["trainer_id"]), "jobs": 0}
+	var field: String = AnimalsScreenOwner.flag_field(action)
+	var now: bool = not bool(a.get(field, false))
+	a[field] = now
+	var jt: String = AnimalsScreenOwner.job_type(action)
+	if jt == "":
+		return {"ok": true, "value": now, "jobs": 0}
+	if now:
+		if action in ["war", "hunting"]:
+			a["training_pending"] = true
+		var j: Dictionary = queue_job(jt, int(a["x"]), int(a["y"]), int(a["z"]),
+			{"target_creature_id": animal_id,
+			 "building_kind": "butcher" if action == "slaughter" else "kennel",
+			 "source": "animals_screen"})
+		return {"ok": true, "value": now, "jobs": 1, "job_id": int(j.get("id", 0))}
+	var cancelled := 0
+	for j in jobs.duplicate():
+		if str(j.get("type", "")) == jt and int(j.get("target_creature_id", 0)) == animal_id and not bool(j.get("done", false)):
+			if cancel_job_by_id(int(j["id"]), "Animal mark removed"):
+				cancelled += 1
+	if action in ["war", "hunting"]:
+		a["training_pending"] = false
+	return {"ok": true, "value": now, "jobs": -cancelled}
 func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
 	# Prompt 19.1: kitchen/still/manager jobs obey permissions.
 	if not KitchenPermissionsOwner.job_allowed(kitchen_permissions, jtype, extra):
@@ -6272,6 +6309,20 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 			world.set_constructed(x, y, z, true)
 			add_announcement("%s built a fortification at (%d,%d,Z%d)." % [cname, x, y, z], CP437.WHITE)
 
+	if jtype in ["slaughter_animal", "geld_animal", "train_war", "train_hunting"]:
+		var tgt: Dictionary = get_creature_by_id(int(job.get("target_creature_id", 0)))
+		if not tgt.is_empty():
+			if jtype == "slaughter_animal":
+				tgt["mark_slaughter"] = false
+				spawn_item("meat", "%s Meat" % str(tgt.get("species", "animal")).capitalize(), SimWorld.M_WOOD, x, y, z)
+				kill_creature(int(tgt["id"]), "slaughtered")
+			elif jtype == "geld_animal":
+				tgt["gelded"] = true; tgt["mark_geld"] = false
+			else:
+				tgt["training"] = "war" if jtype == "train_war" else "hunting"
+				tgt["training_pending"] = false
+				tgt["mark_war" if jtype == "train_war" else "mark_hunting"] = false
+				tgt["tameness"] = 100
 	if bool(job.get("repeat", false)):
 		requeue_repeat_job(job)
 	else:
