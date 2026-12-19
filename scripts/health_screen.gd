@@ -15,6 +15,8 @@ const PatientLifecycle = preload(
 	"res://scripts/patient_lifecycle_transitions.gd") # Prompt 19.51
 const TreatmentAtomicity = preload(
 	"res://scripts/treatment_atomicity.gd") # Prompt 19.46
+const PatientAttribution = preload(
+	"res://scripts/patient_outcome_attribution.gd") # Prompt 19.54
 
 # Prompt 19.40: patient/body-part identity through
 # transformation, amputation and death delegates to the
@@ -51,6 +53,13 @@ static func patient_lifecycle_census() -> Dictionary:
 	return {"rows": PatientLifecycle.census().size(),
 		"verify_row": PatientLifecycle.VERIFY_ID,
 		"template_owner": PatientLifecycle.TEMPLATE_OWNER}
+
+# Prompt 19.54: patient outcome attribution
+# delegates to the sole owner; restates none.
+static func patient_attribution_census() -> Dictionary:
+	return {"rows": PatientAttribution.census().size(),
+		"verify_row": PatientAttribution.VERIFY_ID,
+		"template_owner": PatientAttribution.TEMPLATE_OWNER}
 
 static func patient_identity_transition(state: Dictionary,
 		transition: String,
