@@ -22,6 +22,7 @@ const DeadMissingExitsOwner = preload("res://scripts/dead_missing_exits.gd") # P
 const JobIdentityOwner = preload("res://scripts/job_identity.gd") # Prompt 18.8
 const JobTerminationOwner = preload("res://scripts/job_termination_cleanup.gd") # Prompt 18.12
 const JobInputRightsOwner = preload("res://scripts/job_input_rights.gd") # Prompt 18.13
+const KitchenPermissionsOwner = preload("res://scripts/kitchen_permissions.gd") # Prompt 19.1
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -118,6 +119,7 @@ var items: Array[Dictionary] = []
 var buildings: Array[Dictionary] = []
 var jobs: Array[Dictionary] = []
 var job_tombstones: Dictionary = {} # Prompt 18.8, keyed str(job_id)
+var kitchen_permissions: Dictionary = {} # Prompt 19.1, keyed definition_id
 var notes: Array[Dictionary] = []
 var patrol_routes: Array[Dictionary] = []
 var squads: Array[Dictionary] = []
@@ -4490,7 +4492,25 @@ func misplace_item(item_id: int, nx: int, ny: int, nz: int) -> bool:
 	return true
 
 
+func toggle_kitchen_permission(definition_id: String, which: String) -> Dictionary:
+	var r: Dictionary = KitchenPermissionsOwner.toggle(
+		kitchen_permissions, definition_id, which)
+	if bool(r.get("ok", false)) and not bool(r.get("value", true)):
+		# Disallowing cancels in-progress cooking/brewing using it.
+		var jtypes := ["cook_meal", "prepare_meal", "cook"] if which == "cook" \
+			else ["brew_drink", "brew"]
+		for j in jobs.duplicate():
+			if str(j.get("type", "")) in jtypes \
+					and str(j.get("ingredient_definition_id", "")) == definition_id \
+					and not bool(j.get("done", false)):
+				cancel_job_by_id(int(j["id"]), "Kitchen permission revoked")
+	return r
+
+
 func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
+	# Prompt 19.1: kitchen/still/manager jobs obey permissions.
+	if not KitchenPermissionsOwner.job_allowed(kitchen_permissions, jtype, extra):
+		return {}
 	var j: Dictionary = {
 		"id": next_job_id,
 		"type": jtype,
@@ -8377,6 +8397,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"buildings": buildings.duplicate(true),
 		"jobs": jobs.duplicate(true),
 		"job_tombstones": job_tombstones.duplicate(true),
+		"kitchen_permissions": kitchen_permissions.duplicate(true),
 		"notes": notes.duplicate(true),
 		"note_defaults": note_defaults.duplicate(true),
 		"patrol_routes": patrol_routes.duplicate(true),
@@ -8665,6 +8686,8 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for wo in data["work_orders"]:
 			if wo is Dictionary:
 				sim.work_orders.append((wo as Dictionary).duplicate(true))
+	if data.get("kitchen_permissions") is Dictionary:
+		sim.kitchen_permissions = (data["kitchen_permissions"] as Dictionary).duplicate(true)
 	if data.get("macros") is Array:
 		sim.macros.clear()
 		for m in data["macros"]:

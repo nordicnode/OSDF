@@ -6912,99 +6912,60 @@ func _render_status_animals(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 
 
 func _render_status_kitchen(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
-	# Classic DF 0.47.05 Status -> Kitchen (Reference 47-status-kitchen.png)
+	# Prompt 19.1 exact ref47: no status tab bar; categories row 2,
+	# header row 4, rows from 6, footer c/b/Tab. Real inventory only.
+	const Kitchen19 = preload("res://scripts/kitchen_permissions.gd")
 	var pw: int = grid.cols
 	var ph: int = grid.rows
 	grid.fill_rect(0, 0, pw, ph, CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
 	_draw_classic_frame(grid, pw, ph, false)
 	_draw_top_title(grid, "Dwarf Fortress")
-	_render_status_tab_bar(grid, 2, 1, true)
-
 	var cat_idx: int = clampi(int(ui.get("status_kitchen_cat", 0)), 0, 3)
-	var cat_tabs: Array[String] = ["Vegetables/fruit/leaves", "Seeds", "Drinks", "Meat/fish/other"]
-	var tab_xs: Array[int] = [
-		2,
-		clampi(int(round(float(pw) * 0.375)), 28, 60),
-		clampi(int(round(float(pw) * 0.5625)), 42, 92),
-		clampi(int(round(float(pw) * 0.75)), 56, pw - 18),
-	]
-	for ti in range(cat_tabs.size()):
-		grid.put_text(tab_xs[ti], 4, cat_tabs[ti], CP437.WHITE if ti == cat_idx else CP437.LGRAY, CP437.BLACK, maxi(1, pw - 2 - tab_xs[ti]))
-
-	var right_lim: int = pw - 1
-	var num_x: int = clampi(int(round(float(pw) * 0.725)), 56, pw - 22)
-	var perm_x: int = num_x + 9
-	grid.put_text(2, 6, "Ingredient Type", CP437.WHITE, CP437.BLACK, 20)
-	grid.put_text(num_x, 6, "Number", CP437.WHITE, CP437.BLACK, 8)
-	grid.put_text(perm_x, 6, "Permissions", CP437.WHITE, CP437.BLACK, maxi(1, right_lim - perm_x))
-
-	var res: Dictionary = sim.resources if sim != null else {}
-	var food_n: int = maxi(5, int(res.get("food", 10)))
-	var drink_n: int = maxi(10, int(res.get("drink", 20)))
-	var cat_items: Array = []
-	match cat_idx:
-		0:
-			cat_items = [
-				["Plump helmets", str(food_n), false, true, true],
-				["Pig tails", "10?", true, false, true],
-				["Cave wheat", "20?", true, false, true],
-				["Sweet pods", "10?", true, true, true],
-				["Quarry bushes", "10?", true, true, false],
-				["Dimple cups", "7", false, false, true],
-			]
-		1:
-			cat_items = [
-				["Plump helmet spawn", "10?", true, false, false],
-				["Pig tail seeds", "8", false, false, false],
-				["Cave wheat seeds", "6", false, false, false],
-				["Sweet pod seeds", "5", false, false, false],
-			]
-		2:
-			cat_items = [
-				["Dwarven wine", "%d?" % drink_n, true, true, false],
-				["Dwarven ale", "10?", true, true, false],
-				["Dwarven beer", "10?", true, true, false],
-				["Dwarven rum", "8", false, true, false],
-			]
-		_:
-			cat_items = [
-				["Yak meat", "6", false, true, false],
-				["Dwarven cheese", "5", false, true, false],
-				["Prepared tallow", "4", false, true, false],
-			]
-
-	var vis_rows: int = maxi(1, ph - 11)
-	var sel: int = clampi(int(ui.get("status_sub_list_idx", 0)), 0, maxi(0, cat_items.size() - 1))
+	var cat_xs: Array[int] = [2, int(pw * 30 / 80), int(pw * 45 / 80), int(pw * 60 / 80)]
+	for ti in range(4):
+		grid.put_text(cat_xs[ti], 2, Kitchen19.CATEGORIES[ti],
+			CP437.WHITE if ti == cat_idx else CP437.LGRAY, CP437.BLACK,
+			maxi(1, pw - 2 - cat_xs[ti]))
+	var num_x: int = int(pw * 58 / 80)
+	var perm_x: int = int(pw * 67 / 80)
+	grid.put_text(2, 4, "Ingredient Type", CP437.WHITE, CP437.BLACK, 20)
+	grid.put_text(num_x, 4, "Number", CP437.WHITE, CP437.BLACK, 8)
+	grid.put_text(perm_x, 4, "Permissions", CP437.WHITE, CP437.BLACK,
+		maxi(1, pw - 1 - perm_x))
+	var level: int = clampi(int(ui.get("bookkeeper_level", 1)), 1, 5)
+	var rows: Array = []
+	if sim != null:
+		rows = Kitchen19.rows(sim.items, sim.kitchen_permissions, cat_idx, level)
+	var vis_rows: int = maxi(1, ph - 9)
+	var sel: int = clampi(int(ui.get("status_sub_list_idx", 0)), 0,
+		maxi(0, rows.size() - 1))
 	var off: int = maxi(0, sel - vis_rows + 1) if sel >= vis_rows else 0
-	var end_i: int = mini(cat_items.size(), off + vis_rows)
-	var y: int = 8
-	for i in range(off, end_i):
+	var y: int = 6
+	for i in range(off, mini(rows.size(), off + vis_rows)):
 		if y >= ph - 3:
 			break
-		var it: Array = cat_items[i]
+		var r: Dictionary = rows[i]
 		var is_sel: bool = (i == sel)
-		var iname: String = str(it[0])
-		var icnt: String = str(it[1])
-		var is_approx: bool = bool(it[2])
-		var can_cook: bool = bool(it[3])
-		var can_brew: bool = bool(it[4])
-		grid.put_text(2, y, iname, CP437.LGREEN if is_sel else CP437.GREEN, CP437.BLACK, maxi(4, num_x - 3))
-		var cnt_fg: int = CP437.MAGENTA if is_approx else (CP437.YELLOW if is_sel else CP437.BROWN)
-		grid.put_text(num_x, y, icnt, cnt_fg, CP437.BLACK, 7)
-		if perm_x + 4 < right_lim:
-			grid.put_text(perm_x, y, "Cook" if can_cook else "----", CP437.LBLUE if can_cook else CP437.DGRAY, CP437.BLACK, 4)
-		if perm_x + 5 < right_lim:
-			grid.put_text(perm_x + 5, y, "Brew" if can_brew else "----", CP437.LBLUE if can_brew else CP437.DGRAY, CP437.BLACK, 4)
+		grid.put_text(2, y, str(r["name"]),
+			CP437.LGREEN if is_sel else CP437.GREEN, CP437.BLACK,
+			maxi(4, num_x - 3))
+		var cnt_fg: int = CP437.MAGENTA if bool(r["approx"]) \
+			else (CP437.YELLOW if is_sel else CP437.BROWN)
+		grid.put_text(num_x, y, str(r["display"]), cnt_fg, CP437.BLACK, 7)
+		var cook_txt: String = "Cook" if bool(r["can_cook"]) else "----"
+		var brew_txt: String = "Brew" if bool(r["can_brew"]) else "----"
+		var cook_fg: int = CP437.DGRAY if not bool(r["can_cook"]) \
+			else (CP437.BLUE if bool(r["cook"]) else CP437.LRED)
+		var brew_fg: int = CP437.DGRAY if not bool(r["can_brew"]) \
+			else (CP437.BLUE if bool(r["brew"]) else CP437.LRED)
+		grid.put_text(perm_x + 1, y, cook_txt, cook_fg, CP437.BLACK, 4)
+		grid.put_text(perm_x + 6, y, brew_txt, brew_fg, CP437.BLACK, 4)
 		y += 1
-
-	# Bottom footer
-	var fy: int = ph - 2
-	if fy >= 2 and fy < ph - 1:
-		var fx: int = _put_key_label(grid, 2, fy, right_lim, "c", "Toggle cook.", CP437.WHITE)
-		fx = _put_key_label(grid, fx + 3, fy, right_lim, "b", "Toggle brew.", CP437.WHITE)
-		fx = _put_key_label(grid, fx + 4, fy, right_lim, "1-4", "Change category.", CP437.WHITE)
-		_put_key_label(grid, fx + 4, fy, right_lim, "Tab", "Next tab.", CP437.WHITE)
-
+	var fy: int = ph - 3
+	if fy >= 2:
+		var fx: int = _put_key_label(grid, 2, fy, pw - 1, "c", "Toggle cook.", CP437.WHITE)
+		fx = _put_key_label(grid, fx + 3, fy, pw - 1, "b", "Toggle brew.", CP437.WHITE)
+		_put_key_label(grid, fx + 4, fy, pw - 1, "Tab", "Change category.", CP437.WHITE)
 
 func _render_status_stone(grid: TerminalGrid, _sim: Simulation, ui: Dictionary) -> void:
 	# Classic DF 0.47.05 Status -> Stone Restrictions (Reference 48-status-stone.png)

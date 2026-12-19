@@ -1542,7 +1542,9 @@ func _handle_key(ev: InputEventKey) -> void:
 			const STATUS_TABS: Array[String] = ["", "animals", "kitchen", "stone", "stocks", "justice"]
 			var cur_tidx: int = clampi(int(ui_state.get("status_tab_idx", 0)), 0, STATUS_TABS.size() - 1)
 			var tab_step: int = 0
-			if kc == KEY_TAB:
+			if kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "kitchen":
+				tab_step = 0 # Prompt 19.1: Tab changes kitchen category
+			elif kc == KEY_TAB:
 				tab_step = -1 if shift else 1
 			elif kc == KEY_LEFT or kc == KEY_KP_4:
 				tab_step = -1
@@ -1560,6 +1562,15 @@ func _handle_key(ev: InputEventKey) -> void:
 
 			var sub_s: String = str(ui_state.get("status_subscreen", ""))
 			if sub_s.is_empty():
+				if hk == "B":
+					# Prompt 19.1: kitchen entry is z then B.
+					ui_state["status_tab_idx"] = 2
+					ui_state["status_subscreen"] = "kitchen"
+					ui_state["status_sub_list_idx"] = 0
+					audio.play_sfx("select")
+					_refresh_screen()
+					get_viewport().set_input_as_handled()
+					return
 				if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 					ui_state["status_tab_idx"] = 1
 					ui_state["status_subscreen"] = "animals"
@@ -1578,14 +1589,22 @@ func _handle_key(ev: InputEventKey) -> void:
 					get_viewport().set_input_as_handled()
 					return
 				if sub_s == "kitchen":
-					if hk in ["1", "2", "3", "4"]:
-						ui_state["status_kitchen_cat"] = int(hk) - 1
+					# Prompt 19.1 ref47: Tab changes category, c/b toggle
+					# real permissions (no invented 1-4 category keys).
+					if kc == KEY_TAB:
+						var kstep: int = -1 if shift else 1
+						ui_state["status_kitchen_cat"] = (int(ui_state.get("status_kitchen_cat", 0)) + kstep + 4) % 4
 						ui_state["status_sub_list_idx"] = 0
 						audio.play_sfx("select")
 						_refresh_screen()
 						get_viewport().set_input_as_handled()
 						return
 					elif hk in ["c", "b"]:
+						const Kitchen19 = preload("res://scripts/kitchen_permissions.gd")
+						var krows: Array = Kitchen19.rows(sim.items, sim.kitchen_permissions, int(ui_state.get("status_kitchen_cat", 0)), 1)
+						if not krows.is_empty():
+							var ksel: int = clampi(int(ui_state.get("status_sub_list_idx", 0)), 0, krows.size() - 1)
+							sim.toggle_kitchen_permission(str(krows[ksel]["definition_id"]), "cook" if hk == "c" else "brew")
 						audio.play_sfx("select")
 						_refresh_screen()
 						get_viewport().set_input_as_handled()
