@@ -12,7 +12,7 @@ func _init() -> void:
 func _run() -> void:
 	var fails: Array[String] = []
 	if TitleRenderer.SUBTITLE_FIRST.size() != 5: fails.append("subtitle first pool")
-	if TitleRenderer.SUBTITLE_SECOND.size() != 11: fails.append("subtitle second pool")
+	if TitleRenderer.SUBTITLE_SECOND.size() != 12: fails.append("subtitle second pool")
 	if not ("Determination" in TitleRenderer.SUBTITLE_SECOND): fails.append("determination")
 	if not ("Perseverance" in TitleRenderer.SUBTITLE_SECOND): fails.append("perseverance")
 	var sub: String = TitleRenderer._subtitle()

@@ -158,7 +158,7 @@ static func _put_rich_centered(grid: TerminalGrid, y: int, segments: Array, bg: 
 ## Industry/Labor/Mettle/Resourcefulness/Toil. Pool completeness
 ## PARTIAL (sampled, not transcribed); form exact.
 const SUBTITLE_FIRST: Array[String] = ["Avarice", "Cupidity", "Gluttony", "Greed", "Jealousy"]
-const SUBTITLE_SECOND: Array[String] = ["Determination", "Diligence", "Dynamism", "Enterprise", "Exertion", "Industry", "Labor", "Mettle", "Perseverance", "Resourcefulness", "Toil"] # audit6: +Determination/Perseverance from 24 more genuine launches (48 total)
+const SUBTITLE_SECOND: Array[String] = ["Determination", "Diligence", "Dynamism", "Enterprise", "Exertion", "Industry", "Labor", "Mettle", "Perseverance", "Resourcefulness", "Tenacity", "Toil"] # audit6 +Determination/Perseverance (48 launches); audit7 +Tenacity (72 launches)
 static var _subtitle_cache: String = ""
 static func _subtitle() -> String:
 	if _subtitle_cache.is_empty():

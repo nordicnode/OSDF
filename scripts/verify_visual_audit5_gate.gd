@@ -13,7 +13,7 @@ func _run() -> void:
 	var fails: Array[String] = []
 	# Subtitle: form + pools sampled from 24 genuine launches.
 	if TitleRenderer.SUBTITLE_FIRST.size() != 5: fails.append("subtitle first pool")
-	if TitleRenderer.SUBTITLE_SECOND.size() != 11: fails.append("subtitle second pool")
+	if TitleRenderer.SUBTITLE_SECOND.size() != 12: fails.append("subtitle second pool")
 	var sub: String = TitleRenderer._subtitle()
 	if not sub.begins_with("Histories of ") or sub.find(" and ") < 0: fails.append("subtitle form " + sub)
 	if TitleRenderer._subtitle() != sub: fails.append("subtitle stable per launch")
