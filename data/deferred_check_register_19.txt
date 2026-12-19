@@ -1,0 +1,74 @@
+# Deferred-check register for the z-status screens (Prompt 19.9)
+# Durable greppable record shipped with the project; not a player-facing screen.
+# Standing rule: A deferred Check leg names its discharging prompt, that prompt's Check cites the deferred item's ID verbatim, and the parent reports PARTIAL and cannot pass until discharge; a register sweep at the section gate asserts zero open IDs.
+# ITEM_COUNT: 9 (6 open, 3 records-none)
+# Owner code: scripts/deferred_check_register_19.gd (sole owner; this file mirrors it)
+
+ID: D19.1-1
+ALIAS: VRF-19.9-d19-1-1
+SOURCE_PROMPT: 19.1
+SCENARIO: Forbid cooking plump helmets and their spawn while leaving brewing permitted, run a season of farming and kitchen work, and confirm seeds survive and accumulate instead of being cooked away, with z-status figures asserted against that season.
+DISCHARGING_PROMPT: 252.2
+DEADLINE: 252.2
+STATUS: open
+
+ID: D19.2-1
+ALIAS: VRF-19.9-d19-2-1
+SOURCE_PROMPT: 19.2
+SCENARIO: Reserve marble (or the local flux), queue masonry and rock crafts, and confirm masons haul other stone while the flux pile is untouched. Interim enforcement owner Prompt 114.8.
+DISCHARGING_PROMPT: 222
+DEADLINE: 222
+STATUS: open
+
+ID: D19.2-2
+ALIAS: VRF-19.9-d19-2-2
+SOURCE_PROMPT: 19.2
+SCENARIO: With marble (or the local flux) reserved, run steel production and confirm it still consumes the restricted flux.
+DISCHARGING_PROMPT: 238.1
+DEADLINE: 238.1
+STATUS: open
+
+ID: D19.3-1
+ALIAS: VRF-19.9-d19-3-1
+SOURCE_PROMPT: 19.3
+SCENARIO: Mark one animal for slaughter, one male for gelding and one dog for war training from the animals screen and confirm all three jobs appear and are performed. Interim UI Prompt 181.5.
+DISCHARGING_PROMPT: 319
+DEADLINE: 319
+STATUS: open
+
+ID: D19.4-1
+ALIAS: VRF-19.9-d19-4-1
+SOURCE_PROMPT: 19.4
+SCENARIO: Injure a dwarf and confirm they appear undiagnosed first, then with correct treatment stages after diagnosis, while healthy dwarves never list. Interim Prompt 172.
+DISCHARGING_PROMPT: 173.11
+DEADLINE: 173.11
+STATUS: open
+
+ID: D19.5-1
+ALIAS: VRF-19.9-d19-5-1
+SOURCE_PROMPT: 19.5
+SCENARIO: Confirm F-J contents match their owners (F Justice, G date, H/I wealth and import/export, J food), not a second local specification; discharged only when each owning prompt's Check cites D19.5-1 verbatim.
+DISCHARGING_PROMPT: 366+52.2+215.3+252.3
+DEADLINE: 366+52.2+215.3+252.3
+STATUS: open
+
+ID: D19.6-0
+SOURCE_PROMPT: 19.6
+SCENARIO: Records none: Prompt 19.6 contains no 'once those systems land' clause.
+DISCHARGING_PROMPT: none
+DEADLINE: none
+STATUS: none
+
+ID: D19.7-0
+SOURCE_PROMPT: 19.7
+SCENARIO: Records none: Prompt 19.7 contains no 'once those systems land' clause.
+DISCHARGING_PROMPT: none
+DEADLINE: none
+STATUS: none
+
+ID: D19.8-0
+SOURCE_PROMPT: 19.8
+SCENARIO: Records none: Prompt 19.8 contains no 'once those systems land' clause.
+DISCHARGING_PROMPT: none
+DEADLINE: none
+STATUS: none
