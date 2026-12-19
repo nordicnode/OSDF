@@ -19,6 +19,8 @@ const PatientAttribution = preload(
 	"res://scripts/patient_outcome_attribution.gd") # Prompt 19.54
 const PatientAbsence = preload(
 	"res://scripts/patient_absence_forms.gd") # Prompt 19.57
+const PatientSymmetry = preload(
+	"res://scripts/patient_symmetry_forms.gd") # Prompt 19.60
 
 # Prompt 19.40: patient/body-part identity through
 # transformation, amputation and death delegates to the
@@ -73,6 +75,13 @@ static func patient_absence_census() -> Dictionary:
 static func patient_absence_evaluate(
 		state: Dictionary) -> Dictionary:
 	return PatientAbsence.evaluate(state)
+
+# Prompt 19.60: patient symmetry forms delegate to
+# the sole owner; this screen restates none of it.
+static func patient_symmetry_census() -> Dictionary:
+	return {"rows": PatientSymmetry.census().size(),
+		"verify_row": PatientSymmetry.VERIFY_ID,
+		"template_owner": PatientSymmetry.TEMPLATE_OWNER}
 
 static func patient_identity_transition(state: Dictionary,
 		transition: String,
