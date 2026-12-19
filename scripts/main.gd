@@ -2305,7 +2305,10 @@ func _units_zoom_selected() -> void:
 	var idx: int = clampi(int(menu.top()["list_index"]), 0, vis_units.size() - 1)
 	var c: Dictionary = vis_units[idx]
 	if not ListSharedKeysOwner.live(ListSharedKeysOwner.context(c, {}), "z"):
+		var stale: Dictionary = StaleRowActionsOwner.resolve("units", "zoom", int(c.get("id", -1)), c)
+		sim.add_announcement(str(stale.get("feedback", "That entry is no longer available.")), CP437.LIGHT_GREY)
 		audio.play_sfx("fail")
+		_refresh_screen()
 		return
 	# 17.2 captured exact: z lands in v View Units mode on unit.
 	sim.camera.clear_follow()
@@ -2425,6 +2428,7 @@ func _units_job_verb(verb: String) -> void:
 
 const JobsListShellOwner = preload("res://scripts/jobs_list_shell.gd")
 const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
+const StaleRowActionsOwner = preload("res://scripts/stale_row_actions.gd")
 
 
 func _jobs_rows() -> Array[Dictionary]:
@@ -2679,7 +2683,11 @@ func _jobs_cancel_selected() -> void:
 	if sim.cancel_job_by_id(int(j["id"])):
 		MenuSystem.clamp_list(menu.top(), _jobs_row_count(), int(menu.top().get("page_size", 10)))
 		audio.play_sfx("select")
-		_refresh_screen()
+	else:
+		var oc: Dictionary = StaleRowActionsOwner.cancel_outcome(j)
+		sim.add_announcement(str(oc.get("feedback", "That job was already cancelled.")), CP437.LIGHT_GREY)
+		audio.play_sfx("fail")
+	_refresh_screen()
 
 
 func _get_items_in_cursor_building() -> Array[Dictionary]:
@@ -3874,7 +3882,7 @@ func _run_menu_action(action_id: String) -> void:
 		"push_hauling":
 			_menu_push("hauling")
 		"push_zones":
-			ui_state["zones_placing"] = true
+			ui_state["zones_placing"] = false
 			_menu_push("zones")
 		"push_stockpile_settings":
 			_menu_push("stockpile_settings", {"list_index": 0, "scroll_offset": 0})

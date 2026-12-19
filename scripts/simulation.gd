@@ -4320,6 +4320,10 @@ func cancel_job_by_id(jid: int, reason: String = "") -> bool:
 	for idx in range(jobs.size()):
 		var j: Dictionary = jobs[idx]
 		if int(j["id"]) == jid:
+			# 18.6 double-cancel idempotence: completed/cancelled
+			# jobs free nothing and emit no second reason.
+			if bool(j.get("done", false)) or bool(j.get("cancelled", false)):
+				return false
 			var jx: int = int(j["x"])
 			var jy: int = int(j["y"])
 			var jz: int = int(j["z"])
