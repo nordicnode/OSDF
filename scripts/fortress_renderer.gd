@@ -4148,7 +4148,7 @@ static func get_units_for_tab(sim: Simulation, tab_idx: int) -> Array[Dictionary
 	var revealed: Dictionary = {}
 	for c in sim.creatures:
 		revealed[int(c.get("id", -1))] = sim.world.is_revealed(int(c["x"]), int(c["y"]), int(c["z"]))
-	return UnitListShellOwner.units_for_tab(sim.creatures, sim.deceased_units, tab_idx, revealed)
+	return UnitListShellOwner.units_for_tab(sim.creatures, sim.deceased_units, tab_idx, revealed, sim.tick) # 17.7 counts follow entitlement beat
 
 
 static func _format_unit_header_title(c: Dictionary) -> String:

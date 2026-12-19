@@ -41,20 +41,44 @@ static func categorize(c: Dictionary) -> int:
 ## Live records each opening, arrival order preserved. Citizens, pets and
 ## dead/missing are known to the fortress; Others appear only when their
 ## tile is revealed (undiscovered others entitlement is 17.5).
-static func units_for_tab(creatures: Array, deceased: Array, tab: int, revealed: Dictionary) -> Array[Dictionary]:
+## 17.7: deceased records route by entitlement beat, not straight
+## to Dead/Missing. Known-dead (corpse discovered/witnessed/death
+## announced) -> 3. Explicitly unwitnessed (death_announced false
+## with a death/unaccounted tick) stays in its prior category
+## until the 17.5 known-missing beat, then moves row+count to 3
+## together. Legacy records with no witness fields are known.
+static func deceased_tab(dc: Dictionary, now_tick: int) -> int:
+	if bool(dc.get("ghost", false)) or bool(dc.get("memorialised", false)):
+		return 3
+	if bool(dc.get("missing", false)):
+		return 3
+	if bool(dc.get("corpse_discovered", false)) or bool(dc.get("witnessed_death", false)) \
+			or bool(dc.get("death_announced", false)):
+		return 3
+	var unwitnessed: bool = dc.has("death_announced") or dc.has("corpse_discovered")
+	var death_tick: int = int(dc.get("death_tick", dc.get("unaccounted_since_tick", -1)))
+	if unwitnessed and death_tick >= 0:
+		var tr: Dictionary = MembershipOwner.transition(dc, now_tick)
+		if str(tr["state"]) == "unwitnessed_dead_unreported":
+			return int(MembershipOwner.CLASSES[MembershipOwner.classify(dc)][1])
+		return int(tr["tab"])
+	return 3
+
+static func units_for_tab(creatures: Array, deceased: Array, tab: int, revealed: Dictionary, now_tick: int = -1) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if tab == 3:
-		for dc in deceased:
-			if MembershipOwner.is_listed(dc, true): out.append(dc)
-		for c in creatures:
-			if categorize(c) == 3 and not _has_id(out, int(c.get("id", -1))):
-				out.append(c)
-		return out
 	for c in creatures:
-		# 17.5 membership entitlement gates every tab/count/order.
-		if MembershipOwner.tab_for(c, bool(revealed.get(int(c.get("id", -1)), false)), int(c.get("now_tick", 0))) != tab:
+		# 17.5 membership entitlement gates every tab/count/order;
+		# 17.7: no categorize() bypass into Dead/Missing.
+		var now_c: int = now_tick if now_tick >= 0 else int(c.get("now_tick", 0))
+		if MembershipOwner.tab_for(c, bool(revealed.get(int(c.get("id", -1)), false)), now_c) != tab:
 			continue
 		out.append(c)
+	for dc in deceased:
+		var now_d: int = now_tick if now_tick >= 0 else int(dc.get("now_tick", 0))
+		if deceased_tab(dc, now_d) != tab:
+			continue
+		if not _has_id(out, int(dc.get("id", -1))):
+			out.append(dc)
 	return out
 
 static func _has_id(rows: Array, cid: int) -> bool:
