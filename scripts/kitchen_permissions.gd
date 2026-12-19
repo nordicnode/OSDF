@@ -20,6 +20,7 @@ const SPEC_CATEGORIES := ["Vegetables, fruit, and leaves", "Seeds",
 	"Drinks", "Meat, fish, and others"]
 const Inheritance19 = preload("res://scripts/kitchen_transformation_inheritance.gd")
 const Yield19 = preload("res://scripts/kitchen_yield_measurement.gd")
+const Identity19 = preload("res://scripts/kitchen_transformation_identity.gd")
 const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
@@ -212,3 +213,10 @@ static func transform_yield(family: String, form: String,
 	# Prompt 19.36 owner: yield measurement, per-job pooled
 	# rounding, remainder returned to source stacks.
 	return Yield19.convert(family, form, stacks, draw)
+
+# Prompt 19.38 wiring: identity/continuity of predecessor
+# references across transformation and serving split.
+static func transform_identity(inputs: Array, transform: String,
+		job_id: String, next_id: int) -> Dictionary:
+	return Identity19.transform_identity(inputs, transform,
+		job_id, next_id)
