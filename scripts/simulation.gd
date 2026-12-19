@@ -24,6 +24,7 @@ const JobTerminationOwner = preload("res://scripts/job_termination_cleanup.gd") 
 const JobInputRightsOwner = preload("res://scripts/job_input_rights.gd") # Prompt 18.13
 const KitchenPermissionsOwner = preload("res://scripts/kitchen_permissions.gd") # Prompt 19.1
 const StonePermissionsOwner = preload("res://scripts/stone_permissions.gd") # Prompt 19.2
+const EconomicStoneReservationOwner = preload("res://scripts/economic_stone_reservation.gd") # Prompt 19.22
 const AnimalsScreenOwner = preload("res://scripts/animals_screen.gd") # Prompt 19.3
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
@@ -4522,7 +4523,26 @@ func present_layer_stones() -> Array:
 				out.append(str(mp[k]))
 	return out
 func toggle_stone_restriction(definition_id: String) -> Dictionary:
-	return StonePermissionsOwner.toggle(stone_permissions, definition_id, present_layer_stones())
+	var r: Dictionary = StonePermissionsOwner.toggle(stone_permissions, definition_id, present_layer_stones())
+	# Prompt 19.22: flip to restricted releases staged honouring
+	# claims back to stock, never stranded/grandfathered.
+	r["released"] = 0
+	if bool(r.get("ok", false)) and bool(r.get("restricted", false)):
+		for j in jobs:
+			if str(j.get("stone_definition_id", "")) != definition_id:
+				continue
+			var consumer := EconomicStoneReservationOwner.consumer_for_job(str(j.get("type", "")), j)
+			var fate: Dictionary = EconomicStoneReservationOwner.flip_staged({"consumer": consumer, "stone_id": definition_id, "item_id": int(j.get("claimed_item_id", 0)), "extra": j}, true)
+			if str(fate["fate"]) == "release" and int(j.get("claimed_item_id", 0)) > 0:
+				var cit: Dictionary = get_item_by_id(int(j["claimed_item_id"]))
+				if not cit.is_empty() and int(cit.get("claimed_by_job_id", 0)) == int(j.get("id", 0)):
+					cit["claimed_by_job_id"] = 0
+				for it in items:
+					if int(it.get("id", 0)) == int(j["claimed_item_id"]) and int(it.get("claimed_by_job_id", 0)) == int(j.get("id", 0)):
+						it["claimed_by_job_id"] = 0
+				j["claimed_item_id"] = 0
+				r["released"] = int(r["released"]) + 1
+	return r
 func toggle_animal_action(animal_id: int, action: String) -> Dictionary:
 	var a: Dictionary = get_creature_by_id(animal_id)
 	if a.is_empty() or not AnimalsScreenOwner.eligible(a, action):
@@ -4565,6 +4585,12 @@ func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) ->
 		return {}
 	if not StonePermissionsOwner.job_allowed(stone_permissions, jtype, extra, present_layer_stones()):
 		return {}
+	# Prompt 19.22: reservation verdict per consumer class.
+	var stone_id := str(extra.get("stone_definition_id", ""))
+	if stone_id != "":
+		var consumer := EconomicStoneReservationOwner.consumer_for_job(jtype, extra)
+		if consumer != "" and not bool(EconomicStoneReservationOwner.can_consume(stone_permissions, consumer, stone_id, extra, present_layer_stones())["allowed"]):
+			return {}
 	var j: Dictionary = {
 		"id": next_job_id,
 		"type": jtype,
