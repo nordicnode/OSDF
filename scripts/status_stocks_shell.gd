@@ -29,21 +29,17 @@ static func count_display(n: int, precision: int = 0) -> String:
 static func _kind(it: Dictionary) -> String:
 	return str(it.get("kind", it.get("type", ""))).to_lower()
 static func stocks_rows(items: Array, precision: int = 0) -> Array:
+	# 19.12 aggregation owner: single primary category, white/red.
+	const Agg19 = preload("res://scripts/stocks_aggregation.gd")
 	var rows := []
-	for c in CATEGORIES:
-		var ids := []
-		var total := 0
-		var forb := 0
-		for it in items:
-			if _kind(it) in c[1]:
-				ids.append(int(it.get("id", 0)))
-				if Stocks19.is_usable(it): total += _qty(it)
-				else: forb += _qty(it)
-		rows.append({"label": c[0], "count": total,
+	for r in Agg19.aggregate(items)["rows"]:
+		var total := int(r["white"])
+		var forb := int(r["red"])
+		rows.append({"label": r["label"], "count": total,
 			"display": count_display(total, precision),
 			"forbidden_count": forb,
 			"forbidden_display": count_display(forb, precision) if forb > 0 else "",
-			"item_ids": ids})
+			"item_ids": r["item_ids"]})
 	return rows
 static func expand_row(row: Dictionary, items: Array) -> Array:
 	var out := []
