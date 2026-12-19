@@ -10,6 +10,7 @@ extends RefCounted
 ## mirror the queue internally behind VRF-18-verify-1..3; PARTIAL.
 const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
 const BlockedFeedbackOwner = preload("res://scripts/blocked_job_feedback.gd")
+const ArbitrationOwner = preload("res://scripts/blocked_job_arbitration.gd")
 const VRF1 := "VRF-18-verify-1"
 const VRF2 := "VRF-18-verify-2"
 const VRF3 := "VRF-18-verify-3"
@@ -60,8 +61,11 @@ static func rows(sim) -> Array[Dictionary]:
 		var unit: Dictionary = sim.get_creature_by_id(cid) if cid > 0 else {}
 		if cid > 0: assigned[cid] = true
 		var bf: Dictionary = BlockedFeedbackOwner.row_form(j, {"material_forbidden": bool(j.get("material_forbidden", false)), "material_unreachable": bool(j.get("material_unreachable", false)), "no_path": bool(j.get("no_path", false)), "eligible_workers": int(j.get("eligible_workers", 1))})
+		# 18.11 arbitration fields from the sole owner.
+		var arb: Dictionary = ArbitrationOwner.arbitrate(j, {"material_forbidden": bool(j.get("material_forbidden", false)), "material_unreachable": bool(j.get("material_unreachable", false)), "no_path": bool(j.get("no_path", false)), "eligible_workers": int(j.get("eligible_workers", 1)), "worker_burrow_blocked": bool(j.get("worker_burrow_blocked", false)), "worker_labour_blocked": bool(j.get("worker_labour_blocked", false)), "worker_path_failed": bool(j.get("worker_path_failed", false)), "blocked_retests": int(j.get("blocked_retests", 0))}, int(sim.tick))
 		out.append({"job": j, "unit": unit, "is_job": true,
 			"blocked_state": str(bf["state"]), "blocked_class": str(bf["class"]), "blocked_marker": str(bf["marker"]), "blocked_reason": str(bf["reason"]),
+			"arbitration_verdict": str(arb["verdict"]), "arbitration_scope": str(arb["scope"]), "steal_lawful": bool(arb["steal_lawful"]), "retest_tick": int(arb["retest_tick"]),
 			"name": JobCancellationCatalogue.get_job_display_name(j),
 			"worker_id": cid, "source": str(j["source"]),
 			"priority": int(j["priority"]),
