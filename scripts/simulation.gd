@@ -18,6 +18,7 @@ const NumericLimits = preload("res://scripts/numeric_limits.gd")
 const CalendarBoundaryOwner = preload("res://scripts/calendar_boundary.gd") # Prompt 14.11
 const ParallelWorkOwner = preload("res://scripts/parallel_work.gd")
 const UnitListPrecedenceOwner = preload("res://scripts/unit_list_precedence.gd") # Prompt 17.10
+const DeadMissingExitsOwner = preload("res://scripts/dead_missing_exits.gd") # Prompt 17.11
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1332,6 +1333,7 @@ func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
 		dead_rec["corpse_item_id"] = int(corpse_item["id"])
 		dead_rec["unaccounted_since_tick"] = tick
 		dead_rec["missing_announced"] = false
+		dead_rec["listed_state"] = "dead_unburied" if discovered else "missing" # 17.11
 		dead_rec["death_announced"] = discovered
 		dead_rec["is_pet"] = is_pet
 		deceased_units.append(dead_rec)
@@ -1444,6 +1446,7 @@ func discover_corpse(corpse_item_id: int) -> Dictionary:
 			if bool(drec.get("death_announced", false)):
 				return {}
 			drec["death_announced"] = true
+			DeadMissingExitsOwner.apply_transition(deceased_units, did, "corpse_found", {}) # 17.11 single-row conversion
 			dprof = str(drec.get("resolved_profession", dprof))
 			break
 	var ents: Array = [_make_entity_ref(did, dname, "creature")]
@@ -1470,6 +1473,7 @@ func _step_missing_and_corpses() -> void:
 			var since_tick: int = int(drec.get("unaccounted_since_tick", tick))
 			if (tick - since_tick) >= TICKS_PER_WEEK:
 				drec["missing_announced"] = true
+				drec["listed_state"] = "missing" # 17.11
 				var dname: String = str(drec.get("name", "Dwarf"))
 				var dprof: String = str(drec.get("resolved_profession", AnnouncementCatalogue.resolve_unit_profession(drec)))
 				var did: int = int(drec.get("id", 0))
