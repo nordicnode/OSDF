@@ -1230,6 +1230,10 @@ static func render_about(grid: TerminalGrid) -> void:
 	_put_centered(grid, body_y + 7, "The FreeType Project (www.freetype.org).", CP437.GREEN)
 	_put_centered(grid, body_y + 8, "All rights reserved.", CP437.GREEN)
 
+	# OSDF remake credit (Mikey Bailey, 2026-12-18): sits in the blank row
+	# below the classic credits so no original line moves.
+	_put_centered(grid, body_y + 10, "This remake was made by Mikey Bailey.", CP437.WHITE)
+
 	var prompt_y: int = mini(rows - 5, body_y + 12)
 	if prompt_y > body_y + 8:
 		_put_rich_centered(grid, prompt_y, [
