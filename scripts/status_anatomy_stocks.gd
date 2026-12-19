@@ -95,3 +95,16 @@ static func precision_range(n: int, level: int) -> Dictionary:
 	# VERIFY-36.2-measurement.
 	const Range19 = preload("res://scripts/bookkeeper_precision_ranges.gd")
 	return Range19.range_for(n, level)
+
+static func count_snapshot_census() -> Dictionary:
+	# 19.44 snapshot owner: one as-of phase per
+	# presentation, in-transit single owner, category
+	# sum equals total, refresh at tick boundary only,
+	# PARTIAL naming VERIFY-39.01-19-44-concurrency.
+	const Snap19 = preload("res://scripts/stocks_count_snapshot.gd")
+	return {"rows": Snap19.census().size(),
+		"verify_row": Snap19.REGISTER_IDS[0],
+		"status": Snap19.consumer_status()["status"]}
+static func count_snapshot(items: Array, tick: int = 0) -> Dictionary:
+	const Snap19 = preload("res://scripts/stocks_count_snapshot.gd")
+	return Snap19.open_stocks(Snap19.new_state(items, tick))["presentation"]
