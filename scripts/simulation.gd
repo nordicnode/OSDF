@@ -14,6 +14,7 @@ extends RefCounted
 ##   6) Events & Calendar (including edge spawns: wildlife, migrants, caravans, invaders)
 
 const SCHEMA_VERSION := 3
+const DfStreamRng = preload("res://scripts/df_stream_rng.gd") # Prompt 1.1 live streams
 const NumericLimits = preload("res://scripts/numeric_limits.gd")
 const CalendarBoundaryOwner = preload("res://scripts/calendar_boundary.gd") # Prompt 14.11
 const ParallelWorkOwner = preload("res://scripts/parallel_work.gd")
@@ -285,10 +286,10 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	food_warning_armed = true
 	last_announced_season_key = _compute_current_season_state()["key"]
 	caravan_arrivals_count = 0
-	rng_world = SeededRng.new(world_seed, 101)
-	rng_creatures = SeededRng.new(world_seed, 202)
-	rng_events = SeededRng.new(world_seed, 303)
-	rng_names = SeededRng.new(world_seed, 404)
+	rng_world = DfStreamRng.new(world_seed, 101)
+	rng_creatures = DfStreamRng.new(world_seed, 202)
+	rng_events = DfStreamRng.new(world_seed, 303)
+	rng_names = DfStreamRng.new(world_seed, 404)
 
 	# Generate deterministic classic names from rng_names (honoring any embark-specified overrides)
 	var gen_fort: String = NameGenerator.generate_fortress_name(rng_names)
@@ -8624,13 +8625,13 @@ static func deserialize(data: Dictionary) -> Simulation:
 	sim.artifact_name = str(data.get("artifact_name", sim.artifact_name))
 
 	if data.get("rng_world") is Dictionary:
-		sim.rng_world = SeededRng.deserialize(data["rng_world"])
+		sim.rng_world = DfStreamRng.deserialize_stream(data["rng_world"])
 	if data.get("rng_creatures") is Dictionary:
-		sim.rng_creatures = SeededRng.deserialize(data["rng_creatures"])
+		sim.rng_creatures = DfStreamRng.deserialize_stream(data["rng_creatures"])
 	if data.get("rng_events") is Dictionary:
-		sim.rng_events = SeededRng.deserialize(data["rng_events"])
+		sim.rng_events = DfStreamRng.deserialize_stream(data["rng_events"])
 	if data.get("rng_names") is Dictionary:
-		sim.rng_names = SeededRng.deserialize(data["rng_names"])
+		sim.rng_names = DfStreamRng.deserialize_stream(data["rng_names"])
 	if data.get("world") is Dictionary:
 		sim.world = SimWorld.deserialize(data["world"])
 		sim.world.world_seed = sim.world_seed

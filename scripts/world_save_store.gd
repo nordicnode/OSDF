@@ -12,6 +12,7 @@ extends RefCounted
 ##   - Legends is ONLY available when NO fortress or adventurer is active in that world.
 ##   - Invalid/locked modes report their exact reason and cannot be launched.
 
+const DfStreamRng = preload("res://scripts/df_stream_rng.gd")
 const SAVE_ROOT := "user://save"
 const WORLD_FILE := "world.json"
 const SCHEMA_VERSION := 1
@@ -617,7 +618,7 @@ func _build_world_record(
 	created_mode: String = "standard"
 ) -> Dictionary:
 	var folder: String = allocate_next_folder()
-	var rng_names := SeededRng.new(world_seed, 404)
+	var rng_names := DfStreamRng.new(world_seed, 404)
 	var gen_fort: String = NameGenerator.generate_fortress_name(rng_names)
 	var gen_group: String = NameGenerator.generate_group_name(rng_names)
 	var gen_world: String = NameGenerator.generate_world_name(rng_names)

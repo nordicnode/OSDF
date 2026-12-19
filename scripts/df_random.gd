@@ -28,10 +28,9 @@ extends RefCounted
 ##   seed = (seed * 907725 + 99979777) % 1073741824, output
 ##   seed / ((1073741824 / max) + 1).
 ##
-## This owner is additive: Simulation still uses SeededRng (xorshift128,
-## invented). Migrating call sites changes every seeded outcome and
-## must be done system by system against staged real-DF evidence, never
-## as a silent swap.
+## Live simulation streams run on this generator via DfStreamRng
+## (FULL batch 7). Stream separation/salts remain interim; genuine DF
+## uses one global stream with push/pop buffers.
 
 const BUFFER_NUM := 10
 const MT_LEN := 624
