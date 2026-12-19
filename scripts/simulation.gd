@@ -17,6 +17,7 @@ const SCHEMA_VERSION := 3
 const NumericLimits = preload("res://scripts/numeric_limits.gd")
 const CalendarBoundaryOwner = preload("res://scripts/calendar_boundary.gd") # Prompt 14.11
 const ParallelWorkOwner = preload("res://scripts/parallel_work.gd")
+const UnitListPrecedenceOwner = preload("res://scripts/unit_list_precedence.gd") # Prompt 17.10
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -3944,12 +3945,8 @@ func get_game_log_lines() -> Array[String]:
 
 ## Returns the live count of idle adult fortress citizens (classic DF 0.47.05 Idlers counter).
 func get_idle_citizen_count() -> int:
-	var count: int = 0
-	for c in creatures:
-		if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress":
-			if not bool(c.get("child", false)) and str(c.get("state", "")) == "Idle" and int(c.get("job_id", 0)) == 0:
-				count += 1
-	return count
+	# Prompt 17.10 sole idle definition; no private count.
+	return UnitListPrecedenceOwner.idle_count(creatures)
 
 
 ## Executes exactly one deterministic simulation tick in fixed order.
