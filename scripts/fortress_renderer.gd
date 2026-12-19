@@ -7111,78 +7111,56 @@ func _render_status_stone(grid: TerminalGrid, _sim: Simulation, ui: Dictionary) 
 
 
 func _render_status_stocks(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
-	# Classic DF 0.47.05 Status -> Stocks (Reference 49-status-stocks.png)
+	# Prompt 19.11 exact furniture: ref49 80x25 + crop-20 200x75
+	# cell-measured; owner stocks_food_furniture.gd. Fixed columns
+	# label x2 count x26 red x33, rows y2..ph-5, footer Tab x2
+	# z x40 v x53 m/f/d x64 h x72 rows ph-4..ph-2, no headings.
 	var pw: int = grid.cols
 	var ph: int = grid.rows
 	grid.fill_rect(0, 0, pw, ph, CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
 	_draw_classic_frame(grid, pw, ph, false)
 	var fort_name: String = sim.fortress_name if sim != null else "Fortress"
 	_draw_top_title(grid, "The Wealth of %s" % fort_name)
-
+	const Furn19 = preload("res://scripts/stocks_food_furniture.gd")
 	const Shell19 = preload("res://scripts/status_stocks_shell.gd")
-	var cats: Array = []
 	var prec19: int = clampi(int(ui.get("bookkeeper_level", 1)) - 1, 0, 4)
-	for r19 in Shell19.stocks_rows(sim.items if sim != null else [], prec19):
-		cats.append([r19["label"], str(r19["display"]), str(r19["forbidden_display"])])
-
-	var right_lim: int = pw - 1
-	var cnt_x: int = clampi(int(round(float(pw) * 0.325)), 25, 48)
-	var red_x: int = cnt_x + 8
-	var vis_rows: int = maxi(1, ph - 9)
-	var sel: int = clampi(int(ui.get("status_sub_list_idx", 0)), 0, maxi(0, cats.size() - 1))
-	var off: int = maxi(0, sel - vis_rows + 1) if sel >= vis_rows else 0
-	var end_i: int = mini(cats.size(), off + vis_rows)
-
-	var y: int = 4
-	if str(ui.get("status_stocks_mode", "grouped")) == "single" and not cats.is_empty():
-		const Anat19r = preload("res://scripts/status_anatomy_stocks.gd")
-		var singles_r: Array = Anat19r.single_rows(sim.items if sim != null else [], str(cats[sel][0]))
-		var ssel_r: int = clampi(int(ui.get("status_stocks_single_idx", 0)), 0, maxi(0, singles_r.size() - 1))
-		for si in range(singles_r.size()):
-			if y >= ph - 4: break
-			var sr: Dictionary = singles_r[si]
-			var flags_r := ""
-			if bool(sr["forbidden"]): flags_r += " {forbidden}"
-			if bool(sr["dump"]): flags_r += " {dump}"
-			if bool(sr["melt"]): flags_r += " {melt}"
-			if bool(sr["hide"]): flags_r += " {hidden}"
-			grid.put_text(2, y, str(sr["label"]) + flags_r, CP437.WHITE if si == ssel_r else CP437.LGRAY, CP437.BLACK, maxi(4, pw - 4))
-			y += 1
-		if singles_r.is_empty():
-			grid.put_text(2, y, "None", CP437.LGRAY, CP437.BLACK, 6)
-	for i in range(off, end_i) if str(ui.get("status_stocks_mode", "grouped")) != "single" else []:
-		if y >= ph - 4:
-			break
-		var row: Array = cats[i]
-		var is_sel: bool = (i == sel)
-		var cname: String = str(row[0])
-		var cval: String = str(row[1])
-		var fval: String = str(row[2])
-		grid.put_text(2, y, cname, CP437.WHITE if is_sel else CP437.LGRAY, CP437.BLACK, maxi(4, cnt_x - 3))
-		if cnt_x < right_lim:
-			var ccol: int = CP437.LGRAY
-			if cval.ends_with("?"): ccol = CP437.BROWN
-			elif cval != "None": ccol = CP437.WHITE if is_sel else CP437.LGRAY
-			grid.put_text(cnt_x, y, cval, ccol, CP437.BLACK, 8)
-		if fval != "" and red_x < right_lim:
-			grid.put_text(red_x, y, fval, CP437.LRED if is_sel else CP437.RED, CP437.BLACK, 8)
-		y += 1
-
-	# Bottom footer (Tab: Next tab | z: Zoom | v: View | right-aligned m/f/d/h block)
-	var right_blk_x: int = maxi(48, pw - 18)
-	var z_x: int = clampi(int(round(float(pw) * 0.50)), 36, right_blk_x - 20)
-	var v_x: int = z_x + 13
-	if ph - 4 >= 4:
-		_put_key_label(grid, right_blk_x, ph - 4, right_lim, "m", "Melt", CP437.DGRAY)
-	if ph - 3 >= 4:
-		_put_key_label(grid, right_blk_x, ph - 3, right_lim, "f", "Forbid", CP437.DGRAY)
-	if ph - 2 >= 4:
-		_put_key_label(grid, 2, ph - 2, z_x, "Tab", "Mode", CP437.WHITE)
-		_put_key_label(grid, z_x, ph - 2, v_x, "z", "Zoom", CP437.DGRAY)
-		_put_key_label(grid, v_x, ph - 2, right_blk_x, "v", "View", CP437.DGRAY)
-		var dx_h: int = _put_key_label(grid, right_blk_x, ph - 2, right_lim, "d", "Dump", CP437.DGRAY)
-		if dx_h + 1 < right_lim:
-			_put_key_label(grid, dx_h + 1, ph - 2, right_lim, "h", "Hide", CP437.DGRAY)
+	var items19: Array = sim.items if sim != null else []
+	var sel: int = clampi(int(ui.get("status_sub_list_idx", 0)), 0, 90)
+	var mode19: String = str(ui.get("status_stocks_mode", "grouped"))
+	var colmap := {"white": CP437.WHITE, "light_grey": CP437.LGRAY,
+		"dark_grey": CP437.DGRAY, "olive": CP437.BROWN,
+		"yellow": CP437.YELLOW, "dark_red": CP437.RED,
+		"bright_red": CP437.LRED}
+	if mode19 == "single":
+		var cats19: Array = Shell19.stocks_rows(items19, prec19)
+		var cat_label: String = str(cats19[sel]["label"]) if not cats19.is_empty() else ""
+		var sframe: Dictionary = Furn19.single_frame(items19, cat_label,
+			int(ui.get("status_stocks_single_idx", 0)), ph)
+		for sr in sframe["rows"]:
+			grid.put_text(2, int(sr["y"]), str(sr["label"]),
+				CP437.WHITE if bool(sr["selected"]) else CP437.LGRAY,
+				CP437.BLACK, maxi(4, pw - 4))
+		if str(sframe["empty_label"]) != "":
+			grid.put_text(2, 2, str(sframe["empty_label"]), CP437.LGRAY, CP437.BLACK, 6)
+	else:
+		var frame: Dictionary = Furn19.stocks_frame(items19, prec19, sel, ph)
+		for row in frame["rows"]:
+			var y: int = int(row["y"])
+			grid.put_text(2, y, str(row["label"]),
+				CP437.WHITE if bool(row["selected"]) else CP437.LGRAY,
+				CP437.BLACK, 23)
+			grid.put_text(26, y, str(row["count"]),
+				int(colmap[str(row["count_colour"])]), CP437.BLACK, 6)
+			if str(row["red"]) != "":
+				grid.put_text(33, y, str(row["red"]),
+					int(colmap[str(row["red_colour"])]), CP437.BLACK, 8)
+	for f in Furn19.FOOTER:
+		var fx: int = int(f[2])
+		if fx >= pw - 1: continue
+		var lbl_col: int = CP437.WHITE if str(f[4]) == "white" else CP437.DGRAY
+		if mode19 == "single" and str(f[0]) in ["z", "v"]:
+			lbl_col = CP437.WHITE
+		_put_key_label(grid, fx, ph + int(f[3]), pw - 1, str(f[0]), str(f[1]), lbl_col)
 
 
 func _render_status_justice(grid: TerminalGrid, sim: Simulation, _ui: Dictionary) -> void:
