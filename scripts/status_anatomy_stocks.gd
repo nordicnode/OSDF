@@ -68,3 +68,8 @@ static func stock_channel(state: Dictionary, event: String,
 	# deteriorates/restores, no age or confidence stamp.
 	const Chan19 = preload("res://scripts/stock_knowledge_channel.gd")
 	return Chan19.apply_event(state, event, qty)
+static func title_counts(items: Array) -> Dictionary:
+	# 19.28 title owner: communal white/wealth only, personal/
+	# foreign/estate/mood/contested red, row rights per title.
+	const Title19 = preload("res://scripts/stocks_title_scope.gd")
+	return Title19.count_by_title(items)
