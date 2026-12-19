@@ -8181,3 +8181,13 @@ INTERIM_DEFAULT: interim '{article} {material} {building}' candidate project-cho
 EVIDENCE: no genuine staged loo[k] capture for this form
 CONSUMERS: look panel 15.5-15.9, Prompt 16
 DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
+
+ID: VRF-15.5-look-disclosure
+TYPE: verify-decision knowledge-class
+OWNER: 15.5
+PIN_OWNER: 15.5
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim candidate project-chosen non-classic: loo[k] displays not teaches, hidden figure/site and sealed contents withheld, temperature qualitative, mouse parity
+EVIDENCE: no genuine staged 0.47.05 engraving/sealed-container/temperature loo[k] capture
+CONSUMERS: look panel 15.6-15.9, Prompt 16, 63.7, 63.14
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
