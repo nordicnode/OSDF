@@ -21,6 +21,9 @@ extends RefCounted
 ## (GDExtension A* over the same packed arrays, g++ available, needs
 ## godot-cpp) plugs into without changing callers or results. Native
 ## engine calls (rendering, image blits) already run off the script VM.
+## Native backend landed: OsdfNativeAStar GDExtension (native/)
+## runs the same batch in C++ across real threads; Simulation falls
+## back to this GDScript batch when the extension is not built.
 ## Safe today: batch pathfinding (Simulation.find_paths_batch).
 ## Not parallelised, deliberately: fluids/temperature (capped at
 ## 200/160 cells, sequential mutation order is observable), creature

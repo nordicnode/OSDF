@@ -4962,9 +4962,29 @@ func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok
 ## are identical to calling find_path serially; assembly is in input
 ## order regardless of completion order (see parallel_work.gd rules).
 ## Each query: {sx, sy, sz, tx, ty, tz, adjacent_ok?, max_nodes?}.
-func find_paths_batch(queries: Array, min_parallel: int = ParallelWorkOwner.MIN_PARALLEL_ITEMS) -> Array:
+## Native GDExtension A* backend (native/, OsdfNativeAStar). GDScript
+## bytecode does not execute in parallel, so the batch runs in C++
+## over the world's packed arrays when the extension is built; results
+## are identical to serial find_path. Absent class (public checkout
+## without a local build) falls back to the GDScript batch below.
+static var _native_astar: RefCounted = null
+static var _native_astar_checked: bool = false
+static var _flora_passable_packed := PackedByteArray()
+
+
+static func native_astar_available() -> bool:
+	if not _native_astar_checked:
+		_native_astar_checked = true
+		if ClassDB.class_exists("OsdfNativeAStar"):
+			_native_astar = ClassDB.instantiate("OsdfNativeAStar")
+	return _native_astar != null
+
+
+func find_paths_batch(queries: Array, min_parallel: int = ParallelWorkOwner.MIN_PARALLEL_ITEMS, thread_count: int = 0) -> Array:
 	var results: Array = []
 	results.resize(queries.size())
+	if queries.size() >= min_parallel and native_astar_available():
+		return _find_paths_batch_native(queries, thread_count)
 	if not ParallelWorkOwner.should_parallel(queries.size(), min_parallel):
 		for i in range(queries.size()):
 			results[i] = _run_path_query(queries[i], {})
@@ -4990,6 +5010,74 @@ func find_paths_batch(queries: Array, min_parallel: int = ParallelWorkOwner.MIN_
 		var chunk_results: Array = job["results"]
 		for k in range(chunk_results.size()):
 			results[int(job["from"]) + k] = chunk_results[k]
+	return results
+
+
+## Native batch: pack queries, build sparse building/contaminant
+## overlays from the dictionaries (the only non-packed inputs), call
+## the extension, unpack flattened paths to [[x,y,z],...].
+func _find_paths_batch_native(queries: Array, thread_count: int) -> Array:
+	var n_tiles: int = world.width * world.height * world.depth
+	var packed_q := PackedInt32Array()
+	packed_q.resize(queries.size() * 8)
+	for i in range(queries.size()):
+		var q: Dictionary = queries[i]
+		packed_q[i * 8] = int(q["sx"])
+		packed_q[i * 8 + 1] = int(q["sy"])
+		packed_q[i * 8 + 2] = int(q["sz"])
+		packed_q[i * 8 + 3] = int(q["tx"])
+		packed_q[i * 8 + 4] = int(q["ty"])
+		packed_q[i * 8 + 5] = int(q["tz"])
+		packed_q[i * 8 + 6] = 1 if bool(q.get("adjacent_ok", false)) else 0
+		packed_q[i * 8 + 7] = int(q.get("max_nodes", 260))
+	if _flora_passable_packed.is_empty():
+		_flora_passable_packed.resize(256)
+		for flora_id in range(256):
+			_flora_passable_packed[flora_id] = 1 if GlyphTable.is_flora_passable(flora_id) else 0
+	var flora_passable: PackedByteArray = _flora_passable_packed
+	var building_blocked := PackedByteArray()
+	building_blocked.resize(n_tiles)
+	var has_bridge := PackedByteArray()
+	has_bridge.resize(n_tiles)
+	if not buildings_by_id.is_empty():
+		for ni in world.tile_buildings:
+			var idx: int = int(ni)
+			if idx < 0 or idx >= n_tiles:
+				continue
+			var nx: int = idx % world.width
+			var ny: int = (idx / world.width) % world.height
+			for bid in world.tile_buildings[ni]:
+				var b: Variant = buildings_by_id.get(int(bid))
+				if b is Dictionary:
+					if str(b["kind"]) == "bridge":
+						has_bridge[idx] = 1
+					if not GlyphTable.is_building_tile_passable(b, nx - int(b.get("x", nx)), ny - int(b.get("y", ny))):
+						building_blocked[idx] = 1
+	var contaminant_cost := PackedInt32Array()
+	contaminant_cost.resize(n_tiles)
+	for ni in world.tile_contaminants:
+		var idx: int = int(ni)
+		if idx < 0 or idx >= n_tiles:
+			continue
+		var c: int = 0
+		for cont in world.tile_contaminants[ni]:
+			c += 2 if str(cont["type"]) == "mud" else 1
+		contaminant_cost[idx] = c
+	var threads: int = thread_count if thread_count > 0 else ParallelWorkOwner.worker_count()
+	var flat: Array = _native_astar.call("find_paths_batch",
+		world.width, world.height, world.depth,
+		world.shape, world.flora, world.fluid_type, world.fluid_depth,
+		world.tile_flags, world.traffic_cost, flora_passable,
+		building_blocked, has_bridge, contaminant_cost, packed_q, threads)
+	var results: Array = []
+	results.resize(flat.size())
+	for i in range(flat.size()):
+		var triples: PackedInt32Array = flat[i]
+		var path: Array = []
+		path.resize(triples.size() / 3)
+		for k in range(path.size()):
+			path[k] = [triples[k * 3], triples[k * 3 + 1], triples[k * 3 + 2]]
+		results[i] = path
 	return results
 
 

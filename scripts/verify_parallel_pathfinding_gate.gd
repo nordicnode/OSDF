@@ -55,6 +55,41 @@ func _init() -> void:
 			nonempty += 1
 			total_steps += serial[i].size()
 	lines.append("queries=%d nonempty=%d total_steps=%d serial_once=%dms serial_x%d=%dms parallel_x%d=%dms" % [queries.size(), nonempty, total_steps, serial_ms, rounds, serial_rounds_ms, rounds, batch_ms])
+	# Native GDExtension backend: identical at 1 thread and multicore.
+	lines.append("native_available=%s" % str(Simulation.native_astar_available()))
+	if Simulation.native_astar_available():
+		for tc in [1, OS.get_processor_count()]:
+			t0 = Time.get_ticks_msec()
+			var native_batch: Array = []
+			for r in range(rounds):
+				native_batch = sim.find_paths_batch(queries, 1, tc)
+			var native_ms := Time.get_ticks_msec() - t0
+			var native_mismatch := 0
+			for i in range(queries.size()):
+				if str(serial[i]) != str(native_batch[i]):
+					native_mismatch += 1
+			lines.append("native_threads=%d native_x%d=%dms mismatches=%d" % [tc, rounds, native_ms, native_mismatch])
+			if native_mismatch > 0:
+				fails += 1; lines.append("native batch mismatch threads=%d" % tc)
+		# Larger batch: multicore scaling where dispatch amortises.
+		var big: Array = []
+		for r in range(8):
+			big.append_array(queries)
+		for tc in [1, OS.get_processor_count()]:
+			t0 = Time.get_ticks_msec()
+			var big_batch: Array = []
+			for r in range(5):
+				big_batch = sim.find_paths_batch(big, 1, tc)
+			var big_ms := Time.get_ticks_msec() - t0
+			var big_mismatch := 0
+			for i in range(big.size()):
+				if str(serial[i % queries.size()]) != str(big_batch[i]):
+					big_mismatch += 1
+			lines.append("native_big queries=%d threads=%d x5=%dms mismatches=%d" % [big.size(), tc, big_ms, big_mismatch])
+			if big_mismatch > 0:
+				fails += 1; lines.append("native big batch mismatch threads=%d" % tc)
+	else:
+		fails += 1; lines.append("native extension not loaded (build native/, see native/README.md)")
 	if nonempty < 20:
 		fails += 1; lines.append("too few successful paths to prove equivalence")
 	# Small batch stays serial and still correct.
