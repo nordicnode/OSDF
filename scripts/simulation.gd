@@ -4276,6 +4276,11 @@ func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) 
 		"progress": 0,
 		"required": 6 if jtype in ["mine", "chop", "engrave"] else 5,
 		"done": false,
+		"repeat": false,
+		"suspended": false,
+		"priority": 4,
+		"source": "",
+		"cancel_reason": "",
 	}
 	for k in extra.keys():
 		j[k] = extra[k]
@@ -4330,6 +4335,13 @@ func cancel_job_by_id(jid: int, reason: String = "") -> bool:
 					c["path"] = []
 			if jtype in ["mine", "channel", "chop", "smooth", "engrave", "fortify", "remove_construction"]:
 				world.clear_all_designations(jx, jy, jz)
+			var claimed_iid: int = int(j.get("claimed_item_id", 0))
+			if claimed_iid > 0:
+				var cit: Dictionary = get_item_by_id(claimed_iid)
+				if not cit.is_empty() and int(cit.get("claimed_by_job_id", 0)) == jid:
+					cit["claimed_by_job_id"] = 0
+				j["claimed_item_id"] = 0
+			j["cancel_reason"] = reason
 			jobs.remove_at(idx)
 			var msg: String = "Cancelled %s job #%d%s at (%d,%d,Z%d)." % [
 				jtype,
@@ -4454,6 +4466,9 @@ func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) ->
 		"suspended": false,
 		"retry_after_tick": 0,
 		"cancel_count": 0,
+		"priority": 4,
+		"source": "",
+		"cancel_reason": "",
 	}
 	for k in extra.keys():
 		j[k] = extra[k]

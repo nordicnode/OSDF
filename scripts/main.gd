@@ -2423,23 +2423,12 @@ func _units_job_verb(verb: String) -> void:
 	_refresh_screen()
 
 
+const JobsListShellOwner = preload("res://scripts/jobs_list_shell.gd")
+
+
 func _jobs_rows() -> Array[Dictionary]:
-	# Ref 26 rows: active jobs, then idle dwarves as No Job rows.
-	var rows: Array[Dictionary] = []
-	var assigned: Dictionary = {}
-	for j in sim.get_active_jobs():
-		var cid: int = int(j.get("assigned_id", 0))
-		var unit: Dictionary = sim.get_creature_by_id(cid) if cid > 0 else {}
-		if cid > 0:
-			assigned[cid] = true
-		rows.append({"job": j, "unit": unit, "is_job": true})
-	for c in sim.creatures:
-		if str(c.get("species", "")) != "dwarf" or not bool(c.get("alive", true)):
-			continue
-		if assigned.has(int(c.get("id", 0))):
-			continue
-		rows.append({"job": {}, "unit": c, "is_job": false})
-	return rows
+	# Prompt 18 owner: queue-mirroring rows, then No Job rows.
+	return JobsListShellOwner.rows(sim)
 
 
 func _jobs_row_count() -> int:
