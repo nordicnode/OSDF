@@ -28,6 +28,7 @@ const Decay19 = preload("res://scripts/food_seed_decay_lifecycle.gd") # Prompt 1
 const Causal19 = preload("res://scripts/food_seed_causal_attribution.gd") # Prompt 19.55
 const Absence19 = preload("res://scripts/food_seed_absence_forms.gd") # Prompt 19.58
 const Symmetry19 = preload("res://scripts/food_seed_symmetry_forms.gd") # Prompt 19.61
+const Boundary19 = preload("res://scripts/food_seed_boundary_forms.gd") # Prompt 19.64
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
 static func _kind(it: Dictionary) -> String:
@@ -282,4 +283,12 @@ static func food_seed_symmetry_census() -> Dictionary:
 	return {"rows": Symmetry19.census().size(),
 		"verify_row": Symmetry19.VERIFY_ID,
 		"template_owner": Symmetry19.TEMPLATE_OWNER,
+		"status": "PARTIAL"}
+
+static func food_seed_boundary_census() -> Dictionary:
+	# Prompt 19.64 owner: food/seed boundary forms;
+	# no capacity/saturation/spoilage marker invented.
+	return {"rows": Boundary19.census().size(),
+		"verify_row": Boundary19.VERIFY_ID,
+		"template_owner": Boundary19.TEMPLATE_OWNER,
 		"status": "PARTIAL"}
