@@ -14,6 +14,7 @@ const BirthDistribution = preload("res://scripts/livestock_birth_distribution.gd
 const KnowledgeCeiling = preload("res://scripts/animal_knowledge_ceiling.gd") # Prompt 19.49
 const LivestockLifecycle = preload("res://scripts/livestock_lifecycle_state_machine.gd") # Prompt 19.50
 const CausalAttribution = preload("res://scripts/livestock_causal_attribution.gd") # Prompt 19.53
+const LivestockAbsence = preload("res://scripts/livestock_absence_forms.gd") # Prompt 19.56
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -216,3 +217,18 @@ static func causal_census() -> Dictionary:
 
 static func causal_attribute(event: Dictionary) -> Dictionary:
 	return CausalAttribution.attribute(event)
+
+# Prompt 19.56: livestock absence forms delegate to
+# livestock_absence_forms (empty pen/pasture persists
+# and never auto-fills, zero-match bulk order waits
+# and substitutes nobody, ownerless and trainerless
+# are distinct negations, missing member struck with
+# assignment retained).
+static func absence_census() -> Dictionary:
+	return {"rows": LivestockAbsence.census().size(),
+		"verify_row": LivestockAbsence.VERIFY_ID,
+		"hazards": LivestockAbsence.HAZARDS.size()}
+
+static func absence_evaluate(state: Dictionary) -> Dictionary:
+	return LivestockAbsence.evaluate(state)
+
