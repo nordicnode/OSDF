@@ -73,3 +73,9 @@ static func title_counts(items: Array) -> Dictionary:
 	# foreign/estate/mood/contested red, row rights per title.
 	const Title19 = preload("res://scripts/stocks_title_scope.gd")
 	return Title19.count_by_title(items)
+static func grain_counts(state: Dictionary) -> Dictionary:
+	# 19.32 grain owner: counted set is loaded-embark
+	# individuals (caravan on embark red); transit, pool and
+	# other-site excluded, live recount, no as-of stamp.
+	const Grain19 = preload("res://scripts/stocks_spatial_temporal_grain.gd")
+	return Grain19.counted_units(state)
