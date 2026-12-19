@@ -18,6 +18,7 @@ const CATEGORIES := ["Vegetables/fruit/leaves", "Seeds", "Drinks",
 	"Meat/fish/other"]
 const SPEC_CATEGORIES := ["Vegetables, fruit, and leaves", "Seeds",
 	"Drinks", "Meat, fish, and others"]
+const Inheritance19 = preload("res://scripts/kitchen_transformation_inheritance.gd")
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
 static func _kind(it: Dictionary) -> String:
@@ -190,3 +191,10 @@ static func seed_outcome(action: String) -> Dictionary:
 		"brew", "eat", "process":
 			return {"seed_destroyed": false, "seed_returned": true}
 	return {"seed_destroyed": false, "seed_returned": false}
+
+static func transform_output(inputs: Array, transform: String,
+		permission_allowed: bool = true,
+		output_quality: int = 0) -> Dictionary:
+	# Prompt 19.21 owner: retained facts/seed/container/stacking.
+	return Inheritance19.transform(inputs, transform,
+		permission_allowed, output_quality)
