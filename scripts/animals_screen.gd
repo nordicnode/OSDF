@@ -10,6 +10,7 @@ extends RefCounted
 ## VRF-180-tameness-decay owner Prompt 180.
 const TitleCustody = preload("res://scripts/animal_title_custody.gd") # Prompt 19.29
 const BulkIdentity = preload("res://scripts/bulk_livestock_identity.gd") # Prompt 19.39
+const BirthDistribution = preload("res://scripts/livestock_birth_distribution.gd") # Prompt 19.42
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -157,3 +158,13 @@ static func bulk_order(animals: Array, action: String,
 	if order == "":
 		return {"ok": false, "reason": "unknown_action"}
 	return BulkIdentity.issue(order, order_id, animals, tick)
+
+
+# Prompt 19.42: birth distribution delegates to
+# livestock_birth_distribution (litter/sex/trait/
+# maturation rows, unbounded streaks, no odds surface).
+static func birth_distribution(outcome: String,
+		species: String, caste: String,
+		parents: String) -> Dictionary:
+	return BirthDistribution.tuple_for(outcome, species,
+		caste, parents)
