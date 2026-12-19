@@ -13,6 +13,7 @@ const BulkIdentity = preload("res://scripts/bulk_livestock_identity.gd") # Promp
 const BirthDistribution = preload("res://scripts/livestock_birth_distribution.gd") # Prompt 19.42
 const KnowledgeCeiling = preload("res://scripts/animal_knowledge_ceiling.gd") # Prompt 19.49
 const LivestockLifecycle = preload("res://scripts/livestock_lifecycle_state_machine.gd") # Prompt 19.50
+const CausalAttribution = preload("res://scripts/livestock_causal_attribution.gd") # Prompt 19.53
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -200,3 +201,18 @@ static func lifecycle_apply(animal: Dictionary,
 		ctx: Dictionary = {}) -> Dictionary:
 	return LivestockLifecycle.apply(animal,
 		transition, ctx)
+
+
+# Prompt 19.53: livestock causal attribution
+# delegates to livestock_causal_attribution
+# (kill credit actor, pet grief blame shared
+# orderer/actor, environmental exits blame no
+# owner, trainer credit split over rowed trainers,
+# butchery last-toucher link carries neither).
+static func causal_census() -> Dictionary:
+	return {"rows": CausalAttribution.census().size(),
+		"verify_row": CausalAttribution.VERIFY_ID,
+		"hazards": CausalAttribution.HAZARDS.size()}
+
+static func causal_attribute(event: Dictionary) -> Dictionary:
+	return CausalAttribution.attribute(event)
