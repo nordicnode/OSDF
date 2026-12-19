@@ -12,6 +12,7 @@ const TitleCustody = preload("res://scripts/animal_title_custody.gd") # Prompt 1
 const BulkIdentity = preload("res://scripts/bulk_livestock_identity.gd") # Prompt 19.39
 const BirthDistribution = preload("res://scripts/livestock_birth_distribution.gd") # Prompt 19.42
 const KnowledgeCeiling = preload("res://scripts/animal_knowledge_ceiling.gd") # Prompt 19.49
+const LivestockLifecycle = preload("res://scripts/livestock_lifecycle_state_machine.gd") # Prompt 19.50
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -183,3 +184,19 @@ static func animal_knowledge_census() -> Dictionary:
 static func animal_knowledge_surface(
 		state: Dictionary) -> Dictionary:
 	return KnowledgeCeiling.surface(state)
+
+# Prompt 19.50: livestock lifecycle state machine
+# delegates to livestock_lifecycle_state_machine
+# (terminal branches absorbing, reversible states
+# reverse only by rowed guards, part-done states
+# never restore whole, residue per ledger).
+static func lifecycle_census() -> Dictionary:
+	return {"rows": LivestockLifecycle.census().size(),
+		"verify_row": LivestockLifecycle.VERIFY_ID,
+		"hazards": LivestockLifecycle.HAZARDS.size()}
+
+static func lifecycle_apply(animal: Dictionary,
+		transition: String,
+		ctx: Dictionary = {}) -> Dictionary:
+	return LivestockLifecycle.apply(animal,
+		transition, ctx)
