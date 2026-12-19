@@ -1065,7 +1065,8 @@ static func get_job_display_name(job: Dictionary) -> String:
 	if jtype == "build_workshop":
 		var wtype: String = str(job.get("workshop_type", "Workshop")).capitalize()
 		return "Construct %s's Workshop" % wtype
-	return jtype.replace("_", " ").capitalize()
+	push_error("18.1 catalogue missing row: " + jtype)
+	return "UNKNOWN JOB: " + jtype
 
 
 ## Determines whether a job belongs to one of the EXACTLY TWO suspension follow-up trigger classes
