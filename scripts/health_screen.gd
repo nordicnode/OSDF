@@ -9,6 +9,8 @@ const PatientIdentity = preload(
 	"res://scripts/health_patient_identity.gd")
 const OutcomeDistribution = preload(
 	"res://scripts/health_outcome_distribution.gd") # Prompt 19.43
+const DiagnosisKnowledge = preload(
+	"res://scripts/diagnosis_knowledge_partition.gd") # Prompt 19.48
 const TreatmentAtomicity = preload(
 	"res://scripts/treatment_atomicity.gd") # Prompt 19.46
 
@@ -33,6 +35,13 @@ static func treatment_atomicity_census() -> Dictionary:
 	return {"rows": TreatmentAtomicity.census().size(),
 		"verify_row": "VERIFY-39.11-19-46-concurrency",
 		"template_owner": TreatmentAtomicity.TEMPLATE_OWNER}
+
+# Prompt 19.48: diagnosis knowledge partition
+# delegates to the sole owner; restates none.
+static func diagnosis_knowledge_census() -> Dictionary:
+	return {"rows": DiagnosisKnowledge.census().size(),
+		"verify_row": DiagnosisKnowledge.VERIFY_ID,
+		"template_owner": DiagnosisKnowledge.TEMPLATE_OWNER}
 
 static func patient_identity_transition(state: Dictionary,
 		transition: String,
