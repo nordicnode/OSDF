@@ -19,6 +19,7 @@ const CATEGORIES := ["Vegetables/fruit/leaves", "Seeds", "Drinks",
 const SPEC_CATEGORIES := ["Vegetables, fruit, and leaves", "Seeds",
 	"Drinks", "Meat, fish, and others"]
 const Inheritance19 = preload("res://scripts/kitchen_transformation_inheritance.gd")
+const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
 static func _kind(it: Dictionary) -> String:
@@ -198,3 +199,9 @@ static func transform_output(inputs: Array, transform: String,
 	# Prompt 19.21 owner: retained facts/seed/container/stacking.
 	return Inheritance19.transform(inputs, transform,
 		permission_allowed, output_quality)
+
+# Prompt 19.30 wiring: kitchen cook/brew consults food
+# entitlement (seed reserve, personal, foreign refused).
+static func entitlement_allowed(it: Dictionary,
+		actor: Dictionary, which: String) -> bool:
+	return bool(FoodRights19.attempt(it, actor, which)["ok"])
