@@ -66,8 +66,11 @@ const APPROXIMATE_WORDS_FORBIDDEN: Array[String] = [
 
 ## Interim values carried behind VRF-11.3-* rows (never claimed as pinned classic constants):
 ## - VRF-11.3-menu-cols: interim 32 full / 64 double / 0 map-only.
-const INTERIM_MENU_COLS_FULL := 32 # INTERIM [VRF-11.3-menu-cols]
-const INTERIM_MENU_COLS_DOUBLE := 64 # INTERIM [VRF-11.3-menu-cols]
+const INTERIM_MENU_COLS_FULL := 57 # exact non-map cols arr0 (menu30+minimap23+4 frame) refs11 + 200x75 capture
+const INTERIM_MENU_COLS_DOUBLE := 57 # exact non-map cols arr1 (menu-wide54+3 frame) ref12 + 200x75 capture
+const MENU_PANE_COLS := 30
+const MENU_WIDE_PANE_COLS := 54
+const MINIMAP_PANE_COLS := 23
 const INTERIM_MENU_COLS_MAP_ONLY := 0 # INTERIM [VRF-11.3-menu-cols]
 const MENU_WIDTH_CELLS := INTERIM_MENU_COLS_FULL # INTERIM [VRF-11.3-menu-cols]
 const MENU_INNER_LEFT_MARGIN_CELLS := 1
@@ -114,7 +117,7 @@ const TAB_ARRANGEMENTS: Array[Dictionary] = [
 		"menu_present": true,
 		"menu_entries_present": true,
 		"menu_wide": true,
-		"menu_cols": INTERIM_MENU_COLS_DOUBLE, # INTERIM 64 double [VRF-11.3-menu-cols]
+		"menu_cols": 57,
 		"menu_width_cells": INTERIM_MENU_COLS_DOUBLE,
 		"minimap_present": false,
 		"minimap_inside_menu_cols": true,
@@ -150,7 +153,7 @@ const TAB_ARRANGEMENTS: Array[Dictionary] = [
 		"menu_present": false,
 		"menu_entries_present": false,
 		"menu_wide": false,
-		"menu_cols": INTERIM_MENU_COLS_MAP_ONLY, # INTERIM 0 map-only [VRF-11.3-menu-cols]
+		"menu_cols": 2,
 		"menu_width_cells": INTERIM_MENU_COLS_MAP_ONLY,
 		"minimap_present": false,
 		"minimap_inside_menu_cols": true,
@@ -356,41 +359,48 @@ static func compute_geometry(
 	var leftover_px_w: int = safe_w_px - used_px_w
 	var leftover_px_h: int = safe_h_px - used_px_h
 
-	var table_menu_cols: int = int(spec["menu_cols"])
-	var menu_cols: int = mini(table_menu_cols, total_cols)
+	# Exact classic geometry, refs 11-15 at 80x25 AND fresh real-DF 200x75
+	# capture (tab-capture): fixed pane widths menu30 / menu-wide54 /
+	# minimap23, grey frame cols between/around panes, map takes ALL
+	# remaining cols. Dividers 80x25: [0,24,55,79] [0,24,79] [0,48,79]
+	# [0,79] [0,55,79]. Panes rows 1..total-2, bottom frame last row.
 	var header_rows: int = mini(HEADER_ROWS, total_rows)
 	var ann_rows_req: int = INTERIM_ANNOUNCEMENT_ROWS if announcement_rows_override < 0 else maxi(0, announcement_rows_override)
-	var announcement_rows: int = mini(ann_rows_req, maxi(0, total_rows - header_rows))
-
-	var map_cols: int = maxi(0, total_cols - menu_cols)
-	var map_rows: int = maxi(0, total_rows - header_rows - announcement_rows)
-	var menu_h: int = maxi(0, total_rows - header_rows)
+	var announcement_rows: int = mini(ann_rows_req, maxi(0, total_rows - header_rows - 1))
 	var full_r := Rect2i(0, 0, total_cols, total_rows)
 	var header_r := Rect2i(0, 0, total_cols, header_rows)
-	var map_r := Rect2i(0, header_rows, map_cols, map_rows)
-	var ann_r := Rect2i(0, header_rows + map_rows, map_cols, announcement_rows)
-	var menu_r := Rect2i(map_cols, header_rows, menu_cols, menu_h) if menu_cols > 0 else Rect2i(0, 0, 0, 0)
+	var pane_h: int = maxi(0, total_rows - header_rows - 1)
+	var map_rows: int = maxi(0, pane_h - announcement_rows)
+	var menu_w: int = 0
+	var mm_w: int = 0
+	match arr:
+		0: menu_w = MENU_PANE_COLS; mm_w = MINIMAP_PANE_COLS
+		1: menu_w = MENU_WIDE_PANE_COLS
+		2: menu_w = MENU_PANE_COLS
+		4: mm_w = MINIMAP_PANE_COLS
+	var frames: int = 2 + (1 if menu_w > 0 else 0) + (1 if mm_w > 0 else 0)
+	# Narrow grids: shrink map first, then minimap, then menu (never below 1 frame each side)
+	var map_cols: int = maxi(0, total_cols - frames - menu_w - mm_w)
+	if map_cols == 0 and total_cols > frames:
+		var excess: int = frames + menu_w + mm_w - total_cols
+		var cut_mm: int = mini(mm_w, excess); mm_w -= cut_mm; excess -= cut_mm
+		menu_w = maxi(0, menu_w - excess)
+		map_cols = maxi(0, total_cols - frames - menu_w - mm_w)
+	var menu_cols: int = total_cols - map_cols
+	var map_r := Rect2i(1, header_rows, map_cols, map_rows)
+	var ann_r := Rect2i(1, header_rows + map_rows, map_cols, announcement_rows)
+	var menu_r := Rect2i(0, 0, 0, 0)
 	var mm_r := Rect2i(0, 0, 0, 0)
-	var divs: Array[int] = []
-	if arr == 0 and total_cols >= 60:
-		# VISUAL PIN ref 11-fortress-main-menu-minimap.png (80x25): grey frame
-		# cols 0/24/55/79, map 1-23, menu 25-54 (30), minimap 56-78, rows 1-23,
-		# bottom frame row 24. Menu complete; minimap never overpaints it.
-		# Wider grids: menu stays 30, map/minimap share the rest equally.
-		var side_w: int = maxi(8, (total_cols - 34) / 2)
-		map_cols = side_w
-		map_rows = maxi(0, total_rows - header_rows - announcement_rows - 1)
-		map_r = Rect2i(1, header_rows, side_w, map_rows)
-		ann_r = Rect2i(1, header_rows + map_rows, side_w, announcement_rows)
-		menu_r = Rect2i(side_w + 2, header_rows, 30, maxi(0, total_rows - header_rows - 1))
-		mm_r = Rect2i(side_w + 33, header_rows, side_w, maxi(0, total_rows - header_rows - 1))
-		menu_cols = 32
-		divs = [0, side_w + 1, side_w + 32, total_cols - 1]
-	elif bool(spec["minimap_present"]) and menu_cols > 0 and menu_h > 0:
-		mm_r = menu_r
-	if divs.is_empty() and menu_cols > 0 and map_cols > 0:
-		divs.append(map_cols)
-
+	var divs: Array[int] = [0]
+	var cx: int = 1 + map_cols
+	if menu_w > 0:
+		divs.append(cx); cx += 1
+		menu_r = Rect2i(cx, header_rows, menu_w, pane_h); cx += menu_w
+	if mm_w > 0:
+		divs.append(cx); cx += 1
+		mm_r = Rect2i(cx, header_rows, mm_w, pane_h); cx += mm_w
+	divs.append(total_cols - 1)
+	var menu_h: int = pane_h
 	return {
 		"window_w_px": safe_w_px,
 		"window_h_px": safe_h_px,

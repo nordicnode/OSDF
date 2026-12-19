@@ -1700,11 +1700,13 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 		var paused: bool = bool(ui.get("paused", false))
 		var pause_lbl: String = MenuSystem.PAUSE_LABEL_WHEN_PAUSED if paused else MenuSystem.PAUSE_LABEL_WHEN_UNPAUSED
 		var is_wide_menu: bool = (rw >= 40)
-		var wide_col2_off: int = clampi(int(round(float(rw) * 0.58)), 22, 30)
-		var col2_x: int = (rx + wide_col2_off) if is_wide_menu else (rx + 16)
-		var col2_narrow_x: int = (rx + wide_col2_off) if is_wide_menu else (rx + 11)
-		var col2_bottom_x: int = (rx + wide_col2_off) if is_wide_menu else (rx + 14)
-		var orders_lbl: String = "Set Order" # 8.6 transcribed ref11, all widths
+		# Refs 11/12/13: second column at fixed offset from menu left in
+		# every arrangement; menu-wide only widens the pane, entries do
+		# not spread. (r: Reports same relative col in ref11 and ref12.)
+		var col2_x: int = rx + 14
+		var col2_narrow_x: int = rx + 14
+		var col2_bottom_x: int = rx + 14
+		var orders_lbl: String = "Set Orders" if is_wide_menu else "Set Order" # ref12 plural; narrow pane clips
 
 		# Check if a Trade Depot exists for classic D: Depot Access availability styling
 		var has_depot: bool = false
@@ -3323,10 +3325,16 @@ func compute_minimap_origin(_sim: Simulation, _mm_w: int, _mm_h: int) -> Vector2
 
 ## Returns the full minimap pane rect so the embark renders ONCE filling its entire pane
 ## with no vertical repetition and no empty black void below.
-func compute_minimap_draw_rect(_sim: Simulation, pane: Rect2i) -> Rect2i:
+func compute_minimap_draw_rect(sim: Simulation, pane: Rect2i) -> Rect2i:
 	if pane.size.x <= 0 or pane.size.y <= 0:
 		return Rect2i(0, 0, 0, 0)
-	return pane
+	# Real DF: minimap content keeps embark aspect (square embark -> height
+	# = pane width in cells), vertically centred in the pane, black above/
+	# below (200x75 capture). At 80x25 pane 23x23 so it fills exactly.
+	if sim == null or sim.world == null or sim.world.width <= 0:
+		return pane
+	var h: int = clampi(int(round(float(pane.size.x) * float(sim.world.height) / float(sim.world.width))), 1, pane.size.y)
+	return Rect2i(pane.position.x, pane.position.y + (pane.size.y - h) / 2, pane.size.x, h)
 
 
 ## Returns the exact minimap cell-space viewport rectangle for the current camera and minimap_rect.
@@ -3763,6 +3771,7 @@ func describe_tile_for_look(sim: Simulation, x: int, y: int, z: int, show_flow_a
 			for dline in idets0:
 				item_details.append(dline)
 			items_info.append({
+				"id": int(it0.get("id", -1)),
 				"label": ilbl0,
 				"details": idets0,
 			})

@@ -21,8 +21,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 640, "h": 300, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 80, "exp_total_rows": 25,
 		"exp_header_rows": 1,
-		"exp_map_cols": 48, "exp_map_rows": 21,
-		"exp_menu_cols": 32, "exp_ann_rows": 3,
+		"exp_map_cols": 23, "exp_map_rows": 20,
+		"exp_menu_cols": 57, "exp_ann_rows": 3,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
@@ -30,8 +30,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1280, "h": 600, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 160, "exp_total_rows": 50,
 		"exp_header_rows": 1,
-		"exp_map_cols": 128, "exp_map_rows": 46,
-		"exp_menu_cols": 32, "exp_ann_rows": 3,
+		"exp_map_cols": 103, "exp_map_rows": 45,
+		"exp_menu_cols": 57, "exp_ann_rows": 3,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
@@ -39,8 +39,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1600, "h": 900, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 200, "exp_total_rows": 75,
 		"exp_header_rows": 1,
-		"exp_map_cols": 168, "exp_map_rows": 71,
-		"exp_menu_cols": 32, "exp_ann_rows": 3,
+		"exp_map_cols": 143, "exp_map_rows": 70,
+		"exp_menu_cols": 57, "exp_ann_rows": 3,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
@@ -48,8 +48,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1366, "h": 768, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 170, "exp_total_rows": 64,
 		"exp_header_rows": 1,
-		"exp_map_cols": 138, "exp_map_rows": 60,
-		"exp_menu_cols": 32, "exp_ann_rows": 3,
+		"exp_map_cols": 113, "exp_map_rows": 59,
+		"exp_menu_cols": 57, "exp_ann_rows": 3,
 		"exp_leftover_w": 6, "exp_leftover_h": 0,
 	},
 	{
@@ -57,8 +57,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1280, "h": 600, "zoom_step": 2, "cell_w": 16, "cell_h": 24, "arr": 0,
 		"exp_total_cols": 80, "exp_total_rows": 25,
 		"exp_header_rows": 1,
-		"exp_map_cols": 48, "exp_map_rows": 21,
-		"exp_menu_cols": 32, "exp_ann_rows": 3,
+		"exp_map_cols": 23, "exp_map_rows": 20,
+		"exp_menu_cols": 57, "exp_ann_rows": 3,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 ]
@@ -219,7 +219,7 @@ static func run_all_checks() -> Dictionary:
 	cam.y = 19
 	cam.z = 11
 	cam.follow_target_id = 77
-	var expected_tab_menu: Array[int] = [32, 64, 32, 0, 32]
+	var expected_tab_menu: Array[int] = [57, 57, 33, 2, 26]
 	for arr_i in range(FortressLayoutTable.ARRANGEMENT_COUNT):
 		var lay: Dictionary = FortressRenderer.compute_layout_rects(200, 75, arr_i)
 		var exp_m: int = expected_tab_menu[arr_i]
@@ -228,18 +228,18 @@ static func run_all_checks() -> Dictionary:
 		var m_rect: Rect2i = lay["menu_rect"]
 		var mm_rect: Rect2i = lay["minimap_rect"]
 		var map_r: Rect2i = lay["map_rect"]
-		var mm_inside: bool = (mm_rect.size.x == 0 and mm_rect.size.y == 0) or m_rect.encloses(mm_rect)
+		var mm_inside: bool = (mm_rect.size.x == 0 and mm_rect.size.y == 0) or not m_rect.intersects(mm_rect)
 		var ok_t: bool = (
 			hdr_r == Rect2i(0, 0, 200, 1)
 			and int(lay["menu_cols"]) == exp_m
 			and map_r.position.y == 1
 			and map_r.size.x == exp_map_c
-			and map_r.size.y == 71
+			and map_r.size.y == 70
 			and (exp_m == 0 or m_rect.position.y == 1)
 			and mm_inside
 		)
 		if not ok_t:
-			errors.append("TAB[arr=%d]: exp menu=%d map_cols=%d map_rows=71, got menu=%d map=%s mm=%s hdr=%s inside=%s" % [
+			errors.append("TAB[arr=%d]: exp menu=%d map_cols=%d map_rows=70, got menu=%d map=%s mm=%s hdr=%s inside=%s" % [
 				arr_i, exp_m, exp_map_c, int(lay["menu_cols"]), str(map_r), str(mm_rect), str(hdr_r), str(mm_inside),
 			])
 		report_lines.append("  arr=%d (%s): menu_cols=%d map=%dx%d minimap=%s inside_menu=%s ok=%s" % [

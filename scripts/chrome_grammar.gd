@@ -359,15 +359,15 @@ static func compute_hint_budget(
 	announcement_rows: int = FortressLayoutTable.INTERIM_ANNOUNCEMENT_ROWS
 ) -> Dictionary:
 	var arr: String = arrangement_name.strip_edges().to_lower()
-	var menu_cols: int = FortressLayoutTable.INTERIM_MENU_COLS_FULL
+	var menu_cols: int = FortressLayoutTable.MENU_PANE_COLS + 2
 	if arr == "double":
-		menu_cols = FortressLayoutTable.INTERIM_MENU_COLS_DOUBLE
+		menu_cols = FortressLayoutTable.MENU_WIDE_PANE_COLS + 2
 	elif arr == "hidden" or arr == "map_only":
 		arr = "hidden"
 		menu_cols = FortressLayoutTable.INTERIM_MENU_COLS_MAP_ONLY
 	else:
 		arr = "single"
-		menu_cols = FortressLayoutTable.INTERIM_MENU_COLS_FULL
+		menu_cols = FortressLayoutTable.MENU_PANE_COLS + 2
 
 	var cell_tbl: Dictionary = ScreenChromeStandard.compute_chrome_cell_table(
 		total_cols, total_rows, menu_cols, announcement_rows, arr
@@ -382,14 +382,14 @@ static func compute_hint_budget(
 	var announcement_adjacent: bool = false
 
 	if arr == "single":
-		width = maxi(1, menu_cols - 2)          # 32 - 2 = 30
+		width = maxi(1, menu_cols - 2)          # exact menu pane 30
 		max_rows = 2
 		wrap_allowed = true
 		wrap_indent = 2
 		clip_marker = false
 		announcement_adjacent = false
 	elif arr == "double":
-		width = maxi(1, menu_cols - 2)          # 64 - 2 = 62
+		width = maxi(1, menu_cols - 2)          # exact menu-wide pane 54
 		max_rows = 1
 		wrap_allowed = false
 		wrap_indent = 0
