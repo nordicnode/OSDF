@@ -3694,7 +3694,10 @@ func add_announcement(
 			_:
 				label = "routine"
 
-	var ev_type: String = event_type.strip_edges().to_upper() if not event_type.strip_edges().is_empty() else _infer_event_type(label)
+	var producer_label: String = event_type.strip_edges().to_upper() if not event_type.strip_edges().is_empty() else _infer_event_type(label)
+	# FULL batch 8: invented producer labels migrate to genuine 339 types here,
+	# the single choke point; producer_label kept for provenance.
+	var ev_type: String = AnnouncementsConfig.resolve_label(producer_label)
 	# Prompt 12.7 Req 4 & Prompt 12.8 Req 3: enforce mode separation for catalogue labels (D_ fortress vs adventure)
 	if AnnouncementCatalogue.has_label(ev_type) and not AnnouncementCatalogue.is_allowed_in_mode(ev_type, game_mode):
 		return {}
@@ -3734,6 +3737,7 @@ func add_announcement(
 		"date_str": date_s,
 		"date": date_s,
 		"event_type": ev_type,
+		"producer_label": producer_label,
 		"category": category,
 		"label": label,
 		"mode": game_mode,

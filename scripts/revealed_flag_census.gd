@@ -29,6 +29,18 @@ extends RefCounted
 ## revealed or dug-derived is refused, the printed
 ## migration default is unrevealed.
 
+## FULL batch 8 staged genuine evidence 2026-12-19: expendable copy,
+## DF v0.47.05 + DFHack 0.47.05-r5, copied region1 fort, map 192x192x195.
+## Designation carries one hidden bit (fields: flow_size, pile, dig, smooth,
+## hidden, geolayer_index, light, subterranean, outside, biome, liquid_type,
+## water_table, rained, traffic, flow_forbid, liquid_static, feature_local,
+## feature_global, water_stagnant, water_salt) - no last-seen/snapshot field.
+## Census: surface z=178 and sky z=179..194 fully shown (36864/36864 each);
+## below surface shown counts fall with depth (z=177:34391, z=175:25835,
+## z=170:1092, z=167:67, deeper fully hidden). Hidden is independent of
+## shape/dug state: hidden FLOOR 99308, hidden EMPTY 194122, hidden RAMP
+## 5441, shown WALL 9647. Writer timings, un-reveal and precedence remain
+## unproven genuine, so PARTIAL stands.
 const VERIFY_ROW := "VRF-2.3-revealed-flag-census"
 const LABEL := "interim candidate project-chosen non-classic"
 
