@@ -81,6 +81,9 @@ func _init() -> void:
 	for day in range(1, 29):
 		if T.ordinal_suffix(day) != want_suffix[day - 1]:
 			fails += 1; lines.append("ordinal %d" % day)
+	for mi in range(12):
+		if T.format_date(1, want_months[mi], 1053) != "1st %s, 1053" % want_months[mi]:
+			fails += 1; lines.append("month date form %s" % want_months[mi])
 	if T.format_date(4, "Hematite", 1053) != "4th Hematite, 1053":
 		fails += 1; lines.append("ref16/17 date form")
 	if T.format_date(14, "Granite", 250) != "14th Granite, 250":

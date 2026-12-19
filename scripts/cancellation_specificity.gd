@@ -26,10 +26,10 @@ const VAGUE_FORM := "Could not complete job"
 ## Class-level forms for heard knowledge: class named, never the
 ## individual, its count, or its location.
 const CLASS_FORMS := {
-	"unseen_item": "Job item lost",
+	"unseen_item": "Job item lost or destroyed",
 	"hidden_creature": "Interrupted",
 	"undiscovered_feature": "Could not find path",
-	"goods_fate_unknown": "Job item lost",
+	"goods_fate_unknown": "Job item lost or destroyed",
 	"sealed_hazard": "Dangerous terrain",
 	"known_blocker": "Could not find path",
 }

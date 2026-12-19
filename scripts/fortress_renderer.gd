@@ -8865,7 +8865,7 @@ func _render_prompt_12_13_matrix_overlay(grid: TerminalGrid, sim: Simulation, _u
 	y += 1
 
 	# Compact 25-reason x 4-tier section (2 or 3 columns depending on width)
-	grid.put_text(px + 1, y, "25 REASONS x 4 TIERS (B=bucket, N/S/M/A=shown; Seeking infant cap VERIFY):", CP437.WHITE, CP437.BLACK, iw)
+	grid.put_text(px + 1, y, "25 REASONS x 4 TIERS (B=bucket, N/S/M/A=shown; Seeking Infant genuine):", CP437.WHITE, CP437.BLACK, iw)
 	y += 1
 	var cols25: int = 3 if iw >= 114 else (2 if iw >= 76 else 1)
 	var col_w25: int = maxi(26, iw / cols25)

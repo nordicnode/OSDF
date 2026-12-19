@@ -8,7 +8,7 @@ const CancellationReasons = preload("res://scripts/cancellation_reasons.gd")
 ##
 ## Authoritative single source of truth for:
 ##   1) Exactly 25 distinct job cancellation reasons with exact verbatim attested phrases:
-##        "Could not find path", "Dropoff inaccessible", "Dangerous terrain", "Forbidden area",
+##        "Could not find path", "Drop-off inaccessible", "Dangerous terrain", "Forbidden area",
 ##        "Interrupted" (named creature substitution), "Too injured", "Item blocking site",
 ##        "Creature occupying site", "Inappropriate dig square", plus 16 additional reasons.
 ##      - FORBIDDEN_AREA and FORBIDDEN_ITEM are separate rows with separate triggers.
@@ -67,8 +67,8 @@ const RETRY_BACKOFF_TICKS: int = 15
 ## Every unresolved 0.47.05 fact is greppably gated behind its register ID.
 const SAFE_DEFAULT_VRF_12_13_SEEKING_INFANT: Dictionary = {
 	"register_id": "VRF_12_13_SEEKING_INFANT",
-	"reason_string": "Seeking infant",
-	"capitalisation_note": "VERIFY vs 0.47.05: 'Seeking infant' vs 'Seeking Infant'.",
+	"reason_string": "Seeking Infant",
+	"capitalisation_note": "Genuine 0.47.05 binary string 'Seeking Infant', checked 2026-12-19.",
 	"status": "VERIFY",
 }
 
@@ -138,7 +138,7 @@ const SAFE_DEFAULT_VRF_12_13_NEEDS_X_STRINGS: Dictionary = {
 ## The 9 attested verbatim phrases from Prompt 12.13 Requirement 1.
 const ATTESTED_VERBATIM_PHRASES: Array[String] = [
 	"Could not find path",
-	"Dropoff inaccessible",
+	"Drop-off inaccessible",
 	"Dangerous terrain",
 	"Forbidden area",
 	"Interrupted",
@@ -311,7 +311,7 @@ const FIRST_DAYS_MATRIX: Array[Dictionary] = [
 		"job_name": "Store Item in Stockpile",
 		"job_type": "haul",
 		"bound_reason_ids": ["DROPOFF_INACCESSIBLE", "ITEM_INACCESSIBLE", "FORBIDDEN_ITEM", "FORBIDDEN_AREA", "ITEM_LOST", "ITEM_DESTROYED", "ITEM_MISPLACED", "DANGEROUS_TERRAIN", "INTERRUPTED_BY_CREATURE", "TOO_INJURED"],
-		"provocation": "Seal stockpile dropoff while dwarf carries item -> Dropoff inaccessible; or forbid item -> Forbidden item.",
+		"provocation": "Seal stockpile dropoff while dwarf carries item -> Drop-off inaccessible; or forbid item -> Forbidden item.",
 		"example_reason_id": "DROPOFF_INACCESSIBLE",
 		"example_ctx": {},
 		"verify_register_id": "",
@@ -351,7 +351,7 @@ const FIRST_DAYS_MATRIX: Array[Dictionary] = [
 		"job_name": "Haul*",
 		"job_type": "haul",
 		"bound_reason_ids": ["DROPOFF_INACCESSIBLE", "ITEM_INACCESSIBLE", "FORBIDDEN_ITEM", "FORBIDDEN_AREA", "ITEM_LOST", "ITEM_DESTROYED", "ITEM_MISPLACED", "DANGEROUS_TERRAIN", "INTERRUPTED_BY_CREATURE", "TOO_INJURED"],
-		"provocation": "VERIFY (VRF_12_13_HAUL_EXPANSION): Haul* expands to classic haul jobs; provoked via sealed dropoff -> Dropoff inaccessible.",
+		"provocation": "VERIFY (VRF_12_13_HAUL_EXPANSION): Haul* expands to classic haul jobs; provoked via sealed dropoff -> Drop-off inaccessible.",
 		"example_reason_id": "DROPOFF_INACCESSIBLE",
 		"example_ctx": {},
 		"verify_register_id": "VRF_12_13_HAUL_EXPANSION",
@@ -361,12 +361,12 @@ const FIRST_DAYS_MATRIX: Array[Dictionary] = [
 ## Prompt 12.13 Req 3 & Req 5: Full 9-row First-Days Needs-X Table (owned here; Prompt 186.9 may cite, never re-derive).
 ## Exact 9 verbatim Needs-X inputs in checking order:
 ##   1. Needs empty food-storage item
-##   2. Needs unrotten butcherable item
+##   2. Needs unrotten cookable solid item
 ##   3. Needs improvable item
 ##   4. Needs non-economic rock
 ##   5. Needs rough gems
-##   6. Needs bucket
-##   7. Needs bag
+##   6. Need empty bucket
+##   7. Need empty bag
 ##   8. Needs barrel
 ##   9. Needs fuel
 const FIRST_DAYS_NEEDS_MATRIX: Array[Dictionary] = [
@@ -390,8 +390,8 @@ const FIRST_DAYS_NEEDS_MATRIX: Array[Dictionary] = [
 		"index": 2,
 		"job_type": "butcher_animal",
 		"job_name": "Butcher an Animal",
-		"needs_input_verbatim": "Needs unrotten butcherable item",
-		"first_missing_input_string": "Needs unrotten butcherable item",
+		"needs_input_verbatim": "Needs unrotten cookable solid item",
+		"first_missing_input_string": "Needs unrotten cookable solid item",
 		"attested_form": "Needs unrotten",
 		"missing_input": "unrotten butcherable item",
 		"reason_id": "NEEDS_SPECIFIC_ITEM",
@@ -454,9 +454,9 @@ const FIRST_DAYS_NEEDS_MATRIX: Array[Dictionary] = [
 		"index": 6,
 		"job_type": "give_water",
 		"job_name": "Give Water",
-		"needs_input_verbatim": "Needs bucket",
-		"first_missing_input_string": "Needs bucket",
-		"attested_form": "Needs bucket",
+		"needs_input_verbatim": "Need empty bucket",
+		"first_missing_input_string": "Need empty bucket",
+		"attested_form": "Need empty bucket",
 		"missing_input": "bucket",
 		"reason_id": "NEEDS_SPECIFIC_ITEM",
 		"checking_order": ["bucket", "water_source", "unforbidden", "reachable"],
@@ -470,9 +470,9 @@ const FIRST_DAYS_NEEDS_MATRIX: Array[Dictionary] = [
 		"index": 7,
 		"job_type": "mill_plants",
 		"job_name": "Mill Plants",
-		"needs_input_verbatim": "Needs bag",
-		"first_missing_input_string": "Needs bag",
-		"attested_form": "Needs bag",
+		"needs_input_verbatim": "Need empty bag",
+		"first_missing_input_string": "Need empty bag",
+		"attested_form": "Need empty bag",
 		"missing_input": "bag",
 		"reason_id": "NEEDS_SPECIFIC_ITEM",
 		"checking_order": ["bag", "millable_plant", "unforbidden", "reachable"],
@@ -753,8 +753,8 @@ const REASON_TABLE: Array[Dictionary] = [
 	{
 		"row": 10,
 		"id": "DROPOFF_INACCESSIBLE",
-		"label": "Dropoff inaccessible",
-		"template": "Dropoff inaccessible",
+		"label": "Drop-off inaccessible",
+		"template": "Drop-off inaccessible",
 		"trigger": "Dwarf can reach/carry item but cannot reach dropoff destination",
 		"substitution": "none",
 		"substitution_placement": "exact",
@@ -762,7 +762,7 @@ const REASON_TABLE: Array[Dictionary] = [
 		"attested_verbatim": true,
 		"tier_bucket": "all",
 		"none": false, "some": false, "most": false, "all": true,
-		"source": "DF 0.47.05 standing-orders (attested verbatim 'Dropoff inaccessible'; bucket VERIFY)", "verify": true, "tune_to_feel": false,
+		"source": "DF 0.47.05 standing-orders (attested verbatim 'Drop-off inaccessible'; bucket VERIFY)", "verify": true, "tune_to_feel": false,
 	},
 	{
 		"row": 11,
@@ -795,8 +795,8 @@ const REASON_TABLE: Array[Dictionary] = [
 	{
 		"row": 13,
 		"id": "ITEM_LOST",
-		"label": "Job item lost",
-		"template": "Job item lost",
+		"label": "Job item lost or destroyed",
+		"template": "Job item lost or destroyed",
 		"trigger": "Claimed or required job item vanished from world (distinct from destroyed/misplaced)",
 		"substitution": "none",
 		"substitution_placement": "exact",
@@ -809,8 +809,8 @@ const REASON_TABLE: Array[Dictionary] = [
 	{
 		"row": 14,
 		"id": "ITEM_DESTROYED",
-		"label": "Job item destroyed",
-		"template": "Job item destroyed",
+		"label": "Job item lost or destroyed",
+		"template": "Job item lost or destroyed",
 		"trigger": "Claimed or required job item was destroyed by hazard/collapse (distinct from lost/misplaced)",
 		"substitution": "none",
 		"substitution_placement": "exact",
@@ -907,8 +907,8 @@ const REASON_TABLE: Array[Dictionary] = [
 	{
 		"row": 21,
 		"id": "IN_CUSTODY",
-		"label": "In custody",
-		"template": "In custody",
+		"label": "In Custody",
+		"template": "In Custody",
 		"trigger": "Dwarf is currently held in custody / jailed",
 		"substitution": "none",
 		"substitution_placement": "exact",
@@ -921,12 +921,12 @@ const REASON_TABLE: Array[Dictionary] = [
 	{
 		"row": 22,
 		"id": "SEEKING_INFANT",
-		"label": "Seeking infant",
-		"template": "Seeking infant",
+		"label": "Seeking Infant",
+		"template": "Seeking Infant",
 		"trigger": "Parent dwarf abandons job to retrieve uncarried infant",
 		"substitution": "infant",
-		"substitution_placement": "Seeking infant (SAFE_DEFAULT_VRF_12_13_SEEKING_INFANT)",
-		"capitalisation": "VERIFY (VRF_12_13_SEEKING_INFANT: 'Seeking infant' vs 'Seeking Infant')",
+		"substitution_placement": "Seeking Infant (SAFE_DEFAULT_VRF_12_13_SEEKING_INFANT)",
+		"capitalisation": "Genuine binary string 'Seeking Infant'",
 		"attested_verbatim": false,
 		"tier_bucket": "some",
 		"none": false, "some": true, "most": true, "all": true,
@@ -1415,12 +1415,12 @@ static func validate_prompt_12_13_invariants() -> Dictionary:
 		errors.append("FIRST_DAYS_NEEDS_MATRIX must have exactly 9 rows, got %d." % FIRST_DAYS_NEEDS_MATRIX.size())
 	var expected_needs: Array[String] = [
 		"Needs empty food-storage item",
-		"Needs unrotten butcherable item",
+		"Needs unrotten cookable solid item",
 		"Needs improvable item",
 		"Needs non-economic rock",
 		"Needs rough gems",
-		"Needs bucket",
-		"Needs bag",
+		"Need empty bucket",
+		"Need empty bag",
 		"Needs barrel",
 		"Needs fuel",
 	]

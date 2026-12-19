@@ -9,7 +9,7 @@ func _init() -> void:
  for r in CR.ROWS:
   if r["attested"]: att += 1
   tiers[int(r["tier"])-1] += 1
- check.call("9 attested 16 candidate", att == 9)
+ check.call("21 genuine-string attested", att == 21)
  check.call("tiers 9+12+4", tiers == [9,12,4])
  check.call("row1", CR.format_reason("NO_PATH") == "Could not find path")
  check.call("row4 vs 10", CR.format_reason("FORBIDDEN_AREA") == "Forbidden area" and CR.format_reason("FORBIDDEN_ITEM") == "Forbidden item")
@@ -17,8 +17,9 @@ func _init() -> void:
  check.call("interrupted bare", CR.format_reason("INTERRUPTED_BY_CREATURE") == "Interrupted")
  check.call("needs bucket casing", CR.format_reason("NEEDS_SPECIFIC_ITEM", {"item":"Bucket"}) == "Needs bucket")
  check.call("needs-x table", CR.NEEDS_X.size() == 8 and CR.NEEDS_X[4] == "Needs empty food storage item")
- check.call("15/16/17 distinct", CR.format_reason("ITEM_LOST") != CR.format_reason("ITEM_DESTROYED") and CR.format_reason("ITEM_DESTROYED") != CR.format_reason("ITEM_MISPLACED"))
- check.call("seeking capital", CR.format_reason("SEEKING_INFANT") == "Seeking infant")
+ check.call("15/16 genuine combined, 17 distinct", CR.format_reason("ITEM_LOST") == "Job item lost or destroyed" and CR.format_reason("ITEM_DESTROYED") == "Job item lost or destroyed" and CR.format_reason("ITEM_MISPLACED") == "Job item misplaced")
+ check.call("seeking capital", CR.format_reason("SEEKING_INFANT") == "Seeking Infant")
+ check.call("genuine exact strings", CR.format_reason("DROPOFF_INACCESSIBLE") == "Drop-off inaccessible" and CR.format_reason("IN_CUSTODY") == "In Custody" and CR.format_reason("CANNOT_REACH_SITE") == "Cannot reach site" and CR.format_reason("ITEM_INACCESSIBLE") == "Item inaccessible" and CR.NEEDS_X[0] == "Need empty bucket" and CR.NEEDS_X[1] == "Need empty bag")
  check.call("row25 verbatim", CR.format_reason("NEEDS_NON_ECONOMIC_ITEM", {"item":"granite"}) == "Needs non-economic rock")
  check.call("unlisted rejects", CR.format_reason("INVENTED") == "")
  check.call("line format", CR.format_line("Urist","Miner","Dig","NO_PATH") == "Urist, Miner cancels Dig: Could not find path.")

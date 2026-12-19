@@ -74,6 +74,18 @@ func _init() -> void:
 		if bool(O.decide(s, c, 1)["belief_consulted"]):
 			fails += 1
 			print("FAIL belief consulted ", c)
+	# Genuine noble-screen examples (binary strings, 2026-12-19):
+	# 77->80/77/77/77, 777->800/780/777/777, 7777->8000/7800/7780/7777,
+	# 77777->80000/78000/77800/77780 at levels 1-4; level 5 exact.
+	var genuine_examples := [[77, ["80?","77","77","77"]], [777, ["800?","780?","777","777"]], [7777, ["8000?","7800?","7780?","7777"]], [77777, ["80000?","78000?","77800?","77780?"]]]
+	for ex in genuine_examples:
+		for lv in range(1, 5):
+			if O.displayed(O.new_state(int(ex[0]), lv)) != str(ex[1][lv - 1]):
+				fails += 1
+				print("FAIL genuine precision example ", ex[0], " level ", lv, " got ", O.displayed(O.new_state(int(ex[0]), lv)))
+		if O.displayed(O.new_state(int(ex[0]), 5)) != str(ex[0]):
+			fails += 1
+			print("FAIL genuine precision level5 ", ex[0])
 	# Rounded-down figure: live 149 displays 100?;
 	# manager refuses need 120 though stock is present,
 	# dwarf choice proceeds; recount to level 5 corrects

@@ -1,12 +1,12 @@
 class_name CancellationReasons
 extends RefCounted
-## Prompt 12.23 sole owner: 25 cancellation reason strings. Rows 1-9 attested
-## verbatim (12.13); rows 10-25 candidate interim, project-chosen, non-classic,
+## Prompt 12.23 sole owner: 25 cancellation reason strings. Rows with attested=true are exact genuine 0.47.05 binary strings
+## (checked 2026-12-19); remaining rows candidate interim, project-chosen, non-classic,
 ## each behind VRF-12.23-<slug>. Tune-to-feel licence dead: unlisted wording rejects.
 ## Job names cited from 18.4 (deferred leg, PARTIAL); name/profession from 8.9.
 const ROWS: Array[Dictionary] = [
  {"n":1,"id":"NO_PATH","text":"Could not find path","attested":true,"tier":1,"trigger":"no-route","predicate":"no ADMT-move path even ignoring forbidden flags; adjacency=ADMT-work goal set; recheck=tick job re-evaluated"},
- {"n":2,"id":"DROPOFF_INACCESSIBLE","text":"Dropoff inaccessible","attested":true,"tier":1,"trigger":"no-route","predicate":"item reachable, no ADMT-move path to dropoff respecting forbidden; adjacency=ADMT-work"},
+ {"n":2,"id":"DROPOFF_INACCESSIBLE","text":"Drop-off inaccessible","attested":true,"tier":1,"trigger":"no-route","predicate":"item reachable, no ADMT-move path to dropoff respecting forbidden; adjacency=ADMT-work"},
  {"n":3,"id":"DANGEROUS_TERRAIN","text":"Dangerous terrain","attested":true,"tier":1,"trigger":"hazard","predicate":"path/site tile hazard class; ADMT metric distance threshold 0 (on path)"},
  {"n":4,"id":"FORBIDDEN_AREA","text":"Forbidden area","attested":true,"tier":1,"trigger":"forbidden","predicate":"ADMT-move path ignoring forbidden flags, none respecting them; adjacency=ADMT-work"},
  {"n":5,"id":"INTERRUPTED_BY_CREATURE","text":"Interrupted","attested":true,"tier":1,"trigger":"interruption","predicate":"named: Interrupted by <creature> (8.9 announcement form); unnamed bare"},
@@ -16,22 +16,22 @@ const ROWS: Array[Dictionary] = [
  {"n":9,"id":"INAPPROPRIATE_DIG_SQUARE","text":"Inappropriate dig square","attested":true,"tier":1,"trigger":"designation","predicate":"dig goal tile invalid for dig type"},
  {"n":10,"id":"FORBIDDEN_ITEM","text":"Forbidden item","attested":false,"tier":2,"trigger":"forbidden","predicate":"required item exists, forbidden flag set (area vs item distinct from row 4)"},
  {"n":11,"id":"NEEDS_SPECIFIC_ITEM","text":"Needs <item>","attested":false,"tier":2,"trigger":"missing-item","predicate":"first missing input in job checking order; reachable unforbidden instance suppresses"},
- {"n":12,"id":"SITE_SUBMERGED","text":"Building site submerged","attested":false,"tier":2,"trigger":"hazard","predicate":"goal tile submerged; adjacency=ADMT-work"},
- {"n":13,"id":"DANGEROUS_CREATURE","text":"Handling dangerous creature","attested":false,"tier":2,"trigger":"hazard","predicate":"job target creature dangerous class"},
- {"n":14,"id":"HUNTING_VERMIN","text":"Hunting vermin for food","attested":false,"tier":2,"trigger":"interruption","predicate":"starvation vermin-hunt predicate"},
- {"n":15,"id":"ITEM_LOST","text":"Job item lost","attested":false,"tier":2,"trigger":"item-gone","predicate":"target entity ID vanished; pinned reason, never retarget by coordinate"},
- {"n":16,"id":"ITEM_DESTROYED","text":"Job item destroyed","attested":false,"tier":2,"trigger":"item-gone","predicate":"target destroyed event recorded"},
- {"n":17,"id":"ITEM_MISPLACED","text":"Job item misplaced","attested":false,"tier":2,"trigger":"item-gone","predicate":"goal tile changed since job creation; rechecked before either path test"},
- {"n":18,"id":"CANNOT_REACH_SITE","text":"Cannot reach site","attested":false,"tier":2,"trigger":"no-route","predicate":"site adjacency goal set unreachable though route to area exists; ADMT-work"},
- {"n":19,"id":"ITEM_INACCESSIBLE","text":"Item inaccessible","attested":false,"tier":2,"trigger":"no-route","predicate":"unforbidden item exists, no ADMT-move path respecting forbidden to it"},
- {"n":20,"id":"EQUIPMENT_MISMATCH","text":"Equipment mismatch","attested":false,"tier":2,"trigger":"equipment","predicate":"required tool/equipment absent or wrong"},
- {"n":21,"id":"INAPPROPRIATE_BUILDING","text":"Inappropriate building","attested":false,"tier":2,"trigger":"designation","predicate":"target building missing/wrong/deconstructed"},
- {"n":22,"id":"IN_CUSTODY","text":"In custody","attested":false,"tier":3,"trigger":"interruption","predicate":"worker custody predicate"},
- {"n":23,"id":"SEEKING_INFANT","text":"Seeking infant","attested":false,"tier":3,"trigger":"interruption","predicate":"parent retrieving uncarried infant; infant never named, capital S"},
+ {"n":12,"id":"SITE_SUBMERGED","text":"Building site submerged","attested":true,"tier":2,"trigger":"hazard","predicate":"goal tile submerged; adjacency=ADMT-work"},
+ {"n":13,"id":"DANGEROUS_CREATURE","text":"Handling dangerous creature","attested":true,"tier":2,"trigger":"hazard","predicate":"job target creature dangerous class"},
+ {"n":14,"id":"HUNTING_VERMIN","text":"Hunting vermin for food","attested":true,"tier":2,"trigger":"interruption","predicate":"starvation vermin-hunt predicate"},
+ {"n":15,"id":"ITEM_LOST","text":"Job item lost or destroyed","attested":true,"tier":2,"trigger":"item-gone","predicate":"target entity ID vanished; pinned reason, never retarget by coordinate"},
+ {"n":16,"id":"ITEM_DESTROYED","text":"Job item lost or destroyed","attested":true,"tier":2,"trigger":"item-gone","predicate":"target destroyed event recorded"},
+ {"n":17,"id":"ITEM_MISPLACED","text":"Job item misplaced","attested":true,"tier":2,"trigger":"item-gone","predicate":"goal tile changed since job creation; rechecked before either path test"},
+ {"n":18,"id":"CANNOT_REACH_SITE","text":"Cannot reach site","attested":true,"tier":2,"trigger":"no-route","predicate":"site adjacency goal set unreachable though route to area exists; ADMT-work"},
+ {"n":19,"id":"ITEM_INACCESSIBLE","text":"Item inaccessible","attested":true,"tier":2,"trigger":"no-route","predicate":"unforbidden item exists, no ADMT-move path respecting forbidden to it"},
+ {"n":20,"id":"EQUIPMENT_MISMATCH","text":"Equipment mismatch","attested":true,"tier":2,"trigger":"equipment","predicate":"required tool/equipment absent or wrong"},
+ {"n":21,"id":"INAPPROPRIATE_BUILDING","text":"Inappropriate building","attested":true,"tier":2,"trigger":"designation","predicate":"target building missing/wrong/deconstructed"},
+ {"n":22,"id":"IN_CUSTODY","text":"In Custody","attested":true,"tier":3,"trigger":"interruption","predicate":"worker custody predicate"},
+ {"n":23,"id":"SEEKING_INFANT","text":"Seeking Infant","attested":true,"tier":3,"trigger":"interruption","predicate":"parent retrieving uncarried infant; infant never named, capital S and I, genuine binary string"},
  {"n":24,"id":"NEEDS_IMPROVABLE_ITEM","text":"Needs improvable item","attested":false,"tier":3,"trigger":"missing-item","predicate":"verbatim, never substituted"},
  {"n":25,"id":"NEEDS_NON_ECONOMIC_ITEM","text":"Needs non-economic rock","attested":false,"tier":3,"trigger":"missing-item","predicate":"verbatim, never substituted"},
 ]
-const NEEDS_X: Array[String] = ["Needs bucket","Needs bag","Needs barrel","Needs fuel","Needs empty food storage item","Needs unrotten butcherable item","Needs rough gems","Needs sharpenable item"]
+const NEEDS_X: Array[String] = ["Need empty bucket","Need empty bag","Needs barrel","Needs fuel","Needs empty food storage item","Needs unrotten cookable solid item","Needs rough gems","Needs sharpenable item"]
 ## Precedence ruling (VRF-12.23-reason-precedence): binding-constraint-first
 ## candidate interim; checking order below IS the precedence, printed.
 const CHECKING_ORDER: Array[String] = ["IN_CUSTODY","SEEKING_INFANT","TOO_INJURED","INTERRUPTED_BY_CREATURE","HUNTING_VERMIN","DANGEROUS_CREATURE","ITEM_DESTROYED","ITEM_LOST","ITEM_MISPLACED","FORBIDDEN_ITEM","NEEDS_SPECIFIC_ITEM","NEEDS_IMPROVABLE_ITEM","NEEDS_NON_ECONOMIC_ITEM","EQUIPMENT_MISMATCH","INAPPROPRIATE_DIG_SQUARE","INAPPROPRIATE_BUILDING","ITEM_BLOCKING_SITE","CREATURE_OCCUPYING_SITE","SITE_SUBMERGED","DANGEROUS_TERRAIN","FORBIDDEN_AREA","NO_PATH","CANNOT_REACH_SITE","ITEM_INACCESSIBLE","DROPOFF_INACCESSIBLE"]
