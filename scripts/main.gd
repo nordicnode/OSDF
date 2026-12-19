@@ -26,6 +26,8 @@ var fixture_mode_active: bool = false
 var fixture_launch_status: Dictionary = {}
 
 var app_screen: String = "title"
+var _last_rendered_screen: String = ""
+var _last_rendered_geom: Vector4i = Vector4i.ZERO
 var intro_elapsed: float = 0.0
 var _intro_start_msec: int = 0
 var title_sel_idx: int = 0
@@ -472,6 +474,12 @@ func _process(delta: float) -> void:
 		return
 
 	if app_screen != "fortress":
+		# Never leave a stale frame (e.g. early intro specks) on screen:
+		# if the screen or terminal geometry changed since the last
+		# refresh (resize/maximise/fullscreen after the 640x300 launch
+		# size, or a screen transition), redraw the current screen.
+		if terminal != null and (app_screen != _last_rendered_screen or Vector4i(terminal.cols, terminal.rows, terminal.cell_w, terminal.cell_h) != _last_rendered_geom):
+			_refresh_screen()
 		return
 
 	# Fixed-timestep simulation loop, completely independent of frame rate.
@@ -643,6 +651,8 @@ func _refresh_screen() -> void:
 	if terminal == null or renderer == null:
 		return
 	_sync_screen_zoom()
+	_last_rendered_screen = app_screen
+	_last_rendered_geom = Vector4i(terminal.cols, terminal.rows, terminal.cell_w, terminal.cell_h)
 
 	if app_screen == "intro":
 		TitleRenderer.render_intro(terminal, intro_elapsed, INTRO_DURATION)

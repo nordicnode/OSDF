@@ -24,7 +24,7 @@ const DEFAULT_SIM_FPS_CAP := 100 # [FPS_CAP:100] 0=uncapped (Prompt 14)
 const DEFAULT_GFX_FPS_CAP := 50 # [G_FPS_CAP:50]
 const DEFAULT_IDLERS_MODE := "TOP"
 const DEFAULT_WINDOWED_FONT := "cp437_8x12.png"
-const DEFAULT_FULLSCREEN_FONT := "cp437_8x12.png"
+const DEFAULT_FULLSCREEN_FONT := "cp437_10x12.png"
 const DEFAULT_WEATHER_ENABLED := true
 const DEFAULT_TEMPERATURE_ENABLED := true # [TEMPERATURE:YES] genuine init
 const DEFAULT_PRINT_MODE := "2D" # [PRINT_MODE:2D] genuine init
@@ -232,6 +232,12 @@ static func resolve_font_path(font_name: String) -> String:
 		return "res://assets/fonts/%s" % DEFAULT_WINDOWED_FONT
 	if cleaned.begins_with("res://"):
 		return cleaned
+	# Genuine DF font names map to the local sheets (8x12 windowed,
+	# 10x12 fullscreen curses_800x600).
+	if cleaned == "curses_640x300.png":
+		cleaned = "cp437_8x12.png"
+	elif cleaned == "curses_800x600.png":
+		cleaned = "cp437_10x12.png"
 	var candidate: String = "res://assets/fonts/%s" % cleaned
 	if ResourceLoader.exists(candidate):
 		return candidate

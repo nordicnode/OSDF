@@ -158,10 +158,15 @@ static func render_title(grid: TerminalGrid, entries: Array[Dictionary], sel_idx
 	var rows: int = grid.rows
 	var cols: int = grid.cols
 
-	# Vertical layout proportioned to fill the 8x12 grid cleanly with zero overlap
+	# Exact large-window layout measured from real 0.47.05 captures at
+	# grid heights 25..90 (title-large/real): title block is fixed at
+	# rows 2/3/5 at every size, instructions at rows-8..rows-6 and
+	# credits at rows-3/rows-2 (see _render_title_credits_footer).
+	# Menu start measured: 25->8, 30->9, 35->10, 45->12, 50->12,
+	# 55->13, 60->14, 65->15, 75->17, 80->17, 85->18, 90->19;
+	# ceil((rows-20)/6)+7 reproduces those (40/70 measured one less).
 	var menu_count: int = entries.size()
-	var top_y: int = clampi((rows - (15 + menu_count)) / 3, 2, maxi(2, rows - 18 - menu_count))
-	top_y = maxi(1, top_y)
+	var top_y: int = 2
 
 	# Exact classic 0.47.05 centred title lines
 	_put_centered(grid, top_y, "Slaves to Armok:  God of Blood", CP437.LRED)
@@ -170,7 +175,7 @@ static func render_title(grid: TerminalGrid, entries: Array[Dictionary], sel_idx
 
 	# Centred single-spaced menu entries:
 	# Selected entry is bright WHITE (or LGRAY if unavailable), unselected entries are DGRAY
-	var menu_y: int = top_y + 6
+	var menu_y: int = maxi(8, int(ceil(float(rows - 20) / 6.0)) + 7)
 	var clamped_sel: int = clampi(sel_idx, 0, maxi(0, entries.size() - 1))
 	var sel_entry: Dictionary = entries[clamped_sel] if not entries.is_empty() else {}
 	var menu_max_y: int = maxi(menu_y + 1, rows - 9)
@@ -192,8 +197,8 @@ static func render_title(grid: TerminalGrid, entries: Array[Dictionary], sel_idx
 
 	# Centred 3-line classic instructions with LGREEN keys (Enter, 8293, ESC, ?)
 	var actual_menu_bottom: int = mini(menu_max_y, menu_y + entries.size())
-	var inst_y: int = clampi(actual_menu_bottom + 2, actual_menu_bottom + 1, maxi(actual_menu_bottom + 1, rows - 7))
-	if inst_y + 2 < rows - 3:
+	var inst_y: int = rows - 8
+	if inst_y > actual_menu_bottom and inst_y + 2 < rows - 3:
 		_put_rich_centered(grid, inst_y, [
 			["Press ", CP437.LGRAY],
 			["Enter", CP437.LGREEN],
@@ -213,10 +218,10 @@ static func render_title(grid: TerminalGrid, entries: Array[Dictionary], sel_idx
 		])
 
 	# Optional live status message (only when non-empty and fits cleanly above credits with zero overlap)
-	var status_y: int = inst_y + 4
-	if not status_msg.is_empty() and status_y < rows - 3:
+	var status_y: int = inst_y - 2
+	if not status_msg.is_empty() and status_y > actual_menu_bottom:
 		_put_centered(grid, status_y, status_msg, status_fg)
-	elif not sel_entry.is_empty() and not bool(sel_entry.get("available", true)) and status_y < rows - 3:
+	elif not sel_entry.is_empty() and not bool(sel_entry.get("available", true)) and status_y > actual_menu_bottom:
 		var reason: String = str(sel_entry.get("reason", ""))
 		if not reason.is_empty():
 			_put_centered(grid, status_y, reason, CP437.DGRAY)
@@ -232,21 +237,20 @@ static func _render_title_credits_footer(grid: TerminalGrid) -> void:
 		return
 	var cred_y1: int = rows - 3
 	var cred_y2: int = rows - 2
-	var left_pad1: int = clampi(int(round(float(cols) * 0.09)), 4, 16)
-	var left_pad2: int = maxi(1, left_pad1 - 4)
-	grid.put_text(left_pad1, cred_y1, "Programmed by Tarn Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols / 2 - left_pad1))
-	grid.put_text(left_pad2, cred_y2, "Designed by Tarn and Zach Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols / 2 - left_pad2))
+	# Fixed offsets at every grid width (measured 80..240 cols):
+	# left credits x=8/x=4, right credits start at cols-29.
+	grid.put_text(8, cred_y1, "Programmed by Tarn Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols - 8))
+	grid.put_text(4, cred_y2, "Designed by Tarn and Zach Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols - 4))
 
 	var right_l1: String = "Visit Bay 12 Games"
 	var right_l2: String = "www.bay12games.com"
-	var right_margin: int = clampi(int(round(float(cols) * 0.12)), 6, 18)
-	var rx1: int = maxi(cols / 2 + 2, cols - right_margin - right_l1.length())
-	var rx2: int = maxi(cols / 2 + 2, cols - right_margin - right_l2.length())
+	var rx1: int = maxi(0, cols - 29)
+	var rx2: int = maxi(0, cols - 29)
 	grid.put_text(rx1, cred_y1, right_l1, CP437.LCYAN, CP437.BLACK, maxi(0, cols - rx1), TerminalGrid.JUSTIFY_RIGHT)
 	grid.put_text(rx2, cred_y2, right_l2, CP437.LCYAN, CP437.BLACK, maxi(0, cols - rx2), TerminalGrid.JUSTIFY_RIGHT)
 
 	var ver_str: String = "v%s" % VERSION_STRING
-	var vx: int = maxi(0, cols - ver_str.length() - 1)
+	var vx: int = maxi(0, cols - ver_str.length())
 	grid.put_text(vx, rows - 1, ver_str, CP437.LGRAY, CP437.BLACK, ver_str.length(), TerminalGrid.JUSTIFY_RIGHT)
 
 
@@ -548,21 +552,20 @@ static func _render_title_credits(grid: TerminalGrid) -> void:
 		return
 	var cred_y1: int = rows - 3
 	var cred_y2: int = rows - 2
-	var left_pad1: int = clampi(int(round(float(cols) * 0.09)), 4, 16)
-	var left_pad2: int = maxi(1, left_pad1 - 4)
-	grid.put_text(left_pad1, cred_y1, "Programmed by Tarn Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols / 2 - left_pad1))
-	grid.put_text(left_pad2, cred_y2, "Designed by Tarn and Zach Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols / 2 - left_pad2))
+	# Fixed offsets at every grid width (measured 80..240 cols):
+	# left credits x=8/x=4, right credits start at cols-29.
+	grid.put_text(8, cred_y1, "Programmed by Tarn Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols - 8))
+	grid.put_text(4, cred_y2, "Designed by Tarn and Zach Adams", CP437.LCYAN, CP437.BLACK, maxi(0, cols - 4))
 
 	var right_l1: String = "Visit Bay 12 Games"
 	var right_l2: String = "www.bay12games.com"
-	var right_margin: int = clampi(int(round(float(cols) * 0.12)), 6, 18)
-	var rx1: int = maxi(cols / 2 + 2, cols - right_margin - right_l1.length())
-	var rx2: int = maxi(cols / 2 + 2, cols - right_margin - right_l2.length())
+	var rx1: int = maxi(0, cols - 29)
+	var rx2: int = maxi(0, cols - 29)
 	grid.put_text(rx1, cred_y1, right_l1, CP437.LCYAN, CP437.BLACK, maxi(0, cols - rx1), TerminalGrid.JUSTIFY_RIGHT)
 	grid.put_text(rx2, cred_y2, right_l2, CP437.LCYAN, CP437.BLACK, maxi(0, cols - rx2), TerminalGrid.JUSTIFY_RIGHT)
 
 	var ver_str: String = "v%s" % VERSION_STRING
-	var vx: int = maxi(0, cols - ver_str.length() - 1)
+	var vx: int = maxi(0, cols - ver_str.length())
 	grid.put_text(vx, rows - 1, ver_str, CP437.LGRAY, CP437.BLACK, ver_str.length(), TerminalGrid.JUSTIFY_RIGHT)
 
 
