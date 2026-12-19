@@ -12,6 +12,7 @@ const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
 const BlockedFeedbackOwner = preload("res://scripts/blocked_job_feedback.gd")
 const ArbitrationOwner = preload("res://scripts/blocked_job_arbitration.gd")
 const InputRightsOwner = preload("res://scripts/job_input_rights.gd")
+const ClaimStealingOwner = preload("res://scripts/claim_stealing.gd")
 const VRF1 := "VRF-18-verify-1"
 const VRF2 := "VRF-18-verify-2"
 const VRF3 := "VRF-18-verify-3"
@@ -70,6 +71,8 @@ static func rows(sim) -> Array[Dictionary]:
 		out.append({"job": j, "unit": unit, "is_job": true,
 			"input_class": input_class,
 			"input_eligible": InputRightsOwner.is_eligible_input(claimed_item, j) if not claimed_item.is_empty() else true,
+			"claim_class": ClaimStealingOwner.classify(claimed_item) if not claimed_item.is_empty() else "",
+			"claim_system_verdict": ClaimStealingOwner.verdict(ClaimStealingOwner.classify(claimed_item), "system_preemption") if not claimed_item.is_empty() else "",
 			"blocked_state": str(bf["state"]), "blocked_class": str(bf["class"]), "blocked_marker": str(bf["marker"]), "blocked_reason": str(bf["reason"]),
 			"arbitration_verdict": str(arb["verdict"]), "arbitration_scope": str(arb["scope"]), "steal_lawful": bool(arb["steal_lawful"]), "retest_tick": int(arb["retest_tick"]),
 			"name": JobCancellationCatalogue.get_job_display_name(j),
