@@ -1508,7 +1508,7 @@ func generate(rng: SeededRng) -> Dictionary:
 				region_id[i_sky1] = 8
 				if is_tundra_embark:
 					add_contaminant(x, y, z_sky_min, "snow", 2, CP437.WHITE)
-			elif x == hill_edge - 1 and y % 6 == 0:
+			elif x == hill_edge - 1:
 				shape[i_surf] = SHAPE_RAMP
 				material[i_surf] = M_SANDSTONE if is_desert_embark else M_GRANITE
 				biome_id[i_surf] = BIOME_HIGHLAND_RIDGE
@@ -1610,6 +1610,30 @@ func generate(rng: SeededRng) -> Dictionary:
 					elif sh_pct > 0 and not shrub_list.is_empty() and veg < t_pct + sap_pct + sh_pct:
 						var sh_pick: int = _hash2d(x, y, noise_salt + 433) % shrub_list.size()
 						flora[i_surf] = int(shrub_list[sh_pick])
+
+	# Every sloped tile displays its slope (real DF: continuous ▲ band along
+	# the whole hillside contour, ▼ seen from the level above). The per-row
+	# hill_edge ramp above covers the straight run; this pass catches contour
+	# jogs where the edge shifts between rows: any dry surface floor tile
+	# 8-adjacent to a hillside wall (floor on top) is a ramp, preserving its
+	# ground material/flora. No sparse sampling.
+	for y in range(height):
+		for x in range(width):
+			var i_slope: int = surf_off + y * width + x
+			if shape[i_slope] != SHAPE_FLOOR or fluid_type[i_slope] != F_NONE:
+				continue
+			var sloped: bool = false
+			for oy in range(-1, 2):
+				for ox in range(-1, 2):
+					if ox == 0 and oy == 0:
+						continue
+					var nx: int = x + ox
+					var ny: int = y + oy
+					if nx >= 0 and nx < width and ny >= 0 and ny < height:
+						if shape[surf_off + ny * width + nx] == SHAPE_WALL and shape[sky1_off + ny * width + nx] == SHAPE_FLOOR:
+							sloped = true
+			if sloped:
+				shape[i_slope] = SHAPE_RAMP
 
 	# Reveal the visible cliff face of the surface hillside (wall tiles exposed to sky or
 	# 8-connected adjacent to any open/floor/ramp surface tile). Interior hillside rock
