@@ -484,6 +484,11 @@ func is_revealed_idx(i: int) -> bool:
 
 
 func set_revealed(x: int, y: int, z: int, val: bool) -> void:
+	# Prompt 2.3: binary and permanent. The public setter
+	# can reveal, never un-reveal; fixture staging writes
+	# tile_flags directly inside its fixture volume.
+	if not val:
+		return
 	if not in_bounds(x, y, z):
 		return
 	var i: int = idx(x, y, z)

@@ -7890,6 +7890,11 @@ func trigger_cave_in_at(x: int, y: int, z: int, actor: Dictionary = {}) -> Dicti
 	var impact_z: int = z
 	while impact_z > 0 and world.shape[world.idx(x, y, impact_z)] == SimWorld.SHAPE_OPEN_SPACE:
 		impact_z -= 1
+	# Prompt 2.3 w-collapse: collapse opens the column, so
+	# collapsed and impact tiles reveal with adjacency/flood.
+	_reveal_from_action(x, y, z, true, true, actor)
+	if impact_z != z:
+		_reveal_from_action(x, y, impact_z, false, false, actor)
 	var rubble: Dictionary = spawn_item("stone", "Collapsed %s Rubble" % GlyphTable.get_material_name(mat), mat, x, y, impact_z)
 	world.add_contaminant(x, y, impact_z, "dust", 3, CP437.LIGHT_GREY)
 	var ents: Array = [_make_entity_ref(int(rubble["id"]), str(rubble["name"]), "item")]
