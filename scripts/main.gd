@@ -14,6 +14,7 @@ const ArenaLayoutOwner = preload("res://scripts/arena_layout.gd")
 const PauseStepIndicatorsOwner = preload("res://scripts/pause_step_indicators.gd")
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
+const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd") # Prompt 20.1
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
@@ -279,14 +280,20 @@ func _get_continue_saves() -> Array[Dictionary]:
 			var fort_name: String = str(rec.get("fortress_name", ""))
 			if fort_name.is_empty():
 				fort_name = str(rec.get("world_name", folder))
-			var group_name: String = str(rec.get("group_name", ""))
-			var yr: int = int(rec.get("year", 251))
+			var world_name: String = str(rec.get("world_name", ""))
+			# Genuine right side is "<world>, <current year>":
+			# start year plus elapsed fortress years, never a
+			# bare default. Adventurer state carries its year.
+			var yr: int = int(rec.get("start_year", 251))
+			var fsim: Variant = rec.get("fortress_sim", {})
+			if fsim is Dictionary and not (fsim as Dictionary).is_empty():
+				yr = int((fsim as Dictionary).get("start_year", yr)) 					+ int((fsim as Dictionary).get("tick", 0)) / 403200
 			out.append({
 				"folder": folder,
 				"active_mode": amode,
 				"mode_label": "Adventurer" if amode == "adventurer" else "Dwarf Fortress",
 				"fortress_name": fort_name,
-				"group_name": group_name,
+				"world_name": world_name,
 				"year": yr,
 			})
 	return out
@@ -4268,6 +4275,8 @@ func _save_active_fortress_world() -> Dictionary:
 	rec["start_year"] = sim.start_year
 	rec["legends_entries"] = sim.legends_entries.duplicate(true)
 	rec["active_mode"] = "fortress"
+	# Prompt 20.1: PAUSE_ON_LOAD:NO remains in this saved state.
+	rec["saved_paused"] = bool(ui_state.get("paused", false))
 	sim.announcement_queue_state = AnnouncementPresentation.capture_queue_state(ui_state, sim)
 	rec["fortress_sim"] = sim.serialize(true)
 	rec["fortress_queue_discharged"] = false
@@ -5781,13 +5790,20 @@ func _launch_fortress_for_world(folder: String) -> void:
 		# emit no embark arrival announcement and seed no a-log entries until verified.
 		# Immediately persist active fortress lock onto this world folder
 		rec["active_mode"] = "fortress"
+		rec["saved_paused"] = false
 		rec["fortress_sim"] = sim.serialize(true)
 		rec["fortress_queue_discharged"] = false
-		var lres: Dictionary = await world_store.save_world_checked_async(folder, rec)
-		if not is_inside_tree():
-			return
-		if not bool(lres.get("ok", false)):
-			sim.add_announcement(str(lres.get("error", "Warning: initial fortress save failed.")), CP437.LRED)
+		# Prompt 20.1: INITIAL_SAVE:NO (genuine default) writes
+		# no initial save; the fortress exists in memory until
+		# a manual save or autosave, exactly as classic.
+		if AutosaveOwner.initial_save_due(_save_config):
+			var lres: Dictionary = await world_store.save_world_checked_async(folder, rec)
+			if not is_inside_tree():
+				return
+			if not bool(lres.get("ok", false)):
+				sim.add_announcement(str(lres.get("error", "Warning: initial fortress save failed.")), CP437.LRED)
+		else:
+			world_store.remember_record(folder, rec)
 
 	_last_ann_count = sim.total_announcements_added
 	ReportsSystem.clear_ui_report_flags(ui_state)
@@ -5800,8 +5816,10 @@ func _launch_fortress_for_world(folder: String) -> void:
 		ui_state["unread_announcements"] = false
 		ui_state["paused"] = false
 	else:
-		# Prompt 20: genuine [PAUSE_ON_LOAD:YES] default.
-		ui_state["paused"] = bool(_save_config.get("pause_on_load", true))
+		# Prompt 20.1: PAUSE_ON_LOAD:YES pauses; NO remains in
+		# the saved pause state, never force-unpausing.
+		ui_state["paused"] = AutosaveOwner.resolve_pause_on_load(
+			_save_config, rec.get("saved_paused", null))
 	menu.reset_to_main()
 	_sync_ui_from_menu()
 	sim.camera.menu_arrangement = FortressLayoutTable.STARTING_ARRANGEMENT_LOAD if loaded_from_save else FortressLayoutTable.STARTING_ARRANGEMENT_EMBARK

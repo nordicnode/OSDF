@@ -112,5 +112,49 @@ func _init() -> void:
 	if sim2.tick != before + 1:
 		fails += 1
 		print("FAIL post-load advance")
+
+	# Load Game exactness (Mikey 2026-12-18: gate must assert
+	# exact strings/positions/colours, never PASS over a
+	# visible diff). Genuine ref 10 at 80x25: title row 0
+	# cols 22-55, entry row 2 x=1, world/year ending col 69,
+	# Folder row 3 x=2, no footer.
+	var grid = load("res://scripts/terminal_grid.gd").new()
+	grid._rebuild_grid_size()
+	# Pin the genuine 80x25 grid after rebuild (rebuild sizes
+	# from the window); bitmap cells, no TTF runs.
+	grid.cols = 80
+	grid.rows = 25
+	grid.ttf_active = false
+	var TR = load("res://scripts/title_renderer.gd")
+	var load_saves: Array[Dictionary] = [{
+		"folder": "region1", "fortress_name": "Zokunthob",
+		"mode_label": "Dwarf Fortress",
+		"world_name": "Slozgo Angstur", "year": 1053}]
+	TR.render_continue_list(grid, load_saves, 0)
+	var row_text := func(y: int) -> String:
+		var t := ""
+		for x in 80:
+			var g: int = int(grid.get_cell_debug(x, y).get("glyph", 32))
+			t += char(g) if g >= 32 and g < 127 else " "
+		return t
+	if row_text.call(0) != " ".repeat(23) + "Dwarf Fortress Options: Load Game" + " ".repeat(24):
+		fails += 1
+		print("FAIL load title row [", row_text.call(0), "]")
+	if row_text.call(2) != "  Zokunthob, Dwarf Fortress" + " ".repeat(23) + "Slozgo Angstur, 1053" + " ".repeat(10):
+		fails += 1
+		print("FAIL load entry row [", row_text.call(2), "]")
+	if row_text.call(3) != "   Folder: region1" + " ".repeat(62):
+		fails += 1
+		print("FAIL load folder row [", row_text.call(3), "]")
+	for y in [1, 4, 5, 23, 24]:
+		if row_text.call(y).strip_edges() != "":
+			fails += 1
+			print("FAIL load blank row ", y, " [", row_text.call(y), "]")
+	var CP = load("res://scripts/cp437.gd")
+	for cell in [[23, 0], [2, 2], [50, 2], [69, 2], [3, 3]]:
+		var cell_d: Dictionary = grid.get_cell_debug(cell[0], cell[1])
+		if int(cell_d.get("fg", -1)) != CP.WHITE or int(cell_d.get("bg", -1)) != CP.BLACK:
+			fails += 1
+			print("FAIL load colour at ", cell, " ", cell_d)
 	print("verify_prompt_20_gate ", "PASS PARTIAL" if fails == 0 else "FAIL", " fails=", fails)
 	quit(1 if fails > 0 else 0)

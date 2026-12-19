@@ -20,6 +20,8 @@ const SCHEMA_VERSION := 1
 const SaveHeaderCompat = preload("res://scripts/save_header_compat.gd")
 # Prompt 20 owner, cited: config/sections/backup contract.
 const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
+# Prompt 20.1 owner, cited: compression/autosave/failure contract.
+const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -34,6 +36,8 @@ signal hydrated
 var _mem_worlds: Dictionary = {}
 var _hydrated: bool = false
 var debug_force_write_error: String = ""
+## Prompt 20.1 disk-full simulation quota; 0 means unlimited.
+var debug_max_write_bytes: int = 0
 ## Test/fixture isolation root; empty means the player save root.
 var save_root_override: String = ""
 var save_config: Dictionary = {}
@@ -44,6 +48,9 @@ func _root() -> String:
 func _config() -> Dictionary:
 	if save_config.is_empty():
 		save_config = SaveLoadOwner.load_config()
+	if not save_config.has("compressed_saves"):
+		save_config["compressed_saves"] = bool(
+			AutosaveOwner.load_compression_config().get("compressed_saves", true))
 	return save_config
 
 
@@ -80,9 +87,16 @@ func _ensure_save_root() -> void:
 
 
 func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
-	var json_str: String = JSON.stringify(copy_rec)
-	if json_str.is_empty():
+	# Prompt 20.1: COMPRESSED_SAVES form chosen at write time;
+	# load detects the form in front of it either way.
+	var encoded: PackedByteArray = AutosaveOwner.encode_record(
+		copy_rec, bool(_config().get("compressed_saves", true)))
+	if encoded.is_empty():
 		return {"ok": false, "path": "", "error": "Save failed: could not serialize world data."}
+	if debug_max_write_bytes > 0 and encoded.size() > debug_max_write_bytes:
+		var fm: Dictionary = AutosaveOwner.failure_message("disk_full", folder)
+		return {"ok": false, "path": "%s/%s/%s" % [_root(), folder, WORLD_FILE],
+			"error": str(fm.get("error", "Save failed: disk full."))}
 
 	_ensure_save_root()
 	var folder_path: String = "%s/%s" % [_root(), folder]
@@ -96,7 +110,7 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
 		return {"ok": false, "path": file_path, "error": "Save failed: could not open temporary file %s for writing." % tmp_path}
-	f.store_string(json_str)
+	f.store_buffer(encoded)
 	f.flush()
 	var write_err: int = f.get_error()
 	f.close()
@@ -239,10 +253,11 @@ func _read_record_file(file_path: String, folder: String) -> Dictionary:
 	var f := FileAccess.open(file_path, FileAccess.READ)
 	if f == null:
 		return {}
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	var bytes: PackedByteArray = f.get_buffer(f.get_length())
 	f.close()
-	if parsed is Dictionary:
-		var rec: Dictionary = parsed as Dictionary
+	var decoded: Dictionary = AutosaveOwner.decode_bytes(bytes)
+	if bool(decoded.get("ok", false)):
+		var rec: Dictionary = decoded.get("record", {}) as Dictionary
 		if not bool(SaveLoadOwner.validate_sections(rec).get("ok", false)):
 			return {}
 		rec["folder"] = folder
@@ -253,10 +268,29 @@ func _read_record_file(file_path: String, folder: String) -> Dictionary:
 ## Load bypassing the memory cache; a torn/corrupt newest save
 ## recovers the newest valid AUTOBACKUP copy instead of
 ## respawning a fresh fortress. Recovery is named on the record.
+func remember_record(folder: String, record: Dictionary) -> void:
+	_mem_worlds[folder] = record.duplicate(true)
+
+
+## Prompt 20.1: corrupt/version failure names the folder and
+## never falls back to a new world or another fortress.
+func load_world_checked(folder: String) -> Dictionary:
+	var rec := load_world_fresh(folder)
+	if rec.is_empty():
+		var fm: Dictionary = AutosaveOwner.failure_message("corrupt", folder)
+		return {"ok": false, "record": {}, "folder": folder,
+			"error": str(fm.get("error", "Failed to load saved world folder %s." % folder))}
+	return {"ok": true, "record": rec, "folder": folder, "error": ""}
+
+
 func load_world_fresh(folder: String) -> Dictionary:
 	if folder.is_empty():
 		return {}
 	var base := "%s/%s" % [_root(), folder]
+	# Prompt 20.1: a crash-leftover temp file is cleaned up,
+	# never mistaken for a real save.
+	if FileAccess.file_exists(base + "/" + WORLD_FILE + ".tmp"):
+		DirAccess.remove_absolute(base + "/" + WORLD_FILE + ".tmp")
 	var rec := _read_record_file(base + "/" + WORLD_FILE, folder)
 	if not rec.is_empty():
 		_mem_worlds[folder] = rec.duplicate(true)

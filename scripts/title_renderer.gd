@@ -287,55 +287,48 @@ static func render_arena_source(grid: TerminalGrid, sources: Array[String], sel_
 
 
 static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], sel_idx: int) -> void:
-	# Exact Classic DF 0.47.05 Continue Playing / Load Game list (Reference 10-continue-playing-list.png)
+	# Genuine 0.47.05 Load Game, cell-measured from reference
+	# 10-continue-playing-list.png at 80x25: title row 0 cols
+	# 23-55 white; entry row 2 left x=2 "<fortress>, Dwarf
+	# Fortress", right "<world>, <year>" ending col 69;
+	# "Folder: regionN" row 3 x=3; entries every 3 rows; NO
+	# footer anywhere on the genuine screen. Selected entry
+	# white; unselected colour unverified (single-entry ref).
 	grid.clear(CP437.BLACK)
 	var rows: int = grid.rows
 	var cols: int = grid.cols
-
-	_put_centered(grid, 0, "Dwarf Fortress Options: Load Game", CP437.WHITE, CP437.BLACK)
-
-	var footer_y: int = maxi(4, rows - 2)
+	var title := "Dwarf Fortress Options: Load Game"
+	grid.put_text(maxi(0, (cols - title.length()) / 2), 0,
+		title, CP437.WHITE, CP437.BLACK, cols)
 	if saves.is_empty():
-		grid.put_text(2, 2, "No active games found.", CP437.DGRAY, CP437.BLACK, maxi(1, cols - 4))
-	else:
-		var clamped_sel: int = clampi(sel_idx, 0, saves.size() - 1)
-		var list_bottom: int = maxi(4, footer_y - 1)
-		var vis_entries: int = maxi(1, (list_bottom - 2) / 3)
-		var off: int = 0
-		if clamped_sel >= vis_entries:
-			off = clamped_sel - vis_entries + 1
-		var end_i: int = mini(saves.size(), off + vis_entries)
-
-		var y: int = 2
-		var right_col: int = clampi(int(round(float(cols) * 0.62)), 36, maxi(36, cols - 24))
-		for i in range(off, end_i):
-			if y + 1 >= list_bottom:
-				break
-			var entry: Dictionary = saves[i]
-			var is_sel: bool = (i == clamped_sel)
-			var fg: int = CP437.WHITE if is_sel else CP437.DGRAY
-			var fort_name: String = str(entry.get("fortress_name", "Dwarf Fortress"))
-			var mode_label: String = str(entry.get("mode_label", "Dwarf Fortress"))
-			var group_name: String = str(entry.get("group_name", ""))
-			var year_val: int = int(entry.get("year", 251))
-			var folder_name: String = str(entry.get("folder", "region1"))
-
-			var left_str: String = "%s, %s" % [fort_name, mode_label]
-			var right_str: String = "%s, %d" % [group_name, year_val] if not group_name.is_empty() else str(year_val)
-			grid.put_text(2, y, left_str, fg, CP437.BLACK, maxi(1, right_col - 3))
-			grid.put_text(right_col, y, right_str, fg, CP437.BLACK, maxi(1, cols - right_col - 1))
-			grid.put_text(3, y + 1, "Folder: %s" % folder_name, fg, CP437.BLACK, maxi(1, cols - 4))
-			y += 3
-
-	if rows >= 5:
-		_put_rich_centered(grid, footer_y, [
-			["8293", CP437.LGREEN],
-			[": Scroll   ", CP437.LGRAY],
-			["Enter", CP437.LGREEN],
-			[": Load Game   ", CP437.LGRAY],
-			["ESC", CP437.LGREEN],
-			[": Cancel", CP437.LGRAY],
-		])
+		grid.put_text(2, 2, "No active games found.", CP437.DGRAY,
+			CP437.BLACK, maxi(1, cols - 2))
+		return
+	var clamped_sel: int = clampi(sel_idx, 0, saves.size() - 1)
+	var vis_entries: int = maxi(1, (rows - 2) / 3)
+	var off: int = 0
+	if clamped_sel >= vis_entries:
+		off = clamped_sel - vis_entries + 1
+	var end_i: int = mini(saves.size(), off + vis_entries)
+	var y: int = 2
+	for i in range(off, end_i):
+		if y + 1 >= rows:
+			break
+		var entry: Dictionary = saves[i]
+		var fg: int = CP437.WHITE if i == clamped_sel else CP437.DGRAY
+		var left_str := "%s, %s" % [str(entry.get("fortress_name", "")),
+			str(entry.get("mode_label", "Dwarf Fortress"))]
+		var world_name := str(entry.get("world_name", ""))
+		var right_str := "%s, %d" % [world_name, int(entry.get("year", 0))] 			if not world_name.is_empty() else str(int(entry.get("year", 0)))
+		# Right string ends at cols-11 (col 69 at 80 wide).
+		var right_x: int = maxi(0, cols - 10 - right_str.length())
+		grid.put_text(2, y, left_str, fg, CP437.BLACK,
+			maxi(1, right_x - 2))
+		grid.put_text(right_x, y, right_str, fg, CP437.BLACK,
+			maxi(1, cols - right_x))
+		grid.put_text(3, y + 1, "Folder: %s" % str(entry.get("folder", "")),
+			fg, CP437.BLACK, maxi(1, cols - 3))
+		y += 3
 
 
 static func render_worldgen_progress(grid: TerminalGrid, wg: Dictionary) -> void:
