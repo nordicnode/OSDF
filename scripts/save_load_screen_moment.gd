@@ -71,7 +71,13 @@ const VRF_ROWS: Array = [
 ]
 
 static func status() -> Dictionary:
-	return {"status": "PARTIAL", "owner": "20.5", "verify": VRF_ROWS}
+	# Class membership/corruption legs cite Prompt 20.8
+	# SAVE IDs and report PARTIAL naming its open rows.
+	return {"status": "PARTIAL", "owner": "20.5",
+		"verify": VRF_ROWS,
+		"cited_open": ["VRF-20.8-save-classes",
+			"VRF-20.8-class-patterns",
+			"VRF-20.8-corruption-behaviour"]}
 
 static func moment_text(kind: String) -> String:
 	return str(TEXTS.get(kind, ""))

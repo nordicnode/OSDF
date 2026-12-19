@@ -42,18 +42,18 @@ func _init() -> void:
 	var Store = load("res://scripts/world_save_store.gd")
 	if str(A.status()["status"]) != "PARTIAL" \
 			or A.verify_table().size() != 8 \
-			or A.inventory_table().size() != 8 \
+			or A.inventory_table().size() != 7 \
 			or A.census().size() != 30:
 		fails += 1
 		print("FAIL tables/census ", A.census().size())
 	# Classification exact, invented names foreign.
-	var cases := {"world.sav": "world", "world.dat": "world",
-		"unit-0.dat": "unit", "unit-1408.dat": "unit",
-		"site-431.dat": "site", "feature-5-5.dat": "feature",
-		"art_image-4.dat": "art_image",
-		"region_snapshot-1050.dat": "region_snapshot",
-		"raw": "raw_snapshot", "world.json": "foreign",
-		"unit-x.dat": "foreign", "savegame.sav": "foreign"}
+	var cases := {"world.sav": "SAVE-1", "world.dat": "SAVE-1",
+		"unit-0.dat": "SAVE-3", "unit-1408.dat": "SAVE-3",
+		"site-431.dat": "SAVE-2", "feature-5-5.dat": "SAVE-4",
+		"art_image-4.dat": "SAVE-5",
+		"region_snapshot-1050.dat": "SAVE-6",
+		"raw": "SAVE-7", "world.json": "unknown",
+		"unit-x.dat": "unknown", "savegame.sav": "unknown"}
 	for k in cases:
 		if A.classify(k) != cases[k]:
 			fails += 1

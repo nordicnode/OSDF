@@ -21,8 +21,12 @@ const FORMAT_VERSION := 1
 const MIN_LOAD_VERSION := 1
 const WRITING_GAME_VERSION := "0.47.05-recreation"
 const HEADER_FILE := "header.json"
-const FILE_CLASSES: Array[String] = ["world", "site", "fortress",
-	"history", "settings", "raw_snapshot"]
+# Prompt 20.8 owner, cited: one class list for writer and
+# taxonomy. Columns are SAVE-1..SAVE-7 (7); fortress,
+# history and settings are struck, 0 admitted.
+const ClassesOwner = preload("res://scripts/save_folder_classes.gd")
+const FILE_CLASSES: Array[String] = ["SAVE-1", "SAVE-2",
+	"SAVE-3", "SAVE-4", "SAVE-5", "SAVE-6", "SAVE-7"]
 const FAULTS: Array[String] = ["truncated", "missing", "extra",
 	"foreign", "bit_flipped"]
 const VRF_ROWS: Array[Dictionary] = [
@@ -70,7 +74,9 @@ static func compatibility_matrix() -> Array:
 			"classic": "waive-interim"},
 	]
 
-# --- corruption taxonomy: 5 faults x 6 classes = 30 cells ---
+# --- corruption taxonomy: 5 faults x 7 SAVE classes = 35
+# cells; each cell cites Prompt 20.8 requirement 3's rule
+# (2 refuse-load + 5 skip-with-report = 7, interim). ---
 # Bit-flip detection mechanism per class: SHA-256 manifest in the
 # header; a class file whose hash or size differs is bit_flipped
 # (or truncated when shorter). Extra/foreign follow Prompt 20.5's
@@ -80,7 +86,8 @@ static func corruption_taxonomy() -> Array:
 	var rows := []
 	for fault in FAULTS:
 		for cls in FILE_CLASSES:
-			var ruling := "fail_naming_folder_and_class"
+			var ruling := str(ClassesOwner.class_row(cls)["rule"]) \
+				+ "_naming_folder_and_class"
 			if fault in ["extra", "foreign"]:
 				ruling = "ignore_by_20.5_boundary"
 			rows.append({"fault": fault, "class": cls,
@@ -134,7 +141,7 @@ static func build_header(world_id: String, active_mode: String,
 		var bytes := str(raw_files[fname]).to_utf8_buffer()
 		raw_manifest[str(fname)] = {"sha256": _sha256(bytes),
 			"size": bytes.size()}
-	manifest["raw_snapshot"] = raw_manifest
+	manifest["SAVE-7"] = raw_manifest
 	return {
 		"save_format_version": FORMAT_VERSION,
 		"minimum_load_version": MIN_LOAD_VERSION,
@@ -195,7 +202,7 @@ static func validate_folder(dir: String,
 		var files: Dictionary = manifest[cls]
 		for fname in files:
 			var path := dir + "/" + str(fname)
-			if cls == "raw_snapshot":
+			if cls == "SAVE-7":
 				path = dir + "/raw/objects/" + str(fname)
 			if not FileAccess.file_exists(path):
 				return _fail(folder, "missing", cls)
@@ -204,17 +211,17 @@ static func validate_folder(dir: String,
 			if bytes.size() < int(want["size"]):
 				return _fail(folder, "truncated", cls)
 			if _sha256(bytes) != str(want["sha256"]):
-				if cls == "raw_snapshot":
+				if cls == "SAVE-7":
 					return _fail(folder, "raw_snapshot_mismatch", cls)
 				return _fail(folder, "bit_flipped", cls)
 	# Snapshot identity recomputed from the files actually present.
 	var raw_now := {}
-	var raw_files: Dictionary = manifest["raw_snapshot"]
+	var raw_files: Dictionary = manifest["SAVE-7"]
 	for fname in raw_files:
 		raw_now[str(fname)] = FileAccess.get_file_as_string(
 			dir + "/raw/objects/" + str(fname))
 	if raw_snapshot_id(raw_now) != str(header["raw_snapshot_identity"]):
-		return _fail(folder, "raw_snapshot_mismatch", "raw_snapshot")
+		return _fail(folder, "raw_snapshot_mismatch", "SAVE-7")
 	return {"ok": true, "folder": folder, "verdict": verdict,
 		"header": header}
 

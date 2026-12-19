@@ -15,6 +15,8 @@ extends RefCounted
 ## Foreign-file tolerance boundary is owned by Prompt 20.5
 ## (cited by class name only, a-C26).
 
+# Prompt 20.8 owner, cited: the one save-folder class list.
+const ClassesOwner = preload("res://scripts/save_folder_classes.gd")
 const STAGING_NAME := "current"
 const WORLD_FILE_FORTRESS := "world.sav"
 const WORLD_FILE_OTHER := "world.dat"
@@ -49,36 +51,24 @@ static func verify_table() -> Array:
 			"state": "PINNED genuine listing"},
 	]
 
+## Writer inventory: SAVE IDs and patterns cited from
+## Prompt 20.8 (7 classes, 6 + 1 = 7); no rival list here.
 static func inventory_table() -> Array:
-	return [
-		{"file": "world.sav", "class": "world", "modes": "fortress"},
-		{"file": "world.dat", "class": "world", "modes": "other VERIFY"},
-		{"file": "site-#.dat", "class": "site", "modes": "VERIFY"},
-		{"file": "unit-#.dat", "class": "unit", "modes": "fortress"},
-		{"file": "feature-#-#.dat", "class": "feature", "modes": "fortress"},
-		{"file": "art_image-#.dat", "class": "art_image", "modes": "fortress"},
-		{"file": "region_snapshot-#.dat", "class": "region_snapshot", "modes": "fortress"},
-		{"file": "raw/", "class": "raw_snapshot", "modes": "all"},
-	]
+	var modes := {"SAVE-1": "fortress/other VERIFY",
+		"SAVE-2": "VERIFY", "SAVE-3": "fortress",
+		"SAVE-4": "fortress", "SAVE-5": "fortress",
+		"SAVE-6": "fortress", "SAVE-7": "all"}
+	var out := []
+	for c in ClassesOwner.CLASSES:
+		out.append({"save_id": str(c["id"]),
+			"file": str(c["pattern"]),
+			"modes": str(modes[str(c["id"])])})
+	return out
 
 static func classify(file_name: String) -> String:
-	if file_name == WORLD_FILE_FORTRESS or file_name == WORLD_FILE_OTHER:
-		return "world"
-	if file_name == RAW_SNAPSHOT_DIR:
-		return "raw_snapshot"
-	for prefix in ["site-", "unit-", "feature-", "art_image-",
-			"region_snapshot-"]:
-		if file_name.begins_with(prefix) and file_name.ends_with(".dat"):
-			var mid := file_name.substr(prefix.length(),
-				file_name.length() - prefix.length() - 4)
-			var parts := mid.split("-")
-			var numeric := parts.size() >= 1
-			for p in parts:
-				if not p.is_valid_int():
-					numeric = false
-			if numeric:
-				return prefix.trim_suffix("-")
-	return "foreign"
+	# Grammar owned by Prompt 20.8; returns SAVE ID or
+	# "unknown" (reported by name, ignored, adopted 0).
+	return ClassesOwner.classify(file_name)
 
 ## Staging is never listed or loadable, however complete.
 static func is_listable_folder(folder: String) -> bool:
@@ -122,7 +112,7 @@ static func validate_anatomy(names: Array, mode: String) -> Dictionary:
 	for n in names:
 		var cls := classify(str(n))
 		counts[cls] = int(counts.get(cls, 0)) + 1
-		if cls == "foreign":
+		if cls == "unknown":
 			foreign.append(str(n))
 	var want := WORLD_FILE_FORTRESS if mode == "fortress" \
 		else WORLD_FILE_OTHER
@@ -141,6 +131,7 @@ static func census() -> Array:
 		rows.append("verify:" + str(r["row"]))
 	for r in inventory_table():
 		rows.append("inventory:" + str(r["file"]))
+	rows.append("classes-cited-20.8:SAVE-1..SAVE-7")
 	for s in ["staging-never-listed", "staging-deletable-closed",
 			"staging-never-promoted", "os-rename-safe",
 			"no-in-game-rename", "no-loaded-folder-indicator",

@@ -242,7 +242,7 @@ func _clear_stale_files(folder_path: String, copy_rec: Dictionary,
 			continue
 		if keep.has(name):
 			continue
-		if is_staging or AnatomyOwner.classify(name) != "foreign":
+		if is_staging or AnatomyOwner.classify(name) != "unknown":
 			DirAccess.remove_absolute(folder_path + "/" + name)
 
 

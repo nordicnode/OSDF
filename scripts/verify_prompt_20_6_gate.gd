@@ -10,17 +10,20 @@ func _init() -> void:
 	var fails := 0
 	var O = load("res://scripts/save_header_compat.gd")
 	var Iso = load("res://scripts/save_fixture_isolation.gd")
-	# Printed tables: matrix 6, taxonomy 30, source rows by name.
+	# Printed tables: matrix 6, taxonomy 35 (5 faults x 7 SAVE
+	# classes cited from Prompt 20.8), source rows by name.
 	if O.compatibility_matrix().size() != 6:
 		fails += 1
 		print("FAIL matrix size")
-	if O.corruption_taxonomy().size() != 30:
+	if O.corruption_taxonomy().size() != 35:
 		fails += 1
 		print("FAIL taxonomy size ", O.corruption_taxonomy().size())
 	for row in O.corruption_taxonomy():
 		var want := "ignore_by_20.5_boundary" \
 			if str(row["fault"]) in ["extra", "foreign"] \
-			else "fail_naming_folder_and_class"
+			else ("refuse_load_naming_folder_and_class" \
+				if str(row["class"]) in ["SAVE-1", "SAVE-2"] \
+				else "skip_with_report_naming_folder_and_class")
 		if str(row["ruling"]) != want:
 			fails += 1
 			print("FAIL taxonomy cell ", row)
@@ -31,11 +34,12 @@ func _init() -> void:
 	var root: String = Iso.FIXTURE_SAVE_ROOT + "/gate_20_6"
 	Iso.teardown(root)
 	var class_files := {
-		"world": {"world.json": "{\"seed\":1337,\"tick\":500}"},
-		"site": {"site.json": "{\"sites\":[1,2]}"},
-		"fortress": {"fortress.json": "{\"pop\":7}"},
-		"history": {"history.json": "{\"events\":[]}"},
-		"settings": {"settings.json": "{\"autosave\":\"seasonal\"}"},
+		"SAVE-1": {"world.sav": "{\"seed\":1337,\"tick\":500}"},
+		"SAVE-2": {"site-431.dat": "{\"sites\":[1,2]}"},
+		"SAVE-3": {"unit-81.dat": "{\"id\":81}"},
+		"SAVE-4": {"feature-1-1.dat": "{\"f\":1}"},
+		"SAVE-5": {"art_image-0.dat": "{\"a\":0}"},
+		"SAVE-6": {"region_snapshot-1.dat": "{\"y\":1053}"},
 	}
 	var raw_files := {
 		"creature_standard.txt": "[OBJECT:CREATURE]\n[CREATURE:DWARF]",
@@ -72,16 +76,16 @@ func _init() -> void:
 		print("FAIL foreign file not ignored")
 	# Fault matrix: each fault on a fresh copy; siblings hashed.
 	var faults := [
-		["truncate_world", "truncated", "world"],
-		["delete_site", "missing", "site"],
-		["flip_fortress", "bit_flipped", "fortress"],
+		["truncate_world", "truncated", "SAVE-1"],
+		["delete_site", "missing", "SAVE-2"],
+		["flip_unit", "bit_flipped", "SAVE-3"],
 		["version_newer", "newer", "header"],
 		["version_older_below", "older_below_minimum", "header"],
 		["header_removed", "header_missing_or_unreadable", "header"],
 		["header_garbage", "header_missing_or_unreadable", "header"],
-		["raw_deleted", "missing", "raw_snapshot"],
-		["raw_corrupt", "raw_snapshot_mismatch", "raw_snapshot"],
-		["raw_truncated", "truncated", "raw_snapshot"],
+		["raw_deleted", "missing", "SAVE-7"],
+		["raw_corrupt", "raw_snapshot_mismatch", "SAVE-7"],
+		["raw_truncated", "truncated", "SAVE-7"],
 	]
 	for fault in faults:
 		var dir := root + "/case_" + str(fault[0])
@@ -171,12 +175,12 @@ func _apply_fault(Iso, dir: String, fault: String,
 		header: Dictionary) -> void:
 	match fault:
 		"truncate_world":
-			Iso.write_fixture_file(dir + "/world.json", "{\"seed\":")
+			Iso.write_fixture_file(dir + "/world.sav", "{\"seed\":")
 		"delete_site":
-			DirAccess.remove_absolute(dir + "/site.json")
-		"flip_fortress":
-			Iso.write_fixture_file(dir + "/fortress.json",
-				"{\"pop\":8}")
+			DirAccess.remove_absolute(dir + "/site-431.dat")
+		"flip_unit":
+			Iso.write_fixture_file(dir + "/unit-81.dat",
+				"{\"id\":82}")
 		"version_newer", "version_older_below":
 			var h: Dictionary = header.duplicate(true)
 			h["save_format_version"] = 99 if fault == "version_newer" else 0
