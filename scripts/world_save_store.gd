@@ -28,6 +28,8 @@ const SlotsOwner = preload("res://scripts/autosave_slots_naming.gd")
 const AnatomyOwner = preload("res://scripts/save_folder_anatomy.gd")
 # Prompt 20.4 owner, cited: transient inventory/config provenance.
 const TransientOwner = preload("res://scripts/transient_state_inventory.gd")
+# Prompt 20.7 owner, cited: current staging lifecycle.
+const StagingOwner = preload("res://scripts/staging_lifecycle.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -49,6 +51,8 @@ var save_root_override: String = ""
 var save_config: Dictionary = {}
 ## Prompt 20.2: last AUTOBACKUP collision report line.
 var last_autobackup_report: String = ""
+## Prompt 20.7 fault injection: "", "staging", "copyout".
+var debug_fail_stage: String = ""
 
 func _root() -> String:
 	return save_root_override if not save_root_override.is_empty() else SAVE_ROOT
@@ -134,20 +138,54 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 			"error": str(fm.get("error", "Save failed: disk full."))}
 
 	_ensure_save_root()
-	# Prompt 20.3 staging: data/save/current/ first, then
-	# copy out; a torn staging write never touches the
-	# previous good save. Staging is never listed.
-	var staging_path: String = "%s/%s" % [_root(), AnatomyOwner.STAGING_NAME]
+	# Prompt 20.7 staging lifecycle (interim, PARTIAL):
+	# exactly one data/save/current/, created by saving
+	# only; complete state written there first, stale
+	# staging contents cleared only after that write is
+	# safe, then verified copy-out to the target; success
+	# reported only after copy-out completes. A failure
+	# at either stage is loud, preserves the previous
+	# target, and leaves current in place un-deleted.
+	var staging_path: String = "%s/%s" % [_root(), StagingOwner.STAGING_NAME]
+	if debug_fail_stage == "staging":
+		DirAccess.make_dir_recursive_absolute(staging_path)
+		var pf := FileAccess.open(staging_path + "/world.sav.tmp", FileAccess.WRITE)
+		if pf != null:
+			pf.store_string("partial staging write")
+			pf.close()
+		return {"ok": false, "path": staging_path,
+			"error": "Save failed: staging write interrupted in %s; previous save preserved, staging left in place." % staging_path}
 	if not _write_anatomy(staging_path, copy_rec, encoded):
 		return {"ok": false, "path": staging_path,
 			"error": "Save failed: could not write staging folder %s; previous save preserved." % staging_path}
+	_clear_stale_files(staging_path, copy_rec, true)
 	var folder_path: String = "%s/%s" % [_root(), folder]
 	if not DirAccess.dir_exists_absolute(folder_path):
 		var mk_err: int = DirAccess.make_dir_recursive_absolute(folder_path)
 		if mk_err != OK:
-			return {"ok": false, "path": folder_path, "error": "Save failed: could not create folder %s (error %d)." % [folder_path, mk_err]}
-
+			return {"ok": false, "path": folder_path, "error": "Save failed: could not create folder %s (error %d); staging left in place." % [folder_path, mk_err]}
 	var file_path: String = "%s/%s" % [folder_path, WORLD_FILE]
+	if debug_fail_stage == "copyout":
+		return {"ok": false, "path": file_path,
+			"error": "Save failed: copy-out from staging interrupted before commit; previous save preserved, staging left in place."}
+	# Copy-out anatomy from current, verified per file.
+	# world.json commits last via tmp+rename, so a failed
+	# copy never presents a half-copied target as good.
+	var derived: Dictionary = AnatomyOwner.derived_files(copy_rec)
+	for name in derived:
+		var src: String = staging_path + "/" + str(name)
+		var dst: String = folder_path + "/" + str(name)
+		var parent := dst.get_base_dir()
+		if not DirAccess.dir_exists_absolute(parent):
+			DirAccess.make_dir_recursive_absolute(parent)
+		if DirAccess.copy_absolute(src, dst) != OK:
+			return {"ok": false, "path": dst,
+				"error": "Save failed: copy-out of %s failed; previous save preserved, staging left in place." % dst}
+	if DirAccess.copy_absolute(staging_path + "/" + AnatomyOwner.WORLD_FILE_FORTRESS,
+			folder_path + "/" + AnatomyOwner.WORLD_FILE_FORTRESS) != OK:
+		return {"ok": false, "path": folder_path,
+			"error": "Save failed: copy-out of world file failed; previous save preserved, staging left in place."}
+	_clear_stale_files(folder_path, copy_rec, false)
 	var tmp_path: String = "%s/%s.tmp" % [folder_path, WORLD_FILE]
 	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
@@ -159,11 +197,9 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 	if write_err != OK:
 		DirAccess.remove_absolute(tmp_path)
 		return {"ok": false, "path": file_path, "error": "Save failed: disk write error %d while writing %s." % [write_err, tmp_path]}
-
-	# Prompt 20 AUTOBACKUP: rotate the previous good save inside
-	# the region folder before committing, so a crash mid-save
-	# never overwrites the only good copy. Slot naming interim
-	# (20.2 owns exact form); backups never list as worlds.
+	# Prompt 20 AUTOBACKUP: rotate the previous good save
+	# before committing, so a crash mid-save never
+	# overwrites the only good copy. Backups never list.
 	if bool(_config().get("autobackup", true)) and FileAccess.file_exists(file_path):
 		_rotate_autobackup(folder_path, file_path)
 		_write_dated_autobackup_copy(folder, file_path)
@@ -171,10 +207,59 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 	if ren_err != OK:
 		DirAccess.remove_absolute(tmp_path)
 		return {"ok": false, "path": file_path, "error": "Save failed: could not commit %s (error %d); previous save preserved." % [file_path, ren_err]}
-
-	# Copy-out: classic anatomy beside world.json.
-	_write_anatomy(folder_path, copy_rec, encoded)
 	return {"ok": true, "path": file_path, "error": ""}
+
+
+## Prompt 20.7: remove stale known-anatomy files not in
+## the new state. In staging this is the one clearing
+## circumstance (successful save synchronisation, after
+## the new state is safely written); in the target it is
+## copy-out mirroring. Foreign files and folders (incl.
+## autobackup) are never touched.
+func _clear_stale_files(folder_path: String, copy_rec: Dictionary,
+		is_staging: bool) -> void:
+	var keep: Dictionary = {AnatomyOwner.WORLD_FILE_FORTRESS: true,
+		WORLD_FILE: true}
+	if is_staging:
+		keep.erase(WORLD_FILE)
+	for name in AnatomyOwner.derived_files(copy_rec):
+		keep[str(name)] = true
+	var dir := DirAccess.open(folder_path)
+	if dir == null:
+		return
+	var entries: Array = []
+	dir.list_dir_begin()
+	var e := dir.get_next()
+	while not e.is_empty():
+		entries.append([e, dir.current_is_dir()])
+		e = dir.get_next()
+	dir.list_dir_end()
+	for ent in entries:
+		var name := str(ent[0])
+		if bool(ent[1]):
+			if name == AnatomyOwner.RAW_SNAPSHOT_DIR:
+				_clear_stale_raw(folder_path + "/" + name, keep)
+			continue
+		if keep.has(name):
+			continue
+		if is_staging or AnatomyOwner.classify(name) != "foreign":
+			DirAccess.remove_absolute(folder_path + "/" + name)
+
+
+func _clear_stale_raw(raw_path: String, keep: Dictionary) -> void:
+	var dir := DirAccess.open(raw_path)
+	if dir == null:
+		return
+	var entries: Array = []
+	dir.list_dir_begin()
+	var e := dir.get_next()
+	while not e.is_empty():
+		entries.append(e)
+		e = dir.get_next()
+	dir.list_dir_end()
+	for name in entries:
+		if not keep.has(AnatomyOwner.RAW_SNAPSHOT_DIR + "/" + str(name)):
+			DirAccess.remove_absolute(raw_path + "/" + str(name))
 
 
 func list_world_folders() -> Array[String]:
