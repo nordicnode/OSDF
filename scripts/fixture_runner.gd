@@ -11,6 +11,12 @@ extends RefCounted
 ##   --df-fixture=<manifest path> (CLI launch argument ONLY).
 ##   No in-game key or menu entry may open, seed, edit, or reveal a fixture.
 
+const SaveFixtureIsolation = preload("res://scripts/save_fixture_isolation.gd")  # Prompt 20.9
+
+# Prompt 20.9 delegation: save-fixture isolation/containment owner.
+static func save_fixture_containment(run_dir: String) -> Dictionary:
+	return SaveFixtureIsolation.run_containment_check(run_dir)
+
 const CLI_FLAG_PREFIX := "--df-fixture="
 const STREAM_WIDTH_BITS := 64  # Prompt 32.1 stream width (64-bit SplitMix64 / FNV-1a-64)
 const QUARANTINE_BASE_ROOT := "user://fixtures_quarantine"
