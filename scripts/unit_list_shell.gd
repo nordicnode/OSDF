@@ -1,6 +1,7 @@
 class_name UnitListShell
 extends RefCounted
 const RowsOwner = preload("res://scripts/unit_list_rows.gd")
+const MembershipOwner = preload("res://scripts/unit_list_membership.gd")
 ## Prompt 17 sole owner: unit list (u) shell.
 ## Exact evidence ref 53-unit-list (genuine 0.47.05): tabs
 ## Citizens (n) / Pets/Livestock (n) / Others (n) / Dead/Missing (n),
@@ -43,15 +44,14 @@ static func units_for_tab(creatures: Array, deceased: Array, tab: int, revealed:
 	var out: Array[Dictionary] = []
 	if tab == 3:
 		for dc in deceased:
-			out.append(dc)
+			if MembershipOwner.is_listed(dc, true): out.append(dc)
 		for c in creatures:
 			if categorize(c) == 3 and not _has_id(out, int(c.get("id", -1))):
 				out.append(c)
 		return out
 	for c in creatures:
-		if categorize(c) != tab:
-			continue
-		if tab == 2 and not RowsOwner.visible_other(c, bool(revealed.get(int(c.get("id", -1)), false))):
+		# 17.5 membership entitlement gates every tab/count/order.
+		if MembershipOwner.tab_for(c, bool(revealed.get(int(c.get("id", -1)), false)), int(c.get("now_tick", 0))) != tab:
 			continue
 		out.append(c)
 	return out
