@@ -88,3 +88,10 @@ static func count_measurement(cls: String, internal: int) -> Dictionary:
 	return {"display": Meas19.display_value(cls, internal),
 		"remainder": Meas19.display_remainder(cls, internal),
 		"verify_row": Meas19.REGISTER_IDS[0]}
+
+static func precision_range(n: int, level: int) -> Dictionary:
+	# 19.35 range owner: exact preimage of displayed figure,
+	# containment by construction, PARTIAL naming
+	# VERIFY-36.2-measurement.
+	const Range19 = preload("res://scripts/bookkeeper_precision_ranges.gd")
+	return Range19.range_for(n, level)
