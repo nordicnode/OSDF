@@ -171,17 +171,7 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 		grid.put_text(ix, 0, idl_str, idl_fg, CP437.BROWN, mini(idl_str.length(), bar_right - ix))
 		right_edge = ix
 
-	# 2b) Relative elevation indicator on row 0 right before Idlers (Z:+15, Z:+1, Z:0, Z:-1)
-	if sim != null and sim.world != null:
-		var cur_z_hdr: int = clampi(sim.camera.z if sim.camera != null else int(ui.get("current_z", sim.world.surface_z)), 0, sim.world.depth - 1)
-		var rel_z_hdr: int = cur_z_hdr - sim.world.surface_z
-		var rel_tag: String = "0" if rel_z_hdr == 0 else (("+%d" % rel_z_hdr) if rel_z_hdr > 0 else ("%d" % rel_z_hdr))
-		var elev_str: String = " Z:%s " % rel_tag
-		var elev_x: int = right_edge - elev_str.length()
-		if elev_x > title_x1:
-			var elev_fg: int = CP437.LGREEN if rel_z_hdr > 0 else (CP437.LRED if rel_z_hdr < 0 else CP437.WHITE)
-			grid.put_text(elev_x, 0, elev_str, elev_fg, CP437.BLACK, mini(elev_str.length(), right_edge - elev_x))
-			right_edge = elev_x
+	# Real DF top bar has no Z field (200x75 capture 2026-12-18); z lives in right-edge strip.
 
 	# 3) Left indicators on row 0: *PAUSED* (LMAGENTA on RED), SIEGE (YELLOW on RED), optional FPS, date, fortress name
 	var paused: bool = bool(ui.get("paused", false))
@@ -2281,35 +2271,37 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 		var c_floor: int = 1 if z_floor_ok else 0
 		var c_sand: int = 1 if z_has_sand else 0
 		var c_clay: int = 1 if z_has_clay else 0
-		var z_lim: int = max_y - 4
-		grid.put_text(rx, zy, "New Activity Zone", CP437.WHITE, CP437.BLACK, rw)
-		zy += 2
-		var z_type_rows: Array = [
-			["Water Source (%d)" % c_water, c_water > 0],
-			["Fishing (%d)" % c_fish, c_fish > 0],
-			["Gather/Pick Fruit (%d)" % c_floor, c_floor > 0],
-			["Garbage Dump (%d)" % c_floor, c_floor > 0],
-			["Pen/Pasture (%d)" % c_floor, c_floor > 0],
-			["Pit/Pond (0)", false],
-		]
-		for ztr in z_type_rows:
+		# Real DF zones menu is blank until Enter Place (200x75 capture); types then appear.
+		if bool(ui.get("zones_placing", false)):
+			var z_lim: int = max_y - 4
+			grid.put_text(rx, zy, "New Activity Zone", CP437.WHITE, CP437.BLACK, rw)
+			zy += 2
+			var z_type_rows: Array = [
+				["Water Source (%d)" % c_water, c_water > 0],
+				["Fishing (%d)" % c_fish, c_fish > 0],
+				["Gather/Pick Fruit (%d)" % c_floor, c_floor > 0],
+				["Garbage Dump (%d)" % c_floor, c_floor > 0],
+				["Pen/Pasture (%d)" % c_floor, c_floor > 0],
+				["Pit/Pond (0)", false],
+			]
+			for ztr in z_type_rows:
+				if zy < z_lim:
+					grid.put_text(rx, zy, str(ztr[0]), CP437.WHITE if bool(ztr[1]) else CP437.LGRAY, CP437.BLACK, rw)
+					zy += 1
 			if zy < z_lim:
-				grid.put_text(rx, zy, str(ztr[0]), CP437.WHITE if bool(ztr[1]) else CP437.LGRAY, CP437.BLACK, rw)
+				var sand_col2: int = rx + clampi(int(round(float(rw) * 0.48)), 12, 16)
+				grid.put_text(rx, zy, "Sand (%d)" % c_sand, CP437.WHITE if c_sand > 0 else CP437.LGRAY, CP437.BLACK, sand_col2 - rx)
+				grid.put_text(sand_col2, zy, "Clay (%d)" % c_clay, CP437.WHITE if c_clay > 0 else CP437.LGRAY, CP437.BLACK, maxi(0, right_lim - sand_col2))
 				zy += 1
-		if zy < z_lim:
-			var sand_col2: int = rx + clampi(int(round(float(rw) * 0.48)), 12, 16)
-			grid.put_text(rx, zy, "Sand (%d)" % c_sand, CP437.WHITE if c_sand > 0 else CP437.LGRAY, CP437.BLACK, sand_col2 - rx)
-			grid.put_text(sand_col2, zy, "Clay (%d)" % c_clay, CP437.WHITE if c_clay > 0 else CP437.LGRAY, CP437.BLACK, maxi(0, right_lim - sand_col2))
-			zy += 1
-		var z_type_rows2: Array = [
-			["Meeting Area (%d)" % c_floor, c_floor > 0],
-			["Hospital (%d)" % c_floor, c_floor > 0],
-			["Animal Training (%d)" % c_floor, c_floor > 0],
-		]
-		for ztr2 in z_type_rows2:
-			if zy < z_lim:
-				grid.put_text(rx, zy, str(ztr2[0]), CP437.WHITE if bool(ztr2[1]) else CP437.LGRAY, CP437.BLACK, rw)
-				zy += 1
+			var z_type_rows2: Array = [
+				["Meeting Area (%d)" % c_floor, c_floor > 0],
+				["Hospital (%d)" % c_floor, c_floor > 0],
+				["Animal Training (%d)" % c_floor, c_floor > 0],
+			]
+			for ztr2 in z_type_rows2:
+				if zy < z_lim:
+					grid.put_text(rx, zy, str(ztr2[0]), CP437.WHITE if bool(ztr2[1]) else CP437.LGRAY, CP437.BLACK, rw)
+					zy += 1
 		var z_foot: int = maxi(zy + 1, max_y - 3)
 		var z_col2: int = rx + clampi(int(round(float(rw) * 0.50)), 14, 16)
 		var z_next_fg: int = CP437.WHITE if (sim != null and sim.zones.size() > 1) else CP437.DGRAY
@@ -2376,6 +2368,21 @@ const BUILD_ROOT_ITEMS: Array[Dictionary] = [
 	{"label": "Gem Window", "key": "Y", "kind": "gem_window", "action": ""},
 	{"label": "Wall/Floor/Stairs/Track", "key": "C", "kind": "", "action": "push_build_constructions"},
 	{"label": "Trade Depot", "key": "D", "kind": "trade_depot", "action": "build_pick_depot"},
+	# Page 3 (15 entries, real 200x75 capture)
+	{"label": "Traps/Levers", "key": "T", "kind": "", "action": ""},
+	{"label": "Machine Components", "key": "M", "kind": "", "action": ""},
+	{"label": "Instrument", "key": "I", "kind": "instrument", "action": ""},
+	{"label": "Support", "key": "S", "kind": "support", "action": ""},
+	{"label": "Animal Trap", "key": "m", "kind": "animal_trap", "action": ""},
+	{"label": "Restraint", "key": "v", "kind": "restraint", "action": ""},
+	{"label": "Cage", "key": "j", "kind": "cage", "action": ""},
+	{"label": "Archery Target", "key": "A", "kind": "archery_target", "action": ""},
+	{"label": "Traction Bench", "key": "R", "kind": "traction_bench", "action": ""},
+	{"label": "Nest Box", "key": "N", "kind": "nest_box", "action": ""},
+	{"label": "Hive", "key": "Alt+h", "kind": "hive", "action": ""},
+	{"label": "Offering Place", "key": "Alt+a", "kind": "offering_place", "action": ""},
+	{"label": "Bookcase", "key": "Alt+c", "kind": "bookcase", "action": ""},
+	{"label": "Display Furniture", "key": "F", "kind": "display_furniture", "action": ""},
 ]
 
 
@@ -2391,7 +2398,8 @@ func _count_buildings_by_kind(sim: Simulation, kind_id: String) -> int:
 
 func _render_classic_build_paged_list(grid: TerminalGrid, sim: Simulation, frame: Dictionary, items: Array[Dictionary], rx: int, ry: int, rw: int, max_y: int, show_counts: bool) -> int:
 	var right_lim: int = rx + rw
-	var page_size: int = mini(15, maxi(1, max_y - ry - 5))
+	# Real DF tall grid shows all entries (200x75 capture); 80x25 naturally pages at 15ish.
+	var page_size: int = maxi(1, max_y - ry - 5)
 	frame["page_size"] = page_size
 	MenuSystem.clamp_list(frame, items.size(), page_size)
 	var sel_i: int = int(frame.get("list_index", 0))
@@ -2446,7 +2454,7 @@ func _render_classic_build_paged_list(grid: TerminalGrid, sim: Simulation, frame
 		y += 1
 
 	# Classic DF footer: "+-*/: Select" with "+-*/" in LGREEN (References 56, 57, 58)
-	var foot_y: int = mini(max_y - 2, ry + 2 + page_size + 2)
+	var foot_y: int = max_y - 2
 	if foot_y < max_y:
 		_put_key_label(grid, rx, foot_y, right_lim, "+-*/", "Select", CP437.WHITE)
 
@@ -7291,7 +7299,7 @@ func _render_announcements_overlay(grid: TerminalGrid, sim: Simulation, ui: Dict
 		if le.has("tick"):
 			sel_date = _format_df_date(sim, int(le.get("tick", sim.tick)))
 	var dstr: String = "Date: %s" % sel_date
-	grid.put_text(maxi(20, pw - 2 - dstr.length()), foot_y, dstr, CP437.WHITE, CP437.BLACK, dstr.length())
+	grid.put_text(48, foot_y, dstr, CP437.WHITE, CP437.BLACK, dstr.length())
 	var fb_msg: String = str(ui.get("ann_feedback_msg", "")).strip_edges()
 	if not fb_msg.is_empty() and ph > 5:
 		grid.put_text(2, ph - 3, fb_msg, CP437.LRED, CP437.BLACK, maxi(1, pw - 4))

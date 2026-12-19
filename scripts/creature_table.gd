@@ -152,7 +152,7 @@ const PROFESSION_COLORS: Dictionary = {
 	"Pump Operator": CP437.LRED,
 	# Administrators & Nobles -> MAGENTA
 	"Administrator": CP437.MAGENTA,
-	"Expedition Leader": CP437.MAGENTA,
+	"Expedition Leader": CP437.YELLOW,
 	"Mayor": CP437.MAGENTA,
 	"Baron": CP437.MAGENTA,
 	"Baroness": CP437.MAGENTA,
@@ -616,6 +616,8 @@ static func resolve_dwarf_profession_color(c: Dictionary, for_unit_list: bool = 
 		return CP437.LMAGENTA
 	if bool(c.get("child", false)) or prof in ["Child", "Dwarven Child", "Baby"]:
 		return CP437.RED
+	if prof == "Expedition Leader":
+		return CP437.YELLOW # ref53/200x75: leader yellow, manager magenta
 	if bool(c.get("noble", false)):
 		return CP437.MAGENTA
 	if not prof.is_empty() and PROFESSION_COLORS.has(prof):

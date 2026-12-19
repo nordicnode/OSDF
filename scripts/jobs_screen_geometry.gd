@@ -31,15 +31,12 @@ const VRF_EMPTY := "VRF-18.2-empty-string"
 const VRF_FOOTER := "VRF-18.2-footer-keys"
 
 static func worker_x(pw: int) -> int:
-	# Exact 30 at 80 cols; large-grid scaling uncaptured.
-	return WORKER_X_80 if pw <= 80 else clampi(
-		int(round(float(pw) * 0.375)), 24, maxi(24, pw - 30))
+	# Measured real DF: 80->30, 200->90 (200x75 capture) = pw/2-10.
+	return maxi(24, pw / 2 - 10)
 
 static func target_x(pw: int) -> int:
-	# Exact 60 at 80 cols; large-grid scaling uncaptured.
-	return TARGET_X_80 if pw <= 80 else clampi(
-		int(round(float(pw) * 0.75)), worker_x(pw) + 18,
-		maxi(worker_x(pw) + 18, pw - 16))
+	# Measured real DF: 80->60, 200->180 = pw-20.
+	return maxi(worker_x(pw) + 18, pw - 20)
 
 static func footer_rows(ph: int) -> Array[int]:
 	return [ph - 4, ph - 3]
@@ -50,7 +47,7 @@ static func marker_cells(_job: Dictionary) -> String:
 
 static func validate() -> Array[String]:
 	var errs: Array[String] = []
-	if worker_x(80) != 30 or target_x(80) != 60: errs.append("cols")
+	if worker_x(80) != 30 or target_x(80) != 60 or worker_x(200) != 90 or target_x(200) != 180: errs.append("cols")
 	if LIST_TOP != 2 or CONTENT_X != 2: errs.append("origin")
 	if footer_rows(25) != [21, 22]: errs.append("footer rows")
 	if FOOTER.size() != 9: errs.append("footer")
