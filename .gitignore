@@ -11,3 +11,6 @@ addons/osdf_native/bin/*.so
 addons/osdf_native/bin/*.dll
 addons/osdf_native/bin/*.dylib
 docs/RESEARCH-TOOLS.md
+
+# Internal VERIFY paydown bookkeeping, not published (Mikey 2026-12-19)
+data/init/verify_register.txt
