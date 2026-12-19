@@ -205,42 +205,30 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 
 
 func _render_z_level_strip(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
+	# Real DF right-edge elevation strip (200x75 + ref11): col w-1, '>'
+	# selector top, cyan above current level, yellow marker, olive below,
+	# grey segment + absolute z digits stacked at bottom.
 	var w: int = grid.cols
 	var h: int = grid.rows
 	if w < 5 or h < 8 or sim == null or sim.world == null:
 		return
-	# Place Z-level strip at col w-2 below header row 0 (never touching row 0 and never drawing a stray '>' selector)
-	var zx: int = w - 2
+	var zx: int = w - 1
 	var depth: int = maxi(1, sim.world.depth)
 	var cur_z: int = clampi(sim.camera.z if sim.camera != null else int(ui.get("current_z", sim.world.surface_z)), 0, depth - 1)
-	var rel_z: int = cur_z - sim.world.surface_z
-
-	# Clean black-background Z-level indicator and right margin below row 0
-	grid.fill_rect(zx, 1, 2, maxi(0, h - 1), CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
-
-	# Top stacked relative elevation (+15, +2, 0, -1, -2, etc.) fully inside column zx
-	var rel_str: String = "0" if rel_z == 0 else (("+%d" % rel_z) if rel_z > 0 else ("%d" % rel_z))
-	var rel_fg: int = CP437.LGREEN if rel_z > 0 else (CP437.LRED if rel_z < 0 else CP437.LGRAY)
-	var rel_rows: int = mini(rel_str.length(), maxi(1, h - 6))
-	for ri in range(rel_rows):
-		grid.set_cell(zx, 1 + ri, CP437.char_to_code(rel_str.substr(ri, 1)), rel_fg, CP437.BLACK)
-
-	# Bottom digits showing current Z-level stacked vertically (LGRAY on BLACK)
-	var z_digits: String = str(cur_z)
-	var digit_rows: int = mini(z_digits.length(), maxi(1, h - (2 + rel_rows)))
-	var digit_start_y: int = h - digit_rows
-	for di in range(digit_rows):
-		grid.set_cell(zx, digit_start_y + di, CP437.char_to_code(z_digits.substr(di, 1)), CP437.LGRAY, CP437.BLACK)
-
-	# Subtle single-cell current-Z elevation marker on pure black (no full-height yellow/brown bar)
-	var bar_top: int = 1 + rel_rows + 1
-	var bar_bottom: int = digit_start_y - 1
-	if bar_bottom > bar_top:
-		var bar_h: int = maxi(1, bar_bottom - bar_top)
-		var norm_from_top: float = 1.0 - (float(cur_z) / float(maxi(1, depth - 1)))
-		var cur_row: int = bar_top + clampi(int(round(norm_from_top * float(bar_h - 1))), 0, bar_h - 1)
-		grid.set_cell(zx, cur_row, CP437.G_SQUARE, CP437.LCYAN, CP437.BLACK)
-
+	var digits: String = str(cur_z)
+	var digit_start: int = h - digits.length()
+	var bar_top: int = 1
+	var bar_bottom: int = digit_start - 2
+	var norm: float = 1.0 - float(cur_z) / float(maxi(1, depth - 1))
+	var marker: int = bar_top + clampi(int(round(norm * float(maxi(0, bar_bottom - bar_top)))), 0, maxi(0, bar_bottom - bar_top))
+	for y in range(bar_top, bar_bottom + 1):
+		var bg: int = CP437.CYAN if y < marker else (CP437.YELLOW if y == marker else CP437.BROWN)
+		grid.set_cell(zx, y, CP437.G_SPACE, CP437.BLACK, bg)
+	grid.set_cell(zx, 0, CP437.char_to_code(">"), CP437.LGRAY, CP437.DGRAY)
+	if digit_start - 1 >= 0:
+		grid.set_cell(zx, digit_start - 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
+	for di in range(digits.length()):
+		grid.set_cell(zx, digit_start + di, CP437.char_to_code(digits.substr(di, 1)), CP437.LGRAY, CP437.BLACK)
 
 static func compute_layout_rects(cols: int, rows: int, arrangement: int = CameraState.ARRANGEMENT_MENU_AND_MINIMAP) -> Dictionary:
 	return FortressLayoutTable.compute_layout_from_grid(cols, rows, arrangement)
@@ -414,6 +402,7 @@ func render(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 		if dx > 0 and dx < grid.cols - 1:
 			grid.fill_rect(dx, 1, 1, maxi(0, grid.rows - 2), CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 	_render_fortress_top_bar(grid, sim, ui)
+	_render_z_level_strip(grid, sim, ui)
 
 	# 4) Classic bottom announcement: ONE centred line in the bottom frame
 	# row spanning the full grid width, [MORE] while queued (pinned by live
@@ -1708,8 +1697,9 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 		# Refs 11/12/13: second column at fixed offset from menu left in
 		# every arrangement; menu-wide only widens the pane, entries do
 		# not spread. (r: Reports same relative col in ref11 and ref12.)
-		var col2_x: int = rx + 14
-		var col2_narrow_x: int = rx + 14
+		# Measured real 200x75: second col +16, bottom/narrow +11 (audit A)
+		var col2_x: int = rx + 16
+		var col2_narrow_x: int = rx + 11
 		var col2_bottom_x: int = rx + 14
 		var orders_lbl: String = "Set Orders" if is_wide_menu else "Set Order" # ref12 plural; narrow pane clips
 
