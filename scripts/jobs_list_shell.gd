@@ -11,6 +11,7 @@ extends RefCounted
 const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
 const BlockedFeedbackOwner = preload("res://scripts/blocked_job_feedback.gd")
 const ArbitrationOwner = preload("res://scripts/blocked_job_arbitration.gd")
+const InputRightsOwner = preload("res://scripts/job_input_rights.gd")
 const VRF1 := "VRF-18-verify-1"
 const VRF2 := "VRF-18-verify-2"
 const VRF3 := "VRF-18-verify-3"
@@ -63,7 +64,12 @@ static func rows(sim) -> Array[Dictionary]:
 		var bf: Dictionary = BlockedFeedbackOwner.row_form(j, {"material_forbidden": bool(j.get("material_forbidden", false)), "material_unreachable": bool(j.get("material_unreachable", false)), "no_path": bool(j.get("no_path", false)), "eligible_workers": int(j.get("eligible_workers", 1))})
 		# 18.11 arbitration fields from the sole owner.
 		var arb: Dictionary = ArbitrationOwner.arbitrate(j, {"material_forbidden": bool(j.get("material_forbidden", false)), "material_unreachable": bool(j.get("material_unreachable", false)), "no_path": bool(j.get("no_path", false)), "eligible_workers": int(j.get("eligible_workers", 1)), "worker_burrow_blocked": bool(j.get("worker_burrow_blocked", false)), "worker_labour_blocked": bool(j.get("worker_labour_blocked", false)), "worker_path_failed": bool(j.get("worker_path_failed", false)), "blocked_retests": int(j.get("blocked_retests", 0))}, int(sim.tick))
+		# 18.13 input-rights fields from the claimed item, if any.
+		var claimed_item: Dictionary = sim.get_item_by_id(int(j.get("claimed_item_id", 0))) if int(j.get("claimed_item_id", 0)) > 0 else {}
+		var input_class := InputRightsOwner.classify(claimed_item, int(j.get("id", 0))) if not claimed_item.is_empty() else ""
 		out.append({"job": j, "unit": unit, "is_job": true,
+			"input_class": input_class,
+			"input_eligible": InputRightsOwner.is_eligible_input(claimed_item, j) if not claimed_item.is_empty() else true,
 			"blocked_state": str(bf["state"]), "blocked_class": str(bf["class"]), "blocked_marker": str(bf["marker"]), "blocked_reason": str(bf["reason"]),
 			"arbitration_verdict": str(arb["verdict"]), "arbitration_scope": str(arb["scope"]), "steal_lawful": bool(arb["steal_lawful"]), "retest_tick": int(arb["retest_tick"]),
 			"name": JobCancellationCatalogue.get_job_display_name(j),

@@ -21,6 +21,7 @@ const UnitListPrecedenceOwner = preload("res://scripts/unit_list_precedence.gd")
 const DeadMissingExitsOwner = preload("res://scripts/dead_missing_exits.gd") # Prompt 17.11
 const JobIdentityOwner = preload("res://scripts/job_identity.gd") # Prompt 18.8
 const JobTerminationOwner = preload("res://scripts/job_termination_cleanup.gd") # Prompt 18.12
+const JobInputRightsOwner = preload("res://scripts/job_input_rights.gd") # Prompt 18.13
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -4800,7 +4801,9 @@ func _evaluate_job_blockers(c: Dictionary, job: Dictionary) -> Dictionary:
 			if req_variant == "non_economic" and _is_item_economic_stone(it_cand):
 				continue
 			matched_all.append(it_cand)
-			if not bool(it_cand.get("forbidden", false)):
+			# 18.13 input rights: personal/foreign/estate/
+			# forbidden/other-claimed inputs are ineligible.
+			if JobInputRightsOwner.is_eligible_input(it_cand, job):
 				matched_unforbidden.append(it_cand)
 				if _can_dwarf_reach_tile(c, int(it_cand["x"]), int(it_cand["y"]), int(it_cand["z"]), true):
 					matched_reachable.append(it_cand)
