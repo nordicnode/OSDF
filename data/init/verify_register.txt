@@ -8051,3 +8051,73 @@ INTERIM_DEFAULT: cursor persists from prior position/camp interim; reopen rememb
 EVIDENCE: ref 25-look-around.png viewed; genuine interface.txt D_LOOK/SECONDSCROLL bindings quoted
 CONSUMERS: look panel browsing/flags, 15.3/15.4
 DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate
+
+ID: VRF-15.3-header-string
+TYPE: STRING
+OWNER: 15.3
+PIN_OWNER: 15.3
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: DISCHARGED no header ships; ref25 native census entries row2
+EVIDENCE: quoted ref 25-look-around.png native 640x300 viewed+census
+CONSUMERS: look panel 15.4-15.9
+DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID
+
+ID: VRF-15.3-section-geometry
+TYPE: STRING
+OWNER: 15.3
+PIN_OWNER: 15.3
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: DISCHARGED no section rows; entries indent rx+1 rows from ry+1, env bottom-6 footer bottom-3
+EVIDENCE: quoted ref25 census menu cols25-54 rows2/3/19/22
+CONSUMERS: look panel 15.4-15.9
+DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID
+
+ID: VRF-15.3-row-truncation
+TYPE: STRING
+OWNER: 15.3
+PIN_OWNER: 15.3
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim hard-truncate W-1 no ellipsis project-chosen non-classic
+EVIDENCE: no genuine long-name capture
+CONSUMERS: look panel 15.4-15.9
+DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID
+
+ID: VRF-15.3-selected-colour
+TYPE: STRING
+OWNER: 15.3
+PIN_OWNER: 15.3
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: DISCHARGED selected BLUE (0,0,255) on black
+EVIDENCE: quoted ref25 row2 pixel census
+CONSUMERS: look panel 15.4-15.9
+DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID
+
+ID: VRF-15.3-footer-hints
+TYPE: STRING
+OWNER: 15.3
+PIN_OWNER: 15.3
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: DISCHARGED ESC: Done +-*/: Scroll keys LGREEN labels WHITE row22
+EVIDENCE: quoted ref25 row22 census
+CONSUMERS: look panel 15.4-15.9
+DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID
+
+ID: VRF-15.3-empty-section-form
+TYPE: STRING
+OWNER: 15.3
+PIN_OWNER: 15.3
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim no sections/(none); bare tile terrain line only project-chosen non-classic
+EVIDENCE: no genuine bare-tile capture
+CONSUMERS: look panel 15.4-15.9
+DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID
+
+ID: VRF-15.3-cursor-glyph-colour
+TYPE: STRING
+OWNER: 15.3
+PIN_OWNER: 15.3
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: DISCHARGED cursor X yellow on map
+EVIDENCE: quoted ref25 viewed X cursor
+CONSUMERS: look panel 15.4-15.9
+DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID

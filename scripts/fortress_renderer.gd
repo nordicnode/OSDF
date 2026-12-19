@@ -1,5 +1,6 @@
 class_name FortressRenderer
 extends RefCounted
+const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
 
 ## Pure, read-only classic Dwarf Fortress 0.47.05 CP437 renderer.
 ## Reads directly from the single authoritative 3D SimWorld tile record + UI state
@@ -409,18 +410,17 @@ func render(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 		minimap_rect = compute_minimap_draw_rect(sim, minimap_pane_rect)
 		_render_minimap(grid, sim, minimap_rect.position.x, minimap_rect.position.y, minimap_rect.size.x, minimap_rect.size.y)
 
-	# 4) Plain coloured bottom announcement lines in announcement_rect (single presentation owner; newest last, no box/border/panel)
-	if announcement_rect.size.x > 0 and announcement_rect.size.y > 0:
-		grid.fill_rect(announcement_rect.position.x, announcement_rect.position.y, announcement_rect.size.x, announcement_rect.size.y, CP437.G_SPACE, CP437.LIGHT_GREY, CP437.BLACK)
-	var ann_target: Rect2i = announcement_rect if (announcement_rect.size.x > 0 and announcement_rect.size.y > 0) else map_rect
-	var ann_lines_drawn: int = AnnouncementPresentation.render_bottom_lines(grid, sim, ann_target)
-
 	# Grey frame + column dividers over pane edges (ref 11), flag strip redrawn after.
 	_draw_classic_frame(grid, grid.cols, grid.rows, true)
 	for dx in divider_xs:
 		if dx > 0 and dx < grid.cols - 1:
 			grid.fill_rect(dx, 1, 1, maxi(0, grid.rows - 2), CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 	_render_fortress_top_bar(grid, sim, ui)
+
+	# 4) Classic bottom announcement: ONE centred line in the bottom frame
+	# row spanning the full grid width, [MORE] while queued (pinned by live
+	# 0.47.05 capture). Drawn after the frame so it sits in the frame row.
+	var ann_lines_drawn: int = AnnouncementPresentation.render_bottom_lines(grid, sim, announcement_rect)
 
 	# 5) Surviving classic 0.47.05 edge flags (Report flags C/H/S on left border, Alert 'A' above bottom announcements)
 	_render_classic_indicators(grid, sim, ui, false, ann_lines_drawn)
@@ -3938,8 +3938,8 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 	var right_lim: int = rx + rw
 	var safe_w: int = maxi(8, rw)
 	var max_y: int = ry + rh
-	var foot_y: int = max_y - 2
-	var env_y: int = max_y - 4
+	var foot_y: int = max_y - LookPanelGeometry.FOOTER_FROM_BOTTOM
+	var env_y: int = max_y - LookPanelGeometry.ENV_FROM_BOTTOM
 	var content_max_y: int = maxi(ry + 1, env_y - 1)
 	var cx: int = int(ui.get("cursor_x", w.camp_x))
 	var cy: int = int(ui.get("cursor_y", w.camp_y))
@@ -3993,14 +3993,15 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		if not look_note.is_empty():
 			look_lines.append(["Note: %s" % str(look_note["name"]), CP437.YELLOW])
 
-		# Render lines; selected item uses LBLUE (matching 25-look-around.png), other items keep natural colors
+		# Render lines exact ref25: indent rx+1, start ry+1, selected BLUE
+		y = ry + LookPanelGeometry.ENTRY_TOP_OFFSET
 		var look_sel: int = clampi(int(ui.get("list_index", 0)), 0, maxi(0, look_lines.size() - 1))
 		for li in range(look_lines.size()):
 			if y >= content_max_y:
 				break
 			var entry_l: Array = look_lines[li]
-			var line_fg: int = CP437.LBLUE if li == look_sel else int(entry_l[1])
-			y = _put_wrapped_text(grid, rx, y, safe_w, content_max_y, str(entry_l[0]), line_fg, CP437.BLACK)
+			var line_fg: int = LookPanelGeometry.SELECTED_FG if li == look_sel else int(entry_l[1])
+			grid.put_text(rx + LookPanelGeometry.ENTRY_INDENT, y, LookPanelGeometry.truncate_row(str(entry_l[0]), safe_w), line_fg, CP437.BLACK, maxi(0, safe_w - LookPanelGeometry.ENTRY_INDENT)); y += 1
 
 		# Classic bottom environment flags row: Inside/Outside, Light/Dark, Above Ground/Subterranean
 		if env_y >= ry and env_y < foot_y:
@@ -4013,7 +4014,7 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 			var lit_fg: int = CP437.YELLOW if is_lit else CP437.DGRAY
 			var abv_lbl: String = "Above Ground" if is_above else "Subterranean"
 			var abv_fg: int = CP437.LGREEN if is_above else CP437.LGRAY
-			var ex: int = rx
+			var ex: int = rx + LookPanelGeometry.ENTRY_INDENT
 			grid.put_text(ex, env_y, out_lbl, out_fg, CP437.BLACK, maxi(0, right_lim - ex))
 			ex += out_lbl.length() + 2
 			if ex < right_lim:
@@ -4024,7 +4025,7 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 
 	# Bottom footer: ESC: Done   +-*/: Scroll
 	if foot_y >= ry and foot_y < max_y:
-		var fx: int = _put_key_label(grid, rx, foot_y, right_lim, "ESC", "Done", CP437.WHITE)
+		var fx: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, foot_y, right_lim, "ESC", "Done", CP437.WHITE)
 		var scroll_x: int = maxi(fx + 3, rx + clampi(int(round(float(rw) * 0.45)), 12, 16))
 		if scroll_x < right_lim:
 			_put_key_label(grid, scroll_x, foot_y, right_lim, "+-*/", "Scroll", CP437.WHITE)
