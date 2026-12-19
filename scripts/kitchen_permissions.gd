@@ -25,6 +25,7 @@ const Distribution19 = preload("res://scripts/kitchen_yield_distribution.gd")
 const Atomicity19 = preload("res://scripts/kitchen_consumption_atomicity.gd")
 const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
 const Decay19 = preload("res://scripts/food_seed_decay_lifecycle.gd") # Prompt 19.52
+const Causal19 = preload("res://scripts/food_seed_causal_attribution.gd") # Prompt 19.55
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
 static func _kind(it: Dictionary) -> String:
@@ -252,3 +253,12 @@ static func decay_apply(stack: Dictionary,
 		transition: String,
 		opts: Dictionary = {}) -> Dictionary:
 	return Decay19.apply(stack, transition, opts)
+
+static func causal_attribution_census() -> Dictionary:
+	# Prompt 19.55 owner: food/seed causal attribution;
+	# no credit/blame marker invented.
+	return {"rows": Causal19.census().size(),
+		"verify_row": Causal19.VERIFY_ID,
+		"status": "PARTIAL"}
+static func causal_attribute(event: Dictionary) -> Dictionary:
+	return Causal19.attribute(event)
