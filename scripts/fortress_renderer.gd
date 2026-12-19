@@ -3,6 +3,7 @@ extends RefCounted
 const UnitListShellOwner = preload("res://scripts/unit_list_shell.gd")
 const UnitListGeometryOwner = preload("res://scripts/unit_list_geometry.gd")
 const UnitListRowsOwner = preload("res://scripts/unit_list_rows.gd")
+const UnitListRowStringsOwner = preload("res://scripts/unit_list_row_strings.gd")
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
 
@@ -4236,11 +4237,12 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 			var prof_s: String = CreatureTable.get_display_profession(c)
 			if prof_s in ["Expedition Leader", "Manager", "Broker", "Bookkeeper", "Chief Medical Dwarf"]:
 				prof_s = prof_s.to_lower() # ref 53: expedition leader / manager lowercase
-			var display_left: String = UnitListRowsOwner.left_text(c, active_tab, cname_fmt, prof_s)
+			var row_strings: Dictionary = UnitListRowStringsOwner.row(c, active_tab, cname_fmt, prof_s)
+			var display_left: String = str(row_strings["left"])
 			var row_fg: int = CP437.BLACK if is_sel else CreatureTable.resolve_unit_profession_text_color(c)
 
 			var raw_state: String = str(c.get("state", ""))
-			var job_str: String = UnitListShellOwner.row_status(c, active_tab)
+			var job_str: String = str(row_strings["status"])
 			if is_sel and not is_dead and job_str != "No Job":
 				sel_has_job = true
 

@@ -71,7 +71,7 @@ static func status_colour(c: Dictionary, tab: int) -> String:
 ## "Name, Cat (Tame)". Citizens "Name, Profession" (ref53).
 static func left_text(c: Dictionary, tab: int, base_name: String, prof: String) -> String:
 	var left := base_name
-	if not prof.is_empty() and left.find(prof) < 0:
+	if not prof.is_empty() and not left.ends_with(", " + prof) and left != prof:
 		left = "%s, %s" % [left, prof]
 	if tab == 1 and not left.ends_with("(Tame)"):
 		left += " (Tame)"
