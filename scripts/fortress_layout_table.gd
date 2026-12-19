@@ -18,7 +18,11 @@ extends RefCounted
 ##   - total_cols = floor(W / cellW), total_rows = floor(H / cellH).
 ##   - header_rows = 1 (row 0 fortress header bar, derived from window+cell: min(1, total_rows)).
 ##   - map_cols   = total_cols - menu_cols  (menu_cols from Tab arrangement table alone).
-##   - map_rows   = total_rows - header_rows - announcement_rows.
+##   - map_rows   = total_rows - header_rows - bottom_frame_rows (1).
+##   - announcement_rows (reserved band) = 0: the single bottom announcement
+##     sits centred in the bottom frame row, full grid width (pinned live
+##     0.47.05 capture 2026-12-18, realdf-ann-6..12); map runs to the row
+##     above the frame, exact real DF. No reserved 3-row band.
 ##   - leftover   = (W - total_cols * cellW, H - total_rows * cellH) pure black right/bottom; glyphs never stretch.
 ##   - 80x25 is derived at the 640x300 anchor (VRF-11.3-minimum-window), NEVER a cap.
 ##   - Minimap sits strictly inside menu_cols only.
@@ -75,9 +79,13 @@ const INTERIM_MENU_COLS_MAP_ONLY := 0 # INTERIM [VRF-11.3-menu-cols]
 const MENU_WIDTH_CELLS := INTERIM_MENU_COLS_FULL # INTERIM [VRF-11.3-menu-cols]
 const MENU_INNER_LEFT_MARGIN_CELLS := 1
 
-## - VRF-11.3-announcement-rows: interim 3 newest last plain lines no box.
-const INTERIM_ANNOUNCEMENT_ROWS := 3 # INTERIM [VRF-11.3-announcement-rows]
-const ANNOUNCEMENT_LINES := INTERIM_ANNOUNCEMENT_ROWS # INTERIM [VRF-11.3-announcement-rows]
+## - VRF-11.3-announcement-rows: pinned live capture: 0 reserved rows, ONE
+##   centred announcement in the bottom frame row (full width, [MORE] queued).
+const INTERIM_ANNOUNCEMENT_ROWS := 0 # reserved band rows, pinned exact
+const ANNOUNCEMENT_RESERVED_ROWS := 0
+const ANNOUNCEMENT_DISPLAY_LINES := 1 # one at a time in the frame row
+const BOTTOM_FRAME_ROWS := 1
+const ANNOUNCEMENT_LINES := ANNOUNCEMENT_DISPLAY_LINES
 
 ## - VRF-11.3-minimum-window: interim 640x300 anchor (80x25 derived at anchor, not a cap).
 const ANCHOR_WINDOW_W_PX := 640 # INTERIM [VRF-11.3-minimum-window]
@@ -89,7 +97,7 @@ const MIN_WINDOW_ROWS := ANCHOR_WINDOW_H_PX / BASE_CELL_HEIGHT_PX # 25 derived a
 ## Tab changes menu_cols by this table alone with no state loss.
 ## Minimap sits strictly inside menu_cols only.
 ## Header row sits at y = 0 (header_rows = 1).
-## Bottom announcement rows sit at rows [header_rows + map_rows .. total_rows - 1] as plain coloured lines (no box, newest last).
+## Bottom announcement: one centred line in the bottom frame row (total_rows - 1), full width; no reserved band.
 const TAB_ARRANGEMENTS: Array[Dictionary] = [
 	{
 		"cycle_position": 0,
@@ -105,9 +113,9 @@ const TAB_ARRANGEMENTS: Array[Dictionary] = [
 		"minimap_inside_menu_cols": true,
 		"header_rows": HEADER_ROWS,
 		"announcement_rows": INTERIM_ANNOUNCEMENT_ROWS,
-		"announcement_lines": INTERIM_ANNOUNCEMENT_ROWS,
+		"announcement_lines": ANNOUNCEMENT_DISPLAY_LINES,
 		"map_width_formula": "total_cols - menu_cols",
-		"map_height_formula": "total_rows - header_rows - announcement_rows",
+		"map_height_formula": "total_rows - header_rows - bottom_frame_rows",
 	},
 	{
 		"cycle_position": 1,
@@ -123,9 +131,9 @@ const TAB_ARRANGEMENTS: Array[Dictionary] = [
 		"minimap_inside_menu_cols": true,
 		"header_rows": HEADER_ROWS,
 		"announcement_rows": INTERIM_ANNOUNCEMENT_ROWS,
-		"announcement_lines": INTERIM_ANNOUNCEMENT_ROWS,
+		"announcement_lines": ANNOUNCEMENT_DISPLAY_LINES,
 		"map_width_formula": "total_cols - menu_cols",
-		"map_height_formula": "total_rows - header_rows - announcement_rows",
+		"map_height_formula": "total_rows - header_rows - bottom_frame_rows",
 	},
 	{
 		"cycle_position": 2,
@@ -141,9 +149,9 @@ const TAB_ARRANGEMENTS: Array[Dictionary] = [
 		"minimap_inside_menu_cols": true,
 		"header_rows": HEADER_ROWS,
 		"announcement_rows": INTERIM_ANNOUNCEMENT_ROWS,
-		"announcement_lines": INTERIM_ANNOUNCEMENT_ROWS,
+		"announcement_lines": ANNOUNCEMENT_DISPLAY_LINES,
 		"map_width_formula": "total_cols - menu_cols",
-		"map_height_formula": "total_rows - header_rows - announcement_rows",
+		"map_height_formula": "total_rows - header_rows - bottom_frame_rows",
 	},
 	{
 		"cycle_position": 3,
@@ -159,9 +167,9 @@ const TAB_ARRANGEMENTS: Array[Dictionary] = [
 		"minimap_inside_menu_cols": true,
 		"header_rows": HEADER_ROWS,
 		"announcement_rows": INTERIM_ANNOUNCEMENT_ROWS,
-		"announcement_lines": INTERIM_ANNOUNCEMENT_ROWS,
+		"announcement_lines": ANNOUNCEMENT_DISPLAY_LINES,
 		"map_width_formula": "total_cols - menu_cols",
-		"map_height_formula": "total_rows - header_rows - announcement_rows",
+		"map_height_formula": "total_rows - header_rows - bottom_frame_rows",
 	},
 	{
 		"cycle_position": 4,
@@ -177,9 +185,9 @@ const TAB_ARRANGEMENTS: Array[Dictionary] = [
 		"minimap_inside_menu_cols": true,
 		"header_rows": HEADER_ROWS,
 		"announcement_rows": INTERIM_ANNOUNCEMENT_ROWS,
-		"announcement_lines": INTERIM_ANNOUNCEMENT_ROWS,
+		"announcement_lines": ANNOUNCEMENT_DISPLAY_LINES,
 		"map_width_formula": "total_cols - menu_cols",
-		"map_height_formula": "total_rows - header_rows - announcement_rows",
+		"map_height_formula": "total_rows - header_rows - bottom_frame_rows",
 	},
 ]
 
@@ -328,14 +336,15 @@ static func get_menu_cols_for_arrangement(arrangement: int) -> int:
 ##   - window_w_px, window_h_px (window pixel dimensions)
 ##   - cell_w_px, cell_h_px (2:3 locked cell pixel dimensions; defaults to 8x12)
 ##   - arrangement (Tab arrangement index -> menu_cols from TAB_ARRANGEMENTS alone)
-##   - announcement_rows (defaults to INTERIM_ANNOUNCEMENT_ROWS = 3 [VRF-11.3-announcement-rows])
+##   - announcement_rows_override kept for caller compatibility, ignored:
+##     reserved band is pinned 0, announcement lives in the bottom frame row.
 ##
 ## Formulas:
 ##   total_cols = floor(W / cellW)
 ##   total_rows = floor(H / cellH)
 ##   header_rows = min(1, total_rows)
 ##   map_cols   = total_cols - menu_cols
-##   map_rows   = total_rows - header_rows - announcement_rows
+##   map_rows   = total_rows - header_rows - bottom_frame_rows (1)
 ##   leftover_px = (W - total_cols * cellW, H - total_rows * cellH) pure black right/bottom
 static func compute_geometry(
 	window_w_px: int,
@@ -365,12 +374,11 @@ static func compute_geometry(
 	# remaining cols. Dividers 80x25: [0,24,55,79] [0,24,79] [0,48,79]
 	# [0,79] [0,55,79]. Panes rows 1..total-2, bottom frame last row.
 	var header_rows: int = mini(HEADER_ROWS, total_rows)
-	var ann_rows_req: int = INTERIM_ANNOUNCEMENT_ROWS if announcement_rows_override < 0 else maxi(0, announcement_rows_override)
-	var announcement_rows: int = mini(ann_rows_req, maxi(0, total_rows - header_rows - 1))
+	var announcement_rows: int = ANNOUNCEMENT_RESERVED_ROWS # override ignored, pinned 0
 	var full_r := Rect2i(0, 0, total_cols, total_rows)
 	var header_r := Rect2i(0, 0, total_cols, header_rows)
 	var pane_h: int = maxi(0, total_rows - header_rows - 1)
-	var map_rows: int = maxi(0, pane_h - announcement_rows)
+	var map_rows: int = pane_h # map to row above bottom frame, exact real DF
 	var menu_w: int = 0
 	var mm_w: int = 0
 	match arr:
@@ -388,7 +396,7 @@ static func compute_geometry(
 		map_cols = maxi(0, total_cols - frames - menu_w - mm_w)
 	var menu_cols: int = total_cols - map_cols
 	var map_r := Rect2i(1, header_rows, map_cols, map_rows)
-	var ann_r := Rect2i(1, header_rows + map_rows, map_cols, announcement_rows)
+	var ann_r := Rect2i(0, maxi(0, total_rows - 1), total_cols, BOTTOM_FRAME_ROWS if total_rows > header_rows else 0)
 	var menu_r := Rect2i(0, 0, 0, 0)
 	var mm_r := Rect2i(0, 0, 0, 0)
 	var divs: Array[int] = [0]
@@ -418,6 +426,9 @@ static func compute_geometry(
 		"header_rows": header_rows,
 		"menu_cols": menu_cols,
 		"announcement_rows": announcement_rows,
+		"announcement_reserved_rows": ANNOUNCEMENT_RESERVED_ROWS,
+		"announcement_display_lines": ANNOUNCEMENT_DISPLAY_LINES,
+		"bottom_frame_rows": BOTTOM_FRAME_ROWS,
 		"map_cols": map_cols,
 		"map_rows": map_rows,
 		"used_px_w": used_px_w,
@@ -482,7 +493,7 @@ static func get_table_summary() -> Dictionary:
 ## Rejects struck configs by design:
 ## - non-2:3 / square cells,
 ## - unnamed standing grids without a named window+cell derivation,
-## - single-line announcement count (when interim default is 3),
+## - any reserved announcement band (pinned 0; one line in bottom frame row),
 ## - approximate widths/heights/counts or non-integer menu_cols.
 ## Derived >100 cols from a named window+cell size (e.g. 1600x900 @ 8x12 -> 200x75) is legal.
 static func validate_geometry_config(cfg: Dictionary) -> Dictionary:
@@ -500,15 +511,15 @@ static func validate_geometry_config(cfg: Dictionary) -> Dictionary:
 				errors.append("STRUCK_APPROXIMATE_MENU: '%s' uses forbidden approximate phrasing '%s'." % [str(menu_spec), w_bad])
 				break
 		if errors.is_empty():
-			errors.append("STRUCK_NON_INTEGER_MENU: '%s' must be an integer cell count (32/64/0)." % str(menu_spec))
+			errors.append("STRUCK_NON_INTEGER_MENU: '%s' must be an integer cell count (57/2/0 non-map cols)." % str(menu_spec))
 	else:
 		var m_int: int = int(menu_spec)
-		if not (m_int in [INTERIM_MENU_COLS_MAP_ONLY, INTERIM_MENU_COLS_FULL, INTERIM_MENU_COLS_DOUBLE]):
-			errors.append("STRUCK_MENU_COLS: %d not in interim Tab table [0, 32, 64]." % m_int)
+		if not (m_int in [2, 26, 33, INTERIM_MENU_COLS_FULL]):
+			errors.append("STRUCK_MENU_COLS: %d not in exact Tab table non-map cols [57, 33, 2, 26]." % m_int)
 
 	var ann_rows: int = int(cfg.get("announcement_rows", INTERIM_ANNOUNCEMENT_ROWS))
-	if ann_rows != INTERIM_ANNOUNCEMENT_ROWS:
-		errors.append("STRUCK_ANNOUNCEMENT_ROWS: %d != interim %d (single-line announcement is struck)." % [ann_rows, INTERIM_ANNOUNCEMENT_ROWS])
+	if ann_rows != ANNOUNCEMENT_RESERVED_ROWS:
+		errors.append("STRUCK_ANNOUNCEMENT_ROWS: %d != pinned %d (reserved announcement band is struck; one centred line in bottom frame row)." % [ann_rows, ANNOUNCEMENT_RESERVED_ROWS])
 
 	var has_named_window: bool = cfg.has("window_w_px") and cfg.has("window_h_px") and int(cfg.get("window_w_px", 0)) > 0 and int(cfg.get("window_h_px", 0)) > 0
 	var claimed_cols: int = int(cfg.get("total_cols", 0))

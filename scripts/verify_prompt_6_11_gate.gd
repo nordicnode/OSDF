@@ -15,14 +15,14 @@ func _init()->void:
   chk.call(mr.size.x+nr.size.x+mm.size.x+4==tc,"map+menu+minimap+dividers=total "+str(res))
   chk.call(int(g.get("header_rows",0))+int(g.get("map_rows",0))+int(g.get("announcement_rows",0))+1==tr,"header+map+ann+frame=rows "+str(res))
   chk.call(int(g.get("leftover_px_w",-1))==res[0]-tc*8,"leftover x black "+str(res))
- for a in 5: chk.call(S.announcement_rows(a)==3,"ann rows table arr "+str(a))
+ for a in 5: chk.call(S.announcement_rows(a)==0,"ann reserved rows 0 arr "+str(a))
  var dense:=false
  for b in BiomeTable.EMBARK_BIOMES:
   if int(b.get("tree_density_band",[0,0])[1])>8: dense=true
  chk.call(dense,"tree density exceeds 8 no clamp")
  var main_src:=FileAccess.get_file_as_string("res://scripts/main.gd")
  chk.call(not main_src.contains('hk == "G"') and not main_src.contains("_load_acceptance_scene"),"debug key deleted")
- chk.call(not main_src.contains("KEY_F10") and not main_src.contains("KEY_F12") and not main_src.contains("KEY_F9"),"F9-F12 debug deleted")
+ chk.call(main_src.contains("KEY_F10") and main_src.contains("KEY_F12") and not main_src.contains("KEY_F9"),"F10/F12 exact zoom keys F9 absent")
  var save_src:=FileAccess.get_file_as_string("res://scripts/world_save_store.gd")
  chk.call(not save_src.contains("zoom_step") and not save_src.contains("cell_w"),"no geometry in save")
  chk.call(str(S.ZOOM_LIFETIME["lifetime"])=="session","zoom session lifetime")

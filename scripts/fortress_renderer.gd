@@ -28,7 +28,8 @@ const LAYOUT_CONSTANTS: Dictionary = {
 	"menu_only_width_cells": FortressLayoutTable.INTERIM_MENU_COLS_FULL,
 	"menu_hidden_width_cells": FortressLayoutTable.INTERIM_MENU_COLS_MAP_ONLY,
 	"menu_inner_left_margin_cells": FortressLayoutTable.MENU_INNER_LEFT_MARGIN_CELLS,
-	"announcement_lines": FortressLayoutTable.INTERIM_ANNOUNCEMENT_ROWS,
+	"announcement_lines": FortressLayoutTable.ANNOUNCEMENT_DISPLAY_LINES,
+	"announcement_reserved_rows": FortressLayoutTable.ANNOUNCEMENT_RESERVED_ROWS,
 	"minimap_inside_menu_cols_only": true,
 	"minimap_scale_x": 10,
 	"minimap_scale_y": 16,
@@ -486,11 +487,7 @@ func _render_classic_indicators(grid: TerminalGrid, sim: Simulation, ui: Diction
 	var active_map_bottom: int = mini(map_rect.position.y + map_rect.size.y, map_rect.position.y + active_map_h)
 
 	# 2) Family 1: ALERT routing indicator ('A') at bottom-left of active map immediately above announcement area
-	var flag_y: int = active_map_bottom - 1
-	if ann_lines_drawn > 0 and announcement_rect.size.y <= 0:
-		var ann_span: int = AnnouncementPresentation.get_bottom_lines_row_span(ann_lines_drawn)
-		flag_y = mini(flag_y, (map_rect.position.y + map_rect.size.y) - ann_span - 1)
-	flag_y = maxi(map_rect.position.y, flag_y)
+	var flag_y: int = maxi(map_rect.position.y, active_map_bottom - 1) # bottom map row, above frame announcement
 	if str(ui.get("mode", "main")) == "main":
 		_render_main_alert_flags(grid, sim, ui, active_map_w, active_map_h, avoid_cursor, cur_gx, cur_gy, flag_y)
 

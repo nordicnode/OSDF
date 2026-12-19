@@ -8,12 +8,12 @@ extends RefCounted
 ##   1. Identity fixtures: 640x300 @ 8x12 single; 1600x900 @ 8x12 single, double, hidden;
 ##      leftover pure black; resize changes tile count only; derived >100 named size legal.
 ##   2. Viewed-Tile Tab Anchor Invariant (VRF-6.13-tab-anchor):
-##      Toggle single (32) -> double (64) -> hidden (0) -> single (32) with cursor at
+##      Toggle single -> double -> hidden -> single with cursor at
 ##      4 corners + centre at both 640x300 and 1600x900 (20 legs per resolution / 30 transitions).
 ##      Asserts cursor world (x, y, z) identical, z never changes, origin delta pinned exact minimum,
 ##      embark edge clamp wins over cursor screen position never world coordinate, and rejects
 ##      unconditional recentring.
-##   3. Struck configs fail by design: unnamed standing grid, 1 announcement line, square cell,
+##   3. Struck configs fail by design: unnamed standing grid, reserved announcement band, square cell,
 ##      approximate menu width.
 ##   4. Struck-token live grep audit = 0 outside audit records.
 ##   5. VERIFY register: VRF-6.13-geometry-supersession & VRF-6.13-tab-anchor entered once,
@@ -35,32 +35,32 @@ const PROMPT_6_13_FIXTURES: Array[Dictionary] = [
 		"name": "640x300 @ 8x12 single (arr 0)",
 		"w": 640, "h": 300, "arr": 0,
 		"exp_total_cols": 80, "exp_total_rows": 25,
-		"exp_header_rows": 1, "exp_menu_cols": 32, "exp_ann_rows": 3,
-		"exp_map_cols": 48, "exp_map_rows": 21, "exp_map_rows_no_hdr": 22,
+		"exp_header_rows": 1, "exp_menu_cols": 57, "exp_ann_rows": 0,
+		"exp_map_cols": 23, "exp_map_rows": 23, "exp_map_rows_no_hdr": 24,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
 		"name": "1600x900 @ 8x12 single (arr 0)",
 		"w": 1600, "h": 900, "arr": 0,
 		"exp_total_cols": 200, "exp_total_rows": 75,
-		"exp_header_rows": 1, "exp_menu_cols": 32, "exp_ann_rows": 3,
-		"exp_map_cols": 168, "exp_map_rows": 71, "exp_map_rows_no_hdr": 72,
+		"exp_header_rows": 1, "exp_menu_cols": 57, "exp_ann_rows": 0,
+		"exp_map_cols": 143, "exp_map_rows": 73, "exp_map_rows_no_hdr": 74,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
 		"name": "1600x900 @ 8x12 double (arr 1)",
 		"w": 1600, "h": 900, "arr": 1,
 		"exp_total_cols": 200, "exp_total_rows": 75,
-		"exp_header_rows": 1, "exp_menu_cols": 64, "exp_ann_rows": 3,
-		"exp_map_cols": 136, "exp_map_rows": 71, "exp_map_rows_no_hdr": 72,
+		"exp_header_rows": 1, "exp_menu_cols": 57, "exp_ann_rows": 0,
+		"exp_map_cols": 143, "exp_map_rows": 73, "exp_map_rows_no_hdr": 74,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
 		"name": "1600x900 @ 8x12 hidden (arr 3)",
 		"w": 1600, "h": 900, "arr": 3,
 		"exp_total_cols": 200, "exp_total_rows": 75,
-		"exp_header_rows": 1, "exp_menu_cols": 0, "exp_ann_rows": 3,
-		"exp_map_cols": 200, "exp_map_rows": 71, "exp_map_rows_no_hdr": 72,
+		"exp_header_rows": 1, "exp_menu_cols": 2, "exp_ann_rows": 0,
+		"exp_map_cols": 198, "exp_map_rows": 73, "exp_map_rows_no_hdr": 74,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 ]
@@ -98,7 +98,7 @@ static func run_all_checks() -> Dictionary:
 	var report_lines: Array[String] = []
 
 	report_lines.append("=== Prompt 6.13 Screen Geometry Identity & Tab Anchor Gate ===")
-	report_lines.append("IDENTITY (citing 6.12): base_cell=%dx%d (2:3 map=menu) | anchor=%dx%d->%dx%d | header=%d | ann=%d | menu=32/64/0" % [
+	report_lines.append("IDENTITY (citing 6.12): base_cell=%dx%d (2:3 map=menu) | anchor=%dx%d->%dx%d | header=%d | ann=%d | menu_nonmap=57/57/2" % [
 		FortressLayoutTable.BASE_CELL_WIDTH_PX,
 		FortressLayoutTable.BASE_CELL_HEIGHT_PX,
 		FortressLayoutTable.ANCHOR_WINDOW_W_PX,
@@ -119,7 +119,7 @@ static func run_all_checks() -> Dictionary:
 			FortressLayoutTable.BASE_CELL_HEIGHT_PX,
 			int(fx["arr"])
 		)
-		var map_rows_no_hdr: int = int(g["total_rows"]) - int(g["announcement_rows"])
+		var map_rows_no_hdr: int = int(g["total_rows"]) - int(g["bottom_frame_rows"])
 		var ok_fx: bool = (
 			int(g["total_cols"]) == int(fx["exp_total_cols"])
 			and int(g["total_rows"]) == int(fx["exp_total_rows"])
@@ -152,8 +152,8 @@ static func run_all_checks() -> Dictionary:
 		"cell_h": 12,
 		"total_cols": 200,
 		"total_rows": 75,
-		"menu_cols": 32,
-		"announcement_rows": 3,
+		"menu_cols": 57,
+		"announcement_rows": 0,
 		"description": "1600x900 @ 8x12 named window",
 	})
 	if not bool(legal_200.get("ok", false)):
@@ -178,10 +178,10 @@ static func run_all_checks() -> Dictionary:
 		{"label": "1600x900", "w": 1600, "h": 900},
 	]
 	var toggle_seq: Array[Dictionary] = [
-		{"label": "single", "arr": 0, "exp_menu": 32},
-		{"label": "double", "arr": 1, "exp_menu": 64},
-		{"label": "hidden", "arr": 3, "exp_menu": 0},
-		{"label": "single", "arr": 0, "exp_menu": 32},
+		{"label": "single", "arr": 0, "exp_menu": 57},
+		{"label": "double", "arr": 1, "exp_menu": 57},
+		{"label": "hidden", "arr": 3, "exp_menu": 2},
+		{"label": "single", "arr": 0, "exp_menu": 57},
 	]
 
 	var total_transitions: int = 0
@@ -312,22 +312,22 @@ static func run_all_checks() -> Dictionary:
 	var struck_cases: Array[Dictionary] = [
 		{
 			"name": struck_standing_grid_label,
-			"cfg": {"total_cols": 100, "total_rows": 50, "cell_w": 8, "cell_h": 12, "menu_cols": 32, "announcement_rows": 3},
+			"cfg": {"total_cols": 100, "total_rows": 50, "cell_w": 8, "cell_h": 12, "menu_cols": 57, "announcement_rows": 0},
 			"exp_err": "STRUCK_UNNAMED_STANDING_GRID",
 		},
 		{
-			"name": "1-line announcement",
-			"cfg": {"window_w_px": 640, "window_h_px": 300, "cell_w": 8, "cell_h": 12, "menu_cols": 32, "announcement_rows": 1},
+			"name": "3-row reserved announcement band",
+			"cfg": {"window_w_px": 640, "window_h_px": 300, "cell_w": 8, "cell_h": 12, "menu_cols": 57, "announcement_rows": 3},
 			"exp_err": "STRUCK_ANNOUNCEMENT_ROWS",
 		},
 		{
 			"name": struck_square_label,
-			"cfg": {"window_w_px": 640, "window_h_px": 300, "cell_w": 16, "cell_h": 16, "menu_cols": 32, "announcement_rows": 3},
+			"cfg": {"window_w_px": 640, "window_h_px": 300, "cell_w": 16, "cell_h": 16, "menu_cols": 57, "announcement_rows": 0},
 			"exp_err": "STRUCK_SQUARE_OR_NON_2_3_CELL",
 		},
 		{
 			"name": struck_about_menu + " approximate menu",
-			"cfg": {"window_w_px": 640, "window_h_px": 300, "cell_w": 8, "cell_h": 12, "menu_cols": struck_about_menu, "announcement_rows": 3},
+			"cfg": {"window_w_px": 640, "window_h_px": 300, "cell_w": 8, "cell_h": 12, "menu_cols": struck_about_menu, "announcement_rows": 0},
 			"exp_err": "STRUCK_APPROXIMATE_MENU",
 		},
 	]

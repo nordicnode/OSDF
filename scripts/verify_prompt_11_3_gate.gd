@@ -11,7 +11,8 @@ func _init() -> void:
 	if s != ["pause","alerts","idlers","zlevel"]: fails += 1
 	var s2 = TA.survivors({"paused":true,"alert":"SIEGE","fps_on":true})
 	if s2.size() != 5: fails += 1
-	if TA.ANNOUNCEMENT_LINES != 3: fails += 1
+	if TA.ANNOUNCEMENT_LINES != 1: fails += 1
+	if TA.ANNOUNCEMENT_RESERVED_ROWS != 0: fails += 1
 	if TA.MINIMAP_MARKER != "X": fails += 1
 	if TA.minimap_tiles_per_cell(192,192,32,16) != Vector2i(6,12): fails += 1
 	if TA.minimap_tiles_per_cell(192,192,0,0) != Vector2i.ZERO: fails += 1

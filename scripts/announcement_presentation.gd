@@ -41,10 +41,10 @@ const SOLE_OWNER_BOTTOM_LINE_TABLE: Array[Dictionary] = [
 		"retention_count_verify": "VERIFY",
 		"bottom_line_count": INTERIM_BOTTOM_LINE_COUNT,
 		"bottom_line_count_display": "1 centred bottom frame row, queue cap 3, [MORE] while queued (pinned live 0.47.05 capture 2026-12-18)",
-		"reserved_vs_overlay": "Overlay [VERIFY]",
+		"reserved_vs_overlay": "0 reserved rows; one line in bottom frame row, map to row above frame (pinned live capture)",
 		"column_span": "full grid width, centred, bottom frame row (pinned live capture)",
 		"newest_position": "Bottom / newest-last [VERIFY]",
-		"per_arrangement": "All 4 Tab arrangements show N=3; map-only uses full width",
+		"per_arrangement": "All 5 Tab arrangements: 1 centred frame-row line, full grid width",
 		"expiry_rule": "Displaced-only [VERIFY]",
 		"duplicate_rule": "Stack per-event; no coalesce/replace or xN [VERIFY]",
 		"long_line_rule": "never wrap/split; full-width span, truncate only past grid width preserving [MORE] (pinned live capture)",
@@ -65,10 +65,10 @@ const SOLE_OWNER_BOTTOM_LINE_TABLE: Array[Dictionary] = [
 		"retention_count_verify": "VERIFY",
 		"bottom_line_count": INTERIM_BOTTOM_LINE_COUNT,
 		"bottom_line_count_display": "1 centred bottom frame row, queue cap 3, [MORE] while queued (pinned live 0.47.05 capture 2026-12-18)",
-		"reserved_vs_overlay": "Overlay [VERIFY]",
+		"reserved_vs_overlay": "0 reserved rows; one line in bottom frame row, map to row above frame (pinned live capture)",
 		"column_span": "full grid width, centred, bottom frame row (pinned live capture)",
 		"newest_position": "Bottom / newest-last [VERIFY]",
-		"per_arrangement": "All 4 Tab arrangements show N=3; map-only uses full width",
+		"per_arrangement": "All 5 Tab arrangements: 1 centred frame-row line, full grid width",
 		"expiry_rule": "Displaced-only [VERIFY]",
 		"duplicate_rule": "Stack per-event; no coalesce/replace or xN [VERIFY]",
 		"long_line_rule": "never wrap/split; full-width span, truncate only past grid width preserving [MORE] (pinned live capture)",
@@ -89,10 +89,10 @@ const SOLE_OWNER_BOTTOM_LINE_TABLE: Array[Dictionary] = [
 		"retention_count_verify": "VERIFY",
 		"bottom_line_count": INTERIM_BOTTOM_LINE_COUNT,
 		"bottom_line_count_display": "1 centred bottom frame row, queue cap 3, [MORE] while queued (pinned live 0.47.05 capture 2026-12-18)",
-		"reserved_vs_overlay": "Overlay [VERIFY]",
+		"reserved_vs_overlay": "0 reserved rows; one line in bottom frame row, map to row above frame (pinned live capture)",
 		"column_span": "full grid width, centred, bottom frame row (pinned live capture)",
 		"newest_position": "Bottom / newest-last [VERIFY]",
-		"per_arrangement": "All 4 Tab arrangements show N=3; map-only uses full width",
+		"per_arrangement": "All 5 Tab arrangements: 1 centred frame-row line, full grid width",
 		"expiry_rule": "Displaced-only [VERIFY]",
 		"duplicate_rule": "Stack per-event; no coalesce/replace or xN [VERIFY]",
 		"long_line_rule": "never wrap/split; full-width span, truncate only past grid width preserving [MORE] (pinned live capture)",
@@ -518,10 +518,9 @@ static func resolve_color_slot(entry: Dictionary) -> int:
 # Bottom announcement lines (plain coloured text on black, nothing else)
 # ---------------------------------------------------------------------------
 
-## Vertical row stride (in grid cells) between adjacent bottom announcement lines.
-## Stride 1 packs up to INTERIM_BOTTOM_LINE_COUNT (3) plain lines cleanly inside
-## the 3-row announcement_rect, newest last (bottom-aligned to total_rows - 1).
-const BOTTOM_LINE_ROW_STRIDE := 1
+## Bottom announcement occupies exactly ONE row: the bottom frame row.
+## Queue cap INTERIM_BOTTOM_LINE_COUNT is depth behind [MORE], not rows.
+const BOTTOM_LINE_ROW_STRIDE := 0
 
 
 ## Returns the total vertical row span (in grid cells) occupied from the topmost bottom
@@ -529,15 +528,13 @@ const BOTTOM_LINE_ROW_STRIDE := 1
 static func get_bottom_lines_row_span(lines_count: int) -> int:
 	if lines_count <= 0:
 		return 0
-	return 1 + (lines_count - 1) * BOTTOM_LINE_ROW_STRIDE
+	return 1
 
 
 ## Returns the grid row index of bottom announcement line `line_index`
 ## (0 = oldest shown, lines_count - 1 = newest bottom-most at area_bottom - 1).
 static func get_bottom_line_row(area_bottom: int, lines_count: int, line_index: int) -> int:
-	var span: int = get_bottom_lines_row_span(lines_count)
-	var start_row: int = area_bottom - span
-	return start_row + line_index * BOTTOM_LINE_ROW_STRIDE
+	return area_bottom - 1 # bottom frame row, every queued line cycles here
 
 
 ## Classic 0.47.05 bottom announcement (pinned by live capture 2026-12-18,
@@ -1947,58 +1944,40 @@ static func run_regression_check(grid: TerminalGrid, renderer: Object, sim: Simu
 		else:
 			checks.append("framed_centre_box_edges_ok")
 
-	# 2) Assert plain bottom announcement lines (latest 3 of the 4 cancellations, in YELLOW, on BLACK, newest last)
-	var bottom_n: int = INTERIM_BOTTOM_LINE_COUNT
-	var ann_r: Rect2i = renderer.announcement_rect if (renderer.announcement_rect.size.x > 0 and renderer.announcement_rect.size.y > 0) else map_r
-	var ann_bottom: int = mini(grid.rows, ann_r.position.y + ann_r.size.y)
-	var row_span: int = get_bottom_lines_row_span(bottom_n)
-	var start_row: int = ann_bottom - row_span
-	var expected_bottom_texts: Array[String] = [cancel_texts[1], cancel_texts[2], cancel_texts[3]]
+	# 2) Assert ONE plain bottom announcement centred in the bottom frame row,
+	# full grid width, oldest queued first with grey [MORE] (pinned live capture;
+	# no reserved band, map runs to the row above the frame).
+	var ann_r: Rect2i = renderer.announcement_rect
+	var frame_row: int = grid.rows - 1
+	var expected_txt: String = cancel_texts[1] + " [MORE]"
+	var start_x: int = maxi(0, (grid.cols - expected_txt.length() + 1) / 2)
 	var expected_cancel_fg: int = CP437.get_announcement_color("job_cancel", CP437.YELLOW)
-	for i in range(bottom_n):
-		var row_y: int = get_bottom_line_row(ann_bottom, bottom_n, i)
-		var exp_txt: String = expected_bottom_texts[i]
-		var avail_cols: int = maxi(0, ann_r.size.x)
-		var check_len: int = mini(exp_txt.length(), avail_cols)
-		var row_ok: bool = true
-		for cx in range(check_len):
-			var cell: Dictionary = grid.get_resolved_cell(ann_r.position.x + cx, row_y)
-			var g: int = int(cell.get("glyph", 0))
-			var fg: int = int(cell.get("fg", -1))
-			var bg: int = int(cell.get("bg", -1))
-			var exp_g: int = CP437.char_to_code(exp_txt.substr(cx, 1))
-			if g != exp_g or fg != expected_cancel_fg or bg != CP437.BLACK:
-				errors.append("Bottom line %d col %d mismatch: got (g=%d,fg=%d,bg=%d) expected (g=%d,fg=%d,bg=%d)" % [i, cx, g, fg, bg, exp_g, expected_cancel_fg, CP437.BLACK])
-				row_ok = false
-				break
-		if row_ok:
-			checks.append("bottom_line_%d_per_label_color_ok" % i)
+	var row_ok: bool = ann_r == Rect2i(0, frame_row, grid.cols, 1) and map_r.position.y + map_r.size.y == frame_row
+	if not row_ok:
+		errors.append("Announcement frame rect/map wrong: ann=%s map=%s rows=%d" % [str(ann_r), str(map_r), grid.rows])
+	for cx in range(cancel_texts[1].length()):
+		var cell: Dictionary = grid.get_resolved_cell(start_x + cx, frame_row)
+		if int(cell.get("glyph", 0)) != CP437.char_to_code(cancel_texts[1].substr(cx, 1)) or int(cell.get("fg", -1)) != expected_cancel_fg or int(cell.get("bg", -1)) != CP437.BLACK:
+			errors.append("Bottom frame line col %d mismatch at x=%d" % [cx, start_x + cx])
+			row_ok = false
+			break
+	if row_ok:
+		checks.append("bottom_frame_line_centred_per_label_color_ok")
 
-	# 3) Assert NO border glyphs, NO header/title, NO non-black background in the bottom announcement rows
+	# 3) Assert NO border glyphs in the centred announcement text segment
 	var forbidden_border_found: bool = false
-	var non_black_bg_found: bool = false
-	for i in range(bottom_n):
-		var row_y: int = get_bottom_line_row(ann_bottom, bottom_n, i)
-		var txt_len: int = mini(expected_bottom_texts[i].length(), ann_r.size.x)
-		for cx in range(txt_len):
-			var cell: Dictionary = grid.get_resolved_cell(ann_r.position.x + cx, row_y)
-			if int(cell.get("glyph", 0)) in BORDER_GLYPH_CODES:
-				forbidden_border_found = true
-			if int(cell.get("bg", CP437.BLACK)) != CP437.BLACK:
-				non_black_bg_found = true
+	for cx in range(expected_txt.length()):
+		if int(grid.get_resolved_cell(start_x + cx, frame_row).get("glyph", 0)) in BORDER_GLYPH_CODES:
+			forbidden_border_found = true
 	if forbidden_border_found:
-		errors.append("Forbidden border glyph detected in bottom announcement rows.")
+		errors.append("Forbidden border glyph detected in bottom frame announcement.")
 	else:
-		checks.append("no_border_glyphs_in_bottom_rows_ok")
-	if non_black_bg_found:
-		errors.append("Non-black background cell detected in bottom announcement rows.")
-	else:
-		checks.append("pure_black_bg_in_bottom_rows_ok")
+		checks.append("no_border_glyphs_in_bottom_frame_ok")
 
 	# 4) Assert two distinct indicator families: ALERT 'A' at flag_y (bottom-left above bottom lines)
 	#    and Report flag 'C' at upper-left corner of active map (below FPS / *PAUSED* if shown)
 	var map_bottom: int = mini(grid.rows, map_r.position.y + map_r.size.y)
-	var flag_y: int = maxi(map_r.position.y, (map_bottom - 1) if renderer.announcement_rect.size.y > 0 else (start_row - 1))
+	var flag_y: int = maxi(map_r.position.y, map_bottom - 1) # bottom map row above frame
 	var cell_a: Dictionary = grid.get_resolved_cell(map_r.position.x, flag_y)
 	var show_fps: bool = InitConfig.is_fps_enabled()
 	var rep_y: int = map_r.position.y + (1 if show_fps else 0) + (1 if bool(test_ui.get("paused", false)) else 0)
@@ -2063,20 +2042,17 @@ static func run_regression_check(grid: TerminalGrid, renderer: Object, sim: Simu
 	else:
 		checks.append("dismissed_repeated_in_a_list_ok")
 
-	# Re-render after dismissal and verify bottom-most row shows dismissed BOX text in UNDEAD_ATTACK colour (LMAGENTA)
+	# Re-render after dismissal: oldest queued announcement still holds the
+	# frame row centred with [MORE]; dismissed BOX text queues behind it.
 	renderer.call("render", grid, sim, test_ui)
-	var siege_fg: int = AnnouncementCatalogue.get_label_color_slot("UNDEAD_ATTACK", CP437.LMAGENTA)
-	var check_box_len: int = mini(box_text.length(), map_r.size.x)
-	var post_row_y: int = map_bottom - 1
-	var post_render_ok: bool = true
-	for cx in range(check_box_len):
-		var cell: Dictionary = grid.get_resolved_cell(map_r.position.x + cx, post_row_y)
-		if int(cell.get("glyph", 0)) != CP437.char_to_code(box_text.substr(cx, 1)) or int(cell.get("fg", -1)) != siege_fg or int(cell.get("bg", -1)) != CP437.BLACK:
-			errors.append("Post-dismissal bottom-most line mismatch at col %d." % cx)
-			post_render_ok = false
-			break
-	if post_render_ok:
+	var post_txt: String = ""
+	for cx in range(grid.cols):
+		var g: int = int(grid.get_resolved_cell(cx, frame_row).get("glyph", 32))
+		post_txt += char(g) if g >= 32 and g < 127 else " "
+	if post_txt.strip_edges() == expected_txt:
 		checks.append("post_dismissal_bottom_render_ok")
+	else:
+		errors.append("Post-dismissal frame row mismatch: '%s' expected '%s'" % [post_txt.strip_edges(), expected_txt])
 
 	# 8) Assert next keypress is NOT eaten by BOX modal handler
 	var r_next: Dictionary = handle_box_modal_key(KEY_SPACE, test_ui, sim)

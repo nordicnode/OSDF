@@ -596,11 +596,11 @@ static func compute_chrome_cell_table(
 	var header_rows_6_12: int = mini(FortressLayoutTable.HEADER_ROWS, safe_rows)
 	var eff_ann_rows: int = clampi(announcement_rows, 0, maxi(0, safe_rows - header_rows_6_12))
 	var map_cols: int = maxi(0, safe_cols - eff_menu_cols)
-	var map_rows: int = maxi(0, safe_rows - header_rows_6_12 - eff_ann_rows)
+	var map_rows: int = maxi(0, safe_rows - header_rows_6_12 - FortressLayoutTable.BOTTOM_FRAME_ROWS - eff_ann_rows) # map to row above bottom frame
 
 	var header_rect := Rect2i(0, 0, safe_cols, header_rows_6_12)
 	var map_rect := Rect2i(0, header_rows_6_12, map_cols, map_rows)
-	var announcement_rect := Rect2i(0, header_rows_6_12 + map_rows, map_cols, eff_ann_rows)
+	var announcement_rect := Rect2i(0, maxi(0, safe_rows - 1), map_cols, FortressLayoutTable.BOTTOM_FRAME_ROWS if safe_rows > header_rows_6_12 else 0) # bottom frame row
 	var menu_h: int = maxi(0, safe_rows - header_rows_6_12)
 	var menu_rect := Rect2i(map_cols, header_rows_6_12, eff_menu_cols, menu_h) if eff_menu_cols > 0 else Rect2i(0, 0, 0, 0)
 
@@ -702,6 +702,7 @@ static func compute_chrome_cell_table(
 		"header_rows_6_12": header_rows_6_12,
 		"menu_cols": eff_menu_cols,
 		"announcement_rows": eff_ann_rows,
+		"bottom_frame_rows": FortressLayoutTable.BOTTOM_FRAME_ROWS,
 		"map_cols": map_cols,
 		"map_rows": map_rows,
 		"header_rect": header_rect,

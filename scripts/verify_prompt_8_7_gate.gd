@@ -73,7 +73,7 @@ static func run_all_checks() -> Dictionary:
 			)
 			cell_cases_checked += 1
 			var exp_map_cols: int = cols - int(arr["menu_cols"])
-			var exp_map_rows: int = rows - 1 - FortressLayoutTable.INTERIM_ANNOUNCEMENT_ROWS
+			var exp_map_rows: int = rows - 1 - FortressLayoutTable.BOTTOM_FRAME_ROWS - FortressLayoutTable.INTERIM_ANNOUNCEMENT_ROWS
 			if int(tbl["map_cols"]) != exp_map_cols or int(tbl["map_rows"]) != exp_map_rows:
 				errors.append("CELL_MAP[%s %s]: map=%dx%d expected %dx%d" % [
 					str(res["name"]), str(arr["name"]), int(tbl["map_cols"]), int(tbl["map_rows"]), exp_map_cols, exp_map_rows,

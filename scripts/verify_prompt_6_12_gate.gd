@@ -21,8 +21,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 640, "h": 300, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 80, "exp_total_rows": 25,
 		"exp_header_rows": 1,
-		"exp_map_cols": 23, "exp_map_rows": 20,
-		"exp_menu_cols": 57, "exp_ann_rows": 3,
+		"exp_map_cols": 23, "exp_map_rows": 23,
+		"exp_menu_cols": 57, "exp_ann_rows": 0,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
@@ -30,8 +30,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1280, "h": 600, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 160, "exp_total_rows": 50,
 		"exp_header_rows": 1,
-		"exp_map_cols": 103, "exp_map_rows": 45,
-		"exp_menu_cols": 57, "exp_ann_rows": 3,
+		"exp_map_cols": 103, "exp_map_rows": 48,
+		"exp_menu_cols": 57, "exp_ann_rows": 0,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
@@ -39,8 +39,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1600, "h": 900, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 200, "exp_total_rows": 75,
 		"exp_header_rows": 1,
-		"exp_map_cols": 143, "exp_map_rows": 70,
-		"exp_menu_cols": 57, "exp_ann_rows": 3,
+		"exp_map_cols": 143, "exp_map_rows": 73,
+		"exp_menu_cols": 57, "exp_ann_rows": 0,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 	{
@@ -48,8 +48,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1366, "h": 768, "zoom_step": 1, "cell_w": 8, "cell_h": 12, "arr": 0,
 		"exp_total_cols": 170, "exp_total_rows": 64,
 		"exp_header_rows": 1,
-		"exp_map_cols": 113, "exp_map_rows": 59,
-		"exp_menu_cols": 57, "exp_ann_rows": 3,
+		"exp_map_cols": 113, "exp_map_rows": 62,
+		"exp_menu_cols": 57, "exp_ann_rows": 0,
 		"exp_leftover_w": 6, "exp_leftover_h": 0,
 	},
 	{
@@ -57,8 +57,8 @@ const FIXTURES: Array[Dictionary] = [
 		"w": 1280, "h": 600, "zoom_step": 2, "cell_w": 16, "cell_h": 24, "arr": 0,
 		"exp_total_cols": 80, "exp_total_rows": 25,
 		"exp_header_rows": 1,
-		"exp_map_cols": 23, "exp_map_rows": 20,
-		"exp_menu_cols": 57, "exp_ann_rows": 3,
+		"exp_map_cols": 23, "exp_map_rows": 23,
+		"exp_menu_cols": 57, "exp_ann_rows": 0,
 		"exp_leftover_w": 0, "exp_leftover_h": 0,
 	},
 ]
@@ -138,7 +138,7 @@ static func run_all_checks() -> Dictionary:
 		errors.append("RATIO: Non-2:3 cell accepted by is_valid_cell_px().")
 
 	# 2. Recompute all 5 fixtures directly from shipped FortressLayoutTable.compute_geometry()
-	report_lines.append("--- FIVE RECOMPUTED FIXTURES (header=1, interim menu=32 full, announcements=3) ---")
+	report_lines.append("--- FIVE RECOMPUTED FIXTURES (header=1, interim menu=32 full, announcements_reserved=0) ---")
 	for fx in FIXTURES:
 		var zcell: Vector2i = FortressLayoutTable.compute_zoom_cell_px(int(fx["zoom_step"]))
 		if zcell.x != int(fx["cell_w"]) or zcell.y != int(fx["cell_h"]):
@@ -175,9 +175,9 @@ static func run_all_checks() -> Dictionary:
 	grid.zoom_step = 1
 	var rend := FortressRenderer.new()
 	var resize_cases: Array[Dictionary] = [
-		{"w": 640, "h": 300, "tc": 80, "tr": 25, "mc": 48, "mr": 21, "lw": 0, "lh": 0},
-		{"w": 1366, "h": 768, "tc": 170, "tr": 64, "mc": 138, "mr": 60, "lw": 6, "lh": 0},
-		{"w": 1600, "h": 900, "tc": 200, "tr": 75, "mc": 168, "mr": 71, "lw": 0, "lh": 0},
+		{"w": 640, "h": 300, "tc": 80, "tr": 25, "mc": 23, "mr": 23, "lw": 0, "lh": 0},
+		{"w": 1366, "h": 768, "tc": 170, "tr": 64, "mc": 113, "mr": 62, "lw": 6, "lh": 0},
+		{"w": 1600, "h": 900, "tc": 200, "tr": 75, "mc": 143, "mr": 73, "lw": 0, "lh": 0},
 	]
 	for rc in resize_cases:
 		grid.size = Vector2(float(rc["w"]), float(rc["h"]))
@@ -196,8 +196,9 @@ static func run_all_checks() -> Dictionary:
 			and rend.map_rect.size.x == int(rc["mc"])
 			and rend.map_rect.size.y == int(rc["mr"])
 			and rend.menu_rect.position.y == 1
-			and rend.menu_rect.size.x == 32
-			and rend.announcement_rect == Rect2i(0, int(rc["tr"]) - 3, int(rc["mc"]), 3)
+			and rend.menu_rect.size.x == 30
+			and rend.announcement_rect == Rect2i(0, int(rc["tr"]) - 1, int(rc["tc"]), 1)
+			and rend.map_rect.position.y + rend.map_rect.size.y == int(rc["tr"]) - 1
 		)
 		if not ok_r:
 			errors.append("RESIZE[%dx%d]: grid=%dx%d hdr=%s map=%s menu=%s ann=%s leftover=%dx%d" % [
@@ -234,12 +235,12 @@ static func run_all_checks() -> Dictionary:
 			and int(lay["menu_cols"]) == exp_m
 			and map_r.position.y == 1
 			and map_r.size.x == exp_map_c
-			and map_r.size.y == 70
-			and (exp_m == 0 or m_rect.position.y == 1)
+			and map_r.size.y == 73
+			and (m_rect.size.x == 0 or m_rect.position.y == 1)
 			and mm_inside
 		)
 		if not ok_t:
-			errors.append("TAB[arr=%d]: exp menu=%d map_cols=%d map_rows=70, got menu=%d map=%s mm=%s hdr=%s inside=%s" % [
+			errors.append("TAB[arr=%d]: exp menu=%d map_cols=%d map_rows=73, got menu=%d map=%s mm=%s hdr=%s inside=%s" % [
 				arr_i, exp_m, exp_map_c, int(lay["menu_cols"]), str(map_r), str(mm_rect), str(hdr_r), str(mm_inside),
 			])
 		report_lines.append("  arr=%d (%s): menu_cols=%d map=%dx%d minimap=%s inside_menu=%s ok=%s" % [
@@ -283,40 +284,26 @@ static func run_all_checks() -> Dictionary:
 			])
 	report_lines.append("  header_row_y0_all_5_tab_arrangements: ok=%s (PAUSED + Dwarf Fortress + Idlers olive BROWN 128,128,0)" % str(all_arr_hdr_ok))
 
-	# Verify 1 announcement sits at bottom row (total_rows - 1 = row 2 of 3) with 2 black rows above it
+	# Verify ONE announcement centred in bottom frame row, full width, [MORE] queued;
+	# map runs to row above frame (no reserved band), exact live 0.47.05 capture.
 	sim.camera.menu_arrangement = 0
 	sim.bottom_announcement_lines.clear()
-	sim.bottom_announcement_lines.append({"text": "Single strike announcement", "color_slot": CP437.LIGHT_CYAN})
+	sim.bottom_announcement_lines.append({"text": "Single strike announcement", "color_slot": CP437.LIGHT_CYAN, "tick": sim.tick})
 	rend.render(grid, sim, test_ui)
 	var ann_y0: int = rend.announcement_rect.position.y
-	var ann_w: int = rend.announcement_rect.size.x
-	var r0_black: bool = _is_row_all_black_blank(grid, ann_y0, 0, ann_w)
-	var r1_black: bool = _is_row_all_black_blank(grid, ann_y0 + 1, 0, ann_w)
-	var r2_txt: String = _read_grid_row_text(grid, ann_y0 + 2, 0, ann_w).strip_edges()
-	var single_ann_ok: bool = r0_black and r1_black and r2_txt.begins_with("Single strike announcement")
+	var frame_txt: String = _read_grid_row_text(grid, ann_y0).strip_edges()
+	var single_ann_ok: bool = ann_y0 == grid.rows - 1 and rend.announcement_rect == Rect2i(0, grid.rows - 1, grid.cols, 1) and rend.map_rect.position.y + rend.map_rect.size.y == grid.rows - 1 and frame_txt == "Single strike announcement"
 	if not single_ann_ok:
-		errors.append("ANN_SINGLE: Expected newest-last at row %d with rows %d,%d black; got r0_black=%s r1_black=%s r2='%s'" % [
-			ann_y0 + 2, ann_y0, ann_y0 + 1, str(r0_black), str(r1_black), r2_txt,
-		])
-
-	# Verify 3 announcements sit oldest..newest from ann_y0..ann_y0+2 (newest last)
-	sim.bottom_announcement_lines.append({"text": "Second announcement", "color_slot": CP437.YELLOW})
-	sim.bottom_announcement_lines.append({"text": "Third newest announcement", "color_slot": CP437.LIGHT_GREEN})
+		errors.append("ANN_SINGLE: frame_row=%d rect=%s map=%s txt='%s'" % [ann_y0, str(rend.announcement_rect), str(rend.map_rect), frame_txt])
+	sim.bottom_announcement_lines.append({"text": "Second announcement", "color_slot": CP437.YELLOW, "tick": sim.tick})
+	sim.bottom_announcement_lines.append({"text": "Third newest announcement", "color_slot": CP437.LIGHT_GREEN, "tick": sim.tick})
 	rend.render(grid, sim, test_ui)
-	var l0: String = _read_grid_row_text(grid, ann_y0, 0, ann_w).strip_edges()
-	var l1: String = _read_grid_row_text(grid, ann_y0 + 1, 0, ann_w).strip_edges()
-	var l2: String = _read_grid_row_text(grid, ann_y0 + 2, 0, ann_w).strip_edges()
-	var three_ann_ok: bool = (
-		l0.begins_with("Single strike announcement")
-		and l1.begins_with("Second announcement")
-		and l2.begins_with("Third newest announcement")
-	)
+	var queued_txt: String = _read_grid_row_text(grid, ann_y0).strip_edges()
+	var three_ann_ok: bool = queued_txt == "Single strike announcement [MORE]"
 	if not three_ann_ok:
-		errors.append("ANN_THREE: Expected oldest..newest at rows %d..%d; got l0='%s' l1='%s' l2='%s'" % [
-			ann_y0, ann_y0 + 2, l0, l1, l2,
-		])
-	report_lines.append("  announcements_newest_last (1-line bottom row=%d black_above=%s; 3-line newest_last=%s): ok=%s" % [
-		ann_y0 + 2, str(r0_black and r1_black), str(three_ann_ok), str(single_ann_ok and three_ann_ok),
+		errors.append("ANN_QUEUED: expected oldest centred with [MORE] in frame row, got '%s'" % queued_txt)
+	report_lines.append("  announcements_frame_row (single=%s queued_more=%s map_to_frame=%s): ok=%s" % [
+		str(single_ann_ok), str(three_ann_ok), str(rend.map_rect.position.y + rend.map_rect.size.y == grid.rows - 1), str(single_ann_ok and three_ann_ok),
 	])
 	grid.free()
 

@@ -15,7 +15,8 @@ const ARRANGEMENTS: Array = [
  ["minimap_only",false,true,"ref15"]]
 const SURVIVORS: Array[String] = ["pause","alerts","idlers","fps","zlevel"]
 const BAN_LIST: Array[String] = ["date","season","wealth","population","menu_fragment","announcement_line_as_survivor","invented_badge","viewport_rectangle"]
-const ANNOUNCEMENT_LINES := 3 # VRF-12.18-bottom-line-count N=3/3/3
+const ANNOUNCEMENT_LINES := 1 # one centred line in bottom frame row, pinned live capture
+const ANNOUNCEMENT_RESERVED_ROWS := 0 # no reserved band; map to row above frame
 const MINIMAP_MARKER := "X" # single cell, rectangle count 0
 const START_ARRANGEMENT := 0
 const PERSISTS_ACROSS_SAVE_LOAD := false # interim, reset to start on load
