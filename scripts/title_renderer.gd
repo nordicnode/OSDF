@@ -175,7 +175,10 @@ static func render_title(grid: TerminalGrid, entries: Array[Dictionary], sel_idx
 
 	# Centred single-spaced menu entries:
 	# Selected entry is bright WHITE (or LGRAY if unavailable), unselected entries are DGRAY
-	var menu_y: int = maxi(8, int(ceil(float(rows - 20) / 6.0)) + 7)
+	# Prompt 20.12 staged genuine: menu is bottom-anchored;
+	# with Start Playing absent (5 entries) Create New World
+	# sits one row lower at 80x25 (row 9, Quit row 13).
+	var menu_y: int = maxi(8, int(ceil(float(rows - 20) / 6.0)) + 7) + maxi(0, 6 - menu_count)
 	var clamped_sel: int = clampi(sel_idx, 0, maxi(0, entries.size() - 1))
 	var sel_entry: Dictionary = entries[clamped_sel] if not entries.is_empty() else {}
 	var menu_max_y: int = maxi(menu_y + 1, rows - 9)

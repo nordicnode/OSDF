@@ -32,6 +32,8 @@ const TransientOwner = preload("res://scripts/transient_state_inventory.gd")
 const StagingOwner = preload("res://scripts/staging_lifecycle.gd")
 # Prompt 20.11 owner, cited: recovery/branch/validation.
 const RecoveryOwner = preload("res://scripts/autosave_recovery.gd")
+# Prompt 20.12 owner, cited: corrupt-newest recovery flow.
+const CorruptOwner = preload("res://scripts/corrupt_recovery.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -55,6 +57,9 @@ var save_config: Dictionary = {}
 var last_autobackup_report: String = ""
 ## Prompt 20.7 fault injection: "", "staging", "copyout".
 var debug_fail_stage: String = ""
+## Prompt 20.12: corrupt folders detected at listing and
+## intact slots protected while recovery is pending.
+var recovery_pending: Dictionary = {}
 
 func _root() -> String:
 	return save_root_override if not save_root_override.is_empty() else SAVE_ROOT
@@ -264,6 +269,50 @@ func _clear_stale_raw(raw_path: String, keep: Dictionary) -> void:
 			DirAccess.remove_absolute(raw_path + "/" + str(name))
 
 
+## Prompt 20.12: primary record present on disk but
+## unreadable/invalid. Memory-only seeded worlds are not
+## corrupt; anatomy-only world.sav folders judged by it.
+func _primary_record_corrupt(folder: String) -> bool:
+	var base := "%s/%s" % [_root(), folder]
+	if FileAccess.file_exists(base + "/" + WORLD_FILE):
+		return _read_record_file(base + "/" + WORLD_FILE, folder).is_empty()
+	if FileAccess.file_exists(base + "/" + AnatomyOwner.WORLD_FILE_FORTRESS):
+		return _read_record_file(base + "/" + AnatomyOwner.WORLD_FILE_FORTRESS, folder).is_empty()
+	return false
+
+
+func _note_recovery_pending(corrupt_folder: String) -> void:
+	if recovery_pending.has(corrupt_folder):
+		return
+	var intact: Array = []
+	var dir: DirAccess = DirAccess.open(_root())
+	if dir != null:
+		dir.list_dir_begin()
+		var entry: String = dir.get_next()
+		while not entry.is_empty():
+			if dir.current_is_dir() and entry != corrupt_folder 					and AnatomyOwner.is_listable_folder(entry) 					and not _primary_record_corrupt(entry):
+				intact.append(entry)
+			entry = dir.get_next()
+		dir.list_dir_end()
+	recovery_pending[corrupt_folder] = intact
+
+
+## Prompt 20.12: recovery completes only by explicit
+## selection of an intact dated copy; clearing pending
+## re-enables writes to the protected slots.
+func clear_recovery_pending(corrupt_folder: String) -> void:
+	recovery_pending.erase(corrupt_folder)
+
+
+func _protected_by_pending(folder: String) -> bool:
+	for corrupt in recovery_pending.keys():
+		if folder == str(corrupt):
+			return true
+		if folder in (recovery_pending[corrupt] as Array):
+			return true
+	return false
+
+
 func list_world_folders() -> Array[String]:
 	var names_map: Dictionary = {}
 	_ensure_save_root()
@@ -290,6 +339,13 @@ func list_world_folders() -> Array[String]:
 		if fname.begins_with("fixture_") or fname.begins_with("fixtures"):
 			continue
 		if _mem_worlds.has(fname) and _mem_worlds[fname] is Dictionary and bool((_mem_worlds[fname] as Dictionary).get("fixture_forced", false)):
+			continue
+		# Prompt 20.12: an unreadable/corrupt newest save is
+		# detected at listing and silently not listed (staged
+		# genuine 0.47.05: no Start Playing, no message, folder
+		# untouched). Intact dated copies list as themselves.
+		if _primary_record_corrupt(fname):
+			_note_recovery_pending(fname)
 			continue
 		folders.append(fname)
 	folders.sort_custom(_sort_region_names)
@@ -370,6 +426,12 @@ func save_world_checked(folder: String, record: Dictionary) -> Dictionary:
 		return {"ok": false, "path": "", "error": "Save failed: world folder name is empty."}
 	if not debug_force_write_error.is_empty():
 		return {"ok": false, "path": "%s/%s/%s" % [_root(), folder, WORLD_FILE], "error": debug_force_write_error}
+	# Prompt 20.12: while corrupt-save recovery is pending,
+	# no save/autosave/rotation write may overwrite the
+	# corrupt slot or any protected intact slot.
+	if _protected_by_pending(folder):
+		return {"ok": false, "path": "%s/%s/%s" % [_root(), folder, WORLD_FILE],
+			"error": "Save deferred: corrupt-save recovery pending for folder %s." % folder}
 
 	# Prompt 20.11 pre-rotation validation: a broken live
 	# state halts save+rotation together so successive

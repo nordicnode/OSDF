@@ -137,13 +137,15 @@ static func decode_bytes(bytes: PackedByteArray) -> Dictionary:
 		if plain.size() != declared:
 			return {"ok": false, "form": "compressed", "record": {},
 				"error": "compressed save payload truncated or corrupt"}
-		var parsed_c: Variant = JSON.parse_string(plain.get_string_from_utf8())
+		var json_c := JSON.new()
+		var parsed_c: Variant = json_c.data if json_c.parse(plain.get_string_from_utf8()) == OK else null
 		if parsed_c is Dictionary:
 			return {"ok": true, "form": "compressed",
 				"record": parsed_c, "error": ""}
 		return {"ok": false, "form": "compressed", "record": {},
 			"error": "compressed save payload is not a save record"}
-	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
+	var json := JSON.new()
+	var parsed: Variant = json.data if json.parse(bytes.get_string_from_utf8()) == OK else null
 	if parsed is Dictionary:
 		return {"ok": true, "form": "plain", "record": parsed, "error": ""}
 	return {"ok": false, "form": "plain", "record": {},

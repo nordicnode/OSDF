@@ -314,12 +314,16 @@ func get_title_entries() -> Array[Dictionary]:
 			"reason": "",
 			"folder": continue_folder,
 		})
-	out.append({
-		"id": "start_playing",
-		"label": "Start Playing",
-		"available": has_worlds,
-		"reason": "" if has_worlds else "No saved worlds found. Create a new world first.",
-	})
+	# Prompt 20.12 staged genuine: with no listable save
+	# (incl. only-corrupt), Start Playing is absent entirely
+	# and no explanatory line is printed.
+	if has_worlds:
+		out.append({
+			"id": "start_playing",
+			"label": "Start Playing",
+			"available": true,
+			"reason": "",
+		})
 	out.append({"id": "create_world", "label": "Create New World!", "available": true, "reason": ""})
 	out.append({"id": "advanced_world", "label": "Design New World with Advanced Parameters", "available": true, "reason": ""})
 	out.append({"id": "arena", "label": "Object Testing Arena", "available": true, "reason": ""})
