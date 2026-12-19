@@ -9,6 +9,7 @@ extends RefCounted
 ## creation-source display are not shown on ref 26, so those fields
 ## mirror the queue internally behind VRF-18-verify-1..3; PARTIAL.
 const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
+const BlockedFeedbackOwner = preload("res://scripts/blocked_job_feedback.gd")
 const VRF1 := "VRF-18-verify-1"
 const VRF2 := "VRF-18-verify-2"
 const VRF3 := "VRF-18-verify-3"
@@ -58,7 +59,9 @@ static func rows(sim) -> Array[Dictionary]:
 		var cid := int(j.get("assigned_id", 0))
 		var unit: Dictionary = sim.get_creature_by_id(cid) if cid > 0 else {}
 		if cid > 0: assigned[cid] = true
+		var bf: Dictionary = BlockedFeedbackOwner.row_form(j, {"material_forbidden": bool(j.get("material_forbidden", false)), "material_unreachable": bool(j.get("material_unreachable", false)), "no_path": bool(j.get("no_path", false)), "eligible_workers": int(j.get("eligible_workers", 1))})
 		out.append({"job": j, "unit": unit, "is_job": true,
+			"blocked_state": str(bf["state"]), "blocked_class": str(bf["class"]), "blocked_marker": str(bf["marker"]), "blocked_reason": str(bf["reason"]),
 			"name": JobCancellationCatalogue.get_job_display_name(j),
 			"worker_id": cid, "source": str(j["source"]),
 			"priority": int(j["priority"]),
