@@ -3342,13 +3342,16 @@ func compute_minimap_origin(_sim: Simulation, _mm_w: int, _mm_h: int) -> Vector2
 func compute_minimap_draw_rect(sim: Simulation, pane: Rect2i) -> Rect2i:
 	if pane.size.x <= 0 or pane.size.y <= 0:
 		return Rect2i(0, 0, 0, 0)
-	# Real DF: minimap content keeps embark aspect (square embark -> height
-	# = pane width in cells), vertically centred in the pane, black above/
-	# below (200x75 capture). At 80x25 pane 23x23 so it fills exactly.
+	# Real DF measured 2026-12-18 (minimap-capture, 200x75 + 80x25):
+	# pane is 23 wide but content is 22 wide, leaving one black column
+	# between content and the z-strip; square embark -> 22x22 content,
+	# vertically centred (rows 26-47 of pane rows 1-73; rows 1-22 at
+	# 80x25). Height keeps embark aspect on the 22-wide content.
+	var cw: int = maxi(1, pane.size.x - 1)
 	if sim == null or sim.world == null or sim.world.width <= 0:
-		return pane
-	var h: int = clampi(int(round(float(pane.size.x) * float(sim.world.height) / float(sim.world.width))), 1, pane.size.y)
-	return Rect2i(pane.position.x, pane.position.y + (pane.size.y - h) / 2, pane.size.x, h)
+		return Rect2i(pane.position.x, pane.position.y, cw, pane.size.y)
+	var h: int = clampi(int(round(float(cw) * float(sim.world.height) / float(sim.world.width))), 1, pane.size.y)
+	return Rect2i(pane.position.x, pane.position.y + (pane.size.y - h) / 2, cw, h)
 
 
 ## Returns the exact minimap cell-space viewport rectangle for the current camera and minimap_rect.
@@ -3435,7 +3438,9 @@ func _render_minimap(grid: TerminalGrid, sim: Simulation, ox: int, oy: int, mm_w
 			for mx in range(clip_w):
 				var wx0: int = clampi(int(floor(float(mx) * ww / float(clip_w))), 0, maxi(0, w.width - 1))
 				var wx1: int = clampi(maxi(wx0 + 1, int(floor(float(mx + 1) * ww / float(clip_w)))), wx0 + 1, w.width)
-				var cell_info: Array[int] = _sample_minimap_block(sim, wx0, wy0, wx1, wy1, cur_z, 1, 1)
+				# Real DF point-samples one tile per minimap cell (dense varied
+				# glyphs at surface, minimap-capture z0), not block majority.
+				var cell_info: Array[int] = _sample_minimap_block(sim, (wx0 + wx1) / 2, (wy0 + wy1) / 2, (wx0 + wx1) / 2 + 1, (wy0 + wy1) / 2 + 1, cur_z, 1, 1)
 				_minimap_cache[ci2] = cell_info[0]
 				_minimap_cache[ci2 + 1] = cell_info[1]
 				_minimap_cache[ci2 + 2] = cell_info[2]
@@ -3573,8 +3578,10 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 
 	var bh: int = _tile_hash(wx0 * 17 + wy0 * 31, wy0 * 13 + wx0 * 7, z + 31)
 	if not any_revealed:
-		# Unrevealed underground blocks render pure black (zero terrain leakage).
-		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
+		# Real DF: unrevealed underground is solid light grey (192) across
+		# the whole content rect (minimap-capture z-3/z-10, both grid
+		# sizes), not black. No terrain leakage, just the grey mass.
+		return [CP437.G_SPACE, CP437.BLACK, CP437.LGRAY]
 	if magma_n > 0:
 		return [CP437.G_WAVES, CP437.LIGHT_RED, CP437.RED]
 	if water_n > 0:
@@ -3622,7 +3629,9 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 	if grass_n > 0:
 		if shrub_n > 0 and (bh % 4) == 0:
 			return [CP437.G_INTERSECT, CP437.LGREEN, CP437.BLACK]
-		var gg: int = CP437.G_INTERSECT if (bh % 3) != 0 else (CP437.G_QUOTE if (bh & 1) == 0 else CP437.G_DOT)
+		# Point-sampled grass reads as sparse ./, dots like the main map,
+		# not a solid block of intersection glyphs.
+		var gg: int = CP437.G_DOT if (bh & 1) == 0 else CP437.G_COMMA
 		return [gg, CP437.GREEN, CP437.BLACK]
 	if soil_n > 0:
 		return [CP437.G_SHADE_LIGHT, CP437.BROWN, CP437.BLACK]
@@ -3636,6 +3645,10 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 	if air_canopy_n > 0 and z <= w.surface_z + 4:
 		# Ref 05/06 minimap: bright-green cap/n tree-top glyphs.
 		return [239 if (bh & 1) == 0 else 110, CP437.LGREEN, CP437.BLACK]
+	if air_canopy_n > 0:
+		# Real DF +5/+15 minimap: canopy/terrain shows as dark-red stipple
+		# tint in the cyan air (minimap-capture zplus15 zoom).
+		return [CP437.G_SHADE_DARK, CP437.RED, CP437.BLACK]
 	if open_air_deep_n > 0 and (z >= w.surface_z + 2 or (open_below_1_solid == 0 and open_below_1_water == 0 and open_below_1_tree == 0)):
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if open_below_1_water > 0:
