@@ -3,6 +3,7 @@ extends RefCounted
 const RowsOwner = preload("res://scripts/unit_list_rows.gd")
 const MembershipOwner = preload("res://scripts/unit_list_membership.gd")
 const ScaleOwner = preload("res://scripts/unit_list_scale.gd")
+const IdentityOwner = preload("res://scripts/unit_list_identity_keys.gd")
 ## Prompt 17 sole owner: unit list (u) shell.
 ## Exact evidence ref 53-unit-list (genuine 0.47.05): tabs
 ## Citizens (n) / Pets/Livestock (n) / Others (n) / Dead/Missing (n),
@@ -79,7 +80,7 @@ static func units_for_tab(creatures: Array, deceased: Array, tab: int, revealed:
 			continue
 		if not _has_id(out, int(dc.get("id", -1))):
 			out.append(dc)
-	return out
+	return IdentityOwner.order_rows(out) # 17.8 duplicate tie-break
 
 static func _has_id(rows: Array, cid: int) -> bool:
 	for r in rows:

@@ -3,6 +3,7 @@ extends RefCounted
 const ShellOwner = preload("res://scripts/unit_list_shell.gd")
 const MembershipOwner = preload("res://scripts/unit_list_membership.gd")
 const ScaleOwner = preload("res://scripts/unit_list_scale.gd")
+const IdentityOwner = preload("res://scripts/unit_list_identity_keys.gd")
 ## Prompt 17.7 sole owner: unit-list count entitlement.
 ## Exact evidence viewed decent-sized: unitlist-capture
 ## 05-others-big (Citizens (26) Pets/Livestock (18) Others (35)
@@ -52,12 +53,8 @@ static func page_count(row_count: int, page_size: int) -> int:
 ## Search matches entitled rows only; a hidden unit cannot be
 ## enumerated by elimination through match counts.
 static func search_matches(rows: Array, query: String) -> Array:
-	var out: Array = []
-	var q := query.to_lower()
-	for r in rows:
-		if q.is_empty() or str(r.get("name", "")).to_lower().contains(q):
-			out.append(r)
-	return out
+	# 17.8 entitled search fields only; unentitled alias never matches.
+	return IdentityOwner.search_matches(rows, query)
 static func search_count(creatures: Array, deceased: Array, tab: int, revealed: Dictionary, query: String, now_tick: int = 0) -> int:
 	return search_matches(ShellOwner.units_for_tab(creatures, deceased, tab, revealed, now_tick), query).size()
 ## Zoom/selection act on entitled rows only (17.5 zoom, 17.6 id
