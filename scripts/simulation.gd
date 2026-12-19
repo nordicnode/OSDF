@@ -16,6 +16,7 @@ extends RefCounted
 const SCHEMA_VERSION := 3
 const NumericLimits = preload("res://scripts/numeric_limits.gd")
 const CalendarBoundaryOwner = preload("res://scripts/calendar_boundary.gd") # Prompt 14.11
+const ParallelWorkOwner = preload("res://scripts/parallel_work.gd")
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -4953,6 +4954,70 @@ static var _astar_gen: int = 0
 ## function-call overhead is removed: a failing 260-node search was
 ## ~5ms, and stuck edge visitors re-ran one every other tick.
 func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool = false, max_nodes: int = 260) -> Array:
+	return _find_path_impl(sx, sy, sz, tx, ty, tz, adjacent_ok, max_nodes, {})
+
+
+## Batch pathfinding across WorkerThreadPool threads. Queries are
+## independent and the world is read-only for the duration, so results
+## are identical to calling find_path serially; assembly is in input
+## order regardless of completion order (see parallel_work.gd rules).
+## Each query: {sx, sy, sz, tx, ty, tz, adjacent_ok?, max_nodes?}.
+func find_paths_batch(queries: Array, min_parallel: int = ParallelWorkOwner.MIN_PARALLEL_ITEMS) -> Array:
+	var results: Array = []
+	results.resize(queries.size())
+	if not ParallelWorkOwner.should_parallel(queries.size(), min_parallel):
+		for i in range(queries.size()):
+			results[i] = _run_path_query(queries[i], {})
+		return results
+	# Prewarm the flora memo serially: workers must not write shared state.
+	for flora_id in range(256):
+		if not _flora_passable_memo.has(flora_id):
+			_flora_passable_memo[flora_id] = GlyphTable.is_flora_passable(flora_id)
+	var chunks: int = ParallelWorkOwner.chunk_count(queries.size())
+	var per: int = int(ceil(float(queries.size()) / float(chunks)))
+	var jobs: Array = []
+	for c in range(chunks):
+		var from_i: int = c * per
+		var to_i: int = mini(queries.size(), from_i + per)
+		if from_i >= to_i:
+			break
+		while _batch_scratch_pool.size() <= c:
+			_batch_scratch_pool.append({"g": PackedInt32Array(), "f": PackedInt32Array(), "came": PackedInt32Array(), "stamp": PackedInt32Array(), "gen": 0})
+		jobs.append({"from": from_i, "to": to_i, "queries": queries, "results": [], "scratch": _batch_scratch_pool[c]})
+	var group_id: int = WorkerThreadPool.add_group_task(_run_path_chunk.bind(jobs), jobs.size(), jobs.size())
+	WorkerThreadPool.wait_for_group_task_completion(group_id)
+	for job in jobs:
+		var chunk_results: Array = job["results"]
+		for k in range(chunk_results.size()):
+			results[int(job["from"]) + k] = chunk_results[k]
+	return results
+
+
+## Pooled per-worker A* scratch sets, reused across batches. Allocating
+## four world-sized buffers per worker per batch cost more than the
+## searches saved. Batch calls are main-thread and wait for completion,
+## so pool sets are never in use by two batches at once.
+static var _batch_scratch_pool: Array = []
+
+
+func _run_path_chunk(chunk_index: int, jobs: Array) -> void:
+	var job: Dictionary = jobs[chunk_index]
+	var scratch: Dictionary = job["scratch"]
+	var out: Array = []
+	var queries: Array = job["queries"]
+	for i in range(int(job["from"]), int(job["to"])):
+		out.append(_run_path_query(queries[i], scratch))
+	job["results"] = out
+
+
+func _run_path_query(q: Dictionary, scratch: Dictionary) -> Array:
+	return _find_path_impl(
+		int(q["sx"]), int(q["sy"]), int(q["sz"]),
+		int(q["tx"]), int(q["ty"]), int(q["tz"]),
+		bool(q.get("adjacent_ok", false)), int(q.get("max_nodes", 260)), scratch)
+
+
+func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool, max_nodes: int, scratch: Dictionary) -> Array:
 	if sx == tx and sy == ty and sz == tz:
 		return []
 	if adjacent_ok and sz == tz and (abs(sx - tx) + abs(sy - ty)) <= 1:
@@ -4978,22 +5043,51 @@ func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok
 	var goal_idx: int = (tz * h + ty) * w + tx
 
 	var n_tiles: int = wh * depth
-	if _astar_stamp.size() != n_tiles:
-		_astar_g.resize(n_tiles)
-		_astar_f.resize(n_tiles)
-		_astar_came.resize(n_tiles)
-		_astar_stamp.resize(n_tiles)
-		_astar_stamp.fill(0)
-		_astar_gen = 0
-	_astar_gen += 1
-	if _astar_gen >= 2000000000:
-		_astar_stamp.fill(0)
-		_astar_gen = 1
-	var gen: int = _astar_gen
-	var g_a: PackedInt32Array = _astar_g
-	var f_a: PackedInt32Array = _astar_f
-	var came_a: PackedInt32Array = _astar_came
-	var stamp_a: PackedInt32Array = _astar_stamp
+	# Serial calls share the static buffers; parallel batch workers each
+	# pass their own scratch set so searches never share mutable state.
+	var g_a: PackedInt32Array
+	var f_a: PackedInt32Array
+	var came_a: PackedInt32Array
+	var stamp_a: PackedInt32Array
+	var gen: int
+	if scratch.is_empty():
+		if _astar_stamp.size() != n_tiles:
+			_astar_g.resize(n_tiles)
+			_astar_f.resize(n_tiles)
+			_astar_came.resize(n_tiles)
+			_astar_stamp.resize(n_tiles)
+			_astar_stamp.fill(0)
+			_astar_gen = 0
+		_astar_gen += 1
+		if _astar_gen >= 2000000000:
+			_astar_stamp.fill(0)
+			_astar_gen = 1
+		gen = _astar_gen
+		g_a = _astar_g
+		f_a = _astar_f
+		came_a = _astar_came
+		stamp_a = _astar_stamp
+	else:
+		g_a = scratch["g"]
+		f_a = scratch["f"]
+		came_a = scratch["came"]
+		stamp_a = scratch["stamp"]
+		if stamp_a.size() != n_tiles:
+			g_a.resize(n_tiles)
+			f_a.resize(n_tiles)
+			came_a.resize(n_tiles)
+			stamp_a.resize(n_tiles)
+			stamp_a.fill(0)
+			scratch["g"] = g_a
+			scratch["f"] = f_a
+			scratch["came"] = came_a
+			scratch["stamp"] = stamp_a
+			scratch["gen"] = 0
+		gen = int(scratch["gen"]) + 1
+		if gen >= 2000000000:
+			stamp_a.fill(0)
+			gen = 1
+		scratch["gen"] = gen
 	if start_idx < 0 or start_idx >= n_tiles:
 		return []
 	g_a[start_idx] = 0
