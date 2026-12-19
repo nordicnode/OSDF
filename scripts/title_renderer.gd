@@ -1491,7 +1491,7 @@ static func render_arena(grid: TerminalGrid, renderer: FortressRenderer, arena_s
 			put_line.call(y, "H", "Hot Keys"); y += 1
 			put_line.call(y, "cC", "Conflict Level"); y += 1
 			var conflict_lbl: String = str(arena_ui.get("arena_conflict_level", "No Quarter"))
-			var conflict_cols: Array[int] = [CP437.LMAGENTA, CP437.LRED, CP437.YELLOW, CP437.LGREEN, CP437.LCYAN, CP437.WHITE, CP437.LGRAY]
+			var conflict_cols: Array[int] = [CP437.LMAGENTA, CP437.LRED, CP437.YELLOW, CP437.LCYAN, CP437.WHITE, CP437.LGREEN, CP437.LGRAY]
 			grid.put_text(rx + 4, y, conflict_lbl, conflict_cols[clampi(int(arena_ui.get("arena_conflict_idx", 0)), 0, 6)], CP437.BLACK, maxi(0, rw - 4))
 			y += 1
 			put_line.call(y, "m", "Morale/Fear %s" % ("On" if bool(arena_ui.get("arena_morale_on", false)) else "Off")); y += 1
@@ -1742,17 +1742,25 @@ static func _render_arena_z_strip(grid: TerminalGrid, arena_sim: Simulation) -> 
 	var h: int = grid.rows
 	if h < 8:
 		return
-	var abs_z: int = 114 + (arena_sim.camera.z - arena_sim.world.surface_z)
+	var rel_z: int = arena_sim.camera.z - arena_sim.world.surface_z
+	var abs_z: int = 114 + rel_z
 	var digits: String = str(abs_z)
 	var digit_start: int = h - digits.length()
-	var bar_top: int = 1
+	var bar_top: int = 2
 	var bar_bottom: int = digit_start - 2
-	var norm: float = 1.0 - float(abs_z) / 227.0
-	var marker: int = bar_top + clampi(int(round(norm * float(maxi(0, bar_bottom - bar_top)))), 0, maxi(0, bar_bottom - bar_top))
+	# Fixed surface marker (row 37 at 75 rows); teal/olive boundary shifts
+	# one row per z level. Top rows: relative-z sign + digit.
+	var marker: int = clampi(h / 2, bar_top, bar_bottom)
+	var boundary: int = marker - rel_z
 	for y in range(bar_top, bar_bottom + 1):
-		var bg: int = CP437.CYAN if y < marker else (CP437.YELLOW if y == marker else CP437.BROWN)
+		var bg: int = CP437.CYAN if y < boundary else CP437.BROWN
+		if y == marker:
+			bg = CP437.YELLOW if rel_z < 0 else CP437.LCYAN
 		grid.set_cell(zx, y, CP437.G_SPACE, CP437.BLACK, bg)
-	grid.set_cell(zx, 0, CP437.char_to_code(">"), CP437.LGRAY, CP437.DGRAY)
+	var sign: String = "+" if rel_z > 0 else ("-" if rel_z < 0 else " ")
+	var sign_fg: int = CP437.LGREEN if rel_z > 0 else (CP437.LRED if rel_z < 0 else CP437.BLACK)
+	grid.set_cell(zx, 0, CP437.char_to_code(sign), sign_fg, CP437.BLACK)
+	grid.set_cell(zx, 1, CP437.char_to_code(str(absi(rel_z))), sign_fg, CP437.BLACK)
 	if digit_start - 1 >= 0:
 		grid.set_cell(zx, digit_start - 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 	for di in range(digits.length()):

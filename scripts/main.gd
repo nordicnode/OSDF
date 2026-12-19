@@ -729,8 +729,8 @@ func _refresh_screen() -> void:
 			var amh: int = maxi(1, renderer.map_rect.size.y)
 			if arena_sim.camera.viewport_cols != amw or arena_sim.camera.viewport_rows != amh:
 				arena_sim.camera.set_viewport_size(amw, amh, arena_sim.world)
-			arena_sim.camera.x = clampi(arena_sim.camera.x, 0, 72)
-			arena_sim.camera.y = clampi(arena_sim.camera.y, 0, 72)
+			if not bool(arena_ui.get("arena_cam_unclamped", false)):
+				_arena_clamp_camera()
 			arena_sim.camera.z = clampi(arena_sim.camera.z, arena_sim.world.surface_z + ArenaLayoutOwner.MIN_REL_Z, arena_sim.world.surface_z + ArenaLayoutOwner.MAX_REL_Z)
 			arena_ui["cam_x"] = arena_sim.camera.x
 			arena_ui["cam_y"] = arena_sim.camera.y
@@ -5995,12 +5995,12 @@ func _launch_object_testing_arena() -> void:
 	if terminal != null and renderer != null:
 		renderer.compute_layout(terminal.cols, terminal.rows, arena_sim.camera.menu_arrangement)
 		arena_sim.camera.set_viewport_size(maxi(1, renderer.map_rect.size.x), maxi(1, renderer.map_rect.size.y), arena_sim.world)
-	# Real arena opens paused with camera top-left at arena centre (72,72):
-	# SE quadrant visible, black beyond east/south edges (live capture).
+	# Real arena opens paused, camera top-left (72,71), unclamped: SE
+	# quadrant visible, black east; first pan snaps into normal clamps.
 	arena_sim.camera.x = 72
-	arena_sim.camera.y = 72
+	arena_sim.camera.y = 71
 	arena_ui = {
-		"cam_x": 72, "cam_y": 72, "current_z": arena_sim.camera.z,
+		"cam_x": 72, "cam_y": 71, "arena_cam_unclamped": true, "current_z": arena_sim.camera.z,
 		"cursor_x": 72, "cursor_y": 72, "cursor_active": false,
 		"mode": "main", "arena_mode": "main", "paused": true,
 		"show_flow_amounts": false, "show_desig_priority": false,
@@ -6078,14 +6078,20 @@ func _arena_clamp_z() -> void:
 	arena_sim.camera.z = clampi(arena_sim.camera.z, arena_sim.world.surface_z + ArenaLayoutOwner.MIN_REL_Z, arena_sim.world.surface_z + ArenaLayoutOwner.MAX_REL_Z)
 
 
+func _arena_clamp_camera() -> void:
+	# Normal clamps keep the viewport inside 144x144 (x 0..1, y 0..71 at
+	# 200x75 menu+minimap); wider Tab arrangements force x to 0.
+	arena_sim.camera.x = clampi(arena_sim.camera.x, 0, maxi(0, arena_sim.world.width - arena_sim.camera.viewport_cols))
+	arena_sim.camera.y = clampi(arena_sim.camera.y, 0, maxi(0, arena_sim.world.height - arena_sim.camera.viewport_rows))
+
+
 func _arena_pan(dir: Vector2i, shift: bool) -> void:
-	# Main-screen arrows pan the camera (1 tile, Shift fast); clamps are
-	# the 144x144 arena edges. Cursor rides along in look/view modes.
-	var step: int = 10 if shift else 1
-	# DF arena camera top-left range is 0..72 on both axes (centre start,
-	# NW/SE clamps live-captured), regardless of viewport size.
-	arena_sim.camera.x = clampi(arena_sim.camera.x + dir.x * step, 0, 72)
-	arena_sim.camera.y = clampi(arena_sim.camera.y + dir.y * step, 0, 72)
+	# Main arrows pan 10 tiles, Shift+arrow 30 (image-correlation exact).
+	var step: int = 30 if shift else 10
+	arena_ui["arena_cam_unclamped"] = false
+	arena_sim.camera.x += dir.x * step
+	arena_sim.camera.y += dir.y * step
+	_arena_clamp_camera()
 	_refresh_screen()
 
 
@@ -6104,8 +6110,8 @@ func _arena_move_cursor(dir: Vector2i, shift: bool) -> void:
 		arena_sim.camera.y = cy
 	elif cy >= arena_sim.camera.y + arena_sim.camera.viewport_rows:
 		arena_sim.camera.y = cy - arena_sim.camera.viewport_rows + 1
-	arena_sim.camera.x = clampi(arena_sim.camera.x, 0, 72)
-	arena_sim.camera.y = clampi(arena_sim.camera.y, 0, 72)
+	arena_ui["arena_cam_unclamped"] = false
+	_arena_clamp_camera()
 	_arena_clamp_z()
 	_refresh_screen()
 
@@ -6360,6 +6366,7 @@ func _handle_arena_key(kc: int, shift: bool, hk: String) -> void:
 			return
 		if kc == KEY_TAB:
 			arena_sim.camera.cycle_arrangement()
+			arena_ui["arena_cam_unclamped"] = false
 			_refresh_screen()
 			return
 		if hk == "<":
@@ -6432,6 +6439,7 @@ func _handle_arena_key(kc: int, shift: bool, hk: String) -> void:
 		return
 	if kc == KEY_TAB:
 		arena_sim.camera.cycle_arrangement()
+		arena_ui["arena_cam_unclamped"] = false
 		_refresh_screen()
 		return
 	if kc == KEY_SPACE:
