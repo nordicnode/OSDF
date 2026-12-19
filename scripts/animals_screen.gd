@@ -15,6 +15,7 @@ const KnowledgeCeiling = preload("res://scripts/animal_knowledge_ceiling.gd") # 
 const LivestockLifecycle = preload("res://scripts/livestock_lifecycle_state_machine.gd") # Prompt 19.50
 const CausalAttribution = preload("res://scripts/livestock_causal_attribution.gd") # Prompt 19.53
 const LivestockAbsence = preload("res://scripts/livestock_absence_forms.gd") # Prompt 19.56
+const LivestockSymmetry = preload("res://scripts/livestock_symmetry_forms.gd") # Prompt 19.59
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -232,3 +233,21 @@ static func absence_census() -> Dictionary:
 static func absence_evaluate(state: Dictionary) -> Dictionary:
 	return LivestockAbsence.evaluate(state)
 
+
+# Prompt 19.59: livestock symmetry forms delegate to
+# livestock_symmetry_forms (reciprocal owner/pet
+# links create and sever both back-references, one-way
+# links render forward side only with no reciprocal
+# obligation, pen entry and exit priced separately,
+# mirrored pen assignments unchanged, husbandry acts
+# forward-only with no reverse).
+static func symmetry_census() -> Dictionary:
+	return {"rows": LivestockSymmetry.census().size(),
+		"verify_row": LivestockSymmetry.VERIFY_ID,
+		"hazards": LivestockSymmetry.HAZARDS.size()}
+
+static func symmetry_link(surface: String,
+		form: String, forward_id: int,
+		reverse_id: int) -> Dictionary:
+	return LivestockSymmetry.make_link(
+		surface, form, forward_id, reverse_id)
