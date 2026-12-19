@@ -1184,46 +1184,56 @@ func _sample_tile_glyph(sim: Simulation, x: int, y: int, z: int, _is_look_mode: 
 
 ## Zero-allocation tile sampler writing [glyph, fg, bg, flash_mode, alt_glyph, alt_fg, alt_bg]
 ## into `out` strictly from authoritative SimWorld tile data + GlyphTable + BiomeTable.
-## Air canopy (refs 04-07): trees are single surface flora tiles in the sim, so canopy
-## at +2..+5 is derived from surface trees: radius 2 at +2/+3, 1 at +4, black top +5.
+## Air canopy (refs 04-07, census 2026-12-19): trees are single flora tiles
+## in the sim, so canopy at base+2..base+5 is derived from each tree's own
+## base level (hilltop trees transition one level later than flat-ground
+## trees). Genuine map-cell census, evil forest: stipple cells +2 56%,
+## +3 51%, +4 56%, +5 83%, +6 100% -- the blue arrives gradually as
+## canopy coverage shrinks, it does not switch on. Radius 2 at +2/+3/+4
+## (leaf peak +3, branchier +2, thinning +4), black tops at +5.
 func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var w: SimWorld = sim.world
-	var lvl: int = z - w.surface_z
-	if lvl < 2 or lvl > 5:
-		return []
-	var radius: int = 2 if lvl <= 3 else 1
+	var radius: int = 2
 	var best: Array = []
 	var best_d: int = 99
-	for dy in range(-radius, radius + 1):
-		for dx in range(-radius, radius + 1):
-			var tx: int = x + dx
-			var ty: int = y + dy
-			if tx < 0 or ty < 0 or tx >= w.width or ty >= w.height:
-				continue
-			var fl: int = w.flora[w.idx(tx, ty, w.surface_z)]
-			if fl == SimWorld.FLORA_NONE or not GlyphTable.is_flora_tree(fl):
-				continue
-			var d: int = maxi(absi(dx), absi(dy))
-			if d < best_d:
-				best_d = d
-				best = [fl, dx, dy]
+	var lvl: int = 0
+	for base_z in range(maxi(0, z - 5), z - 1):
+		var blvl: int = z - base_z
+		if blvl < 2 or blvl > 5:
+			continue
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				var tx: int = x + dx
+				var ty: int = y + dy
+				if tx < 0 or ty < 0 or tx >= w.width or ty >= w.height:
+					continue
+				var fl: int = w.flora[w.idx(tx, ty, base_z)]
+				if fl == SimWorld.FLORA_NONE or not GlyphTable.is_flora_tree(fl):
+					continue
+				var d: int = maxi(absi(dx), absi(dy))
+				if d < best_d or (d == best_d and blvl < lvl):
+					best_d = d
+					lvl = blvl
+					best = [fl, dx, dy]
 	if best.is_empty():
 		return []
 	var h: int = _tile_hash(x, y, z * 7 + 41)
 	if lvl == 5:
-		# Ref 07: canopy tops are SMALL black shapes (1-5 cells, sparse dots),
-		# not 3x3-per-tree blobs. Only trunk tile, rare neighbour.
+		# Ref 07: canopy tops are black crosses/shapes with sparse dots,
+		# ~17% of cells in dense forest. Trunk always, neighbours often.
 		if best_d == 0:
 			if (h % 3) == 0:
 				return [CP437.G_MID_DOT, CP437.GREEN, CP437.BLACK]
 			return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
-		if best_d == 1 and (h % 8) == 0:
-			return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
+		if best_d == 1 and (h % 2) == 0:
+			return [CP437.G_MID_DOT, CP437.GREEN, CP437.BLACK] if (h % 6) == 0 else [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
 		return []
-	# Holes so canopy is not a solid block; sparser with height.
+	# Holes so canopy is not a solid block; leaf peak at +3 (fewest holes),
+	# branchier at +2, thinning at +4 -- gradual transition, not a switch.
+	var hole_mod: int = 6 if lvl == 3 else (4 if lvl == 2 else 3)
 	if best_d == radius and (h % 2) == 0:
 		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK] if (h % 4) == 0 else []
-	if best_d > 0 and (h % 4) == 0:
+	if best_d > 0 and (h % hole_mod) == 0:
 		return []
 	var fdata: Dictionary = GlyphTable.get_flora(int(best[0]))
 	var fg: int = CP437.clamp_slot(int(fdata.get("fg", CP437.GREEN)))
@@ -1315,18 +1325,12 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 			var below_ft: int = w.fluid_type[below_i]
 			var below_fd: int = w.fluid_depth[below_i]
 
-			# In air levels z >= surface_z + 2 (+2..+15 above surface), natural open sky renders
-			# uniform dark-cyan stipple (CYAN RGB 0,128,128 on BLACK) across the entire map,
-			# preventing eastern hillside tiles at surface_z + 1 from showing a sparse coloured strip.
-			if z >= w.surface_z + 2 and not below_has_blds and not below_has_bridge and not w.is_constructed_idx(below_i):
-				var canopy: Array = _air_canopy(sim, x, y, z)
-				if not canopy.is_empty():
-					_write_cell(out, int(canopy[0]), int(canopy[1]), int(canopy[2]), TerminalGrid.FLASH_NONE, int(canopy[0]), int(canopy[1]), int(canopy[2]))
-					return
-				_write_cell(out, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK, TerminalGrid.FLASH_NONE, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK)
-				return
-
-			# Open space at z-1 as well -> looking down 2+ levels: uniform dark-cyan stipple (CYAN on BLACK)
+			# Open space at z-1 as well -> looking down 2+ levels to ground:
+			# dark-cyan stipple (CYAN on BLACK), with tree canopy derived
+			# per tree base level breaking it up at +2..+5 so the blue
+			# arrives gradually (refs 04-08 census). Keyed to depth below
+			# THIS column's ground, never absolute surface_z: a hilltop one
+			# level below shows ground dots, not blue.
 			if below_sh == SimWorld.SHAPE_OPEN_SPACE and (below_ft == SimWorld.F_NONE or below_fd <= 0) and not below_has_bridge and not below_has_blds:
 				if z <= w.surface_z and z >= 2:
 					var bz2_i: int = w.idx(x, y, z - 2)
