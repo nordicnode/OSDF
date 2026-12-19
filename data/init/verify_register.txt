@@ -8121,3 +8121,63 @@ INTERIM_DEFAULT: DISCHARGED cursor X yellow on map
 EVIDENCE: quoted ref25 viewed X cursor
 CONSUMERS: look panel 15.4-15.9
 DISCHARGE: quoted 0.47.05 capture + rerun gate; discharged rows evidence beside ID
+
+ID: VRF-15.4-tile-line
+TYPE: STRING
+OWNER: 15.4
+PIN_OWNER: 15.4
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim six slots material shape fluid contaminant engraving designation segments ', ' candidate project-chosen non-classic
+EVIDENCE: no genuine staged loo[k] capture for this form
+CONSUMERS: look panel 15.5-15.9, Prompt 16
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
+
+ID: VRF-15.4-absent-slots
+TYPE: STRING
+OWNER: 15.4
+PIN_OWNER: 15.4
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim absent segment+separator suppressed, empty tile 'open space', shape alone candidate project-chosen non-classic
+EVIDENCE: no genuine staged loo[k] capture for this form
+CONSUMERS: look panel 15.5-15.9, Prompt 16
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
+
+ID: VRF-15.4-header-string
+TYPE: STRING
+OWNER: 15.4
+PIN_OWNER: 15.4
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: DISCHARGED no header row; spec candidate 'Look' rejected
+EVIDENCE: quoted ref25 no header entries row2
+CONSUMERS: look panel 15.5-15.9, Prompt 16
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
+
+ID: VRF-15.4-creature-row
+TYPE: STRING
+OWNER: 15.4
+PIN_OWNER: 15.4
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim '{article} {species}' unnamed, named 8.9 form no article candidate project-chosen non-classic
+EVIDENCE: no genuine staged loo[k] capture for this form
+CONSUMERS: look panel 15.5-15.9, Prompt 16
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
+
+ID: VRF-15.4-item-row
+TYPE: STRING
+OWNER: 15.4
+PIN_OWNER: 15.4
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim article quality-marks material type, wear prefix inside, stack [n] candidate project-chosen non-classic
+EVIDENCE: no genuine staged loo[k] capture for this form
+CONSUMERS: look panel 15.5-15.9, Prompt 16
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
+
+ID: VRF-15.4-building-row
+TYPE: STRING
+OWNER: 15.4
+PIN_OWNER: 15.4
+DEADLINE: before Prompt 16 is implemented
+INTERIM_DEFAULT: interim '{article} {material} {building}' candidate project-chosen non-classic
+EVIDENCE: no genuine staged loo[k] capture for this form
+CONSUMERS: look panel 15.5-15.9, Prompt 16
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate; waive needs 28.10 row
