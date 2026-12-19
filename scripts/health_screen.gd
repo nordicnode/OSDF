@@ -1,0 +1,124 @@
+extends RefCounted
+## Prompt 19.4 sole owner: health screen patients/treatment/supplies.
+## Exact evidence: ref45 status tabs Animals Kitchen Stone Stocks Justice
+## (no Health tab, no chief in capture); interface.txt D_STATUS z,
+## D_STATUS_OVERALL_HEALTH_RECENTER r; entity_default CHIEF_MEDICAL_DWARF
+## NUMBER:1 RESPONSIBILITY:HEALTH_MANAGEMENT. Column headings, vacancy,
+## units, zoom/view keys unpinned: VERIFY rows, interim labelled.
+const COLUMNS: Array[String] = ["Diagnosis", "Dressing", "Surgery", "Suturing", "Bone Setting", "Traction", "Crutch", "Rest"]
+const DIAGNOSIS_REQUEST := "Request Diagnosis" # VERIFY wording interim
+const SUPPLIES: Array = [
+	["thread", 15000, "length"], ["cloth", 50000, "area"],
+	["splints", 5, "items"], ["crutches", 5, "items"],
+	["plaster", 20, "bags"], ["buckets", 2, "items"], ["soap", 20, "items"],
+]
+const KNOWLEDGE: Array = [
+	["listed_before_diagnosis", true, "VERIFY"],
+	["problem_before", "undiagnosed-generic", "VERIFY"],
+	["problem_after", "diagnosed-problems", "VERIFY"],
+	["treatment_columns_before_diagnosis", "hidden", "VERIFY"],
+	["update_trigger", "examination-only", "VERIFY"],
+	["livestock_included", true, "spec"],
+	["wildlife_included", false, "spec"],
+	["sealed_patient", "listed-undiagnosed-no-live-state", "VERIFY"],
+]
+const TREATMENT_STATE: Array = [
+	["stage", "creature.medical.treatments", "preserve-exactly"],
+	["assigned_doctor", "creature.medical.doctor_id", "preserve-exactly"],
+	["supplies_reservation", "creature.medical.reservations", "preserve-exactly"],
+]
+
+static func chief_count(creatures: Array) -> int:
+	var n := 0
+	for c in creatures:
+		if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress" \
+				and str(c.get("noble_title", "")).to_lower() == "chief medical dwarf" \
+				and not bool(c.get("dead", false)):
+			n += 1
+	return n
+
+static func tab_visible(creatures: Array) -> bool:
+	return chief_count(creatures) == 1
+
+static func _problems(c: Dictionary) -> Array:
+	var out: Array = []
+	var w: Variant = c.get("wounds", {})
+	if w is Dictionary:
+		for k in w.keys():
+			if int(w[k]) > 0:
+				out.append(str(k))
+	var hp: Variant = c.get("health_problems", [])
+	if hp is Array:
+		for p in hp:
+			out.append(str(p))
+	return out
+
+static func rows(creatures: Array) -> Array:
+	var out: Array = []
+	for c in creatures:
+		if bool(c.get("dead", false)):
+			continue
+		var is_citizen: bool = str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress"
+		var is_livestock: bool = str(c.get("species", "")) != "dwarf" and str(c.get("faction", "")) == "fortress" and bool(c.get("tame", false))
+		if not is_citizen and not is_livestock:
+			continue
+		var probs: Array = _problems(c)
+		if probs.is_empty():
+			continue
+		var med: Dictionary = c.get("medical", {}) if c.get("medical") is Dictionary else {}
+		var diagnosed: bool = bool(med.get("diagnosed", false)) and is_citizen
+		var treatments: Dictionary = {}
+		if diagnosed and med.get("treatments") is Dictionary:
+			treatments = (med["treatments"] as Dictionary).duplicate(true)
+		out.append({
+			"id": int(c.get("id", 0)), "name": str(c.get("name", "")),
+			"citizen": is_citizen, "livestock": is_livestock,
+			"diagnosed": diagnosed,
+			"problem_text": ", ".join(probs) if diagnosed else "Undiagnosed",
+			"treatments": treatments,
+			"doctor_id": int(med.get("doctor_id", 0)) if diagnosed else 0,
+			"pos": Vector3i(int(c.get("x", 0)), int(c.get("y", 0)), int(c.get("z", 0))),
+		})
+	return out
+
+static func supply_rows(items: Array, zones: Array) -> Array:
+	# Hospital stock only: item flagged hospital_stock or inside a
+	# hospital zone rect (x,y,w,h,z) when present. Elsewhere = 0.
+	var rects: Array = []
+	for z in zones:
+		if str(z.get("kind", "")).to_lower().contains("hospital") and z.has("x"):
+			rects.append(z)
+	var stocked: Dictionary = {}
+	for s in SUPPLIES:
+		stocked[s[0]] = 0
+	for it in items:
+		var kind: String = str(it.get("kind", "")).to_lower()
+		var key := ""
+		for s in SUPPLIES:
+			if kind.contains(str(s[0]).trim_suffix("s")):
+				key = str(s[0])
+				break
+		if key.is_empty():
+			continue
+		var inside: bool = bool(it.get("hospital_stock", false))
+		if not inside:
+			for r in rects:
+				var ix: int = int(it.get("x", -9999))
+				var iy: int = int(it.get("y", -9999))
+				if ix >= int(r["x"]) and ix < int(r["x"]) + int(r.get("w", 1)) \
+						and iy >= int(r["y"]) and iy < int(r["y"]) + int(r.get("h", 1)) \
+						and int(it.get("z", 0)) == int(r.get("z", int(it.get("z", 0)))):
+					inside = true
+					break
+		if not inside:
+			continue
+		if key == "thread" or key == "cloth":
+			stocked[key] = int(stocked[key]) + int(it.get("dimension", 15000))
+		else:
+			stocked[key] = int(stocked[key]) + 1
+	var out: Array = []
+	for s in SUPPLIES:
+		var st: int = int(stocked[s[0]])
+		out.append({"name": s[0], "desired": int(s[1]), "unit": s[2],
+			"stocked": st, "shortfall": maxi(0, int(s[1]) - st)})
+	return out

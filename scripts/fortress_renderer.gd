@@ -6573,6 +6573,8 @@ func _render_status_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 		_render_status_stocks(grid, sim, ui)
 	elif sub == "justice":
 		_render_status_justice(grid, sim, ui)
+	elif sub == "health":
+		_render_status_health(grid, sim, ui)
 	else:
 		_render_status_main(grid, sim, ui)
 
@@ -6585,9 +6587,11 @@ static func _format_status_season(sim: Simulation) -> String:
 	return TickPhaseCalendar.season_month_label(m_idx) # Prompt 14.15, ref 45
 
 
-func _render_status_tab_bar(grid: TerminalGrid, active_tab: int, row_y: int = 2, draw_divider_below: bool = false) -> void:
+func _render_status_tab_bar(grid: TerminalGrid, active_tab: int, row_y: int = 2, draw_divider_below: bool = false, show_health: bool = false) -> void:
 	var pw: int = grid.cols
-	const TABS: Array[String] = ["Main", "Animals", "Kitchen", "Stone", "Stocks", "Justice"]
+	var TABS: Array[String] = ["Main", "Animals", "Kitchen", "Stone", "Stocks", "Justice"]
+	if show_health:
+		TABS.append("Health")
 	var act: int = clampi(active_tab, 0, TABS.size() - 1)
 	var col1_x: int = clampi(int(round(float(pw) * 0.02)), 2, 5)
 	var tab_gap: int = clampi(pw / 38, 3, 6)
@@ -6628,7 +6632,8 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 
 	# Row 2: Sub-header tab row (Main  Animals  Kitchen  Stone  Stocks  Justice)
 	var col1_x: int = clampi(int(round(float(pw) * 0.02)), 2, 5)
-	_render_status_tab_bar(grid, 0, 2, false)
+	const Health19m = preload("res://scripts/health_screen.gd")
+	_render_status_tab_bar(grid, 0, 2, false, sim != null and Health19m.tab_visible(sim.creatures))
 
 	# Row 4: Full-width horizontal grey divider bar
 	grid.fill_rect(0, 4, pw, 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
@@ -6822,6 +6827,54 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 			grid.set_cell(col3_x + glyph_off, my_r, CP437.G_SMILE_BLACK, mcol, CP437.BLACK)
 		if col3_x + count_off < pw - 1:
 			grid.put_text(col3_x + count_off, my_r, str(mval) if mval > 0 else "None", CP437.WHITE if mval > 0 else CP437.LGRAY, CP437.BLACK, mini(6, pw - 1 - (col3_x + count_off)))
+
+
+func _render_status_health(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
+	# Prompt 19.4: gated on chief medical dwarf; headings VERIFY interim.
+	const Health19 = preload("res://scripts/health_screen.gd")
+	var pw: int = grid.cols
+	var ph: int = grid.rows
+	grid.fill_rect(0, 0, pw, ph, CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
+	_draw_classic_frame(grid, pw, ph, false)
+	_draw_top_title(grid, "Dwarf Fortress")
+	_render_status_tab_bar(grid, 6, 2, false, true)
+	if sim == null or not Health19.tab_visible(sim.creatures):
+		return
+	var rows: Array = Health19.rows(sim.creatures)
+	var sel: int = clampi(int(ui.get("status_sub_list_idx", 0)), 0, maxi(0, rows.size() - 1))
+	grid.put_text(2, 4, "Patient", CP437.WHITE, CP437.BLACK, 24)
+	var cx: int = 28
+	for col in Health19.COLUMNS:
+		if cx < pw - 2:
+			grid.put_text(cx, 4, str(col), CP437.WHITE, CP437.BLACK, mini(13, pw - 2 - cx))
+		cx += 14
+	if rows.is_empty():
+		grid.put_text(2, 6, "No patients.", CP437.LGRAY, CP437.BLACK, 20)
+	for i in range(mini(rows.size(), maxi(1, ph - 16))):
+		var r: Dictionary = rows[i]
+		var y: int = 6 + i
+		var fg: int = CP437.WHITE if i == sel else CP437.LGRAY
+		var label: String = str(r["name"]) + (" (livestock)" if bool(r["livestock"]) else "")
+		grid.put_text(2, y, label, fg, CP437.BLACK, 24)
+		if not bool(r["diagnosed"]):
+			grid.put_text(28, y, str(r["problem_text"]), CP437.YELLOW, CP437.BLACK, 20)
+		else:
+			var tx: int = 28
+			for col in Health19.COLUMNS:
+				var st: String = str((r["treatments"] as Dictionary).get(col, ""))
+				var mark: String = "X" if st == "needed" else ("o" if st == "in-progress" else ("+" if st == "completed" else ""))
+				if tx < pw - 2 and not mark.is_empty():
+					grid.put_text(tx, y, mark, CP437.LGREEN, CP437.BLACK, 2)
+				tx += 14
+	var sy: int = ph - 10
+	grid.put_text(2, sy, "Hospital Supplies:", CP437.WHITE, CP437.BLACK, 20)
+	var srows: Array = Health19.supply_rows(sim.items, sim.zones)
+	for i in range(srows.size()):
+		var s: Dictionary = srows[i]
+		grid.put_text(2 + (i % 4) * 28, sy + 1 + i / 4,
+			"%s: %d/%d" % [str(s["name"]).capitalize(), int(s["stocked"]), int(s["desired"])],
+			CP437.LRED if int(s["stocked"]) == 0 else CP437.LGRAY, CP437.BLACK, 26)
+	grid.put_text(2, ph - 2, "r: Recenter  ESC: Done", CP437.LGRAY, CP437.BLACK, 30)
 
 
 func _render_status_animals(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:

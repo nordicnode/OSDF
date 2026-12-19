@@ -1539,7 +1539,10 @@ func _handle_key(ev: InputEventKey) -> void:
 				return
 
 		elif sid == "status":
-			const STATUS_TABS: Array[String] = ["", "animals", "kitchen", "stone", "stocks", "justice"]
+			const Health19t = preload("res://scripts/health_screen.gd")
+			var STATUS_TABS: Array[String] = ["", "animals", "kitchen", "stone", "stocks", "justice"]
+			if Health19t.tab_visible(sim.creatures):
+				STATUS_TABS.append("health")
 			var cur_tidx: int = clampi(int(ui_state.get("status_tab_idx", 0)), 0, STATUS_TABS.size() - 1)
 			var tab_step: int = 0
 			if kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "kitchen":
@@ -1566,6 +1569,18 @@ func _handle_key(ev: InputEventKey) -> void:
 				return
 
 			var sub_s: String = str(ui_state.get("status_subscreen", ""))
+			if sub_s == "health" and hk == "r":
+				# D_STATUS_OVERALL_HEALTH_RECENTER r: zoom to patient.
+				const Health19z = preload("res://scripts/health_screen.gd")
+				var hrows: Array = Health19z.rows(sim.creatures)
+				if not hrows.is_empty():
+					var hsel: int = clampi(int(ui_state.get("status_sub_list_idx", 0)), 0, hrows.size() - 1)
+					var hp: Vector3i = hrows[hsel]["pos"]
+					sim.camera.center_on(hp.x, hp.y, sim.world)
+					sim.camera.z = hp.z
+					_menu_pop_one()
+				audio.play_sfx("select"); _refresh_screen()
+				get_viewport().set_input_as_handled(); return
 			if sub_s.is_empty():
 				if hk == "B":
 					# Prompt 19.1: kitchen entry is z then B.
