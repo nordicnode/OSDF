@@ -8,6 +8,7 @@ extends RefCounted
 ## r/j/s/c), interface.txt [BIND:D_JOBLIST][KEY:j]. Priority and
 ## creation-source display are not shown on ref 26, so those fields
 ## mirror the queue internally behind VRF-18-verify-1..3; PARTIAL.
+const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
 const VRF1 := "VRF-18-verify-1"
 const VRF2 := "VRF-18-verify-2"
 const VRF3 := "VRF-18-verify-3"
@@ -45,6 +46,15 @@ static func rows(sim) -> Array[Dictionary]:
 	var assigned := {}
 	for j in sim.get_active_jobs():
 		ensure_fields(j)
+		# 18.5 disclosure gate: hidden/covert jobs unlisted on
+		# every surface; counts see visible rows only.
+		var probe: Dictionary = j.duplicate()
+		if str(probe.get("job_class", "")) == "" and str(j["source"]) == "hauling":
+			probe["job_class"] = "hauling"
+		if not probe.has("target_discovered") and sim.get("world") != null:
+			probe["target_discovered"] = sim.world.is_revealed(int(j.get("x", 0)), int(j.get("y", 0)), int(j.get("z", 0)))
+		if not JobDisclosureOwner.is_listed(probe):
+			continue
 		var cid := int(j.get("assigned_id", 0))
 		var unit: Dictionary = sim.get_creature_by_id(cid) if cid > 0 else {}
 		if cid > 0: assigned[cid] = true

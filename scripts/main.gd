@@ -2424,6 +2424,7 @@ func _units_job_verb(verb: String) -> void:
 
 
 const JobsListShellOwner = preload("res://scripts/jobs_list_shell.gd")
+const JobDisclosureOwner = preload("res://scripts/job_disclosure.gd")
 
 
 func _jobs_rows() -> Array[Dictionary]:
@@ -2476,22 +2477,30 @@ func _jobs_shared_verb(verb: String) -> void:
 
 
 func _jobs_zoom_selected() -> void:
-	var active: Array[Dictionary] = sim.get_active_jobs()
-	if active.is_empty():
-		sim.add_announcement("Zoom unavailable: no active jobs.", CP437.LIGHT_GREY)
+	# 18.5: zoom follows disclosure row of selected visible
+	# row only; hidden jobs are unlisted and zoom refused.
+	var row: Dictionary = _jobs_selected_row()
+	if row.is_empty() or not bool(row.get("is_job", false)):
 		audio.play_sfx("fail")
 		_refresh_screen()
 		return
-	var idx: int = clampi(int(menu.top()["list_index"]), 0, active.size() - 1)
-	var j: Dictionary = active[idx]
+	var j: Dictionary = row.get("job", {})
+	var probe: Dictionary = j.duplicate()
+	if not probe.has("target_discovered") and sim.get("world") != null:
+		probe["target_discovered"] = sim.world.is_revealed(int(j.get("x", 0)), int(j.get("y", 0)), int(j.get("z", 0)))
+	var zt: Dictionary = JobDisclosureOwner.zoom_target(probe)
+	if zt.is_empty():
+		audio.play_sfx("fail")
+		_refresh_screen()
+		return
 	sim.camera.clear_follow()
-	sim.camera.z = clampi(int(j["z"]), 0, sim.world.depth - 1)
-	ui_state["cursor_x"] = int(j["x"])
-	ui_state["cursor_y"] = int(j["y"])
+	sim.camera.z = clampi(int(zt["z"]), 0, sim.world.depth - 1)
+	ui_state["cursor_x"] = int(zt["x"])
+	ui_state["cursor_y"] = int(zt["y"])
 	menu.reset_to_main()
 	menu.push("look")
 	_sync_ui_from_menu()
-	_center_camera_on(int(j["x"]), int(j["y"]))
+	_center_camera_on(int(zt["x"]), int(zt["y"]))
 	audio.play_sfx("select")
 	_refresh_screen()
 
