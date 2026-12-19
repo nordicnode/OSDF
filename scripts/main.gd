@@ -1611,6 +1611,24 @@ func _handle_key(ev: InputEventKey) -> void:
 						return
 				elif sub_s == "stocks":
 					if hk in ["m", "f", "d", "h", "z", "v"]:
+						# Prompt 19: flags hit real item instances.
+						const Shell19 = preload("res://scripts/status_stocks_shell.gd")
+						var rows19: Array = Shell19.stocks_rows(sim.items)
+						var sel19: int = clampi(int(ui_state.get("status_sub_list_idx", 0)), 0, maxi(0, rows19.size() - 1))
+						var ids19: Array = rows19[sel19].get("item_ids", []) if not rows19.is_empty() else []
+						if hk in ["m", "f", "d", "h"]:
+							for iid19 in ids19:
+								Shell19.apply_flag(sim.items, int(iid19), hk)
+						elif hk == "z" and not ids19.is_empty():
+							var it19: Dictionary = sim.get_item_by_id(int(ids19[0]))
+							if not it19.is_empty():
+								sim.camera.z = clampi(int(it19.get("z", sim.camera.z)), 0, sim.world.depth - 1)
+								ui_state["cursor_x"] = int(it19.get("x", 0))
+								ui_state["cursor_y"] = int(it19.get("y", 0))
+								_center_camera_on(int(it19.get("x", 0)), int(it19.get("y", 0)))
+								ui_state["status_subscreen"] = ""
+								ui_state["status_tab_idx"] = 0
+								_menu_pop_one()
 						audio.play_sfx("select")
 						_refresh_screen()
 						get_viewport().set_input_as_handled()

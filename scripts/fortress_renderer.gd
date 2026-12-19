@@ -6720,12 +6720,14 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 		grid.put_text(col1_x, trade_y + wealth_gap + 1, "the appraisal skill.", CP437.WHITE, CP437.BLACK, col1_w)
 
 	var res: Dictionary = sim.resources if sim != null else {}
-	var plant_n: int = int(res.get("food", 0))
-	var drink_n: int = int(res.get("drink", 0))
-	var seeds_n: int = int(res.get("seeds", 10))
-	var meat_n: int = int(res.get("meat", 0))
-	var fish_n: int = int(res.get("fish", 0))
-	var other_n: int = int(res.get("other_food", 0))
+	const Shell19f = preload("res://scripts/status_stocks_shell.gd")
+	var food19: Dictionary = Shell19f.food_summary(sim.items if sim != null else [])
+	var plant_n: int = int(food19.get("plant", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("food", 0))
+	var drink_n: int = int(food19.get("drink", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("drink", 0))
+	var seeds_n: int = int(food19.get("seeds", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("seeds", 10))
+	var meat_n: int = int(food19.get("meat", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("meat", 0))
+	var fish_n: int = int(food19.get("fish", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("fish", 0))
+	var other_n: int = int(food19.get("other", 0)) if int(food19.get("total", 0)) > 0 else int(res.get("other_food", 0))
 	var food_tot: int = plant_n + drink_n + seeds_n + meat_n + fish_n + other_n
 
 	var food_step: int = clampi(body_span / 24, 1, 3)
@@ -7106,38 +7108,10 @@ func _render_status_stocks(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	_draw_top_title(grid, "The Wealth of %s" % fort_name)
 	_render_status_tab_bar(grid, 4, 1, true)
 
-	var res: Dictionary = sim.resources if sim != null else {}
-	var item_counts: Dictionary = {}
-	if sim != null:
-		for it in sim.items:
-			var itype: String = str(it.get("type", "")).to_lower()
-			item_counts[itype] = int(item_counts.get(itype, 0)) + 1
-
-	var cats: Array = [
-		["Ammunition", int(item_counts.get("ammo", 0)), 0],
-		["Amulets", int(item_counts.get("amulet", 0)), 0],
-		["Animal traps", int(item_counts.get("animal_trap", 0)), 0],
-		["Anvils", maxi(1, int(item_counts.get("anvil", 0))), 0],
-		["Armor", int(item_counts.get("armor", 0)), 0],
-		["Armor stands", int(item_counts.get("armor_stand", 0)), 0],
-		["Backpacks", int(item_counts.get("backpack", 0)), 0],
-		["Ballista arrow heads", 0, 0],
-		["Ballista parts", 0, 0],
-		["Barrels", maxi(int(res.get("drink", 0)) / 5, int(item_counts.get("barrel", 0))), 0],
-		["Bars", int(res.get("iron_ore", 0)) + int(res.get("gold_ore", 0)), 0],
-		["Beds", int(item_counts.get("bed", 0)), 0],
-		["Bins", int(item_counts.get("bin", 0)), 0],
-		["Blocks", int(item_counts.get("block", 0)), 0],
-		["Body parts", int(item_counts.get("body_part", 0)), 0],
-		["Boxes and bags", int(item_counts.get("bag", 0)), 0],
-		["Bracelets", int(item_counts.get("bracelet", 0)), 0],
-		["Branches", 0, 0],
-		["Buckets", int(item_counts.get("bucket", 0)), 0],
-		["Drink", int(res.get("drink", 0)), 0],
-		["Food", int(res.get("food", 0)), 0],
-		["Stone", int(res.get("stone", 0)), 0],
-		["Wood", int(res.get("wood", 0)), 0],
-	]
+	const Shell19 = preload("res://scripts/status_stocks_shell.gd")
+	var cats: Array = []
+	for r19 in Shell19.stocks_rows(sim.items if sim != null else []):
+		cats.append([r19["label"], int(r19["count"]), int(r19["forbidden_count"])])
 
 	var right_lim: int = pw - 1
 	var cnt_x: int = clampi(int(round(float(pw) * 0.325)), 25, 48)
