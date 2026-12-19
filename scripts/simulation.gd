@@ -20,6 +20,7 @@ const ParallelWorkOwner = preload("res://scripts/parallel_work.gd")
 const UnitListPrecedenceOwner = preload("res://scripts/unit_list_precedence.gd") # Prompt 17.10
 const DeadMissingExitsOwner = preload("res://scripts/dead_missing_exits.gd") # Prompt 17.11
 const JobIdentityOwner = preload("res://scripts/job_identity.gd") # Prompt 18.8
+const JobTerminationOwner = preload("res://scripts/job_termination_cleanup.gd") # Prompt 18.12
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -4375,6 +4376,9 @@ func cancel_job_by_id(jid: int, reason: String = "") -> bool:
 					cit["claimed_by_job_id"] = 0
 				j["claimed_item_id"] = 0
 			j["cancel_reason"] = reason
+			# 18.12: release order above (worker before material)
+			# is the owner order; record termination, tombstone last.
+			JobTerminationOwner.terminate(j, "player_cancellation")
 			job_tombstones = JobIdentityOwner.tombstone(job_tombstones, j, "cancelled")
 			jobs.remove_at(idx)
 			var msg: String = "Cancelled %s job #%d%s at (%d,%d,Z%d)." % [
