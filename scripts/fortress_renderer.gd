@@ -2793,7 +2793,7 @@ func _render_view_units_panel(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 
 	if c.is_empty():
 		if y < foot_top:
-			grid.put_text(rx, y, "No unit at cursor.", CP437.DGRAY, CP437.BLACK, rw)
+			grid.put_text(rx, y, "No Creatures Nearby", CP437.DGRAY, CP437.BLACK, rw)
 	else:
 		# Shared unit header: <Name>, <Profession> (profession colour) + "<Nickname>" (WHITE)
 		var uname: String = str(c.get("name", CreatureTable.format_creature_name(c)))

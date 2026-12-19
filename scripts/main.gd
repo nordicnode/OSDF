@@ -1443,6 +1443,14 @@ func _handle_key(ev: InputEventKey) -> void:
 			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 				_units_zoom_selected()
 				return
+		elif sid == "view_units":
+			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
+				# Prompt 16.1 sixth route: Enter View Activity/job
+				# (ref 63), distinct from z profile. Esc returns
+				# to same v tile/tab (menu stack).
+				if str(ui_state.get("view_unit_tab", "g")) == "g":
+					_menu_push("jobs", {"list_index": 0})
+				return
 		elif sid == "unit_detail":
 			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 				var ud_data: Dictionary = menu.top().get("data", {})
@@ -3213,6 +3221,12 @@ func _run_menu_action(action_id: String) -> void:
 			_snap_cursor_to_nearest_building()
 			_menu_push("building_items")
 		"building_item_forbid", "building_item_dump", "building_item_melt", "building_item_hide":
+			# Prompt 16.1 ref 61: t f/d/m/h toggles write back.
+			var _bi: Array = _get_items_in_cursor_building()
+			var _bk: String = {"building_item_forbid": "f", "building_item_dump": "d", "building_item_melt": "m", "building_item_hide": "h"}[action_id]
+			var _bidx: int = clampi(int(menu.top().get("list_index", 0)), 0, maxi(0, _bi.size() - 1))
+			if not _bi.is_empty():
+				preload("res://scripts/view_mode_actions.gd").toggle_item_flag(_bi[_bidx], _bk)
 			audio.play_sfx("select")
 			_refresh_screen()
 		"building_rename_at_cursor":

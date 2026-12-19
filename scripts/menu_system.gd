@@ -564,6 +564,7 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry("p", "Prf", "view_unit_tab_p"))
 			entries.append(_entry("w", "Wnd", "view_unit_tab_w"))
 			entries.append(_entry("z", "St", "view_unit_open_status", has_unit_v))
+			entries.append(_entry("l", "Labor Preferences", "view_unit_tab_p", has_unit_v))
 			entries.append(_entry("v", "Next", "view_unit_next", has_unit_v))
 			entries.append(_entry("f", "Follow Unit", "follow_view_unit", has_unit_v))
 			entries.append(_entry("n", "Nickname" if is_dwarf_v else "Name Animal", "view_unit_nickname", has_unit_v))
