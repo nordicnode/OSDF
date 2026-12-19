@@ -17,10 +17,21 @@ const MIN_VOLUME := 0
 const MAX_VOLUME := 255
 const SILENT_DB := -80.0
 
-# Intro movie audio sequence (genuine data/sound files, chained in order).
-const INTRO_SEQUENCE: Array[String] = [
-	"baystart.ogg", "bayquality.ogg", "baybeyond.ogg", "bayend.ogg",
-	"DFINTRO.ogg", "DFINTROEND.ogg",
+# Intro movie audio, frame-exact offsets (seconds from intro start).
+# Measured 2026-12-18 by capturing real 0.47.05 with OpenAL wave backend
+# + 50fps video and cross-correlating each genuine file against the
+# recording (sample-exact peaks). The bay files OVERLAP: each is
+# triggered at its animation event, NOT chained end-to-end (chaining
+# totals 25.02s vs the 27.98s intro and drifts every cue). Anchor:
+# song_title starts exactly 28.00s after baystart, at intro end.
+# DFINTRO at 8.36s lands exactly on captured frame-run start 465.
+const INTRO_SCHEDULE: Array = [
+	[0.0, "baystart.ogg"],
+	[1.34, "baybeyond.ogg"],
+	[1.98, "bayquality.ogg"],
+	[2.778, "bayend.ogg"],
+	[8.36, "DFINTRO.ogg"],
+	[26.96, "DFINTROEND.ogg"],
 ]
 const TITLE_SONG := "song_title.ogg"
 const GAME_SONG := "song_game.ogg"
@@ -37,6 +48,9 @@ var _music_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _stream_cache: Dictionary = {}
 var _intro_index: int = -1
+var _intro_players: Array[AudioStreamPlayer] = []
+var _intro_start_msec: int = 0
+var _intro_fired: Array = []  # [scheduled_offset, file, elapsed_at_fire]
 var _current_song: String = ""
 
 
@@ -56,6 +70,12 @@ func _ready() -> void:
 		p.autoplay = false
 		add_child(p)
 		_sfx_players.append(p)
+	for i in range(INTRO_SCHEDULE.size()):
+		var ip := AudioStreamPlayer.new()
+		ip.bus = "Master"
+		ip.autoplay = false
+		add_child(ip)
+		_intro_players.append(ip)
 
 
 func has_local_originals() -> bool:
@@ -121,12 +141,16 @@ func set_context(screen: String) -> void:
 		return
 	context = screen
 	_intro_index = -1
+	_stop_intro_players()
 	if screen == "intro":
+		_music_player.stop()
 		if has_local_originals():
 			_intro_index = 0
-			_play_stream(_load_stream(INTRO_SEQUENCE[0], false), INTRO_SEQUENCE[0])
+			_intro_fired.clear()
+			_intro_start_msec = Time.get_ticks_msec()
+			_intro_tick(0.0)
 		else:
-			_play_stream(null, "")
+			_current_song = ""
 	elif screen in ["fortress", "adventurer", "arena"]:
 		var s := _load_stream(GAME_SONG, true)
 		_play_stream(s if s != null else _fallback_stream(), GAME_SONG)
@@ -136,13 +160,40 @@ func set_context(screen: String) -> void:
 
 
 func _on_music_finished() -> void:
-	if context == "intro" and _intro_index >= 0:
+	pass  # intro cues are schedule-triggered, never chained on finished
+
+
+func _stop_intro_players() -> void:
+	for p in _intro_players:
+		p.stop()
+
+
+## Fire every intro cue whose scheduled offset has been reached.
+## Cues overlap on separate players, exactly as real DF triggers them.
+func _intro_tick(elapsed: float) -> void:
+	if context != "intro" or _intro_index < 0:
+		return
+	while _intro_index < INTRO_SCHEDULE.size() and elapsed >= float(INTRO_SCHEDULE[_intro_index][0]):
+		var offset := float(INTRO_SCHEDULE[_intro_index][0])
+		var file_name := String(INTRO_SCHEDULE[_intro_index][1])
+		var stream := _load_stream(file_name, false)
+		if stream != null and _audible():
+			for p in _intro_players:
+				if not p.playing:
+					p.stream = stream
+					p.volume_db = _compute_db(music_volume)
+					p.play()
+					break
+		_current_song = file_name
+		_intro_fired.append([offset, file_name, elapsed])
 		_intro_index += 1
-		if _intro_index < INTRO_SEQUENCE.size():
-			var f := INTRO_SEQUENCE[_intro_index]
-			_play_stream(_load_stream(f, false), f)
-		else:
-			_intro_index = -1
+	if _intro_index >= INTRO_SCHEDULE.size():
+		_intro_index = -1
+
+
+func _process(_delta: float) -> void:
+	if context == "intro" and _intro_index >= 0:
+		_intro_tick(float(Time.get_ticks_msec() - _intro_start_msec) / 1000.0)
 
 
 func ensure_unlocked() -> void:
@@ -152,7 +203,11 @@ func ensure_unlocked() -> void:
 
 
 func is_music_playing() -> bool:
-	return _music_player != null and _music_player.playing and _audible()
+	if not _audible(): return false
+	if _music_player != null and _music_player.playing: return true
+	for p in _intro_players:
+		if p.playing: return true
+	return false
 
 
 func current_song() -> String:
@@ -170,6 +225,7 @@ func set_music_enabled(enabled: bool, persist: bool = true) -> bool:
 	muted = not music_enabled
 	if not _audible():
 		_music_player.stop()
+		_stop_intro_players()
 		for p in _sfx_players:
 			p.stop()
 	elif context != "":
@@ -184,6 +240,8 @@ func set_music_enabled(enabled: bool, persist: bool = true) -> bool:
 func set_music_volume(vol: int, persist: bool = true) -> int:
 	music_volume = clampi(vol, MIN_VOLUME, MAX_VOLUME)
 	_music_player.volume_db = _compute_db(music_volume)
+	for p in _intro_players:
+		p.volume_db = _compute_db(music_volume)
 	if not _audible():
 		_music_player.stop()
 	elif _music_player.stream != null and not _music_player.playing and context != "intro":
