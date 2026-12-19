@@ -68,18 +68,24 @@ static func wealth(items: Array, creatures: Array) -> Dictionary:
 	if not has_broker:
 		return {"known": false,
 			"message": "You need a broker with the appraisal skill."}
-	var created := 0
-	var imported := 0
-	var exported := 0
+	# 19.37 measurement owner: integer milliunits, appraisal
+	# rounds once per unit value, display floors once,
+	# residue owned by total; scope admission cites 19.16.
 	const Scope19 = preload("res://scripts/stocks_scope_staleness.gd")
-	for it in Scope19.appraisal_items(items):
-		var v := int(it.get("value", 10)) * _qty(it)
-		match str(it.get("origin", "created")):
-			"imported": imported += v
-			"exported": exported += v
-			_: created += v
-	return {"known": true, "created": created,
-		"imported": imported, "exported": exported}
+	const Wealth19 = preload("res://scripts/status_wealth_measurement.gd")
+	var a: Dictionary = Wealth19.appraise(
+		Scope19.appraisal_items(items))
+	if not bool(a.get("ok", false)):
+		return {"known": false, "message": str(a.get("reason", ""))}
+	return {"known": true, "created": int(a["created"]),
+		"imported": int(a["imported"]),
+		"exported": int(a["exported"]),
+		"created_milli": int(a["created_milli"]),
+		"imported_milli": int(a["imported_milli"]),
+		"exported_milli": int(a["exported_milli"]),
+		"total_milli": int(a["total_milli"]),
+		"total_display": int(a["total_display"]),
+		"rounding_residue": int(a["rounding_residue"])}
 static func population(creatures: Array) -> int:
 	var n := 0
 	for c in creatures:
