@@ -24,6 +24,7 @@ const Identity19 = preload("res://scripts/kitchen_transformation_identity.gd")
 const Distribution19 = preload("res://scripts/kitchen_yield_distribution.gd")
 const Atomicity19 = preload("res://scripts/kitchen_consumption_atomicity.gd")
 const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
+const Decay19 = preload("res://scripts/food_seed_decay_lifecycle.gd") # Prompt 19.52
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
 static func _kind(it: Dictionary) -> String:
@@ -240,3 +241,14 @@ static func consumption_atomicity_census() -> Dictionary:
 static func consumption_atomicity_submit(state: Dictionary,
 		jobs: Array) -> Dictionary:
 	return Atomicity19.submit_jobs(state, jobs)
+
+static func decay_lifecycle_census() -> Dictionary:
+	# Prompt 19.52 owner: food/seed decay lifecycle;
+	# no freshness/rot/miasma marker invented.
+	return {"rows": Decay19.census().size(),
+		"verify_row": Decay19.VERIFY_ID,
+		"status": "PARTIAL"}
+static func decay_apply(stack: Dictionary,
+		transition: String,
+		opts: Dictionary = {}) -> Dictionary:
+	return Decay19.apply(stack, transition, opts)
