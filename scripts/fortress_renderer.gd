@@ -1,6 +1,7 @@
 class_name FortressRenderer
 extends RefCounted
 const UnitListShellOwner = preload("res://scripts/unit_list_shell.gd")
+const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
 
 ## Pure, read-only classic Dwarf Fortress 0.47.05 CP437 renderer.
@@ -4247,17 +4248,24 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 				grid.put_text(job_x, y, job_str, CP437.BLACK if is_sel else CP437.YELLOW, row_bg, maxi(0, right_lim - job_x))
 			y += 1
 
-	# Ref 53 two-row verb footer; unavailable verbs grey.
-	var has_job: bool = sel_has_job
-	_put_key_label(grid, 2, foot_row1, 18, "v", "View Unit", CP437.WHITE)
-	_put_key_label(grid, 18, foot_row1, 32, "z", "Go to Unit", CP437.WHITE)
-	_put_key_label(grid, 32, foot_row1, 46, "b", "Go to Bld", CP437.WHITE if has_job else CP437.DGRAY)
+	# Ref 53 two-row verb footer; Prompt 17.1 availability owner.
+	var sel_unit: Dictionary = visible_units[sel_idx] if not visible_units.is_empty() else {}
+	var sel_job: Dictionary = {}
+	if not sel_unit.is_empty():
+		for jj in sim.jobs:
+			if int(jj.get("assigned_id", 0)) == int(sel_unit.get("id", -1)) or (int(sel_unit.get("job_id", 0)) > 0 and int(jj.get("id", 0)) == int(sel_unit.get("job_id", 0))):
+				sel_job = jj
+				break
+	var avail: Dictionary = ListSharedKeysOwner.availability(ListSharedKeysOwner.context(sel_unit, sel_job))
+	_put_key_label(grid, 2, foot_row1, 18, "v", "View Unit", CP437.WHITE if avail["v"] else CP437.DGRAY)
+	_put_key_label(grid, 18, foot_row1, 32, "z", "Go to Unit", CP437.WHITE if avail["z"] else CP437.DGRAY)
+	_put_key_label(grid, 32, foot_row1, 46, "b", "Go to Bld", CP437.WHITE if avail["b"] else CP437.DGRAY)
 	_put_key_label(grid, 46, foot_row1, 60, "m", "Manager", CP437.WHITE)
-	_put_key_label(grid, 62, foot_row1, pw - 1, "x", "Remove Worker", CP437.WHITE if has_job else CP437.DGRAY)
-	_put_key_label(grid, 2, foot_row2, 32, "r", "Set Job Repeat", CP437.DGRAY)
-	_put_key_label(grid, 32, foot_row2, 46, "j", "View Job", CP437.WHITE if has_job else CP437.DGRAY)
-	_put_key_label(grid, 46, foot_row2, 60, "s", "Suspend Job", CP437.WHITE if has_job else CP437.DGRAY)
-	_put_key_label(grid, 62, foot_row2, pw - 1, "c", "Cancel Job", CP437.WHITE if has_job else CP437.DGRAY)
+	_put_key_label(grid, 62, foot_row1, pw - 1, "x", "Remove Worker", CP437.WHITE if avail["x"] else CP437.DGRAY)
+	_put_key_label(grid, 2, foot_row2, 32, "r", "Set Job Repeat", CP437.WHITE if avail["r"] else CP437.DGRAY)
+	_put_key_label(grid, 32, foot_row2, 46, "j", "View Job", CP437.WHITE if avail["j"] else CP437.DGRAY)
+	_put_key_label(grid, 46, foot_row2, 60, "s", "Suspend Job", CP437.WHITE if avail["s"] else CP437.DGRAY)
+	_put_key_label(grid, 62, foot_row2, pw - 1, "c", "Cancel Job", CP437.WHITE if avail["c"] else CP437.DGRAY)
 
 
 func _resolve_detail_unit(sim: Simulation, ui: Dictionary) -> Dictionary:
@@ -4729,6 +4737,7 @@ func _render_jobs_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -
 		var qm: Dictionary = JobCancellationCatalogue.format_job_queue_markers(j)
 		var is_susp: bool = bool(qm.get("suspended", false))
 		table_rows.append({
+			"job": j, "unit": sim.get_creature_by_id(cid) if cid > 0 else {},
 			"is_job": true,
 			"has_worker": has_worker,
 			"has_bld": bid > 0,
@@ -4749,6 +4758,7 @@ func _render_jobs_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -
 			continue
 		var prof2: String = str(c.get("profession", "Peasant"))
 		table_rows.append({
+			"job": {}, "unit": c,
 			"is_job": false,
 			"has_worker": true,
 			"has_bld": false,
@@ -4814,12 +4824,13 @@ func _render_jobs_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -
 	var sel_job: bool = bool(sel_row.get("is_job", false))
 	var f1_y: int = ph - 4
 	var f2_y: int = ph - 3
-	_put_key_label(grid, 2, f1_y, 18, "v", "View Unit", CP437.BROWN if sel_worker else CP437.DGRAY)
-	_put_key_label(grid, 18, f1_y, 32, "z", "Go to Unit", CP437.DGRAY)
-	_put_key_label(grid, 32, f1_y, 46, "b", "Go to Bld", CP437.DGRAY)
+	var javail: Dictionary = ListSharedKeysOwner.availability(ListSharedKeysOwner.context(sel_row.get("unit", {}), sel_row.get("job", {})))
+	_put_key_label(grid, 2, f1_y, 18, "v", "View Unit", CP437.BROWN if javail["v"] else CP437.DGRAY)
+	_put_key_label(grid, 18, f1_y, 32, "z", "Go to Unit", CP437.WHITE if javail["z"] else CP437.DGRAY)
+	_put_key_label(grid, 32, f1_y, 46, "b", "Go to Bld", CP437.WHITE if javail["b"] else CP437.DGRAY)
 	_put_key_label(grid, 46, f1_y, 60, "m", "Manager", CP437.WHITE)
-	_put_key_label(grid, 62, f1_y, pw - 1, "x", "Remove Worker", CP437.DGRAY)
-	_put_key_label(grid, 2, f2_y, 32, "r", "Set Job Repeat", CP437.DGRAY)
+	_put_key_label(grid, 62, f1_y, pw - 1, "x", "Remove Worker", CP437.WHITE if javail["x"] else CP437.DGRAY)
+	_put_key_label(grid, 2, f2_y, 32, "r", "Set Job Repeat", CP437.WHITE if javail["r"] else CP437.DGRAY)
 	_put_key_label(grid, 32, f2_y, 46, "j", "View Job", CP437.WHITE if sel_job else CP437.DGRAY)
 	_put_key_label(grid, 46, f2_y, 60, "s", "Suspend Job", CP437.WHITE if sel_job else CP437.DGRAY)
 	_put_key_label(grid, 62, f2_y, pw - 1, "c", "Cancel Job", CP437.WHITE if sel_job else CP437.DGRAY)

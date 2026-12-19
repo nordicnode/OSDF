@@ -627,12 +627,18 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry(back_key, "Leave", "menu_back"))
 
 		"jobs":
-			var active_j: int = sim.get_active_jobs().size() if sim != null else 0
-			var wo_cnt: int = sim.work_orders.size() if sim != null else 0
+			# Prompt 17.1 shared key set identical to unit list (ref 26);
+			# invented a/n work-order keys removed. Inert rows handled
+			# in main via ListSharedKeys availability, never fall through.
+			entries.append(_entry("v", "View Unit", "jobs_view_unit"))
+			entries.append(_entry("z", "Go to Unit", "jobs_zoom_unit"))
+			entries.append(_entry("b", "Go to Bld", "jobs_go_building"))
 			entries.append(_entry("m", "Manager", "push_manager_orders"))
-			entries.append(_entry("c", "Cancel Job", "jobs_cancel_selected", active_j > 0))
-			entries.append(_entry("a", "Add Work Order", "work_order_add"))
-			entries.append(_entry("n", "Rename Work Order", "work_order_rename", wo_cnt > 0))
+			entries.append(_entry("x", "Remove Worker", "jobs_remove_worker"))
+			entries.append(_entry("r", "Set Job Repeat", "jobs_toggle_repeat"))
+			entries.append(_entry("j", "View Job", "jobs_view_job"))
+			entries.append(_entry("s", "Suspend Job", "jobs_toggle_suspend"))
+			entries.append(_entry("c", "Cancel Job", "jobs_cancel_selected"))
 			entries.append(_entry(back_key, "Leave", "menu_back"))
 
 		"manager_orders":

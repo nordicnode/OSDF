@@ -12,6 +12,7 @@ const ARENA_FACTIONS: Array[String] = ["fortress", "friendly", "invader", "wildl
 # Explicit preload: direct `godot --path .` launch must not depend on the
 # editor global-class cache having scanned a newly added class_name file.
 const PauseStepIndicatorsOwner = preload("res://scripts/pause_step_indicators.gd")
+const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
@@ -1022,7 +1023,7 @@ func _get_screen_list_count(sid: String) -> int:
 		"unit_thoughts":
 			return 60
 		"jobs":
-			return maxi(sim.get_active_jobs().size(), sim.work_orders.size())
+			return _jobs_row_count()
 		"manager_orders":
 			return maxi(1, sim.work_orders.size())
 		"legends":
@@ -1428,15 +1429,17 @@ func _handle_key(ev: InputEventKey) -> void:
 				return
 		elif sid == "units":
 			if kc == KEY_LEFT or kc == KEY_KP_4:
+				_units_remember_selection()
 				ui_state["units_tab"] = (int(ui_state.get("units_tab", 0)) + 3) % 4
-				menu.top()["list_index"] = 0
+				menu.top()["list_index"] = _units_recall_selection()
 				menu.top()["scroll_offset"] = 0
 				audio.play_sfx("select")
 				_refresh_screen()
 				return
 			if kc == KEY_RIGHT or kc == KEY_KP_6:
+				_units_remember_selection()
 				ui_state["units_tab"] = (int(ui_state.get("units_tab", 0)) + 1) % 4
-				menu.top()["list_index"] = 0
+				menu.top()["list_index"] = _units_recall_selection()
 				menu.top()["scroll_offset"] = 0
 				audio.play_sfx("select")
 				_refresh_screen()
@@ -2301,6 +2304,9 @@ func _units_zoom_selected() -> void:
 		return
 	var idx: int = clampi(int(menu.top()["list_index"]), 0, vis_units.size() - 1)
 	var c: Dictionary = vis_units[idx]
+	if not ListSharedKeysOwner.live(ListSharedKeysOwner.context(c, {}), "z"):
+		audio.play_sfx("fail")
+		return
 	sim.camera.clear_follow()
 	sim.camera.z = clampi(int(c["z"]), 0, sim.world.depth - 1)
 	ui_state["cursor_x"] = int(c["x"])
@@ -2353,36 +2359,122 @@ func _units_selected_job() -> Dictionary:
 	return {}
 
 
+func _units_remember_selection() -> void:
+	# Prompt 17.1 interim selection memory per category (VRF-17.1-selection-memory).
+	var sel: Dictionary = ui_state.get("units_sel", {})
+	sel[int(ui_state.get("units_tab", 0))] = int(menu.top().get("list_index", 0))
+	ui_state["units_sel"] = sel
+
+
+func _units_recall_selection() -> int:
+	var sel: Dictionary = ui_state.get("units_sel", {})
+	return int(sel.get(int(ui_state.get("units_tab", 0)), 0))
+
+
+func _list_zoom_to(x: int, y: int, z: int) -> void:
+	# Interim z/b landing: centre camera, cursor on tile, look mode
+	# (VRF-17.1-z-landing; centre-only vs mode uncaptured).
+	sim.camera.clear_follow()
+	sim.camera.z = clampi(z, 0, sim.world.depth - 1)
+	ui_state["cursor_x"] = x
+	ui_state["cursor_y"] = y
+	menu.reset_to_main()
+	menu.push("look")
+	_sync_ui_from_menu()
+	_center_camera_on(x, y)
+	audio.play_sfx("select")
+	_refresh_screen()
+
+
 func _units_job_verb(verb: String) -> void:
-	# Prompt 17 footer job verbs (ref 53); details VRF-17-footer-job-verbs.
+	# Prompt 17.1 shared verbs; inert rows do nothing, never fall through.
 	var c: Dictionary = _units_selected()
 	var j: Dictionary = _units_selected_job()
-	if verb == "view_job":
-		_menu_push("jobs", {"list_index": 0})
-		return
-	if c.is_empty() or j.is_empty():
+	var ctx: Dictionary = ListSharedKeysOwner.context(c, j)
+	var key_for := {"go_building": "b", "remove_worker": "x", "toggle_repeat": "r",
+		"view_job": "j", "toggle_suspend": "s", "cancel_job": "c"}
+	if not ListSharedKeysOwner.live(ctx, str(key_for.get(verb, ""))):
 		audio.play_sfx("fail")
 		return
 	match verb:
 		"go_building":
-			sim.camera.clear_follow()
-			sim.camera.z = clampi(int(j["z"]), 0, sim.world.depth - 1)
-			ui_state["cursor_x"] = int(j["x"])
-			ui_state["cursor_y"] = int(j["y"])
-			menu.reset_to_main()
-			menu.push("look")
-			_sync_ui_from_menu()
-			_center_camera_on(int(j["x"]), int(j["y"]))
-		"remove_worker":
-			j["assigned_id"] = 0
-			c["job_id"] = 0
-			c["state"] = "Idle"
-		"toggle_repeat":
-			j["repeat"] = not bool(j.get("repeat", false))
-		"toggle_suspend":
-			j["suspended"] = not bool(j.get("suspended", false))
+			_list_zoom_to(int(j["x"]), int(j["y"]), int(j["z"]))
+			return
+		"view_job":
+			var active: Array[Dictionary] = sim.get_active_jobs()
+			var jidx: int = 0
+			for i in range(active.size()):
+				if int(active[i].get("id", 0)) == int(j.get("id", -1)):
+					jidx = i
+			_menu_push("jobs", {"list_index": jidx})
+			return
 		"cancel_job":
 			sim.cancel_job_by_id(int(j["id"]))
+		_:
+			ListSharedKeysOwner.apply_job_verb(j, c, verb)
+	audio.play_sfx("select")
+	_refresh_screen()
+
+
+func _jobs_rows() -> Array[Dictionary]:
+	# Ref 26 rows: active jobs, then idle dwarves as No Job rows.
+	var rows: Array[Dictionary] = []
+	var assigned: Dictionary = {}
+	for j in sim.get_active_jobs():
+		var cid: int = int(j.get("assigned_id", 0))
+		var unit: Dictionary = sim.get_creature_by_id(cid) if cid > 0 else {}
+		if cid > 0:
+			assigned[cid] = true
+		rows.append({"job": j, "unit": unit, "is_job": true})
+	for c in sim.creatures:
+		if str(c.get("species", "")) != "dwarf" or not bool(c.get("alive", true)):
+			continue
+		if assigned.has(int(c.get("id", 0))):
+			continue
+		rows.append({"job": {}, "unit": c, "is_job": false})
+	return rows
+
+
+func _jobs_row_count() -> int:
+	return _jobs_rows().size()
+
+
+func _jobs_selected_row() -> Dictionary:
+	var rows: Array[Dictionary] = _jobs_rows()
+	if rows.is_empty():
+		return {}
+	return rows[clampi(int(menu.top().get("list_index", 0)), 0, rows.size() - 1)]
+
+
+func _jobs_shared_verb(verb: String) -> void:
+	var row: Dictionary = _jobs_selected_row()
+	if row.is_empty():
+		audio.play_sfx("fail")
+		return
+	var j: Dictionary = row.get("job", {})
+	var c: Dictionary = row.get("unit", {})
+	var ctx: Dictionary = ListSharedKeysOwner.context(c, j)
+	var key_for := {"view_unit": "v", "zoom_unit": "z", "go_building": "b",
+		"remove_worker": "x", "toggle_repeat": "r", "view_job": "j",
+		"toggle_suspend": "s"}
+	if not ListSharedKeysOwner.live(ctx, str(key_for.get(verb, ""))):
+		audio.play_sfx("fail")
+		return
+	match verb:
+		"view_unit":
+			if c.is_empty():
+				audio.play_sfx("fail")
+				return
+			_menu_push("unit_detail", {"data": {"unit_id": int(c.get("id", 0))}})
+			return
+		"zoom_unit":
+			_list_zoom_to(int(c["x"]), int(c["y"]), int(c["z"]))
+			return
+		"go_building", "view_job":
+			_list_zoom_to(int(j["x"]), int(j["y"]), int(j["z"]))
+			return
+		_:
+			ListSharedKeysOwner.apply_job_verb(j, c, verb)
 	audio.play_sfx("select")
 	_refresh_screen()
 
@@ -2574,15 +2666,13 @@ func _announcements_zoom_selected() -> void:
 
 
 func _jobs_cancel_selected() -> void:
-	var active: Array[Dictionary] = sim.get_active_jobs()
-	if active.is_empty():
+	var row: Dictionary = _jobs_selected_row()
+	var j: Dictionary = row.get("job", {}) if not row.is_empty() else {}
+	if j.is_empty():
 		audio.play_sfx("fail")
 		return
-	var idx: int = clampi(int(menu.top()["list_index"]), 0, active.size() - 1)
-	var jid: int = int(active[idx]["id"])
-	if sim.cancel_job_by_id(jid):
-		var remain: int = sim.get_active_jobs().size()
-		MenuSystem.clamp_list(menu.top(), remain, int(menu.top().get("page_size", 10)))
+	if sim.cancel_job_by_id(int(j["id"])):
+		MenuSystem.clamp_list(menu.top(), _jobs_row_count(), int(menu.top().get("page_size", 10)))
 		audio.play_sfx("select")
 		_refresh_screen()
 
@@ -3499,6 +3589,20 @@ func _run_menu_action(action_id: String) -> void:
 			_menu_push("jobs", {"list_index": 0})
 		"push_manager_orders":
 			_menu_push("manager_orders", {"list_index": 0})
+		"jobs_view_unit":
+			_jobs_shared_verb("view_unit")
+		"jobs_zoom_unit":
+			_jobs_shared_verb("zoom_unit")
+		"jobs_go_building":
+			_jobs_shared_verb("go_building")
+		"jobs_remove_worker":
+			_jobs_shared_verb("remove_worker")
+		"jobs_toggle_repeat":
+			_jobs_shared_verb("toggle_repeat")
+		"jobs_view_job":
+			_jobs_shared_verb("view_job")
+		"jobs_toggle_suspend":
+			_jobs_shared_verb("toggle_suspend")
 		"jobs_cancel_selected":
 			_jobs_cancel_selected()
 		"work_order_add":
