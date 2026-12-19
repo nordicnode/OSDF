@@ -62,3 +62,9 @@ static func count_kind(display: String, forbidden: bool = false) -> String:
 	return "white"
 static func wealth_state(items: Array, creatures: Array) -> Dictionary:
 	return Shell.wealth(items, creatures)
+static func stock_channel(state: Dictionary, event: String,
+		qty: int = 1) -> Dictionary:
+	# 19.20 knowledge channel owner: live counts, precision
+	# deteriorates/restores, no age or confidence stamp.
+	const Chan19 = preload("res://scripts/stock_knowledge_channel.gd")
+	return Chan19.apply_event(state, event, qty)
