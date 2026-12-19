@@ -79,3 +79,12 @@ static func grain_counts(state: Dictionary) -> Dictionary:
 	# other-site excluded, live recount, no as-of stamp.
 	const Grain19 = preload("res://scripts/stocks_spatial_temporal_grain.gd")
 	return Grain19.counted_units(state)
+
+static func count_measurement(cls: String, internal: int) -> Dictionary:
+	# 19.34 measurement owner: display floor derivation,
+	# remainder carried in stack, bound zero, PARTIAL
+	# naming VERIFY-36.1-measurement.
+	const Meas19 = preload("res://scripts/stocks_count_measurement.gd")
+	return {"display": Meas19.display_value(cls, internal),
+		"remainder": Meas19.display_remainder(cls, internal),
+		"verify_row": Meas19.REGISTER_IDS[0]}
