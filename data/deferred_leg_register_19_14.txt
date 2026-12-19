@@ -1,0 +1,28 @@
+Prompt 19.14 deferred-leg register, parents 15 to 19.13 only.
+Extends Prompt 19.9 model by citation; 19.9 rows cited never re-entered.
+Candidate interim format, project-chosen, non-classic. PARTIAL while open.
+count: 24
+D-15.1-forbidden-worn-item open
+D-15.1-rectangle-forbid open
+D-15.2-corpse-pile open
+D-15.2-fluid-3-of-7 open
+D-15.2-contaminant open
+D-15.2-engraving open
+D-16.3-contents-workshop open
+D-16.3-contents-depot open
+D-16.3-contents-cage open
+D-16.3-contents-stockpile open
+D-17.2-unit-classes-citizen open
+D-17.2-unit-classes-invader open
+D-17.2-unit-classes-wildlife open
+D-17.2-unit-classes-dead-missing open
+D-17.3-cascade-triage open
+D-18.1-job-states open
+D-19.4-cascade-triage open
+D-19.7-item-mixture open
+D-19.8-item-mixture open
+D-19.10-subscreen-fixtures open
+D-19.11-stocks-fixtures open
+D-19.12-aggregation-fixtures open
+D-19.13-barrel-stack-counts open
+D-19.13-broker-absence open
