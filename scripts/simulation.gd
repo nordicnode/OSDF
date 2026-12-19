@@ -225,6 +225,7 @@ var known_trained_species: Dictionary = {}
 const SEASON_NAMES: Array[String] = ["Spring", "Summer", "Autumn", "Winter"]
 
 var siege_active: bool = false
+var transient_state: Dictionary = {}
 var last_season_idx: int = 0
 var last_announced_season_key: String = ""
 var embark_hemisphere: String = "north"
@@ -8562,6 +8563,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"petitions": petitions.duplicate(true),
 		"next_petition_id": next_petition_id,
 		"siege_active": siege_active,
+		"transient_state": transient_state.duplicate(true),
 		"last_season_idx": last_season_idx,
 		"last_announced_season_key": last_announced_season_key,
 		"embark_hemisphere": embark_hemisphere,
@@ -8979,6 +8981,8 @@ static func deserialize(data: Dictionary) -> Simulation:
 				sim.petitions.append((pe as Dictionary).duplicate(true))
 	sim.next_petition_id = RngInputIdContract.restore_counter(int(data.get("next_petition_id", 1)), _max_live.call(sim.petitions))
 	sim.siege_active = bool(data.get("siege_active", false))
+	if data.get("transient_state") is Dictionary:
+		sim.transient_state = (data["transient_state"] as Dictionary).duplicate(true)
 	sim.embark_hemisphere = str(data.get("embark_hemisphere", "north")).strip_edges().to_lower()
 	if sim.embark_hemisphere != "south":
 		sim.embark_hemisphere = "north"

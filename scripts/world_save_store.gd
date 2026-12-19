@@ -26,6 +26,8 @@ const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd")
 const SlotsOwner = preload("res://scripts/autosave_slots_naming.gd")
 # Prompt 20.3 owner, cited: save folder anatomy/staging.
 const AnatomyOwner = preload("res://scripts/save_folder_anatomy.gd")
+# Prompt 20.4 owner, cited: transient inventory/config provenance.
+const TransientOwner = preload("res://scripts/transient_state_inventory.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -285,6 +287,8 @@ func save_world_checked(folder: String, record: Dictionary) -> Dictionary:
 	var copy_rec: Dictionary = record.duplicate(true)
 	copy_rec["schema"] = SCHEMA_VERSION
 	copy_rec["folder"] = folder
+	copy_rec["transient_inventory"] = TransientOwner.inventory()
+	copy_rec["config_snapshot"] = _config().duplicate(true)
 	copy_rec["save_sections"] = SaveLoadOwner.build_sections(copy_rec, _config())
 
 	var local_res: Dictionary = _write_local_mirror(folder, copy_rec)
@@ -344,6 +348,8 @@ func _read_record_file(file_path: String, folder: String) -> Dictionary:
 		if not bool(SaveLoadOwner.validate_sections(rec).get("ok", false)):
 			return {}
 		rec["folder"] = folder
+		var saved_cfg: Dictionary = rec.get("config_snapshot", {})
+		rec["config_provenance"] = TransientOwner.resolve_config(saved_cfg, _config())["provenance"]
 		return rec
 	return {}
 
