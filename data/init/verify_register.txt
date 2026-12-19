@@ -8001,3 +8001,13 @@ INTERIM_DEFAULT: candidate project-chosen non-classic span 403200 ticks, seed 14
 EVIDENCE: no genuine 0.47.05 source exposes determinism/hash internals; 12.18 retained-log exclusion cited
 CONSUMERS: 14.5 Check citation, 32.3 seeded harness protocol
 DISCHARGE: recorded project decision or quoted 0.47.05 evidence + full-year rerun
+
+ID: VRF-15-cursor-metric
+TYPE: QUIRK
+OWNER: 15
+PIN_OWNER: 15.2
+DEADLINE: before Prompt 15.2 is implemented
+INTERIM_DEFAULT: orthogonal (+/-1,0)/(0,+/-1), diagonal (+/-1,+/-1) one press no corner rule, clamp embark bounds never wrap/padding, z keeps xy, Tab keeps world coordinate; bindings pinned interface.txt D_LOOK k, CURSOR numpad, CURSOR_UP_Z < DOWN_Z >
+EVIDENCE: genuine interface.txt bindings quoted; ref 25-look-around panel shape; metric itself interim per spec a-C25
+CONSUMERS: look cursor movement, 15.2 panel browsing
+DISCHARGE: quoted 0.47.05 capture of diagonal/fast cursor step + rerun gate
