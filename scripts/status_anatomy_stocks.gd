@@ -32,17 +32,10 @@ static func next_tab(creatures: Array, current: int, step: int) -> int:
 static func grouped_rows(items: Array, precision: int = 0) -> Array:
 	return Shell.stocks_rows(items, precision)
 static func single_rows(items: Array, category_label: String) -> Array:
-	var out := []
-	for r in Shell.stocks_rows(items):
-		if str(r["label"]) == category_label:
-			for it in Shell.expand_row(r, items):
-				out.append({"id": int(it.get("id", 0)),
-					"label": str(it.get("name", it.get("kind", "item"))),
-					"forbidden": bool(it.get("forbidden", false)),
-					"dump": bool(it.get("dump", false)),
-					"melt": bool(it.get("melt", false)),
-					"hide": bool(it.get("hide", false))})
-	return out
+	# 19.19 identity owner: one row per stable ID, same-name
+	# items distinct, named/artifact own rows, stack qty kept.
+	const Ident19 = preload("res://scripts/stocks_aggregate_identity.gd")
+	return Ident19.single_rows(items, category_label)
 static func toggle_mode(mode: String) -> String:
 	return "single" if mode != "single" else "grouped"
 static func zoom_view_allowed(mode: String) -> bool:
