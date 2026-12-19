@@ -310,9 +310,10 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 	# 10-continue-playing-list.png at 80x25: title row 0 cols
 	# 23-55 white; entry row 2 left x=2 "<fortress>, Dwarf
 	# Fortress", right "<world>, <year>" ending col 69;
-	# "Folder: regionN" row 3 x=3; entries every 3 rows; NO
-	# footer anywhere on the genuine screen. Selected entry
-	# white; unselected colour unverified (single-entry ref).
+	# "Folder: regionN" row 3 x=3; entries every 2 rows
+	# (genuine multi-entry staged 2026-12-19: region1,
+	# region10, region3 lexicographic); NO footer. Selected
+	# entry white (255), unselected light grey (192).
 	grid.clear(CP437.BLACK)
 	var rows: int = grid.rows
 	var cols: int = grid.cols
@@ -324,7 +325,7 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 			CP437.BLACK, maxi(1, cols - 2))
 		return
 	var clamped_sel: int = clampi(sel_idx, 0, saves.size() - 1)
-	var vis_entries: int = maxi(1, (rows - 2) / 3)
+	var vis_entries: int = maxi(1, (rows - 2) / 2)
 	var off: int = 0
 	if clamped_sel >= vis_entries:
 		off = clamped_sel - vis_entries + 1
@@ -334,7 +335,7 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 		if y + 1 >= rows:
 			break
 		var entry: Dictionary = saves[i]
-		var fg: int = CP437.WHITE if i == clamped_sel else CP437.DGRAY
+		var fg: int = CP437.WHITE if i == clamped_sel else CP437.LGRAY
 		var left_str := "%s, %s" % [str(entry.get("fortress_name", "")),
 			str(entry.get("mode_label", "Dwarf Fortress"))]
 		var world_name := str(entry.get("world_name", ""))
@@ -347,7 +348,7 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 			maxi(1, cols - right_x))
 		grid.put_text(3, y + 1, "Folder: %s" % str(entry.get("folder", "")),
 			fg, CP437.BLACK, maxi(1, cols - 3))
-		y += 3
+		y += 2
 
 
 static func render_worldgen_progress(grid: TerminalGrid, wg: Dictionary) -> void:

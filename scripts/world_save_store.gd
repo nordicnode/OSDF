@@ -89,6 +89,14 @@ func _config() -> Dictionary:
 
 ## Hydrates saved world folders and records from durable browser storage on startup.
 func hydrate_from_durable() -> Dictionary:
+	# Prompt 20.7 genuine boot rule (staged 2026-12-19):
+	# create save/current/ if absent and delete its
+	# top-level files before title; subdirectories survive.
+	_ensure_save_root()
+	var staging_path: String = "%s/%s" % [_root(),
+		StagingOwner.STAGING_NAME]
+	DirAccess.make_dir_recursive_absolute(staging_path)
+	_clear_staging_top_level(staging_path)
 	_hydrated = true
 	hydrated.emit()
 	return {"ok": true, "folders": list_world_folders()}
@@ -98,6 +106,24 @@ func ensure_hydrated() -> void:
 	if _hydrated:
 		return
 	await hydrate_from_durable()
+
+
+## Prompt 20.7: delete top-level files only; genuine
+## boot/save clearing preserves subdirectories (raw/).
+func _clear_staging_top_level(staging_path: String) -> void:
+	var dir := DirAccess.open(staging_path)
+	if dir == null:
+		return
+	var names: Array = []
+	dir.list_dir_begin()
+	var e := dir.get_next()
+	while not e.is_empty():
+		if not dir.current_is_dir():
+			names.append(e)
+		e = dir.get_next()
+	dir.list_dir_end()
+	for n in names:
+		DirAccess.remove_absolute(staging_path + "/" + str(n))
 
 
 func _ensure_save_root() -> void:
@@ -145,14 +171,14 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 			"error": str(fm.get("error", "Save failed: disk full."))}
 
 	_ensure_save_root()
-	# Prompt 20.7 staging lifecycle (interim, PARTIAL):
-	# exactly one data/save/current/, created by saving
-	# only; complete state written there first, stale
-	# staging contents cleared only after that write is
-	# safe, then verified copy-out to the target; success
-	# reported only after copy-out completes. A failure
-	# at either stage is loud, preserves the previous
-	# target, and leaves current in place un-deleted.
+	# Prompt 20.7 staging lifecycle (genuine staged
+	# 2026-12-19, PARTIAL for kill/failed-save legs):
+	# exactly one data/save/current/, created at boot and
+	# cleared of top-level files there; save writes the
+	# world file into current first, copies out to the
+	# target, then leaves current empty of top-level
+	# files. A failure at either stage is loud, preserves
+	# the previous target, and leaves current in place.
 	var staging_path: String = "%s/%s" % [_root(), StagingOwner.STAGING_NAME]
 	if debug_fail_stage == "staging":
 		DirAccess.make_dir_recursive_absolute(staging_path)
@@ -214,6 +240,9 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 	if ren_err != OK:
 		DirAccess.remove_absolute(tmp_path)
 		return {"ok": false, "path": file_path, "error": "Save failed: could not commit %s (error %d); previous save preserved." % [file_path, ren_err]}
+	# Genuine: successful save leaves current/ empty of
+	# top-level files (world file moved out).
+	_clear_staging_top_level(staging_path)
 	return {"ok": true, "path": file_path, "error": ""}
 
 
@@ -353,11 +382,8 @@ func list_world_folders() -> Array[String]:
 
 
 static func _sort_region_names(a: String, b: String) -> bool:
-	if a.begins_with("region") and b.begins_with("region"):
-		var na: String = a.substr(6)
-		var nb: String = b.substr(6)
-		if na.is_valid_int() and nb.is_valid_int():
-			return int(na) < int(nb)
+	# Genuine Load Game order staged 2026-12-19 is plain
+	# lexicographic: region1, region10, region3.
 	return a < b
 
 

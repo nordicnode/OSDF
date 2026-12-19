@@ -75,10 +75,12 @@ func _init() -> void:
 	if not bool(res.get("ok", false)):
 		fails += 1
 		print("FAIL save ", res)
-	# Staging exists with world.sav, never listed.
-	if not FileAccess.file_exists(root + "/current/world.sav"):
+	# Genuine staged 2026-12-19: successful save leaves
+	# current/ empty of top-level files, never listed.
+	if FileAccess.file_exists(root + "/current/world.sav") \
+			or not DirAccess.dir_exists_absolute(root + "/current"):
 		fails += 1
-		print("FAIL staging world.sav")
+		print("FAIL staging not empty after save")
 	if store.list_world_folders() != ["region1"]:
 		fails += 1
 		print("FAIL list ", store.list_world_folders())

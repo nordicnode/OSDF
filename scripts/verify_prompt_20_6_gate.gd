@@ -21,9 +21,13 @@ func _init() -> void:
 	for row in O.corruption_taxonomy():
 		var want := "ignore_by_20.5_boundary" \
 			if str(row["fault"]) in ["extra", "foreign"] \
-			else ("refuse_load_naming_folder_and_class" \
-				if str(row["class"]) in ["SAVE-1", "SAVE-2"] \
-				else "skip_with_report_naming_folder_and_class")
+			else ("crash_or_unlisted_naming_folder_and_class" \
+				if str(row["class"]) == "SAVE-1" \
+				else ("refuse_load_naming_folder_and_class" \
+					if str(row["class"]) == "SAVE-2" \
+					else ("refuse_missing_raw_naming_folder_and_class" \
+						if str(row["class"]) == "SAVE-7" \
+						else "skip_silent_naming_folder_and_class")))
 		if str(row["ruling"]) != want:
 			fails += 1
 			print("FAIL taxonomy cell ", row)

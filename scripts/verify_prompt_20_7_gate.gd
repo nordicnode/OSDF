@@ -1,12 +1,11 @@
 extends SceneTree
 
-## Prompt 20.7 gate PARTIAL. Mechanical self-test only,
-## not a genuine staged match: exactly one current/,
-## created by saving only, write-first verified copy-out,
-## success after copy, kill-at-stage faults preserve the
-## previous target and leave current, leftover classes
-## ignored untouched/unlisted, sibling hashes unchanged,
-## disk-full loud, manual deletion no consequence.
+## Prompt 20.7 gate PARTIAL. Genuine staged 2026-12-19:
+## boot creates current/ and deletes its top-level files
+## (subdirectories survive), leftover never listed, save
+## writes current/world.sav then moves it out leaving
+## current empty, sibling hashes unchanged. Kill-at-
+## stage and failed-save genuine legs uncaptured.
 ## Open: VRF-20.7-staging-create-sync,
 ## VRF-20.7-leftover-current, VRF-20.7-deletion-safety,
 ## VRF-20.7-staging-replication.
@@ -76,15 +75,15 @@ func _init() -> void:
 	var Store = load("res://scripts/world_save_store.gd")
 	if str(O.status()["status"]) != "PARTIAL" \
 			or O.verify_rows().size() != 4 \
-			or O.census().size() != 4 + 34 \
+			or O.census().size() != 4 + 33 \
 			or O.STAGING_COUNT != 1:
 		fails += 1
 		print("FAIL tables ", O.census().size())
-	for t in ["boot", "load", "list", "listing_saves", ""]:
+	for t in ["load", "list", "listing_saves", ""]:
 		if O.may_create_staging(t):
 			fails += 1
 			print("FAIL may_create ", t)
-	for t in ["manual_save", "autosave", "retire_save",
+	for t in ["boot", "manual_save", "autosave", "retire_save",
 			"abandon_save", "death_save"]:
 		if not O.may_create_staging(t):
 			fails += 1
@@ -93,9 +92,9 @@ func _init() -> void:
 			"foreign_file"]:
 		var a: Dictionary = O.boot_leftover_action(cls)
 		if int(a["recovery_prompts"]) != 0 \
-				or int(a["auto_deletions"]) != 0 \
+				or str(a["action"]) != "delete_top_level_files_keep_subdirs" \
 				or bool(a["listed"]) or bool(a["promoted"]) \
-				or not bool(a["bytes_untouched"]):
+				or bool(a["bytes_untouched"]):
 			fails += 1
 			print("FAIL leftover action ", a)
 	if O.classify_leftover([]) != "empty" \
@@ -104,7 +103,7 @@ func _init() -> void:
 			or O.classify_leftover(["notes.txt"]) != "foreign_file":
 		fails += 1
 		print("FAIL classify leftover")
-	if O.may_clear_current("boot", true) \
+	if not O.may_clear_current("boot", false) \
 			or O.may_clear_current("successful_save_synchronisation", false) \
 			or not O.may_clear_current("successful_save_synchronisation", true) \
 			or O.may_delete_folder("region1", "successful_save_synchronisation") \
@@ -122,36 +121,46 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(root)
 	var store = Store.new()
 	store.save_root_override = root
-	# Fresh boot/list/load: no current created.
+	# Fresh boot: genuine creates current/ empty.
 	store.hydrate_from_durable()
 	if store.list_world_folders() != [] \
-			or DirAccess.dir_exists_absolute(root + "/current"):
+			or not DirAccess.dir_exists_absolute(root + "/current") \
+			or _names(root + "/current") != []:
 		fails += 1
-		print("FAIL boot/list created staging ", _names(root))
+		print("FAIL boot staging ", _names(root))
 	var rec := {"world_name": "Slozgo Angstur",
 		"fortress_name": "Zokunthob", "start_year": 1053,
 		"active_mode": "fortress",
 		"fortress_sim": {"tick": 0, "creatures": [{"id": 0, "name": "a"}]}}
 	# Sibling region2 planted; hash must never change.
-	_plant(root + "/region2/world.json", "sibling-bytes")
+	_plant(root + "/region2/world.json", JSON.stringify({"world_name": "Sibling", "fortress_name": "SiblingFort", "start_year": 1053, "active_mode": "fortress"}))
 	_plant(root + "/region2/notes.txt", "keep me")
 	var sibling_hash := _tree_hash(root + "/region2")
-	# First save creates exactly one staging, copy-out equal.
+	# First save: exactly one staging, left empty after
+	# (genuine), target world files written.
 	var res: Dictionary = store.save_world_checked("region1", rec)
 	if not bool(res.get("ok", false)) \
-			or not FileAccess.file_exists(root + "/current/world.sav") \
+			or FileAccess.file_exists(root + "/current/world.sav") \
 			or _names(root).count("current") != 1:
 		fails += 1
 		print("FAIL first save ", res, _names(root))
-	if FileAccess.get_file_as_bytes(root + "/current/world.sav") \
-			!= FileAccess.get_file_as_bytes(root + "/region1/world.sav") \
-			or FileAccess.get_file_as_bytes(root + "/current/world.sav") \
+	if FileAccess.get_file_as_bytes(root + "/region1/world.sav") \
 			!= FileAccess.get_file_as_bytes(root + "/region1/world.json"):
 		fails += 1
-		print("FAIL copy-out bytes differ from staging")
+		print("FAIL target world bytes differ")
 	if store.list_world_folders() != ["region1", "region2"]:
 		fails += 1
 		print("FAIL list after save ", store.list_world_folders())
+	# Genuine lexicographic order: region1, region10, region3.
+	for extra in ["region10", "region3"]:
+		_plant(root + "/" + extra + "/world.json",
+			JSON.stringify(rec))
+	if store.list_world_folders() != ["region1", "region10",
+			"region2", "region3"]:
+		fails += 1
+		print("FAIL lexicographic order ", store.list_world_folders())
+	_remove_tree(root + "/region10")
+	_remove_tree(root + "/region3")
 	# Loading creates nothing new; sibling untouched.
 	store = Store.new()
 	store.save_root_override = root
@@ -159,19 +168,21 @@ func _init() -> void:
 			or _tree_hash(root + "/region2") != sibling_hash:
 		fails += 1
 		print("FAIL load/sibling")
-	# Leftover classes: boot+list+load leave bytes untouched.
+	# Leftover classes: boot deletes top-level files,
+	# subdirectories survive, never listed.
 	for plant in [["world.dat", "complete"], ["unit-9.dat", "partial"],
 			["notes.txt", "foreign"]]:
 		_remove_tree(root + "/current")
 		_plant(root + "/current/" + str(plant[0]), str(plant[1]))
 		_plant(root + "/current/world.json", "planted-listable-trap")
-		var before := _tree_hash(root + "/current")
+		_plant(root + "/current/raw/keep.txt", "subdir survives")
 		store = Store.new()
 		store.save_root_override = root
 		store.hydrate_from_durable()
 		var listed: Array = store.list_world_folders()
 		store.load_world_fresh("region1")
-		if _tree_hash(root + "/current") != before \
+		if _names(root + "/current") != ["raw"] \
+				or not FileAccess.file_exists(root + "/current/raw/keep.txt") \
 				or listed != ["region1", "region2"] \
 				or _tree_hash(root + "/region2") != sibling_hash:
 			fails += 1
@@ -196,7 +207,7 @@ func _init() -> void:
 			or FileAccess.file_exists(root + "/current/unit-999.dat") \
 			or FileAccess.file_exists(root + "/current/foreign.txt") \
 			or FileAccess.file_exists(root + "/current/world.json") \
-			or not FileAccess.file_exists(root + "/current/unit-3.dat") \
+			or FileAccess.file_exists(root + "/current/unit-3.dat") \
 			or FileAccess.file_exists(root + "/region1/unit-999.dat") \
 			or not FileAccess.file_exists(root + "/region1/keep-foreign.txt") \
 			or _tree_hash(root + "/region2") != sibling_hash:
@@ -230,15 +241,15 @@ func _init() -> void:
 			or not DirAccess.dir_exists_absolute(root + "/current"):
 		fails += 1
 		print("FAIL disk-full ", full)
-	# Manual deletion closed: boot no consequence, no recreate.
+	# Manual deletion closed: boot recreates current empty.
 	_remove_tree(root + "/current")
 	store = Store.new()
 	store.save_root_override = root
 	store.hydrate_from_durable()
 	if store.list_world_folders() != ["region1", "region1-1053-1-1", "region2"] \
-			or DirAccess.dir_exists_absolute(root + "/current") \
-			or str(store.load_world_fresh("region1").get("fortress_name", "")) != "Zokunthob" \
-			or DirAccess.dir_exists_absolute(root + "/current"):
+			or not DirAccess.dir_exists_absolute(root + "/current") \
+			or _names(root + "/current") != [] \
+			or str(store.load_world_fresh("region1").get("fortress_name", "")) != "Zokunthob":
 		fails += 1
 		print("FAIL manual deletion ", store.list_world_folders(), " ", _names(root))
 	_remove_tree(root)

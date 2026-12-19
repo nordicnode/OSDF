@@ -156,5 +156,20 @@ func _init() -> void:
 		if int(cell_d.get("fg", -1)) != CP.WHITE or int(cell_d.get("bg", -1)) != CP.BLACK:
 			fails += 1
 			print("FAIL load colour at ", cell, " ", cell_d)
+	# Genuine multi-entry staged 2026-12-19: entries every
+	# 2 rows, lexicographic folders, selected white,
+	# unselected light grey.
+	var multi: Array[Dictionary] = []
+	for folder_name in ["region1", "region10", "region3"]:
+		multi.append({"folder": folder_name, "fortress_name": "Zokunthob",
+			"mode_label": "Dwarf Fortress",
+			"world_name": "Slozgo Angstur", "year": 1053})
+	TR.render_continue_list(grid, multi, 1)
+	if not row_text.call(4).begins_with("  Zokunthob") 			or not ("Folder: region10" in row_text.call(5)) 			or not ("Folder: region3" in row_text.call(7)):
+		fails += 1
+		print("FAIL multi entry rows ", row_text.call(4), "|", row_text.call(5))
+	if int(grid.get_cell_debug(2, 2).get("fg", -1)) != CP.LGRAY 			or int(grid.get_cell_debug(2, 4).get("fg", -1)) != CP.WHITE 			or int(grid.get_cell_debug(2, 6).get("fg", -1)) != CP.LGRAY:
+		fails += 1
+		print("FAIL multi entry colours")
 	print("verify_prompt_20_gate ", "PASS PARTIAL" if fails == 0 else "FAIL", " fails=", fails)
 	quit(1 if fails > 0 else 0)

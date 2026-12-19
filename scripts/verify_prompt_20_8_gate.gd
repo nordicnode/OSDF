@@ -1,9 +1,11 @@
 extends SceneTree
 ## Prompt 20.8 gate PARTIAL naming VRF-20.8-save-classes,
 ## VRF-20.8-class-patterns, VRF-20.8-corruption-behaviour.
-## Self-test against the printed interim table plus genuine
-## folder census shape; corruption split is interim, not a
-## genuine staged match.
+## Genuine staged 2026-12-19: SAVE-1 truncated crashes,
+## missing/case/suffix unlisted; SAVE-3..6 truncated and
+## SAVE-3 missing load silently; SAVE-7 raw missing
+## blocks modal; unknown/leading-zero listing unchanged.
+## SAVE-2 corruption uncaptured: PARTIAL stands.
 func _init() -> void:
 	var fails := 0
 	var O = load("res://scripts/save_folder_classes.gd")
@@ -25,7 +27,7 @@ func _init() -> void:
 			print("FAIL class row ", i, " ", O.CLASSES[i])
 	var counts: Dictionary = O.counts()
 	if str(counts["printed"]) != "6 + 1 = 7" \
-			or str(counts["split_printed"]) != "2 + 5 = 7" \
+			or str(counts["split_printed"]) != "1 + 2 + 4 = 7" \
 			or int(counts["struck_admitted"]) != 0 \
 			or int(counts["unknown_adopted"]) != 0:
 		fails += 1
@@ -67,15 +69,16 @@ func _init() -> void:
 	for i in 5:
 		genuine.append("art_image-%d.dat" % i)
 	var ev: Dictionary = O.evaluate_folder(genuine)
-	# SAVE-2 absent from fortress folder: refuse interim,
-	# named; unknown log reported, adopted 0.
-	if ev["ok"] or str(ev["class"]) != "SAVE-2" \
+	# Genuine fortress folder (no SAVE-2) loads; unknown
+	# log ignored silently, adopted 0.
+	if not ev["ok"] or ev["reports"].size() != 0 \
 			or int(ev["adopted_unknown"]) != 0 \
 			or not ("events-dfhack.log" in ev["unknown"]):
 		fails += 1
 		print("FAIL genuine census ", ev["outcome"],
 			" ", ev.get("class", ""))
-	# Truncate one member of each class: 2 refuse, 5 skip.
+	# Truncate one member of each class, genuine split:
+	# SAVE-1 crash, SAVE-2/SAVE-7 refuse, SAVE-3..6 skip.
 	var full := ["world.sav", "site-431.dat", "unit-81.dat",
 		"feature-1-1.dat", "art_image-0.dat",
 		"region_snapshot-1.dat", "raw"]
@@ -88,19 +91,17 @@ func _init() -> void:
 	for member in full:
 		var r: Dictionary = O.evaluate_folder(full, [member])
 		var cls: String = O.classify(member)
-		if cls in ["SAVE-1", "SAVE-2"]:
+		if cls in ["SAVE-1", "SAVE-2", "SAVE-7"]:
 			refusals += 1
 			if r["ok"] or int(r["partial_state"]) != 0:
 				fails += 1
 				print("FAIL refuse ", member, " ", r)
 		else:
 			skips += 1
-			if not r["ok"] or r["reports"].size() != 1 \
-					or not (cls in str(r["reports"][0])) \
-					or not (member in str(r["reports"][0])):
+			if not r["ok"] or r["reports"].size() != 0:
 				fails += 1
-				print("FAIL skip ", member, " ", r)
-	if refusals != 2 or skips != 5:
+				print("FAIL skip silent ", member, " ", r)
+	if refusals != 3 or skips != 4:
 		fails += 1
 		print("FAIL split ", refusals, "/", skips)
 	# Missing SAVE-1 refuses, never an empty world.
@@ -157,6 +158,6 @@ func _init() -> void:
 	print("verify_prompt_20_8_gate ",
 		"PASS PARTIAL" if fails == 0 else "FAIL",
 		" fails=", fails,
-		" classes=7 split=2+5 refusals=", refusals,
+		" classes=7 split=1+2+4 refusals=", refusals,
 		" skips=", skips)
 	quit(1 if fails > 0 else 0)
