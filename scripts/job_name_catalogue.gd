@@ -16,6 +16,8 @@ extends RefCounted
 ## deadline (before 18.1) missed/carried; PARTIAL while open.
 const Cancellation = preload(
 	"res://scripts/job_cancellation_catalogue.gd")
+const FirstDays = preload(
+	"res://scripts/job_names_first_days.gd")
 const VRF_FIXED := "VRF-18.3-fixed-job-total"
 const VRF_REACTION := "VRF-18.3-reaction-job-names"
 const VRF_IDLE := "VRF-18.3-idle-status-total"
@@ -82,6 +84,10 @@ static func resolve(job: Dictionary) -> String:
 	if idle in IDLE_LEADS:
 		return idle
 	var jtype := str(job.get("type", "")).strip_edges().to_lower()
+	# 18.4 first-days rows cited, never restated here.
+	var fd: String = FirstDays.render(job, "j")
+	if not fd.is_empty():
+		return fd
 	if LEAD_TYPES.has(jtype):
 		return str(LEAD_TYPES[jtype])
 	var delegated := Cancellation.get_job_display_name(job)
