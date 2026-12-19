@@ -4,6 +4,12 @@
 -- prefixed OSDF-DUMP so harness logs can grep it. Never writes state.
 -- Written for OSDF (MIT). Field access is defensive: a missing field
 -- in a future structure revision yields null, not a crash mid-run.
+-- Field names validated live 2026-12-19 (DF 0.47.05 + DFHack
+-- 0.47.05-r8): name is dfhack.TranslateName(getVisibleName(unit))
+-- (there is no getReadableName); stress is personality.stress_level
+-- with stress_drain/stress_boost (no stress/longterm_stress);
+-- hunger/thirst/sleep timers live in unit.counters2, pain/nausea/
+-- dizziness/winded/stunned/unconscious in unit.counters.
 
 local json = require('json')
 
@@ -23,14 +29,17 @@ local function dump_unit(unit)
         race = unit.race,
         caste = unit.caste,
         pos = {x = unit.pos.x, y = unit.pos.y, z = unit.pos.z},
-        name = safe(function() return dfhack.units.getReadableName(unit) end),
+        name = safe(function() return dfhack.TranslateName(dfhack.units.getVisibleName(unit)) end),
         profession = safe(function() return unit.profession end),
         job = safe(function()
             return unit.job.current_job and unit.job.current_job.job_type
         end),
-        stress = pers and safe(function() return pers.stress end),
-        longterm_stress = pers and safe(function()
-            return pers.longterm_stress end),
+        stress_level = pers and safe(function()
+            return pers.stress_level end),
+        stress_drain = pers and safe(function()
+            return pers.stress_drain end),
+        stress_boost = pers and safe(function()
+            return pers.stress_boost end),
         facets = pers and safe(function()
             local t = {}
             for k, v in pairs(pers.traits) do t[tostring(k)] = v end
@@ -82,12 +91,13 @@ local function dump_unit(unit)
         blood = safe(function() return unit.body.blood_count end),
         counters = safe(function()
             local c = unit.counters
+            local c2 = unit.counters2
             return {pain = c.pain, nausea = c.nausea,
                 dizziness = c.dizziness, winded = c.winded,
                 stunned = c.stunned, unconscious = c.unconscious,
-                hunger_timer = c.hunger_timer,
-                thirst_timer = c.thirst_timer,
-                sleepiness_timer = c.sleepiness_timer}
+                hunger_timer = c2.hunger_timer,
+                thirst_timer = c2.thirst_timer,
+                sleepiness_timer = c2.sleepiness_timer}
         end),
     }
     print('OSDF-DUMP ' .. json.encode(out))
