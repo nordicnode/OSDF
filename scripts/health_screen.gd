@@ -17,6 +17,8 @@ const TreatmentAtomicity = preload(
 	"res://scripts/treatment_atomicity.gd") # Prompt 19.46
 const PatientAttribution = preload(
 	"res://scripts/patient_outcome_attribution.gd") # Prompt 19.54
+const PatientAbsence = preload(
+	"res://scripts/patient_absence_forms.gd") # Prompt 19.57
 
 # Prompt 19.40: patient/body-part identity through
 # transformation, amputation and death delegates to the
@@ -60,6 +62,17 @@ static func patient_attribution_census() -> Dictionary:
 	return {"rows": PatientAttribution.census().size(),
 		"verify_row": PatientAttribution.VERIFY_ID,
 		"template_owner": PatientAttribution.TEMPLATE_OWNER}
+
+# Prompt 19.57: patient absence forms delegate to
+# the sole owner; this screen restates none of it.
+static func patient_absence_census() -> Dictionary:
+	return {"rows": PatientAbsence.census().size(),
+		"verify_row": PatientAbsence.VERIFY_ID,
+		"template_owner": PatientAbsence.TEMPLATE_OWNER}
+
+static func patient_absence_evaluate(
+		state: Dictionary) -> Dictionary:
+	return PatientAbsence.evaluate(state)
 
 static func patient_identity_transition(state: Dictionary,
 		transition: String,
