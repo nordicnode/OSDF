@@ -7991,3 +7991,13 @@ INTERIM_DEFAULT: candidate project-chosen non-classic scene D counts citizens200
 EVIDENCE: no genuine 0.47.05 source exposes performance scene counts; 14.13 statistics cited
 CONSUMERS: performance budgets scene D scaling report
 DISCHARGE: recorded project decision or quoted 0.47.05 evidence + rerun
+
+ID: VRF-14.20-hash-inventory
+TYPE: TABLE
+OWNER: 14.20
+PIN_OWNER: 14.20
+DEADLINE: before Prompt 14.5 is implemented; missed (14.5 landed first), carried before 32.3 harness run
+INTERIM_DEFAULT: candidate project-chosen non-classic span 403200 ticks, seed 14200, cap combos gfx50/20 x fps100/50, hash inventory/exclusions verbatim in DeterminismGate
+EVIDENCE: no genuine 0.47.05 source exposes determinism/hash internals; 12.18 retained-log exclusion cited
+CONSUMERS: 14.5 Check citation, 32.3 seeded harness protocol
+DISCHARGE: recorded project decision or quoted 0.47.05 evidence + full-year rerun
