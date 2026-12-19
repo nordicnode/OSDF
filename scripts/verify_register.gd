@@ -645,7 +645,11 @@ static func extract_row_status(row: Dictionary) -> String:
 	var semi: int = dis_ev.find(";")
 	var head: String = dis_ev.substr(0, semi).strip_edges() if semi != -1 else dis_ev
 	if head.begins_with("STATUS="):
-		return head.substr(7).strip_edges()
+		var sv: String = head.substr(7).strip_edges()
+		return sv.split(" ")[0] if not sv.is_empty() else sv
+	for st in ALLOWED_STATUSES:
+		if head == st or head.begins_with(st + " "):
+			return st
 	return str(row.get("STATUS", "")).strip_edges()
 
 
@@ -684,32 +688,69 @@ static func extract_row_citations(row: Dictionary) -> String:
 	return ""
 
 
-## Parses data/init/verify_register.txt into structured rows and strictly validates the exact 9 Prompt 12.17 fields.
+## Parses data/init/verify_register.txt truthfully across every schema actually
+## present in the reconciled register (2026-12-19, FULL paydown batch 0b):
+##   id_block  - "ID: <id>" header line followed by KEY: value fields
+##               (canonical 9-field rows and alias/extra-field variants)
+##   bare_id   - bare "<id>" line followed by KEY: value fields
+##   pipe      - one-line pipe rows (VRF-5.4-carried-verify-1..3); these are
+##               real rows with unique IDs but are NOT counted in the header
+##               TOTAL_ROWS (1166 block rows); they are parsed, returned in
+##               rows, and surfaced as a header_excludes_pipe_rows violation
+##               instead of being silently dropped or silently merged.
+## Alias fields (INTERIM/EVIDENCE/DISCHARGE) are mapped onto the canonical
+## INTERIM_DEFAULT/EVIDENCE_REQUIRED/DISCHARGE_EVIDENCE keys so consumers see
+## one schema, but every alias, extra field, missing field, non-canonical
+## TYPE, non-canonical ID grammar, unparseable STATUS and duplicate ID is
+## recorded in violations/violation_counts. Nothing is silently dropped:
+## every non-comment line is classified in line_accounting, and any line
+## that cannot be classified is an error. "ok" means parse integrity
+## (TOTAL_ROWS matches block rows, no unparsed lines, headers present);
+## "schema_ok" is true only when violations is empty.
 static func parse_register_text(raw_text: String) -> Dictionary:
 	var rows: Array[Dictionary] = []
 	var rows_by_id: Dictionary = {}
+	var rows_all_by_id: Dictionary = {}
 	var raw_field_count_by_id: Dictionary = {}
 	var alias_to_ids: Dictionary = {}
 	var errors: Array[String] = []
+	var violations: Array[String] = []
+	var violation_counts: Dictionary = {}
+	var schema_counts: Dictionary = {"id_block": 0, "bare_id": 0, "pipe": 0}
+	var duplicate_ids: Array[String] = []
 	var declared_total: int = -1
 	var header_lines: Dictionary = {
 		"id_grammar": "",
 		"typed_fields": "",
 		"pin_owner_rule": "",
 	}
+	var line_accounting: Dictionary = {
+		"total": 0, "blank": 0, "comment": 0, "separator": 0,
+		"row_start": 0, "field": 0, "pipe_row": 0, "unparsed": 0,
+	}
+	const FIELD_ALIASES := {
+		"INTERIM": "INTERIM_DEFAULT",
+		"EVIDENCE": "EVIDENCE_REQUIRED",
+		"DISCHARGE": "DISCHARGE_EVIDENCE",
+	}
+	var bare_id_re := RegEx.new()
+	bare_id_re.compile("^(VRF|VERIFY|D)-[A-Za-z0-9_.-]+$")
+	var pipe_id_re := RegEx.new()
+	pipe_id_re.compile("^(VRF|VERIFY)-[^ ]+ \\|")
 
 	var lines: PackedStringArray = raw_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 	var current: Dictionary = {}
-	var in_block: bool = false
 
 	for idx in range(lines.size()):
 		var line_no: int = idx + 1
-		var line: String = lines[idx]
-		var trimmed: String = line.strip_edges()
+		var trimmed: String = lines[idx].strip_edges()
+		line_accounting["total"] = int(line_accounting["total"]) + 1
 		if trimmed.is_empty():
+			line_accounting["blank"] = int(line_accounting["blank"]) + 1
 			continue
 		if trimmed.begins_with("#"):
-			if trimmed.find("TOTAL_ROWS:") != -1:
+			line_accounting["comment"] = int(line_accounting["comment"]) + 1
+			if trimmed.find("TOTAL_ROWS:") != -1 and declared_total == -1:
 				var parts_t: PackedStringArray = trimmed.split("TOTAL_ROWS:")
 				if parts_t.size() >= 2:
 					declared_total = int(parts_t[1].strip_edges())
@@ -721,27 +762,53 @@ static func parse_register_text(raw_text: String) -> Dictionary:
 				header_lines["pin_owner_rule"] = trimmed
 			continue
 		if trimmed == "---":
-			if in_block and not current.is_empty():
+			line_accounting["separator"] = int(line_accounting["separator"]) + 1
+			if not current.is_empty():
 				rows.append(current)
 				current = {}
-			in_block = true
 			continue
-
+		if trimmed.begins_with("ID: "):
+			line_accounting["row_start"] = int(line_accounting["row_start"]) + 1
+			if not current.is_empty():
+				rows.append(current)
+			current = {"ID": trimmed.substr(4).strip_edges(),
+				"_schema": "id_block", "_line": line_no, "_raw_keys": ["ID"]}
+			continue
+		if bare_id_re.search(trimmed) != null:
+			line_accounting["row_start"] = int(line_accounting["row_start"]) + 1
+			if not current.is_empty():
+				rows.append(current)
+			current = {"ID": trimmed, "_schema": "bare_id",
+				"_line": line_no, "_raw_keys": []}
+			continue
+		if pipe_id_re.search(trimmed) != null:
+			line_accounting["pipe_row"] = int(line_accounting["pipe_row"]) + 1
+			if not current.is_empty():
+				rows.append(current)
+				current = {}
+			rows.append(_parse_pipe_row(trimmed, line_no))
+			continue
 		var colon_idx: int = trimmed.find(":")
-		if colon_idx == -1:
-			errors.append("Line %d: expected 'KEY: value', got '%s'." % [line_no, trimmed])
-			continue
-		var key: String = trimmed.substr(0, colon_idx).strip_edges()
-		var val: String = trimmed.substr(colon_idx + 1).strip_edges()
-		if not (key in REQUIRED_FIELDS):
-			errors.append("Line %d: unexpected field '%s' (schema allows exact 9 fields only)." % [line_no, key])
-			continue
-		if current.has(key):
-			errors.append("Line %d: duplicate field '%s' in same row." % [line_no, key])
-		current[key] = val
-		in_block = true
+		if colon_idx > 0 and not current.is_empty():
+			var key: String = trimmed.substr(0, colon_idx).strip_edges()
+			var val: String = trimmed.substr(colon_idx + 1).strip_edges()
+			if key == key.to_upper() and not key.contains(" "):
+				line_accounting["field"] = int(line_accounting["field"]) + 1
+				var raw_keys: Array = current.get("_raw_keys", [])
+				raw_keys.append(key)
+				current["_raw_keys"] = raw_keys
+				if current.has(key):
+					# Duplicate field: keep first, preserve the rest, never merge silently.
+					var dups: Array = current.get("_duplicate_fields", [])
+					dups.append(key + ": " + val)
+					current["_duplicate_fields"] = dups
+				else:
+					current[key] = val
+				continue
+		line_accounting["unparsed"] = int(line_accounting["unparsed"]) + 1
+		errors.append("Line %d: unparsed register line '%s'." % [line_no, trimmed.substr(0, 120)])
 
-	if in_block and not current.is_empty():
+	if not current.is_empty():
 		rows.append(current)
 
 	if str(header_lines["id_grammar"]).is_empty():
@@ -751,66 +818,144 @@ static func parse_register_text(raw_text: String) -> Dictionary:
 	if str(header_lines["pin_owner_rule"]).is_empty():
 		errors.append("Header missing greppable '# PIN_OWNER_RULE:' line.")
 
+	var block_row_count: int = 0
 	for r_idx in range(rows.size()):
 		var row: Dictionary = rows[r_idx]
 		var rid: String = str(row.get("ID", ""))
+		var schema: String = str(row.get("_schema", "id_block"))
+		schema_counts[schema] = int(schema_counts.get(schema, 0)) + 1
+		if schema != "pipe":
+			block_row_count += 1
 		if rid.is_empty():
-			errors.append("Row #%d missing ID." % (r_idx + 1))
+			errors.append("Row #%d (line %d) missing ID." % [r_idx + 1, int(row.get("_line", 0))])
 			continue
 		if rid in FORBIDDEN_DUPLICATE_IDS:
-			errors.append("Row '%s' is cross-referenced only and must NEVER be duplicated in register." % rid)
-		if not is_valid_vrf_id(rid):
-			errors.append("Row '%s' violates ID grammar VRF-<owner-prompt>-<lowercase-hyphenated-slug>." % rid)
-		if rows_by_id.has(rid):
-			errors.append("Duplicate register ID '%s'." % rid)
-		rows_by_id[rid] = row
-		raw_field_count_by_id[rid] = row.size()
-		if row.size() != REQUIRED_FIELDS.size():
-			errors.append("Row '%s' has %d fields; expected exact %d." % [rid, row.size(), REQUIRED_FIELDS.size()])
+			_record_violation(violations, violation_counts, "forbidden_cross_reference_row", rid)
+		# Canonicalise alias fields onto canonical keys, recording each alias use.
+		for alias_key in FIELD_ALIASES.keys():
+			if row.has(alias_key):
+				_record_violation(violations, violation_counts,
+					"alias_field:" + alias_key, rid)
+				if not row.has(FIELD_ALIASES[alias_key]):
+					row[FIELD_ALIASES[alias_key]] = row[alias_key]
+		# Extra / missing fields against the canonical 9.
+		for key in row.keys():
+			var k: String = str(key)
+			if k.begins_with("_") or k == "SAFE_DEFAULT" or (k == "STATUS" and schema == "pipe"):
+				continue
+			if k in FIELD_ALIASES:
+				continue
+			if not (k in REQUIRED_FIELDS):
+				_record_violation(violations, violation_counts, "extra_field:" + k, rid)
 		for field in REQUIRED_FIELDS:
-			var v: String = str(row.get(field, "")).strip_edges()
-			if v.is_empty():
-				errors.append("Row '%s' is missing required field '%s'." % [rid, field])
+			if not row.has(field) or str(row.get(field, "")).strip_edges().is_empty():
+				_record_violation(violations, violation_counts, "missing_field:" + field, rid)
+		for dup in row.get("_duplicate_fields", []):
+			_record_violation(violations, violation_counts,
+				"duplicate_field:" + str(dup).split(":")[0], rid)
+		if schema == "bare_id":
+			_record_violation(violations, violation_counts, "bare_id_row", rid)
+		if schema == "pipe":
+			_record_violation(violations, violation_counts, "pipe_row", rid)
+		if not is_valid_vrf_id(rid):
+			_record_violation(violations, violation_counts,
+				"id_grammar:" + rid.split("-")[0], rid)
 		var type_val: String = str(row.get("TYPE", ""))
-		if not (type_val in ALLOWED_TYPES):
-			errors.append("Row '%s' has invalid TYPE '%s'." % [rid, type_val])
+		if not type_val.is_empty() and not (type_val in ALLOWED_TYPES):
+			_record_violation(violations, violation_counts, "noncanonical_type:" + type_val, rid)
 		var status_val: String = extract_row_status(row)
 		if not (status_val in ALLOWED_STATUSES):
-			errors.append("Row '%s' has invalid embedded STATUS '%s' in DISCHARGE_EVIDENCE." % [rid, status_val])
+			_record_violation(violations, violation_counts,
+				"status_unparseable:" + (status_val if not status_val.is_empty() else "<none>"), rid)
 		var dis_ev: String = extract_row_evidence(row)
 		if status_val == "DISCHARGED" and (dis_ev.is_empty() or dis_ev.to_lower() == "none" or dis_ev.to_lower().begins_with("none ")):
 			errors.append("Row '%s' is DISCHARGED without quoted DISCHARGE_EVIDENCE." % rid)
 		for bad_phrase in FORBIDDEN_BARE_PHRASES:
 			for check_field in ["INTERIM_DEFAULT", "EVIDENCE_REQUIRED", "CONSUMERS", "DISCHARGE_EVIDENCE"]:
 				if str(row.get(check_field, "")).to_lower().find(bad_phrase.to_lower()) != -1:
-					errors.append("Row '%s' field '%s' contains forbidden bare phrase '%s'." % [rid, check_field, bad_phrase])
-
-		# Index legacy aliases embedded in CONSUMERS so pre-12.17 gate scripts resolve cleanly.
+					_record_violation(violations, violation_counts,
+						"forbidden_bare_phrase:" + check_field, rid)
+		# Indexing: first row wins rows_by_id; duplicates are named, never merged.
+		if rows_by_id.has(rid):
+			if not (rid in duplicate_ids):
+				duplicate_ids.append(rid)
+			_record_violation(violations, violation_counts, "duplicate_id", rid)
+		else:
+			rows_by_id[rid] = row
+			raw_field_count_by_id[rid] = (row.get("_raw_keys", []) as Array).size()
+		if not rows_all_by_id.has(rid):
+			rows_all_by_id[rid] = []
+		(rows_all_by_id[rid] as Array).append(row)
 		for al in extract_row_legacy_aliases(row):
 			if not alias_to_ids.has(al):
 				alias_to_ids[al] = []
-			var arr_a: Array = alias_to_ids[al]
-			arr_a.append(rid)
-
-		# Compatibility mirrors for existing runtime display overlays (e.g. Table 12 renderer),
-		# populated strictly AFTER validating exact 9 raw file fields.
+			(alias_to_ids[al] as Array).append(rid)
 		row["STATUS"] = status_val
 		row["SAFE_DEFAULT"] = str(row.get("INTERIM_DEFAULT", ""))
 
-	if declared_total != rows.size():
-		errors.append("Declared TOTAL_ROWS (%d) does not match actual row count (%d)." % [declared_total, rows.size()])
+	if int(schema_counts.get("pipe", 0)) > 0:
+		violation_counts["header_excludes_pipe_rows"] = int(schema_counts["pipe"])
+		violations.append("header_excludes_pipe_rows: TOTAL_ROWS counts %d block rows; %d pipe rows are additional real rows not in the header total." % [block_row_count, int(schema_counts["pipe"])])
+	if declared_total != block_row_count:
+		errors.append("Declared TOTAL_ROWS (%d) does not match actual block row count (%d)." % [declared_total, block_row_count])
 
 	return {
 		"ok": errors.is_empty(),
+		"schema_ok": violations.is_empty(),
 		"declared_total": declared_total,
 		"row_count": rows.size(),
+		"block_row_count": block_row_count,
+		"unique_id_count": rows_by_id.size(),
+		"schema_counts": schema_counts,
+		"duplicate_ids": duplicate_ids,
 		"rows": rows,
 		"rows_by_id": rows_by_id,
+		"rows_all_by_id": rows_all_by_id,
 		"raw_field_count_by_id": raw_field_count_by_id,
 		"header_lines": header_lines,
 		"alias_to_ids": alias_to_ids,
+		"violations": violations,
+		"violation_counts": violation_counts,
+		"line_accounting": line_accounting,
 		"errors": errors,
 	}
+
+
+static func _record_violation(violations: Array[String], counts: Dictionary, cls: String, rid: String) -> void:
+	counts[cls] = int(counts.get(cls, 0)) + 1
+	violations.append(cls + " [" + rid + "]")
+
+
+## One-line pipe row: ID | STATUS | owner X | pin owner X | deadline X |
+## interim X | evidence X | consumers X | discharge X | extra...
+static func _parse_pipe_row(line: String, line_no: int) -> Dictionary:
+	var segs: PackedStringArray = line.split(" | ")
+	var row: Dictionary = {"ID": segs[0].strip_edges(), "_schema": "pipe",
+		"_line": line_no, "_raw_keys": []}
+	var extra: Array[String] = []
+	for i in range(1, segs.size()):
+		var seg: String = segs[i].strip_edges()
+		if seg in ALLOWED_STATUSES and not row.has("STATUS"):
+			row["STATUS"] = seg
+		elif seg.begins_with("pin owner "):
+			row["PIN_OWNER"] = seg.substr(10).strip_edges()
+		elif seg.begins_with("owner "):
+			row["OWNER"] = seg.substr(6).strip_edges()
+		elif seg.begins_with("deadline "):
+			row["DEADLINE"] = seg.substr(9).strip_edges()
+		elif seg.begins_with("interim "):
+			row["INTERIM_DEFAULT"] = seg.substr(8).strip_edges()
+		elif seg.begins_with("evidence "):
+			row["EVIDENCE_REQUIRED"] = seg.substr(9).strip_edges()
+		elif seg.begins_with("consumers "):
+			row["CONSUMERS"] = seg.substr(10).strip_edges()
+		elif seg.begins_with("discharge "):
+			row["DISCHARGE_EVIDENCE"] = seg.substr(10).strip_edges()
+		else:
+			extra.append(seg)
+	if not extra.is_empty():
+		row["_pipe_extra"] = " | ".join(extra)
+	return row
 
 
 static func load_register(path: String = REGISTER_PATH) -> Dictionary:
