@@ -97,7 +97,7 @@ static func run_gate() -> Dictionary:
 	var c1_ok: bool = (
 		sim.reports.is_empty()
 		and not ReportsSystem.has_any_ui_flag(ui)
-		and (empty_text.find("No reports.") != -1 or empty_text.find("No reports recorded yet.") != -1)
+		and (empty_text.find("No recent reports.") != -1 or empty_text.find("No reports recorded yet.") != -1)
 		and empty_text.find("is fighting!") == -1
 	)
 	if not c1_ok:

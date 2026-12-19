@@ -145,8 +145,8 @@ const HINT_PRIORITY_TABLE: Dictionary = {
 
 ## Full-list empty forms: "No <plural>." (first row, ordinary LGRAY colour, footer/title/indicator unchanged).
 const EMPTY_LIST_FORMS: Dictionary = {
-	"announcements": "No announcements.",
-	"reports": "No reports.",
+	"announcements": "No recent announcements.",
+	"reports": "No recent reports.",
 	"units": "No units in this category.",
 	"jobs": "No jobs.",
 	"items": "No items.",

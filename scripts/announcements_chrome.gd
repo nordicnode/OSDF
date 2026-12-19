@@ -19,7 +19,7 @@ const VRF_IDS: Array[String] = [
 ]
 const HEADER := "Announcements"
 const FOOTER := "+/-: Scroll  Enter: Zoom to location  Esc: Done"
-const EMPTY := "No announcements."
+const EMPTY := "No recent announcements."
 const COL_SELECTOR := 0
 const COL_DATE := 2
 const DATE_WIDTH := 22

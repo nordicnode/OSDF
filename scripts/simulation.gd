@@ -403,10 +403,8 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 		"drink": 36,
 	}
 
-	# Seed initial named classic fortress entities (generated names, never "Squad 1")
-	add_squad("")
+	# audit4: fresh embark has no squad, burrow or established location (genuine empty forms)
 	add_uniform("Metal Armor")
-	add_burrow("")
 	stockpile_defs = [
 		{"id": SimWorld.S_FOOD, "kind": "sp_food", "name": "Food Stockpile"},
 		{"id": SimWorld.S_STONE, "kind": "sp_stone", "name": "Stone Stockpile"},
@@ -414,7 +412,6 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 		{"id": SimWorld.S_ORE, "kind": "sp_ore", "name": "Ore Stockpile"},
 	]
 	add_zone("Meeting Area")
-	add_location("", "Tavern")
 	add_work_order("Make rock blocks")
 	add_macro("Dig 3x3 Room")
 

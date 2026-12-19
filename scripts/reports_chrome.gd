@@ -29,7 +29,7 @@ const SUBJECT_WIDTH_80 := 51
 const HEADER := "Reports"
 const FOOTER := "Enter: View  Esc: Done"
 const DETAIL_FOOTER := "Esc: Done"
-const EMPTY := "No reports."
+const EMPTY := "No recent reports."
 const ANNOUNCEMENT_ROWS := 3 # cited Prompt 6.13 interim
 
 static func subject_width(total_cols: int) -> int:

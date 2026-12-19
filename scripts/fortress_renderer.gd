@@ -173,7 +173,7 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 
 	# Real DF top bar has no Z field (200x75 capture 2026-12-18); z lives in right-edge strip.
 
-	# 3) Left indicators on row 0: *PAUSED* (LMAGENTA on RED), SIEGE (YELLOW on RED), optional FPS, date, fortress name
+	# 3) Left indicators on row 0: *PAUSED* (LCYAN on GREEN, audit4 genuine census), SIEGE (YELLOW on RED), optional FPS, date, fortress name
 	var paused: bool = bool(ui.get("paused", false))
 	var under_siege: bool = (sim != null and bool(sim.siege_active))
 	var left_lim: int = maxi(1, title_x0 - 1)
@@ -181,7 +181,7 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 	if paused and lx < left_lim:
 		var p_tag: String = "*PAUSED*"
 		var p_len: int = mini(p_tag.length(), left_lim - lx)
-		grid.put_text(lx, 0, p_tag, CP437.LMAGENTA, CP437.RED, p_len)
+		grid.put_text(lx, 0, p_tag, CP437.LCYAN, CP437.GREEN, p_len)
 		lx += p_len
 	if under_siege and lx < left_lim - 1:
 		if paused:
@@ -1197,9 +1197,9 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var best: Array = []
 	var best_d: int = 99
 	var lvl: int = 0
-	for base_z in range(maxi(0, z - 5), z - 1):
+	for base_z in range(maxi(0, z - 6), z - 1):
 		var blvl: int = z - base_z
-		if blvl < 2 or blvl > 5:
+		if blvl < 2 or blvl > 6:
 			continue
 		for dy in range(-radius, radius + 1):
 			for dx in range(-radius, radius + 1):
@@ -1218,15 +1218,22 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	if best.is_empty():
 		return []
 	var h: int = _tile_hash(x, y, z * 7 + 41)
+	if lvl == 6:
+		return [] # fresh temperate +6 full stipple; mature taller tops PARTIAL
 	if lvl == 5:
-		# Ref 07: canopy tops are black crosses/shapes with sparse dots,
-		# ~17% of cells in dense forest. Trunk always, neighbours often.
-		if best_d == 0:
-			if (h % 3) == 0:
-				return [CP437.G_MID_DOT, CP437.GREEN, CP437.BLACK]
-			return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
-		if best_d == 1 and (h % 2) == 0:
-			return [CP437.G_MID_DOT, CP437.GREEN, CP437.BLACK] if (h % 6) == 0 else [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
+		# audit4 genuine +5: canopy glyphs olive/red on black, not solid black blobs
+		if best_d == 0 or (best_d == 1 and (h % 2) == 0):
+			match h % 6:
+				0:
+					return [CP437.G_SEMICOLON, CP437.BROWN, CP437.BLACK]
+				1:
+					return [CP437.G_O_UPPER, CP437.RED, CP437.BLACK]
+				2:
+					return [CP437.G_MID_DOT, CP437.BROWN, CP437.BLACK]
+				3:
+					return [30, CP437.RED, CP437.BLACK]
+				_:
+					return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
 		return []
 	# Holes so canopy is not a solid block; leaf peak at +3 (fewest holes),
 	# branchier at +2, thinning at +4 -- gradual transition, not a switch.
@@ -1250,17 +1257,22 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
 	# Real canopy (refs 04-06) is a part mix on black, not solid leaves:
 	# twigs ; olive, branches 0/- olive, % olive, small triangle, leaves club/spade.
+	# audit4 census: genuine canopy olive/red/purple dominant, not green
 	match h % 10:
-		0, 1:
+		0, 1, 2:
 			return [CP437.G_SEMICOLON, CP437.BROWN, CP437.BLACK]
-		2:
-			return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
 		3:
-			return [37, CP437.BROWN, CP437.BLACK]
+			return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
 		4:
-			return [30, CP437.RED, CP437.BLACK]
+			return [37, CP437.BROWN, CP437.BLACK]
 		5:
+			return [30, CP437.RED, CP437.BLACK]
+		6:
 			return [CP437.G_MINUS, CP437.BROWN, CP437.BLACK]
+		7:
+			return [CP437.G_CLUB, CP437.BROWN, CP437.BLACK]
+		8:
+			return [CP437.G_SPADE, CP437.RED if (h & 2) == 0 else CP437.MAGENTA, CP437.BLACK]
 		_:
 			return [CP437.G_CLUB if (h & 1) == 0 else CP437.G_SPADE, fg, CP437.BLACK]
 
@@ -1724,7 +1736,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 				break
 
 	# Leave 1 blank row at top of menu pane (matching Screenshots 1-3)
-	var menu_top_y: int = ry # ref 11: first entry row1, Space row23
+	var menu_top_y: int = ry + 1 # audit4 + ref11: first entry row2, Space row22
 	var menu_avail_h: int = maxi(1, max_y - menu_top_y)
 	var sub_tool: String = str(ui.get("sub_tool", ""))
 
@@ -1864,11 +1876,9 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 				_put_key_label(grid, rx, y, right_lim, k1, l1, CP437.WHITE)
 				y += 1
 			else:
-				var pfx: String = "%s: " % k1
-				grid.put_text(rx, y, k1, CP437.LGREEN, CP437.BLACK, mini(k1.length(), rw))
-				if rx + k1.length() < right_lim:
-					grid.put_text(rx + k1.length(), y, ": ", CP437.WHITE, CP437.BLACK, mini(2, right_lim - rx - k1.length()))
-				y = _put_wrapped_text(grid, rx, y, rw, max_y - 4, l1, CP437.WHITE, CP437.BLACK, pfx.length(), pfx.length())
+				# audit4 genuine: standing-order lines clip at pane width, never wrap
+				_put_key_label(grid, rx, y, right_lim, k1, l1, CP437.WHITE)
+				y += 1
 		y += 1
 		if y < max_y - 2:
 			y = _put_wrapped_text(grid, rx, y, rw, max_y - 2, "These orders are superseded by negative preferences.", CP437.LGRAY, CP437.BLACK)
@@ -1899,11 +1909,8 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 				_put_key_label(grid, rx, y, right_lim, fk, fl, CP437.WHITE)
 				y += 1
 			else:
-				var fpfx: String = "%s: " % fk
-				grid.put_text(rx, y, fk, CP437.LGREEN, CP437.BLACK, mini(fk.length(), rw))
-				if rx + fk.length() < right_lim:
-					grid.put_text(rx + fk.length(), y, ": ", CP437.WHITE, CP437.BLACK, mini(2, right_lim - rx - fk.length()))
-				y = _put_wrapped_text(grid, rx, y, rw, max_y - 4, fl, CP437.WHITE, CP437.BLACK, fpfx.length(), fpfx.length())
+				_put_key_label(grid, rx, y, right_lim, fk, fl, CP437.WHITE)
+				y += 1
 		y += 1
 		if y < max_y - 2:
 			y = _put_wrapped_text(grid, rx, y, rw, max_y - 2, "Forbidding of death objects occurs at time of death.", CP437.LGRAY, CP437.BLACK)
@@ -1926,7 +1933,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			for scan_y in range(y, msg_y):
 				var row_chars: String = ""
 				for scan_x in range(rx, right_lim):
-					var cell_c: Dictionary = grid.get_cell(scan_x, scan_y)
+					var cell_c: Dictionary = grid.get_cell_debug(scan_x, scan_y)
 					row_chars += char(int(cell_c.get("glyph", 32)))
 				var pos_m: int = row_chars.find("press m now.")
 				if pos_m >= 0:
@@ -1966,7 +1973,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			if y < max_y - 5:
 				y = _put_wrapped_text(grid, rx, y, rw, max_y - 5, "Use m to manage squads, positions, alerts, and uniforms in the military screen.", CP437.LGRAY, CP437.BLACK)
 
-		var foot_base: int = maxi(y + 1, max_y - 4)
+		var foot_base: int = maxi(y + 1, mini(20, max_y - 4)) # audit4 genuine footer rows20-22 at 200x75
 		if foot_base < max_y:
 			_put_key_label(grid, rx, foot_base, right_lim, "m", "Military screen", CP437.WHITE)
 		if foot_base + 1 < max_y:
@@ -2249,8 +2256,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 		var te_b: Variant = ui.get("text_entry", null)
 		if te_b is TextEntry and (te_b as TextEntry).active and (te_b as TextEntry).field_id == "burrow_name" and by + 4 < max_y - 7:
 			by = _render_shared_text_entry(grid, rx, by + 1, rw, te_b as TextEntry)
-		var foot_top_b: int = mini(max_y - 7, by + 1 if has_b else menu_top_y)
-		foot_top_b = maxi(menu_top_y, foot_top_b)
+		var foot_top_b: int = maxi(menu_top_y, max_y - 7) # audit4 genuine footer rows66-72
 		var b_col2: int = rx + clampi(int(round(float(rw) * 0.65)), 18, 22)
 		var b_act_fg: int = CP437.WHITE if has_b else CP437.DGRAY
 		var b_sel_fg: int = CP437.WHITE if b_count > 1 else CP437.DGRAY
@@ -2273,8 +2279,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 	elif sid == "hauling":
 		# Classic DF 0.47.05 Hauling side menu (top-anchored without vast empty black gap)
 		grid.put_text(rx, menu_top_y, "You have no routes.", CP437.WHITE, CP437.BLACK, rw)
-		var h_foot: int = mini(max_y - 6, menu_top_y + 2)
-		h_foot = maxi(menu_top_y + 1, h_foot)
+		var h_foot: int = maxi(menu_top_y + 1, max_y - 6) # audit4 genuine footer rows68-73
 		var h_col2: int = rx + clampi(int(round(float(rw) * 0.55)), 15, 18)
 		if h_foot < max_y:
 			_put_key_label(grid, rx, h_foot, right_lim, "Enter", "Define stop", CP437.DGRAY)
@@ -2347,7 +2352,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 				if zy < z_lim:
 					grid.put_text(rx, zy, str(ztr2[0]), CP437.WHITE if bool(ztr2[1]) else CP437.LGRAY, CP437.BLACK, rw)
 					zy += 1
-		var z_foot: int = maxi(zy + 1, max_y - 3)
+		var z_foot: int = maxi(zy + 1, max_y - 4) # audit4 genuine footer rows70-72
 		var z_col2: int = rx + clampi(int(round(float(rw) * 0.50)), 14, 16)
 		var z_next_fg: int = CP437.WHITE if (sim != null and sim.zones.size() > 1) else CP437.DGRAY
 		if z_foot < max_y:
@@ -2498,8 +2503,8 @@ func _render_classic_build_paged_list(grid: TerminalGrid, sim: Simulation, frame
 			grid.put_text(key_x + 1 + kstr.length(), y, ")", paren_fg, CP437.BLACK, 1)
 		y += 1
 
-	# Classic DF footer: "+-*/: Select" with "+-*/" in LGREEN (References 56, 57, 58)
-	var foot_y: int = max_y - 2
+	# Classic DF footer: "+-*/: Select" (ref56 row20/25; audit4 row70/75)
+	var foot_y: int = max_y - 4
 	if foot_y < max_y:
 		_put_key_label(grid, rx, foot_y, right_lim, "+-*/", "Select", CP437.WHITE)
 
@@ -3219,7 +3224,7 @@ func _render_notes_routes_menu(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 			ny += 1
 
 		# Top-anchor symbol selector bar + colour swatches + 6 key lines cleanly near top of pane
-		var sym_bar_y: int = clampi(ny, start_y, maxi(start_y, max_y - 10))
+		var sym_bar_y: int = clampi(maxi(ny, 14), start_y, maxi(start_y, max_y - 10)) # audit4 genuine rows14-22
 		var swatch_y: int = sym_bar_y + 1
 		var keys_top: int = swatch_y + 2
 
@@ -3605,7 +3610,7 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 				elif sh == SimWorld.SHAPE_OPEN_SPACE:
 					if z >= w.surface_z + 2:
 						open_air_deep_n += 1
-						if z <= w.surface_z + 5 and _minimap_canopy_near(w, sx, sy, z):
+						if z <= w.surface_z + 6 and _minimap_canopy_near(w, sx, sy, z):
 							air_canopy_n += 1
 					elif z > 0:
 						var bi: int = i - w.height * ww2
@@ -3712,14 +3717,18 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 	# - +2 and beyond (open_air_deep_n): uniform dark-cyan stipple (CYAN on BLACK)
 	# - +1 (open_below_1_*): tree canopies, water, and normal-colour dots on BLACK
 	if air_canopy_n > 0 and z <= w.surface_z + 2:
-		return [CP437.G_CLUB if (bh & 1) == 0 else CP437.G_SPADE, CP437.GREEN if (bh % 3) != 0 else CP437.LGREEN, CP437.BLACK]
+		# audit4 genuine minimap +1/+2: red/green stipple, not green blobs
+		return [CP437.G_SHADE_MED, CP437.RED if (bh % 3) == 0 else CP437.GREEN, CP437.BLACK]
 	if air_canopy_n > 0 and z <= w.surface_z + 4:
-		# Ref 05/06 minimap: bright-green cap/n tree-top glyphs.
-		return [239 if (bh & 1) == 0 else 110, CP437.LGREEN, CP437.BLACK]
+		# audit4 genuine +4: mostly cyan stipple, sparse green tops
+		if (bh % 4) == 0:
+			return [239 if (bh & 1) == 0 else 110, CP437.GREEN, CP437.BLACK]
+		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
+	if air_canopy_n > 0 and z <= w.surface_z + 5:
+		# audit4 genuine +5: green stipple lines in cyan air
+		return [CP437.G_SHADE_DARK, CP437.GREEN if (bh % 3) == 0 else CP437.CYAN, CP437.BLACK]
 	if air_canopy_n > 0:
-		# Real DF +5/+15 minimap: canopy/terrain shows as dark-red stipple
-		# tint in the cyan air (minimap-capture zplus15 zoom).
-		return [CP437.G_SHADE_DARK, CP437.RED, CP437.BLACK]
+		return [CP437.G_SHADE_DARK, CP437.RED if (bh % 4) == 0 else CP437.CYAN, CP437.BLACK]
 	if open_air_deep_n > 0 and (z >= w.surface_z + 2 or (open_below_1_solid == 0 and open_below_1_water == 0 and open_below_1_tree == 0)):
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if open_below_1_water > 0:
@@ -4060,13 +4069,13 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		for ci_v in cinfo_list:
 			var ci: Dictionary = ci_v
 			look_lines.append([str(ci["name"]), int(ci.get("list_color", CP437.WHITE))])
+		var bids: Array = info.get("building_labels", [])
+		for blbl in bids:
+			look_lines.append([str(blbl), CP437.LIGHT_CYAN])
 		var items_list: Array = info.get("items_info", [])
 		for it_v in items_list:
 			var it_entry: Dictionary = it_v
 			look_lines.append([str(it_entry["label"]), CP437.WHITE])
-		var bids: Array = info.get("building_labels", [])
-		for blbl in bids:
-			look_lines.append([str(blbl), CP437.LIGHT_CYAN])
 		if not str(info.get("vapor_label", "")).is_empty():
 			look_lines.append([str(info["vapor_label"]), CP437.LIGHT_CYAN])
 		var ft: int = int(rec["fluid_type"])
@@ -4078,7 +4087,8 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		var ground_fg: int = int(info.get("ground_fg", CP437.GREEN))
 		if ground_fg == CP437.BLACK:
 			ground_fg = CP437.LGRAY
-		look_lines.append([str(info["headline"]), ground_fg])
+		if not (str(info["headline"]) == "Grass" and (int(rec["flora"]) != SimWorld.FLORA_NONE or not look_lines.is_empty())):
+			look_lines.append([str(info["headline"]), ground_fg])
 		if int(rec["flora"]) != SimWorld.FLORA_NONE:
 			var fl_data: Dictionary = GlyphTable.get_flora(int(rec["flora"]))
 			look_lines.append([str(rec["flora_name"]), int(fl_data.get("fg", CP437.GREEN))])
@@ -4898,7 +4908,7 @@ func _render_jobs_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -
 		if is_sel:
 			grid.fill_rect(1, y, pw - 2, 1, CP437.G_SPACE, CP437.BLACK, CP437.LGRAY)
 		var c1_fg: int = CP437.BLACK if is_sel else (CP437.DGRAY if not bool(r["is_job"]) else CP437.CYAN)
-		var c2_fg: int = CP437.BLACK if is_sel else (CP437.BROWN if bool(r["has_worker"]) else CP437.DGRAY)
+		var c2_fg: int = CP437.BLACK if is_sel else (CreatureTable.resolve_unit_profession_text_color(r["unit"]) if bool(r["has_worker"]) and not (r["unit"] as Dictionary).is_empty() else CP437.DGRAY) # audit4 genuine profession colours
 		var c3_fg: int = CP437.BLACK if is_sel else CP437.WHITE
 		grid.put_text(content_x, y, str(r["col1"]), c1_fg, row_bg, col1_w)
 		var c2_span: int = (right_lim - col2_x) if str(r["col3"]).is_empty() else col2_w
@@ -5057,9 +5067,9 @@ func _render_reports_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 			grid.put_text(2, ry, ReportsSystem.get_report_list_sentence(rep), ReportsSystem.get_report_flag_color(rep), CP437.BLACK, maxi(1, pw - 4))
 			ry += 1
 
-	# Footer on row ph - 2: "Enter: View report" (bottom-left) and "Last Report Date: <Date>" (bottom-right)
+	# Footer only when reports exist (audit4 genuine empty: "No recent reports.", no footer)
 	var foot_y: int = ph - 2
-	if foot_y > 0 and foot_y < ph - 1:
+	if total > 0 and foot_y > 0 and foot_y < ph - 1:
 		grid.put_text(2, foot_y, "Enter", CP437.LGREEN, CP437.BLACK, 5)
 		grid.put_text(7, foot_y, ": View report", CP437.WHITE, CP437.BLACK, maxi(0, pw - 9))
 
@@ -5329,18 +5339,11 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 		_draw_top_title(grid, "The World", 0, pw)
 		var inner_w: int = maxi(1, pw - 2)
 		var inner_h: int = maxi(1, ph - 2)
-		# Reserve compact right-column width (46 cols on wide frames) so the world map fills ~76% of width and full height.
-		var info_col_w: int = 46 if inner_w >= 86 else maxi(26, inner_w - 25)
-		var map_w: int = maxi(23, inner_w - info_col_w - 1)
-		if map_w > inner_w - 24:
-			map_w = maxi(10, inner_w / 2)
-		_render_ascii_world_map(grid, sim, 1, 1, map_w, inner_h)
-		# Crisp 1-cell vertical DGRAY divider between world map and info pane
-		var div_x: int = 1 + map_w
-		if div_x < pw - 1:
-			grid.fill_rect(div_x, 1, 1, inner_h, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
-
-		var rx: int = div_x + 2
+		# audit4 genuine 200x75: map cols1-65 rows1-65, info x144, no divider
+		var map_w: int = clampi(pw / 3, 23, 65)
+		var map_h: int = mini(inner_h, maxi(10, ph - 10)) if ph > 30 else inner_h
+		_render_ascii_world_map(grid, sim, 1, 1, map_w, map_h)
+		var rx: int = (pw - 56) if pw >= 120 else (map_w + 3)
 		var rw: int = maxi(1, right_lim - rx)
 		var y: int = 2
 		var fy: int = maxi(1, ph - 5)
@@ -5367,16 +5370,13 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 			grid.put_text(rx, y, world_nm, CP437.WHITE, CP437.BLACK, rw)
 			y += 1
 		if y < info_lim_y:
-			grid.put_text(rx, y, biome_nm, CP437.LCYAN, CP437.BLACK, rw)
+			grid.put_text(rx, y, biome_nm, CP437.WHITE, CP437.BLACK, rw)
 			y += 1
-		if y < info_lim_y:
-			var date_s: String = _format_df_date(sim)
-			grid.put_text(rx, y, "Date: %s" % date_s, CP437.LGRAY, CP437.BLACK, rw)
-			y += 2
+		y += 2
 
 		# Selected Site (Fortress)
 		if y < info_lim_y:
-			grid.put_text(rx, y, fort_nm, CP437.YELLOW, CP437.BLACK, rw)
+			grid.put_text(rx, y, fort_nm, CP437.WHITE, CP437.BLACK, rw)
 			y += 1
 		if y < info_lim_y:
 			grid.put_text(rx, y, grp_nm, CP437.WHITE, CP437.BLACK, rw)
@@ -5385,56 +5385,16 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 			var pop_str: String = ("Dwarven population: %d" % pop_n) if pop_n > 0 else "No civilized population"
 			grid.put_text(rx, y, pop_str, CP437.WHITE, CP437.BLACK, rw)
 			y += 1
-		if y < info_lim_y:
-			grid.put_text(rx, y, "Livestock & Pets: %d" % pet_n, CP437.LGRAY, CP437.BLACK, rw)
-			y += 1
-		if y < info_lim_y:
-			var status_str: String = "UNDER SIEGE" if (sim != null and bool(sim.siege_active)) else "At Peace"
-			var status_fg: int = CP437.LRED if (sim != null and bool(sim.siege_active)) else CP437.LGREEN
-			grid.put_text(rx, y, "Site Status: ", CP437.LGRAY, CP437.BLACK, mini(13, rw))
-			if rw > 13:
-				grid.put_text(rx + 13, y, status_str, status_fg, CP437.BLACK, rw - 13)
-			y += 2
-
-		# Known Civilizations & Diplomacy
-		if y < info_lim_y:
-			grid.put_text(rx, y, "Known Civilizations", CP437.YELLOW, CP437.BLACK, rw)
-			y += 1
-		var civ_shown: int = 0
-		if sim != null:
-			for e in sim.legends_entries:
-				if y >= info_lim_y - 10:
-					break
-				var ekind: String = str(e.get("kind", ""))
-				var etitle_raw: String = str(e.get("title", ""))
-				if ekind == "artifact" or (not sim.artifact_name.is_empty() and etitle_raw == sim.artifact_name):
-					continue
-				var eid: String = str(e.get("id", ""))
-				var etitle: String = etitle_raw
-				if eid == "group_fortress":
-					etitle = "%s (Dwarven)" % sim.group_name
-				var is_hostile: bool = (eid == "fig_goblin_raider") or (bool(sim.siege_active) and civ_shown > 0)
-				var badge_ch: String = "W" if is_hostile else "P"
-				var badge_fg: int = CP437.LRED if is_hostile else CP437.LGREEN
-				var badge_bg: int = CP437.RED if is_hostile else CP437.BLUE
-				grid.put_text(rx, y, etitle, CP437.WHITE if civ_shown == 0 else CP437.LGRAY, CP437.BLACK, maxi(1, rw - 3))
-				if rw >= 4:
-					grid.set_cell(rx + rw - 1, y, CP437.char_to_code(badge_ch), badge_fg, badge_bg)
-				y += 1
-				civ_shown += 1
-		if civ_shown == 0 and y < info_lim_y:
-			grid.put_text(rx, y, "Mountainhome (Dwarven)", CP437.LGRAY, CP437.BLACK, rw)
-			y += 1
-		y += 1
+		y += 2
 
 		# Artifacts (Rumored)
 		if y < info_lim_y:
-			grid.put_text(rx, y, "Artifacts (Rumored)", CP437.YELLOW, CP437.BLACK, rw)
+			grid.put_text(rx, y, "Artifacts (Rumored)", CP437.WHITE, CP437.BLACK, rw)
 			y += 1
 			var art_shown: int = 0
 			if sim != null:
 				if not sim.artifact_name.is_empty() and y < info_lim_y - 4:
-					grid.put_text(rx, y, sim.artifact_name, CP437.LMAGENTA, CP437.BLACK, rw)
+					grid.put_text(rx, y, sim.artifact_name, CP437.WHITE, CP437.BLACK, rw)
 					y += 1
 					art_shown += 1
 				for e in sim.legends_entries:
@@ -5442,27 +5402,7 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 						grid.put_text(rx, y, str(e.get("title", "")), CP437.LGRAY, CP437.BLACK, rw)
 						y += 1
 						art_shown += 1
-			if art_shown == 0 and y < info_lim_y:
-				grid.put_text(rx, y, "None rumored nearby.", CP437.DGRAY, CP437.BLACK, rw)
-				y += 1
 		y += 1
-
-		# World Map Legend & Recent Rumors to fill remaining space cleanly
-		if y < info_lim_y - 3:
-			grid.put_text(rx, y, "Map Key", CP437.YELLOW, CP437.BLACK, rw)
-			y += 1
-			var key_rows: Array = [
-				[CP437.G_X_UPPER, CP437.YELLOW, "Fortress Site (%s)" % fort_nm],
-				[CP437.G_TRI_UP, CP437.WHITE, "Mountain Ranges"],
-				[CP437.G_SPADE, CP437.LGREEN, "Forests & Timberlands"],
-				[CP437.G_WAVES, CP437.CYAN, "Oceans & Waterways"],
-			]
-			for kr in key_rows:
-				if y >= info_lim_y:
-					break
-				grid.set_cell(rx, y, int(kr[0]), int(kr[1]), CP437.BLACK)
-				grid.put_text(rx + 2, y, str(kr[2]), CP437.LGRAY, CP437.BLACK, maxi(1, rw - 2))
-				y += 1
 
 		# Bottom-right 4-row footer keys matching Reference 18-civilizations.png
 		if fy < ph - 1:
@@ -5833,7 +5773,7 @@ func _render_military_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 
 	# Horizontal grey divider bar at row 6 with 3 column headers (BLACK on LGRAY)
 	if div_y < ph - 4:
-		grid.fill_rect(1, div_y, maxi(0, pw - 2), 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
+		grid.fill_rect(1, div_y, maxi(0, mini(pw - 2, col3_x + 9)), 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY) # audit4 genuine header bar ends ~col60
 
 	if tab == "alerts":
 		# Classic DF 0.47.05 Military Alerts (Reference 28-military-alerts.png)
@@ -5928,10 +5868,10 @@ func _render_military_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 					grid.put_text(col1_x, by_p, str(sq.get("name", "Squad")), CP437.LCYAN if i == s_sel else CP437.LGRAY, CP437.BLACK, col1_w)
 					by_p += 1
 
-	# Shared Military Footer (rows ph - 4, ph - 3, ph - 2)
-	var ft1_y: int = ph - 4
-	var ft2_y: int = ph - 3
-	var ft3_y: int = ph - 2
+	# Shared Military Footer classic rows20-22 (audit4 genuine at 200x75)
+	var ft1_y: int = mini(20, ph - 4)
+	var ft2_y: int = ft1_y + 1
+	var ft3_y: int = ft1_y + 2
 	var fx: int = col1_x
 	var f_amm_x: int = col1_x
 	if ft1_y > div_y and ft1_y < ph - 1:
@@ -6160,7 +6100,7 @@ func _render_rooms_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 
 	var inner_w: int = maxi(10, w - 2)
 	var inner_h: int = maxi(4, h - 2)
-	var left_w: int = clampi(int(round(float(inner_w) * 0.66)), 32, maxi(32, inner_w - 22))
+	var left_w: int = clampi(53, 32, maxi(32, inner_w - 22)) # audit4 genuine divider ~col54 at 200x75
 	var div_x: int = 1 + left_w
 	var right_x: int = div_x + 1
 	var right_w: int = maxi(0, (w - 1) - right_x)
@@ -6171,9 +6111,8 @@ func _render_rooms_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 
 	var rows_data: Array[Dictionary] = get_rooms_building_list(sim)
 	var frame: Dictionary = _get_active_menu_frame(ui)
-	var hdr_y: int = 2
-	var list_top: int = 4
-	var foot_top: int = maxi(list_top + 2, h - 5)
+	var list_top: int = 2
+	var foot_top: int = mini(19, maxi(list_top + 2, h - 5)) # audit4 genuine footer rows19-22
 	var vis_rows: int = maxi(1, foot_top - list_top - 1)
 	MenuSystem.clamp_list(frame, rows_data.size(), vis_rows)
 	var sel_i: int = int(frame.get("list_index", 0))
@@ -6181,15 +6120,10 @@ func _render_rooms_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	var end_i: int = mini(rows_data.size(), off + vis_rows)
 
 	var lx: int = 2
-	var col2_x: int = lx + clampi(int(round(float(left_w) * 0.45)), 22, 48)
+	var col2_x: int = 25 # audit4 genuine owner column
 	var left_lim: int = div_x
 
-	# Column headers inside left pane
-	grid.put_text(lx, hdr_y, "Building / Room (%d)" % rows_data.size(), CP437.LGRAY, CP437.BLACK, maxi(1, col2_x - lx - 1))
-	if col2_x < left_lim:
-		grid.put_text(col2_x, hdr_y, "Owner / Status", CP437.LGRAY, CP437.BLACK, maxi(0, left_lim - col2_x))
-
-	var row_step: int = 2 if (rows_data.size() > 0 and rows_data.size() * 2 <= vis_rows) else 1
+	var row_step: int = 1
 	var y: int = list_top
 	for i in range(off, end_i):
 		if y >= foot_top - 1:
@@ -6197,11 +6131,9 @@ func _render_rooms_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 		var rd: Dictionary = rows_data[i]
 		var is_sel: bool = (i == sel_i)
 		var fg_r: int = CP437.WHITE if is_sel else CP437.LGRAY
-		var prefix: String = "> " if is_sel else "  "
-		var lbl_text: String = prefix + str(rd["label"])
-		grid.put_text(lx, y, lbl_text, fg_r, CP437.BLACK, maxi(1, col2_x - lx - 1))
+		grid.put_text(lx, y, str(rd["label"]), fg_r, CP437.BLACK, maxi(1, col2_x - lx - 1))
 		var own_s: String = str(rd["owner"])
-		if not own_s.is_empty() and col2_x < left_lim:
+		if is_sel and own_s not in ["", "No Owner", "Embark Wagon"] and col2_x < left_lim:
 			grid.put_text(col2_x, y, own_s, fg_r, CP437.BLACK, maxi(0, left_lim - col2_x))
 		y += row_step
 
@@ -6215,26 +6147,18 @@ func _render_rooms_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	if foot_top + 3 < h - 1:
 		_put_key_label(grid, lx, foot_top + 3, left_lim, "Tab", "Swap right panel", CP437.WHITE)
 
-	# Right-hand local map preview centered on selected building (or camp center)
-	if right_w > 0 and sim != null and sim.world != null:
-		var focus_x: int = sim.world.camp_x
-		var focus_y: int = sim.world.camp_y
-		var focus_z: int = sim.world.surface_z
-		if not rows_data.is_empty():
-			var sel_rd: Dictionary = rows_data[clampi(sel_i, 0, rows_data.size() - 1)]
-			focus_x = int(sel_rd["x"])
-			focus_y = int(sel_rd["y"])
-			focus_z = clampi(int(sel_rd["z"]), 0, sim.world.depth - 1)
-		var ox_w: int = clampi(focus_x - (right_w / 2), 0, maxi(0, sim.world.width - right_w))
-		var oy_w: int = clampi(focus_y - (inner_h / 2), 0, maxi(0, sim.world.height - inner_h))
-		var cell: PackedInt32Array = _cell_buf
-		for py in range(inner_h):
-			var wy: int = oy_w + py
-			for px in range(right_w):
-				var wx: int = ox_w + px
-				if sim.world.in_bounds(wx, wy, focus_z):
-					_sample_tile_glyph_into(cell, sim, wx, wy, focus_z, false, true)
-					grid.set_cell(right_x + px, 1 + py, cell[0], cell[1], cell[2])
+	# audit4 genuine: black right pane, 22x22 whole-embark minimap inset at right edge rows26-47
+	if sim != null and sim.world != null and w >= 80:
+		var mm_x: int = w - 24
+		var mm_y: int = maxi(1, (h - 22) / 2)
+		var saved_pane: Rect2i = minimap_pane_rect
+		var saved_mm: Rect2i = minimap_rect
+		minimap_pane_rect = Rect2i(mm_x, mm_y, 23, 22)
+		minimap_rect = Rect2i(mm_x, mm_y, 22, 22)
+		_render_minimap(grid, sim, mm_x, mm_y, 22, 22)
+		grid.fill_rect(mm_x + 22, mm_y, 1, 22, CP437.G_SPACE, CP437.BLACK, CP437.BLACK)
+		minimap_pane_rect = saved_pane
+		minimap_rect = saved_mm
 
 
 func _render_burrows_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
@@ -6327,7 +6251,7 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 	_draw_classic_frame(grid, pw, ph, false)
 	_draw_top_title(grid, "Locations")
 
-	var div_x: int = clampi(int(round(float(pw) * 0.44)), 34, maxi(34, pw - 36))
+	var div_x: int = clampi(34, 20, maxi(20, pw - 36)) # audit4 genuine divider col34 at 200x75
 	grid.fill_rect(div_x, 1, 1, maxi(0, ph - 2), CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 
 	var lx: int = 2
@@ -6360,7 +6284,7 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 		zone_count = sim.zones.size()
 
 	var frame: Dictionary = _get_active_menu_frame(ui)
-	var list_step: int = 2 if (ph >= 44 and loc_items.size() <= 12) else 1
+	var list_step: int = 1
 	var vis_l: int = maxi(1, (ph - 9) / list_step)
 	MenuSystem.clamp_list(frame, loc_items.size(), vis_l)
 	var l_sel: int = clampi(int(frame.get("list_index", 0)), 0, loc_items.size() - 1)
@@ -6369,17 +6293,13 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 
 	# Left pane: Locations header + location list with kind column
 	var y: int = 2
-	var kind_col_x: int = lx + clampi(int(round(float(lw) * 0.66)), 18, maxi(18, lw - 14))
-	var name_col_w: int = maxi(8, kind_col_x - lx - 1)
+	var name_col_w: int = maxi(8, lw)
 	for i in range(l_off, l_end):
 		if y >= ph - 7:
 			break
 		var item: Dictionary = loc_items[i]
 		var is_sel: bool = (i == l_sel)
 		grid.put_text(lx, y, str(item["name"]), CP437.WHITE if is_sel else CP437.LGRAY, CP437.BLACK, name_col_w)
-		if lw >= 26 and kind_col_x < l_lim - 1:
-			var k_str: String = str(item.get("kind", "Location"))
-			grid.put_text(kind_col_x, y, k_str, CP437.LCYAN if is_sel else CP437.CYAN, CP437.BLACK, maxi(1, l_lim - 1 - kind_col_x))
 		y += list_step
 
 	var sel_item: Dictionary = loc_items[l_sel]
@@ -6388,21 +6308,7 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 	var sel_rest: String = str(sel_item.get("restriction", "Citizens Only"))
 	var mod_fg: int = CP437.DGRAY if sel_is_fort else CP437.WHITE
 
-	# Left pane middle overview block on taller frames (eliminates empty void between list and footer)
 	var lf_top: int = ph - 5
-	if ph >= 32 and y + 4 < lf_top - 4:
-		var ov_y: int = clampi(int(round(float(ph) * 0.44)), y + 2, lf_top - 9)
-		var ov_step: int = 2 if ph >= 52 else 1
-		grid.put_text(lx, ov_y, "Site Summary:", CP437.WHITE, CP437.BLACK, lw)
-		if ov_y + ov_step < lf_top - 1:
-			grid.put_text(lx + 1, ov_y + ov_step, "Fortress: %s" % (sim.fortress_name if sim != null else "Fortress"), CP437.LGRAY, CP437.BLACK, lw - 1)
-		if ov_y + ov_step * 2 < lf_top - 1:
-			grid.put_text(lx + 1, ov_y + ov_step * 2, "Locations: %d (%d established)" % [loc_items.size(), maxi(0, loc_items.size() - 1)], CP437.LGRAY, CP437.BLACK, lw - 1)
-		if ov_y + ov_step * 3 < lf_top - 1:
-			grid.put_text(lx + 1, ov_y + ov_step * 3, "Access: %s" % sel_rest, CP437.LCYAN if not sel_is_fort else CP437.LGRAY, CP437.BLACK, lw - 1)
-		if ov_y + ov_step * 4 < lf_top - 1:
-			grid.put_text(lx + 1, ov_y + ov_step * 4, "Activity Zones: %d" % zone_count, CP437.LGRAY, CP437.BLACK, lw - 1)
-
 	# Left pane bottom 4-row footer
 	if lf_top >= 2 and lf_top < ph - 1:
 		_put_key_label(grid, lx, lf_top, l_lim, "↑↓→←", "Scroll", CP437.WHITE)
@@ -6413,33 +6319,11 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 	if lf_top + 3 < ph - 1:
 		_put_key_label(grid, lx, lf_top + 3, l_lim, "X", "Retire location", mod_fg)
 
-	# Right pane: top title + kind tag, upper-middle details, lower-middle occupations, bottom footer
-	var r_kind_tag: String = "[%s]" % sel_kind
-	var r_name_w: int = maxi(8, rw - r_kind_tag.length() - 2)
-	grid.put_text(rx, 2, str(sel_item["name"]), CP437.WHITE, CP437.BLACK, r_name_w)
-	if rx + rw - r_kind_tag.length() > rx + 4:
-		grid.put_text(r_lim - 1 - r_kind_tag.length(), 2, r_kind_tag, CP437.LCYAN, CP437.BLACK, r_kind_tag.length())
-
-	# Right pane details section (proportional spacing across upper half)
-	var det_y: int = 5 if ph >= 32 else 4
-	var det_step: int = clampi(ph / 24, 1, 3)
-	if det_y < ph - 10:
-		grid.put_text(rx, det_y, "Type:", CP437.LGRAY, CP437.BLACK, 14)
-		grid.put_text(rx + 15, det_y, sel_kind, CP437.WHITE, CP437.BLACK, maxi(1, rw - 15))
-	if det_y + det_step < ph - 9:
-		grid.put_text(rx, det_y + det_step, "Restriction:", CP437.LGRAY, CP437.BLACK, 14)
-		grid.put_text(rx + 15, det_y + det_step, sel_rest, CP437.LCYAN, CP437.BLACK, maxi(1, rw - 15))
-	if det_y + det_step * 2 < ph - 8:
-		grid.put_text(rx, det_y + det_step * 2, "Site Citizens:", CP437.LGRAY, CP437.BLACK, 14)
-		grid.put_text(rx + 15, det_y + det_step * 2, "%d dwarves available" % citizen_count, CP437.WHITE, CP437.BLACK, maxi(1, rw - 15))
-	if det_y + det_step * 3 < ph - 7:
-		grid.put_text(rx, det_y + det_step * 3, "Linked Zones:", CP437.LGRAY, CP437.BLACK, 14)
-		grid.put_text(rx + 15, det_y + det_step * 3, ("%d active" % zone_count) if zone_count > 0 else "None assigned (use i: Zones)", CP437.LGRAY if zone_count == 0 else CP437.LGREEN, CP437.BLACK, maxi(1, rw - 15))
-
-	# Right pane occupations section (anchored proportionally in lower-middle)
+	# audit4 genuine right pane: site name row2, Messenger row17, Assign occupation x+20; no invented detail
+	grid.put_text(rx, 2, str(sel_item["name"]), CP437.WHITE, CP437.BLACK, rw)
 	var occ_roles: Array[String] = []
 	if sel_is_fort:
-		occ_roles = ["Messenger", "Performer", "Scholar", "Scribe"]
+		occ_roles = ["Messenger"]
 	elif sel_kind == "Library":
 		occ_roles = ["Scholar", "Scribe"]
 	elif sel_kind == "Temple":
@@ -6448,27 +6332,18 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 		occ_roles = ["Guildmaster", "Apprentice"]
 	else:
 		occ_roles = ["Tavern Keeper", "Performer"]
-
-	var occ_step: int = clampi(ph / 22, 1, 3)
-	var occ_top: int = clampi(int(round(float(ph) * 0.48)), det_y + det_step * 4 + 1, ph - (occ_roles.size() * occ_step + 5))
-	var occ_action_x: int = rx + clampi(int(round(float(rw) * 0.44)), 16, 36)
-	if occ_top >= 4 and occ_top < ph - 4:
-		grid.put_text(rx, occ_top, "Occupations:", CP437.WHITE, CP437.BLACK, rw)
-		var oy: int = occ_top + (2 if occ_step >= 2 else 1)
-		for oi in range(occ_roles.size()):
-			if oy >= ph - 3:
-				break
-			var role_lbl: String = occ_roles[oi]
-			var is_primary: bool = (oi == 0)
-			grid.put_text(rx, oy, role_lbl, CP437.LCYAN if is_primary else CP437.CYAN, CP437.BLACK, maxi(1, occ_action_x - rx - 1))
-			if occ_action_x < r_lim - 1:
-				grid.put_text(occ_action_x, oy, "Assign occupation", CP437.YELLOW if is_primary else CP437.BROWN, CP437.BLACK, maxi(0, r_lim - 1 - occ_action_x))
-			oy += occ_step
+	var oy: int = mini(17, maxi(4, ph - 8))
+	for oi in range(occ_roles.size()):
+		if oy >= ph - 3:
+			break
+		grid.put_text(rx, oy, occ_roles[oi], CP437.LCYAN, CP437.BLACK, 19)
+		grid.put_text(rx + 20, oy, "Assign occupation", CP437.YELLOW, CP437.BLACK, maxi(0, r_lim - 1 - (rx + 20)))
+		oy += 1
 
 	var rf_y: int = ph - 2
 	if rf_y >= 2 and rf_y < ph - 1:
 		_put_key_label(grid, rx, rf_y, r_lim - 10, "Enter", "Assign Occupation", CP437.WHITE)
-		var esc_x: int = maxi(rx, r_lim - 10)
+		var esc_x: int = rx + 25 # audit4 genuine ESC Done beside Enter, not far right
 		_put_key_label(grid, esc_x, rf_y, r_lim, "ESC", "Done", CP437.WHITE)
 
 
@@ -6589,10 +6464,9 @@ func _render_nobles_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 	var frame: Dictionary = _get_active_menu_frame(ui)
 	var sel: int = clampi(int(frame.get("list_index", 0)), 0, positions.size() - 1)
 	var role_x: int = 2
-	var holder_x: int = clampi(int(round(float(pw) * 0.2875)), 23, 30)
+	var holder_x: int = 23 # audit4 genuine holder column
 	var tags_w: int = 26 # [REQUIRE](9) + [DEMAND](8) + [MANDATE](9)
-	var tag_x: int = maxi(holder_x + 12, pw - 29) # ensures tag_x + 27 <= pw - 2 (clean margin inside right border)
-	var holder_w: int = maxi(8, tag_x - holder_x - 1)
+	var holder_w: int = maxi(8, pw - holder_x - tags_w - 2)
 
 	var y: int = 2
 	var sel_filled: bool = false
@@ -6618,6 +6492,7 @@ func _render_nobles_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 		if is_filled:
 			var h_fg: int = CP437.WHITE if is_sel else CP437.LGRAY
 			grid.put_text(holder_x, y, holder_name, h_fg, CP437.BLACK, holder_w)
+			var tag_x: int = holder_x + holder_name.length() + 1 # audit4 genuine tags immediately after holder text
 			if tag_x + tags_w <= pw - 2:
 				var req_fg: int = CP437.WHITE if has_require else CP437.DGRAY
 				var dem_fg: int = CP437.LGRAY if has_require else CP437.DGRAY
@@ -6629,11 +6504,11 @@ func _render_nobles_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 			grid.put_text(holder_x, y, "VACANT", CP437.YELLOW if is_sel else CP437.BROWN, CP437.BLACK, holder_w)
 		y += 1
 
-	# Bottom 2-row classic DF footer
-	var f1_y: int = ph - 3
-	var f2_y: int = ph - 2
+	# Classic footer rows21-22 (audit4 genuine at 200x75; not bottom-anchored)
+	var f1_y: int = mini(21, ph - 3)
+	var f2_y: int = f1_y + 1
 	var right_lim: int = pw - 1
-	var col2_x: int = clampi(int(round(float(pw) * 0.45)), 35, 52)
+	var col2_x: int = 35
 	var col3_x: int = col2_x + 15
 	if f1_y >= 2 and f1_y < ph - 1:
 		_put_key_label(grid, 2, f1_y, col2_x, "Enter", "View Unit/Fill Vacancy", CP437.WHITE)
@@ -7351,7 +7226,8 @@ func _render_announcements_overlay(grid: TerminalGrid, sim: Simulation, ui: Dict
 			if not cnt_str.is_empty():
 				grid.put_text(pw - 2 - cnt_str.length(), y, cnt_str, CP437.WHITE, CP437.BLACK, cnt_str.length())
 	var foot_y: int = ph - 2
-	_put_key_label(grid, 2, foot_y, pw - 2, "z", "Zoom to unit", CP437.WHITE)
+	if not rows.is_empty():
+		_put_key_label(grid, 2, foot_y, pw - 2, "z", "Zoom to unit", CP437.WHITE)
 	var sel_date: String = _format_df_date(sim)
 	if not rows.is_empty():
 		var le: Dictionary = rows[sel].get("last", {})

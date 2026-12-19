@@ -27,7 +27,7 @@ func _init() -> void:
 	check.call("hard break preserved", joined.contains("x".repeat(55)))
 	# empty
 	var fe := AnnouncementsChrome.frame([], 80, 25)
-	check.call("empty exact row2 col2", str(fe["rows"][2]).substr(2).begins_with("No announcements."))
+	check.call("empty exact row2 col2", str(fe["rows"][2]).substr(2).begins_with("No recent announcements."))
 	check.call("empty indicator", str(fe["rows"][24]).ends_with("0/0"))
 	# date overflow widens, never truncates; threshold arithmetic
 	check.call("date exact length 19", AnnouncementsChrome.format_date(28, "Limestone", 999).length() == 19) # ref16 no-of

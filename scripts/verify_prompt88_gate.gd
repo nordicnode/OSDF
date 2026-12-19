@@ -198,8 +198,8 @@ static func run_all_checks() -> Dictionary:
 	checks_total += 1
 	var e_ok: bool = true
 	var exp_empty: Dictionary = {
-		"announcements": "No announcements.",
-		"reports": "No reports.",
+		"announcements": "No recent announcements.",
+		"reports": "No recent reports.",
 		"units": "No units in this category.",
 		"jobs": "No jobs.",
 		"items": "No items.",
@@ -236,16 +236,16 @@ static func run_all_checks() -> Dictionary:
 	m_a.push("announcements", {"list_index": 0, "scroll_offset": 0})
 	rend.render(grid, sim, {"menu": m_a, "overlay": "announcements", "mode": "announcements", "paused": true, "popup_queue": []})
 	var row_a: String = _read_grid_row(grid, 1)
-	if row_a.find("No announcements.") == -1:
-		errors.append("LIVE_EMPTY_A: expected 'No announcements.' on first row, got '%s'" % row_a.strip_edges())
+	if row_a.find("No recent announcements.") == -1:
+		errors.append("LIVE_EMPTY_A: expected 'No recent announcements.' on first row, got '%s'" % row_a.strip_edges())
 		e_ok = false
 
 	var m_r: MenuSystem = MenuSystem.new()
 	m_r.push("reports", {"list_index": 0, "scroll_offset": 0})
 	rend.render(grid, sim, {"menu": m_r, "overlay": "reports", "mode": "reports", "paused": true, "popup_queue": []})
 	var row_r: String = _read_grid_row(grid, 2)
-	if row_r.find("No reports.") == -1 or int(grid.get_cell_debug(2, 2)["fg"]) != CP437.LGRAY:
-		errors.append("LIVE_EMPTY_R: expected 'No reports.' LGRAY on row 2, got '%s'" % row_r.strip_edges())
+	if row_r.find("No recent reports.") == -1 or int(grid.get_cell_debug(2, 2)["fg"]) != CP437.LGRAY:
+		errors.append("LIVE_EMPTY_R: expected 'No recent reports.' LGRAY on row 2, got '%s'" % row_r.strip_edges())
 		e_ok = false
 
 	var m_u: MenuSystem = MenuSystem.new()
