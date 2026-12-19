@@ -22,6 +22,7 @@ const Inheritance19 = preload("res://scripts/kitchen_transformation_inheritance.
 const Yield19 = preload("res://scripts/kitchen_yield_measurement.gd")
 const Identity19 = preload("res://scripts/kitchen_transformation_identity.gd")
 const Distribution19 = preload("res://scripts/kitchen_yield_distribution.gd")
+const Atomicity19 = preload("res://scripts/kitchen_consumption_atomicity.gd")
 const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
@@ -229,3 +230,13 @@ static func transform_distribution(outcome: String,
 	# support and reroll boundary; no odds surface invented.
 	return Distribution19.tuple_for(outcome, transform, skill,
 		ingredient, batch)
+
+static func consumption_atomicity_census() -> Dictionary:
+	# Prompt 19.45 owner: whole-recipe claim, rollback
+	# and competing-job winner; no marker invented.
+	return {"rows": Atomicity19.census().size(),
+		"verify_row": Atomicity19.REGISTER_IDS[0],
+		"status": Atomicity19.consumer_status()["status"]}
+static func consumption_atomicity_submit(state: Dictionary,
+		jobs: Array) -> Dictionary:
+	return Atomicity19.submit_jobs(state, jobs)
