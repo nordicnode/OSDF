@@ -1,0 +1,71 @@
+extends RefCounted
+## Prompt 19.5: status anatomy + Stocks exact keys, sole owner.
+## Exact evidence: ref45 tabs Animals Kitchen Stone Stocks Justice
+## (no A-J letters, no Main tab, no Health without chief, wealth
+## broker message, food ? counts); ref49 stocks grouped list,
+## count column + red unusable column, imprecise olive ? counts,
+## footer Tab: Mode, z: Zoom, v: View, m/f/d/h. Spec A-J letter
+## scheme and braces form struck, not shipped. Health position
+## before Justice, Justice gating, single-item row form and
+## navigation wrap interim behind VRF-19.5-status-anatomy.
+const Shell = preload("res://scripts/status_stocks_shell.gd")
+const Health = preload("res://scripts/health_screen.gd")
+const FLAG_KEYS := ["m", "f", "d", "h"]
+static func tabs(creatures: Array) -> Array:
+	var out := [{"id": "", "label": ""},
+		{"id": "animals", "label": "Animals"},
+		{"id": "kitchen", "label": "Kitchen"},
+		{"id": "stone", "label": "Stone"},
+		{"id": "stocks", "label": "Stocks"}]
+	if Health.tab_visible(creatures):
+		out.append({"id": "health", "label": "Health"})
+	out.append({"id": "justice", "label": "Justice"})
+	return out
+static func tab_labels(creatures: Array) -> Array:
+	var out := []
+	for t in tabs(creatures):
+		if str(t["label"]) != "": out.append(str(t["label"]))
+	return out
+static func next_tab(creatures: Array, current: int, step: int) -> int:
+	var n := tabs(creatures).size()
+	return (current + step % n + n) % n
+static func grouped_rows(items: Array, precision: int = 0) -> Array:
+	return Shell.stocks_rows(items, precision)
+static func single_rows(items: Array, category_label: String) -> Array:
+	var out := []
+	for r in Shell.stocks_rows(items):
+		if str(r["label"]) == category_label:
+			for it in Shell.expand_row(r, items):
+				out.append({"id": int(it.get("id", 0)),
+					"label": str(it.get("name", it.get("kind", "item"))),
+					"forbidden": bool(it.get("forbidden", false)),
+					"dump": bool(it.get("dump", false)),
+					"melt": bool(it.get("melt", false)),
+					"hide": bool(it.get("hide", false))})
+	return out
+static func toggle_mode(mode: String) -> String:
+	return "single" if mode != "single" else "grouped"
+static func zoom_view_allowed(mode: String) -> bool:
+	return mode == "single"
+static func apply_flag(items: Array, ids: Array, key: String) -> Dictionary:
+	if key not in FLAG_KEYS or ids.is_empty():
+		return {"ok": false, "reason": "bad_key_or_empty"}
+	var flag: String = Shell.FLAGS[key]
+	var all_set := true
+	for it in items:
+		if int(it.get("id", 0)) in ids and not bool(it.get(flag, false)):
+			all_set = false
+	var target := not all_set
+	var changed := 0
+	for it in items:
+		if int(it.get("id", 0)) in ids:
+			it[flag] = target
+			changed += 1
+	return {"ok": changed > 0, "flag": flag, "value": target, "changed": changed}
+static func count_kind(display: String, forbidden: bool = false) -> String:
+	if forbidden: return "red"
+	if display == "None": return "grey"
+	if display.ends_with("?"): return "olive"
+	return "white"
+static func wealth_state(items: Array, creatures: Array) -> Dictionary:
+	return Shell.wealth(items, creatures)

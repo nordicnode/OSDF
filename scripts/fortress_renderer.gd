@@ -6589,9 +6589,10 @@ static func _format_status_season(sim: Simulation) -> String:
 
 func _render_status_tab_bar(grid: TerminalGrid, active_tab: int, row_y: int = 2, draw_divider_below: bool = false, show_health: bool = false) -> void:
 	var pw: int = grid.cols
-	var TABS: Array[String] = ["Main", "Animals", "Kitchen", "Stone", "Stocks", "Justice"]
+	var TABS: Array[String] = ["Animals", "Kitchen", "Stone", "Stocks"]
 	if show_health:
 		TABS.append("Health")
+	TABS.append("Justice")
 	var act: int = clampi(active_tab, 0, TABS.size() - 1)
 	var col1_x: int = clampi(int(round(float(pw) * 0.02)), 2, 5)
 	var tab_gap: int = clampi(pw / 38, 3, 6)
@@ -6602,11 +6603,6 @@ func _render_status_tab_bar(grid: TerminalGrid, active_tab: int, row_y: int = 2,
 			break
 		grid.put_text(tx, row_y, tlbl, CP437.WHITE if ti == act else CP437.LGRAY, CP437.BLACK, mini(tlbl.length(), pw - 2 - tx))
 		tx += tlbl.length() + tab_gap
-	var hint_text: String = "Tab: Next Tab"
-	var hx: int = pw - 2 - hint_text.length()
-	if hx > tx + 2:
-		grid.put_text(hx, row_y, "Tab", CP437.LGREEN, CP437.BLACK, 3)
-		grid.put_text(hx + 3, row_y, ": Next Tab", CP437.LGRAY, CP437.BLACK, hint_text.length() - 3)
 	if draw_divider_below and row_y + 1 < grid.rows - 1:
 		grid.fill_rect(0, row_y + 1, pw, 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 
@@ -7105,12 +7101,12 @@ func _render_status_stocks(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	_draw_classic_frame(grid, pw, ph, false)
 	var fort_name: String = sim.fortress_name if sim != null else "Fortress"
 	_draw_top_title(grid, "The Wealth of %s" % fort_name)
-	_render_status_tab_bar(grid, 4, 1, true)
 
 	const Shell19 = preload("res://scripts/status_stocks_shell.gd")
 	var cats: Array = []
-	for r19 in Shell19.stocks_rows(sim.items if sim != null else []):
-		cats.append([r19["label"], int(r19["count"]), int(r19["forbidden_count"])])
+	var prec19: int = clampi(int(ui.get("bookkeeper_level", 1)) - 1, 0, 4)
+	for r19 in Shell19.stocks_rows(sim.items if sim != null else [], prec19):
+		cats.append([r19["label"], str(r19["display"]), str(r19["forbidden_display"])])
 
 	var right_lim: int = pw - 1
 	var cnt_x: int = clampi(int(round(float(pw) * 0.325)), 25, 48)
@@ -7121,24 +7117,38 @@ func _render_status_stocks(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	var end_i: int = mini(cats.size(), off + vis_rows)
 
 	var y: int = 4
-	for i in range(off, end_i):
+	if str(ui.get("status_stocks_mode", "grouped")) == "single" and not cats.is_empty():
+		const Anat19r = preload("res://scripts/status_anatomy_stocks.gd")
+		var singles_r: Array = Anat19r.single_rows(sim.items if sim != null else [], str(cats[sel][0]))
+		var ssel_r: int = clampi(int(ui.get("status_stocks_single_idx", 0)), 0, maxi(0, singles_r.size() - 1))
+		for si in range(singles_r.size()):
+			if y >= ph - 4: break
+			var sr: Dictionary = singles_r[si]
+			var flags_r := ""
+			if bool(sr["forbidden"]): flags_r += " {forbidden}"
+			if bool(sr["dump"]): flags_r += " {dump}"
+			if bool(sr["melt"]): flags_r += " {melt}"
+			if bool(sr["hide"]): flags_r += " {hidden}"
+			grid.put_text(2, y, str(sr["label"]) + flags_r, CP437.WHITE if si == ssel_r else CP437.LGRAY, CP437.BLACK, maxi(4, pw - 4))
+			y += 1
+		if singles_r.is_empty():
+			grid.put_text(2, y, "None", CP437.LGRAY, CP437.BLACK, 6)
+	for i in range(off, end_i) if str(ui.get("status_stocks_mode", "grouped")) != "single" else []:
 		if y >= ph - 4:
 			break
 		var row: Array = cats[i]
 		var is_sel: bool = (i == sel)
 		var cname: String = str(row[0])
-		var cval: int = int(row[1])
-		var fval: int = int(row[2])
+		var cval: String = str(row[1])
+		var fval: String = str(row[2])
 		grid.put_text(2, y, cname, CP437.WHITE if is_sel else CP437.LGRAY, CP437.BLACK, maxi(4, cnt_x - 3))
 		if cnt_x < right_lim:
-			if cval <= 0:
-				grid.put_text(cnt_x, y, "None", CP437.LGRAY, CP437.BLACK, 6)
-			elif cval >= 10:
-				grid.put_text(cnt_x, y, "%d?" % cval, CP437.YELLOW if is_sel else CP437.BROWN, CP437.BLACK, 6)
-			else:
-				grid.put_text(cnt_x, y, str(cval), CP437.WHITE if is_sel else CP437.LGRAY, CP437.BLACK, 6)
-		if fval > 0 and red_x < right_lim:
-			grid.put_text(red_x, y, "%d?" % fval, CP437.LRED if is_sel else CP437.RED, CP437.BLACK, 6)
+			var ccol: int = CP437.LGRAY
+			if cval.ends_with("?"): ccol = CP437.BROWN
+			elif cval != "None": ccol = CP437.WHITE if is_sel else CP437.LGRAY
+			grid.put_text(cnt_x, y, cval, ccol, CP437.BLACK, 8)
+		if fval != "" and red_x < right_lim:
+			grid.put_text(red_x, y, fval, CP437.LRED if is_sel else CP437.RED, CP437.BLACK, 8)
 		y += 1
 
 	# Bottom footer (Tab: Next tab | z: Zoom | v: View | right-aligned m/f/d/h block)
@@ -7150,7 +7160,7 @@ func _render_status_stocks(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	if ph - 3 >= 4:
 		_put_key_label(grid, right_blk_x, ph - 3, right_lim, "f", "Forbid", CP437.DGRAY)
 	if ph - 2 >= 4:
-		_put_key_label(grid, 2, ph - 2, z_x, "Tab", "Next tab", CP437.WHITE)
+		_put_key_label(grid, 2, ph - 2, z_x, "Tab", "Mode", CP437.WHITE)
 		_put_key_label(grid, z_x, ph - 2, v_x, "z", "Zoom", CP437.DGRAY)
 		_put_key_label(grid, v_x, ph - 2, right_blk_x, "v", "View", CP437.DGRAY)
 		var dx_h: int = _put_key_label(grid, right_blk_x, ph - 2, right_lim, "d", "Dump", CP437.DGRAY)

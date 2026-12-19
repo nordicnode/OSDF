@@ -1540,12 +1540,18 @@ func _handle_key(ev: InputEventKey) -> void:
 
 		elif sid == "status":
 			const Health19t = preload("res://scripts/health_screen.gd")
-			var STATUS_TABS: Array[String] = ["", "animals", "kitchen", "stone", "stocks", "justice"]
+			var STATUS_TABS: Array[String] = ["", "animals", "kitchen", "stone", "stocks"]
 			if Health19t.tab_visible(sim.creatures):
 				STATUS_TABS.append("health")
+			STATUS_TABS.append("justice")
 			var cur_tidx: int = clampi(int(ui_state.get("status_tab_idx", 0)), 0, STATUS_TABS.size() - 1)
 			var tab_step: int = 0
-			if kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "kitchen":
+			if kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "stocks":
+				ui_state["status_stocks_mode"] = "single" if str(ui_state.get("status_stocks_mode", "grouped")) != "single" else "grouped"
+				ui_state["status_stocks_single_idx"] = 0
+				audio.play_sfx("select"); _refresh_screen()
+				get_viewport().set_input_as_handled(); return
+			elif kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "kitchen":
 				tab_step = 0 # Prompt 19.1: Tab changes kitchen category
 			elif kc == KEY_TAB:
 				tab_step = -1 if shift else 1
@@ -1670,15 +1676,19 @@ func _handle_key(ev: InputEventKey) -> void:
 						return
 				elif sub_s == "stocks":
 					if hk in ["m", "f", "d", "h", "z", "v"]:
-						# Prompt 19: flags hit real item instances.
-						const Shell19 = preload("res://scripts/status_stocks_shell.gd")
-						var rows19: Array = Shell19.stocks_rows(sim.items)
+						# Prompt 19.5: flags group/single; z/v single only.
+						const Anat19 = preload("res://scripts/status_anatomy_stocks.gd")
+						var mode19: String = str(ui_state.get("status_stocks_mode", "grouped"))
+						var rows19: Array = Anat19.grouped_rows(sim.items)
 						var sel19: int = clampi(int(ui_state.get("status_sub_list_idx", 0)), 0, maxi(0, rows19.size() - 1))
 						var ids19: Array = rows19[sel19].get("item_ids", []) if not rows19.is_empty() else []
+						if mode19 == "single" and not rows19.is_empty():
+							var singles19: Array = Anat19.single_rows(sim.items, str(rows19[sel19]["label"]))
+							var sidx19: int = clampi(int(ui_state.get("status_stocks_single_idx", 0)), 0, maxi(0, singles19.size() - 1))
+							ids19 = [int(singles19[sidx19]["id"])] if not singles19.is_empty() else []
 						if hk in ["m", "f", "d", "h"]:
-							for iid19 in ids19:
-								Shell19.apply_flag(sim.items, int(iid19), hk)
-						elif hk == "z" and not ids19.is_empty():
+							Anat19.apply_flag(sim.items, ids19, hk)
+						elif hk in ["z", "v"] and Anat19.zoom_view_allowed(mode19) and not ids19.is_empty():
 							var it19: Dictionary = sim.get_item_by_id(int(ids19[0]))
 							if not it19.is_empty():
 								sim.camera.z = clampi(int(it19.get("z", sim.camera.z)), 0, sim.world.depth - 1)
