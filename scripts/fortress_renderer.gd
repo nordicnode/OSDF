@@ -6737,10 +6737,14 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 	var food_step: int = clampi(body_span / 24, 1, 3)
 	var food_y: int = clampi(body_y + int(round(float(body_span) * 0.72)), trade_y + wealth_gap + 3, ph - (3 * food_step + 3))
 	var food_r_off: int = 16 if col1_w >= 32 else 14
+	# 19.17 exact-widen: food counts never clip (100000? stays ?).
+	const Cols19 = preload("res://scripts/stocks_count_columns.gd")
+	var flay19: Dictionary = Cols19.food_layout(food_disp)
+	food_r_off += int(flay19["right_shift"])
 	if food_y < ph - 1:
 		grid.put_text(col1_x, food_y, "Food Stores:", CP437.WHITE, CP437.BLACK, 13)
 		var tot_s: String = str(food_disp.get("total", "None"))
-		grid.put_text(col1_x + food_r_off, food_y, tot_s, CP437.BROWN if food_tot > 0 else CP437.LGRAY, CP437.BLACK, 8)
+		grid.put_text(col1_x + food_r_off, food_y, tot_s, CP437.BROWN if food_tot > 0 else CP437.LGRAY, CP437.BLACK, int(flay19["total_w"]))
 	var f_rows: Array = [
 		[["Meat", CP437.LRED, meat_n], ["Seeds", CP437.BROWN, seeds_n]],
 		[["Fish", CP437.LCYAN, fish_n], ["Drink", CP437.YELLOW, drink_n]],
@@ -6755,9 +6759,9 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 		var lv: int = int(lp[2])
 		var rv: int = int(rp[2])
 		grid.put_text(col1_x + 1, ry_f, str(lp[0]), int(lp[1]), CP437.BLACK, 6)
-		grid.put_text(col1_x + 8, ry_f, str(food_disp.get(str(lp[0]).to_lower(), "None")), CP437.BROWN if lv > 0 else CP437.LGRAY, CP437.BLACK, 6)
+		grid.put_text(col1_x + 8, ry_f, str(food_disp.get(str(lp[0]).to_lower(), "None")), CP437.BROWN if lv > 0 else CP437.LGRAY, CP437.BLACK, int(flay19["left_w"]))
 		grid.put_text(col1_x + food_r_off, ry_f, str(rp[0]), int(rp[1]), CP437.BLACK, 6)
-		grid.put_text(col1_x + food_r_off + 7, ry_f, str(food_disp.get(str(rp[0]).to_lower(), "None")), CP437.BROWN if rv > 0 else CP437.LGRAY, CP437.BLACK, 6)
+		grid.put_text(col1_x + food_r_off + 7, ry_f, str(food_disp.get(str(rp[0]).to_lower(), "None")), CP437.BROWN if rv > 0 else CP437.LGRAY, CP437.BLACK, int(flay19["right_w"]))
 
 	# Middle column: Population + 15 civilian/animal rows (exact DF 0.47.05 order & colours)
 	if body_y < ph - 1:
@@ -7150,11 +7154,11 @@ func _render_status_stocks(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 			grid.put_text(2, y, str(row["label"]),
 				CP437.WHITE if bool(row["selected"]) else CP437.LGRAY,
 				CP437.BLACK, 23)
-			grid.put_text(26, y, str(row["count"]),
-				int(colmap[str(row["count_colour"])]), CP437.BLACK, 6)
+			grid.put_text(int(row["count_x"]), y, str(row["count"]),
+				int(colmap[str(row["count_colour"])]), CP437.BLACK, int(row["count_w"]))
 			if str(row["red"]) != "":
-				grid.put_text(33, y, str(row["red"]),
-					int(colmap[str(row["red_colour"])]), CP437.BLACK, 8)
+				grid.put_text(int(row["red_x"]), y, str(row["red"]),
+					int(colmap[str(row["red_colour"])]), CP437.BLACK, int(row["red_w"]))
 	for f in Furn19.FOOTER:
 		var fx: int = int(f[2])
 		if fx >= pw - 1: continue

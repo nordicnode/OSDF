@@ -25,6 +25,7 @@ extends RefCounted
 const Stocks19 = preload("res://scripts/stocks_categories.gd")
 const Shell19 = preload("res://scripts/status_stocks_shell.gd")
 const Food19 = preload("res://scripts/status_food_stores.gd")
+const Cols19 = preload("res://scripts/stocks_count_columns.gd")
 const LABEL_X := 2
 const COUNT_X := 26
 const RED_X := 33
@@ -59,6 +60,8 @@ static func count_colour(display: String, selected: bool, red: bool) -> String:
 	return "white" if selected else "light_grey"
 static func stocks_frame(items: Array, precision: int, sel: int, ph: int) -> Dictionary:
 	var rows := Shell19.stocks_rows(items, precision)
+	# 19.17: exact-widen layout from full row set.
+	var lay: Dictionary = Cols19.layout(rows)
 	var vis := visible_rows(ph)
 	sel = clampi(sel, 0, maxi(0, rows.size() - 1))
 	var off := maxi(0, sel - vis + 1) if sel >= vis else 0
@@ -68,11 +71,13 @@ static func stocks_frame(items: Array, precision: int, sel: int, ph: int) -> Dic
 		out.append({"index": i, "y": FIRST_ROW_Y + i - off,
 			"label": str(r["label"]).substr(0, LABEL_MAX_W),
 			"label_x": LABEL_X, "selected": i == sel,
-			"count": str(r["display"]), "count_x": COUNT_X,
+			"count": str(r["display"]), "count_x": int(lay["count_x"]),
+			"count_w": int(lay["count_w"]),
 			"count_colour": count_colour(str(r["display"]), i == sel, false),
-			"red": str(r["forbidden_display"]), "red_x": RED_X,
+			"red": str(r["forbidden_display"]), "red_x": int(lay["red_x"]),
+			"red_w": int(lay["red_w"]),
 			"red_colour": count_colour(str(r["forbidden_display"]), i == sel, true)})
-	return {"title_form": "The Wealth of %s", "rows": out,
+	return {"title_form": "The Wealth of %s", "rows": out, "layout": lay,
 		"total_rows": rows.size(), "offset": off, "footer": FOOTER}
 static func single_frame(items: Array, category_label: String, sel: int, ph: int) -> Dictionary:
 	const Anat = preload("res://scripts/status_anatomy_stocks.gd")
