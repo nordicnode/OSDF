@@ -40,14 +40,14 @@ const SOLE_OWNER_BOTTOM_LINE_TABLE: Array[Dictionary] = [
 		"retention_count_display": "100 [VERIFY VRF-12.18-retention-cap]",
 		"retention_count_verify": "VERIFY",
 		"bottom_line_count": INTERIM_BOTTOM_LINE_COUNT,
-		"bottom_line_count_display": "3 [VERIFY]",
+		"bottom_line_count_display": "1 centred bottom frame row, queue cap 3, [MORE] while queued (pinned live 0.47.05 capture 2026-12-18)",
 		"reserved_vs_overlay": "Overlay [VERIFY]",
-		"column_span": "cols 0..map_w-1 [VERIFY]",
+		"column_span": "full grid width, centred, bottom frame row (pinned live capture)",
 		"newest_position": "Bottom / newest-last [VERIFY]",
 		"per_arrangement": "All 4 Tab arrangements show N=3; map-only uses full width",
 		"expiry_rule": "Displaced-only [VERIFY]",
 		"duplicate_rule": "Stack per-event; no coalesce/replace or xN [VERIFY]",
-		"long_line_rule": "Truncate/cut at map_w cols [VERIFY]",
+		"long_line_rule": "never wrap/split; full-width span, truncate only past grid width preserving [MORE] (pinned live capture)",
 		"date_string_form": "<day><ordinal> <Month>, <year> (Prompt 14.15, ref 16 pinned)",
 		"opening_position": "Newest selected [VERIFY]",
 		"pause_on_open": "Freezes sim; preserves paused flag [VERIFY]",
@@ -64,14 +64,14 @@ const SOLE_OWNER_BOTTOM_LINE_TABLE: Array[Dictionary] = [
 		"retention_count_display": "100 [VERIFY VRF-12.18-retention-cap]",
 		"retention_count_verify": "VERIFY",
 		"bottom_line_count": INTERIM_BOTTOM_LINE_COUNT,
-		"bottom_line_count_display": "3 [VERIFY]",
+		"bottom_line_count_display": "1 centred bottom frame row, queue cap 3, [MORE] while queued (pinned live 0.47.05 capture 2026-12-18)",
 		"reserved_vs_overlay": "Overlay [VERIFY]",
-		"column_span": "cols 0..map_w-1 [VERIFY]",
+		"column_span": "full grid width, centred, bottom frame row (pinned live capture)",
 		"newest_position": "Bottom / newest-last [VERIFY]",
 		"per_arrangement": "All 4 Tab arrangements show N=3; map-only uses full width",
 		"expiry_rule": "Displaced-only [VERIFY]",
 		"duplicate_rule": "Stack per-event; no coalesce/replace or xN [VERIFY]",
-		"long_line_rule": "Truncate/cut at map_w cols [VERIFY]",
+		"long_line_rule": "never wrap/split; full-width span, truncate only past grid width preserving [MORE] (pinned live capture)",
 		"date_string_form": "<day><ordinal> <Month>, <year> (Prompt 14.15, ref 16 pinned)",
 		"opening_position": "Newest selected [VERIFY]",
 		"pause_on_open": "Freezes sim; preserves paused flag [VERIFY]",
@@ -88,14 +88,14 @@ const SOLE_OWNER_BOTTOM_LINE_TABLE: Array[Dictionary] = [
 		"retention_count_display": "100 [VERIFY VRF-12.18-retention-cap]",
 		"retention_count_verify": "VERIFY",
 		"bottom_line_count": INTERIM_BOTTOM_LINE_COUNT,
-		"bottom_line_count_display": "3 [VERIFY]",
+		"bottom_line_count_display": "1 centred bottom frame row, queue cap 3, [MORE] while queued (pinned live 0.47.05 capture 2026-12-18)",
 		"reserved_vs_overlay": "Overlay [VERIFY]",
-		"column_span": "cols 0..map_w-1 [VERIFY]",
+		"column_span": "full grid width, centred, bottom frame row (pinned live capture)",
 		"newest_position": "Bottom / newest-last [VERIFY]",
 		"per_arrangement": "All 4 Tab arrangements show N=3; map-only uses full width",
 		"expiry_rule": "Displaced-only [VERIFY]",
 		"duplicate_rule": "Stack per-event; no coalesce/replace or xN [VERIFY]",
-		"long_line_rule": "Truncate/cut at map_w cols [VERIFY]",
+		"long_line_rule": "never wrap/split; full-width span, truncate only past grid width preserving [MORE] (pinned live capture)",
 		"date_string_form": "<day><ordinal> <Month>, <year> (Prompt 14.15, ref 16 pinned)",
 		"opening_position": "Newest selected [VERIFY]",
 		"pause_on_open": "Freezes sim; preserves paused flag [VERIFY]",
@@ -540,40 +540,47 @@ static func get_bottom_line_row(area_bottom: int, lines_count: int, line_index: 
 	return start_row + line_index * BOTTOM_LINE_ROW_STRIDE
 
 
-## Renders up to INTERIM_BOTTOM_LINE_COUNT plain coloured announcement text lines
-## inside `target_rect` (announcement_rect) on pure black, newest last (bottom-aligned
-## to `target_rect.position.y + target_rect.size.y - 1`, leaving rows above it pure black).
-## Zero window/panel, zero border glyphs, zero title/header, zero distinct background,
-## zero scrollbar, zero close button, zero clickability.
-## Returns the number of lines drawn.
-static func render_bottom_lines(grid: TerminalGrid, sim: Simulation, target_rect: Rect2i) -> int:
-	if grid == null or sim == null:
-		return 0
-	var span_x: int = clampi(target_rect.position.x, 0, grid.cols)
-	var span_w: int = clampi(target_rect.size.x, 0, maxi(0, grid.cols - span_x))
-	var area_top: int = clampi(target_rect.position.y, 0, grid.rows)
-	var area_bottom: int = clampi(target_rect.position.y + target_rect.size.y, 0, grid.rows)
-	var avail_rows: int = maxi(0, area_bottom - area_top)
-	var max_fitting_lines: int = 0 if avail_rows <= 0 else (1 + (avail_rows - 1) / BOTTOM_LINE_ROW_STRIDE)
-	var max_lines: int = mini(INTERIM_BOTTOM_LINE_COUNT, max_fitting_lines)
-	if max_lines <= 0 or span_w <= 0:
-		return 0
+## Classic 0.47.05 bottom announcement (pinned by live capture 2026-12-18,
+## realdf-ann-6..12 at 80x25): ONE announcement at a time, centred in the
+## bottom frame row (grid.rows - 1) spanning the full grid width, coloured
+## text on black over the grey frame, with a light-grey " [MORE]" suffix
+## while further announcements are queued behind it. The queue cycles
+## oldest-first; each announcement holds the row for BOTTOM_DISPLAY_TICKS
+## ticks, then the next takes over, and the row returns to plain grey frame
+## once the queue drains. Long text is never wrapped or split across rows:
+## it fits the full-width span, truncating only past the whole grid width
+## (with [MORE] preserved). This replaces the interim 3-line map-width
+## stack, which clipped long names at the map edge (Mikey playtest
+## 2026-12-18: mandate name split/clipped, stray alert A).
+const BOTTOM_DISPLAY_TICKS := 200
 
-	var lines: Array[Dictionary] = sim.get_bottom_announcement_lines(max_lines)
-	var lines_to_show: int = mini(lines.size(), max_lines)
-	if lines_to_show <= 0:
+static func render_bottom_lines(grid: TerminalGrid, sim: Simulation, _target_rect: Rect2i) -> int:
+	if grid == null or sim == null or grid.cols <= 0 or grid.rows <= 0:
 		return 0
-
-	# Interim VERIFY geometry (VRF-11.3-announcement-rows): 3 plain coloured lines,
-	# newest last (bottom-aligned to area_bottom - 1), spanning map columns only on CP437.BLACK.
-	for i in range(lines_to_show):
-		var a_entry: Dictionary = lines[i]
-		var ann_col: int = resolve_color_slot(a_entry)
-		var ann_txt: String = str(a_entry.get("text", "")).replace("\n", " ").replace("\r", "").strip_edges(false, true)
-		if not ann_txt.is_empty():
-			var row_y: int = get_bottom_line_row(area_bottom, lines_to_show, i)
-			grid.put_text(span_x, row_y, ann_txt, ann_col, CP437.BLACK, span_w)
-	return lines_to_show
+	var lines: Array[Dictionary] = sim.get_bottom_announcement_lines(INTERIM_BOTTOM_LINE_COUNT)
+	if lines.is_empty():
+		return 0
+	var first_tick: int = int(lines[0].get("tick", sim.tick))
+	var slot: int = maxi(0, (sim.tick - first_tick) / BOTTOM_DISPLAY_TICKS)
+	if slot >= lines.size():
+		return 0
+	var a_entry: Dictionary = lines[slot]
+	var ann_col: int = resolve_color_slot(a_entry)
+	var ann_txt: String = str(a_entry.get("text", "")).replace("\n", " ").replace("\r", "").strip_edges()
+	if ann_txt.is_empty():
+		return 0
+	var more_suffix: String = " [MORE]" if slot < lines.size() - 1 else ""
+	var max_text: int = maxi(0, grid.cols - more_suffix.length())
+	if ann_txt.length() > max_text:
+		ann_txt = ann_txt.substr(0, max_text).strip_edges(false, true)
+	var total_w: int = ann_txt.length() + more_suffix.length()
+	var start_x: int = maxi(0, (grid.cols - total_w + 1) / 2)
+	var row_y: int = grid.rows - 1
+	grid.fill_rect(start_x, row_y, total_w, 1, CP437.G_SPACE, CP437.LIGHT_GREY, CP437.BLACK)
+	grid.put_text(start_x, row_y, ann_txt, ann_col, CP437.BLACK, ann_txt.length(), TerminalGrid.JUSTIFY_CENTER if more_suffix.is_empty() else TerminalGrid.JUSTIFY_LEFT)
+	if not more_suffix.is_empty():
+		grid.put_text(start_x + ann_txt.length(), row_y, more_suffix, CP437.LIGHT_GREY, CP437.BLACK, more_suffix.length(), TerminalGrid.JUSTIFY_CENTER)
+	return 1
 
 
 # ---------------------------------------------------------------------------
