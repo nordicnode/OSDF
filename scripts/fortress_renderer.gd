@@ -1,5 +1,6 @@
 class_name FortressRenderer
 extends RefCounted
+const UnitListShellOwner = preload("res://scripts/unit_list_shell.gd")
 const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
 
 ## Pure, read-only classic Dwarf Fortress 0.47.05 CP437 renderer.
@@ -4136,27 +4137,13 @@ func _render_orders_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 
 
 static func get_units_for_tab(sim: Simulation, tab_idx: int) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	# Prompt 17 sole owner UnitListShell categorises live records.
 	if sim == null or sim.world == null:
-		return out
-	if tab_idx == 3:
-		for dc in sim.deceased_units:
-			out.append(dc)
-		return out
+		return []
+	var revealed: Dictionary = {}
 	for c in sim.creatures:
-		if not sim.world.is_revealed(int(c["x"]), int(c["y"]), int(c["z"])):
-			continue
-		var sp: String = str(c.get("species", ""))
-		var fac: String = str(c.get("faction", ""))
-		var is_citizen: bool = (sp == "dwarf" and (fac == "fortress" or fac.is_empty()))
-		var is_pet: bool = (not is_citizen) and (fac == "fortress" or bool(c.get("tame", false)) or bool(c.get("livestock", false)))
-		if tab_idx == 0 and is_citizen:
-			out.append(c)
-		elif tab_idx == 1 and is_pet:
-			out.append(c)
-		elif tab_idx == 2 and not is_citizen and not is_pet:
-			out.append(c)
-	return out
+		revealed[int(c.get("id", -1))] = sim.world.is_revealed(int(c["x"]), int(c["y"]), int(c["z"]))
+	return UnitListShellOwner.units_for_tab(sim.creatures, sim.deceased_units, tab_idx, revealed)
 
 
 static func _format_unit_header_title(c: Dictionary) -> String:
@@ -4250,7 +4237,7 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 			var row_fg: int = CP437.BLACK if is_sel else CreatureTable.resolve_unit_profession_text_color(c)
 
 			var raw_state: String = str(c.get("state", ""))
-			var job_str: String = "Dead" if is_dead else ("No Job" if (raw_state.is_empty() or raw_state == "Idle") else raw_state)
+			var job_str: String = UnitListShellOwner.row_status(c, active_tab)
 			if is_sel and not is_dead and job_str != "No Job":
 				sel_has_job = true
 

@@ -617,9 +617,13 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 				sel_is_dwarf = (str(sel_u.get("species", "")) == "dwarf")
 			entries.append(_entry("v", "View Unit", "units_view_selected", has_u))
 			entries.append(_entry("z", "Go to Unit", "units_zoom_selected", has_u))
-			entries.append(_entry("f", "Follow", "units_follow_selected", has_u))
-			entries.append(_entry("n", "Nickname" if sel_is_dwarf else "Name Animal", "units_nickname_selected", has_u))
-			entries.append(_entry("p", "Custom Profession", "units_profession_selected", has_u and sel_is_dwarf))
+			entries.append(_entry("b", "Go to Bld", "units_go_building", has_u))
+			entries.append(_entry("m", "Manager", "push_manager_orders", has_u))
+			entries.append(_entry("x", "Remove Worker", "units_remove_worker", has_u))
+			entries.append(_entry("r", "Set Job Repeat", "units_toggle_repeat", has_u))
+			entries.append(_entry("j", "View Job", "units_view_job", has_u))
+			entries.append(_entry("s", "Suspend Job", "units_toggle_suspend", has_u))
+			entries.append(_entry("c", "Cancel Job", "units_cancel_job", has_u))
 			entries.append(_entry(back_key, "Leave", "menu_back"))
 
 		"jobs":

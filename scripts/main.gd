@@ -1441,9 +1441,6 @@ func _handle_key(ev: InputEventKey) -> void:
 				audio.play_sfx("select")
 				_refresh_screen()
 				return
-			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
-				_units_zoom_selected()
-				return
 		elif sid == "view_units":
 			if kc == KEY_ENTER or kc == KEY_KP_ENTER:
 				# Prompt 16.1 sixth route: Enter View Activity/job
@@ -2335,6 +2332,59 @@ func _units_follow_selected() -> void:
 		return
 	var idx: int = clampi(int(menu.top()["list_index"]), 0, vis_units.size() - 1)
 	_start_follow_unit(int(vis_units[idx]["id"]))
+
+
+func _units_selected() -> Dictionary:
+	var utab: int = int(ui_state.get("units_tab", 0))
+	var vis: Array[Dictionary] = FortressRenderer.get_units_for_tab(sim, utab)
+	if vis.is_empty():
+		return {}
+	return vis[clampi(int(menu.top().get("list_index", 0)), 0, vis.size() - 1)]
+
+
+func _units_selected_job() -> Dictionary:
+	var c: Dictionary = _units_selected()
+	if c.is_empty():
+		return {}
+	var jid: int = int(c.get("job_id", 0))
+	for j in sim.jobs:
+		if (jid > 0 and int(j.get("id", 0)) == jid) or int(j.get("assigned_id", 0)) == int(c.get("id", -1)):
+			return j
+	return {}
+
+
+func _units_job_verb(verb: String) -> void:
+	# Prompt 17 footer job verbs (ref 53); details VRF-17-footer-job-verbs.
+	var c: Dictionary = _units_selected()
+	var j: Dictionary = _units_selected_job()
+	if verb == "view_job":
+		_menu_push("jobs", {"list_index": 0})
+		return
+	if c.is_empty() or j.is_empty():
+		audio.play_sfx("fail")
+		return
+	match verb:
+		"go_building":
+			sim.camera.clear_follow()
+			sim.camera.z = clampi(int(j["z"]), 0, sim.world.depth - 1)
+			ui_state["cursor_x"] = int(j["x"])
+			ui_state["cursor_y"] = int(j["y"])
+			menu.reset_to_main()
+			menu.push("look")
+			_sync_ui_from_menu()
+			_center_camera_on(int(j["x"]), int(j["y"]))
+		"remove_worker":
+			j["assigned_id"] = 0
+			c["job_id"] = 0
+			c["state"] = "Idle"
+		"toggle_repeat":
+			j["repeat"] = not bool(j.get("repeat", false))
+		"toggle_suspend":
+			j["suspended"] = not bool(j.get("suspended", false))
+		"cancel_job":
+			sim.cancel_job_by_id(int(j["id"]))
+	audio.play_sfx("select")
+	_refresh_screen()
 
 
 func _jobs_zoom_selected() -> void:
@@ -3419,6 +3469,18 @@ func _run_menu_action(action_id: String) -> void:
 			_units_zoom_selected()
 		"units_follow_selected":
 			_units_follow_selected()
+		"units_go_building":
+			_units_job_verb("go_building")
+		"units_remove_worker":
+			_units_job_verb("remove_worker")
+		"units_toggle_repeat":
+			_units_job_verb("toggle_repeat")
+		"units_view_job":
+			_units_job_verb("view_job")
+		"units_toggle_suspend":
+			_units_job_verb("toggle_suspend")
+		"units_cancel_job":
+			_units_job_verb("cancel_job")
 		"units_nickname_selected":
 			var vis_n: Array[Dictionary] = _get_visible_units()
 			if not vis_n.is_empty():
