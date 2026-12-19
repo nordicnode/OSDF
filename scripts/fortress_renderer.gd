@@ -4,6 +4,7 @@ const UnitListShellOwner = preload("res://scripts/unit_list_shell.gd")
 const UnitListGeometryOwner = preload("res://scripts/unit_list_geometry.gd")
 const UnitListRowsOwner = preload("res://scripts/unit_list_rows.gd")
 const UnitListRowStringsOwner = preload("res://scripts/unit_list_row_strings.gd")
+const UnitListScaleOwner = preload("res://scripts/unit_list_scale.gd")
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
 
@@ -4176,11 +4177,12 @@ func _render_units_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 		get_units_for_tab(sim, 2),
 		get_units_for_tab(sim, 3),
 	]
+	# 17.6: exact-widen counts from listed set, refreshed every render.
 	var tab_labels: Array[String] = [
-		"Citizens (%d)" % tab_lists[0].size(),
-		"Pets/Livestock (%d)" % tab_lists[1].size(),
-		"Others (%d)" % tab_lists[2].size(),
-		"Dead/Missing (%d)" % tab_lists[3].size(),
+		UnitListScaleOwner.count_label(0, tab_lists[0].size()),
+		UnitListScaleOwner.count_label(1, tab_lists[1].size()),
+		UnitListScaleOwner.count_label(2, tab_lists[2].size()),
+		UnitListScaleOwner.count_label(3, tab_lists[3].size()),
 	]
 
 	# Row 2: Tabs bar (active tab WHITE, inactive LGRAY); adaptive gap so Citizens and all tabs stay unclipped

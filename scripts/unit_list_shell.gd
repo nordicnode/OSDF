@@ -2,6 +2,7 @@ class_name UnitListShell
 extends RefCounted
 const RowsOwner = preload("res://scripts/unit_list_rows.gd")
 const MembershipOwner = preload("res://scripts/unit_list_membership.gd")
+const ScaleOwner = preload("res://scripts/unit_list_scale.gd")
 ## Prompt 17 sole owner: unit list (u) shell.
 ## Exact evidence ref 53-unit-list (genuine 0.47.05): tabs
 ## Citizens (n) / Pets/Livestock (n) / Others (n) / Dead/Missing (n),
@@ -21,7 +22,7 @@ const VRF_MOOD := "VRF-17-mood-indicator"
 const VRF_FOOTER := "VRF-17-footer-job-verbs"
 
 static func tab_label(tab: int, count: int) -> String:
-	return "%s (%d)" % [TAB_NAMES[clampi(tab, 0, 3)], count]
+	return ScaleOwner.count_label(tab, count) # 17.6 exact-widen
 
 static func categorize(c: Dictionary) -> int:
 	if bool(c.get("deceased", false)) or bool(c.get("missing", false)) or bool(c.get("dead", false)):
