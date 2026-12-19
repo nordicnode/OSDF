@@ -78,7 +78,7 @@ func _init() -> void:
 		if loaded.has(bad):
 			fails += 1
 			print("FAIL forbidden field ", bad)
-	if store.list_world_folders() != ["region1"]:
+	if store.list_world_folders() != ["region1", "region1-251-1-1"]: # 20.2 dated AUTOBACKUP copy lists like classic
 		fails += 1
 		print("FAIL folder list ", store.list_world_folders())
 	# Corrupt newest: fresh load recovers autobackup tick 111.

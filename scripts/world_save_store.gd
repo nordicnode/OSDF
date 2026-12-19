@@ -22,6 +22,8 @@ const SaveHeaderCompat = preload("res://scripts/save_header_compat.gd")
 const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 # Prompt 20.1 owner, cited: compression/autosave/failure contract.
 const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd")
+# Prompt 20.2 owner, cited: slots/naming/collision contract.
+const SlotsOwner = preload("res://scripts/autosave_slots_naming.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -41,6 +43,8 @@ var debug_max_write_bytes: int = 0
 ## Test/fixture isolation root; empty means the player save root.
 var save_root_override: String = ""
 var save_config: Dictionary = {}
+## Prompt 20.2: last AUTOBACKUP collision report line.
+var last_autobackup_report: String = ""
 
 func _root() -> String:
 	return save_root_override if not save_root_override.is_empty() else SAVE_ROOT
@@ -124,6 +128,7 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 	# (20.2 owns exact form); backups never list as worlds.
 	if bool(_config().get("autobackup", true)) and FileAccess.file_exists(file_path):
 		_rotate_autobackup(folder_path, file_path)
+		_write_dated_autobackup_copy(folder, file_path)
 	var ren_err: int = DirAccess.rename_absolute(tmp_path, file_path)
 	if ren_err != OK:
 		DirAccess.remove_absolute(tmp_path)
@@ -176,14 +181,52 @@ func has_any_worlds() -> bool:
 
 
 func allocate_next_folder() -> String:
-	var existing: Array[String] = list_world_folders()
-	var existing_set: Dictionary = {}
-	for f in existing:
-		existing_set[f] = true
-	var n: int = 1
-	while existing_set.has("region%d" % n):
-		n += 1
-	return "region%d" % n
+	# Prompt 20.2: max region number present + 1; a number
+	# present on disk (even foreign or case-variant) is
+	# never reused.
+	return SlotsOwner.next_region_folder(_all_folder_names())
+
+
+func _all_folder_names() -> Array:
+	var names: Array = []
+	_ensure_save_root()
+	var dir: DirAccess = DirAccess.open(_root())
+	if dir != null:
+		dir.list_dir_begin()
+		var entry: String = dir.get_next()
+		while not entry.is_empty():
+			if dir.current_is_dir() and not entry.begins_with("."):
+				names.append(entry)
+			entry = dir.get_next()
+		dir.list_dir_end()
+	for k in _mem_worlds.keys():
+		if not (str(k) in names):
+			names.append(str(k))
+	return names
+
+
+## Prompt 20.2 AUTOBACKUP surface: the previous save is
+## copied to a dated sibling folder (accumulating, listed
+## in Load Game). A foreign folder in that name is never
+## overwritten: skip plus report line.
+func _write_dated_autobackup_copy(folder: String, file_path: String) -> void:
+	last_autobackup_report = ""
+	var prev := _read_record_file(file_path, folder)
+	if prev.is_empty():
+		return
+	var target: String = SlotsOwner.autobackup_folder(folder, prev)
+	if target == folder:
+		return
+	var target_path := "%s/%s" % [_root(), target]
+	var ruling: Dictionary = SlotsOwner.copy_target_ruling(
+		target, _all_folder_names(),
+		FileAccess.file_exists(target_path + "/" + WORLD_FILE))
+	if not bool(ruling.get("ok", false)):
+		last_autobackup_report = str(ruling.get("report", ""))
+		push_warning(last_autobackup_report)
+		return
+	DirAccess.make_dir_recursive_absolute(target_path)
+	DirAccess.copy_absolute(file_path, target_path + "/" + WORLD_FILE)
 
 
 ## Atomic local save with honest error reporting (tmp file + rename;

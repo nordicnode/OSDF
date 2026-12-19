@@ -166,7 +166,7 @@ func _init() -> void:
 	tmp.close()
 	var after_tmp: Dictionary = store.load_world_fresh("region1")
 	if after_tmp.is_empty() or FileAccess.file_exists(root + "/region1/world.json.tmp") \
-			or store.list_world_folders() != ["region1"]:
+			or store.list_world_folders() != ["region1", "region1-251-1-1"]: # 20.2 dated copy
 		fails += 1
 		print("FAIL stale tmp handling")
 	# Corrupt every copy: checked load fails naming the folder,
