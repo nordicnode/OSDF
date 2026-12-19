@@ -6846,13 +6846,24 @@ func _render_status_health(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 		if cx < pw - 2:
 			grid.put_text(cx, 4, str(col), CP437.WHITE, CP437.BLACK, mini(13, pw - 2 - cx))
 		cx += 14
+	var hy: int = 6
+	var hsection: String = ""
 	if rows.is_empty():
-		grid.put_text(2, 6, "No patients.", CP437.LGRAY, CP437.BLACK, 20)
+		for sec in ["Citizens", "Livestock"]:
+			grid.put_text(2, hy, sec, CP437.YELLOW, CP437.BLACK, 20)
+			grid.put_text(2, hy + 1, "(none)", CP437.DGRAY, CP437.BLACK, 20)
+			hy += 2
 	for i in range(mini(rows.size(), maxi(1, ph - 16))):
 		var r: Dictionary = rows[i]
-		var y: int = 6 + i
+		var sec_name: String = "Livestock" if bool(r["livestock"]) else "Citizens"
+		if sec_name != hsection:
+			hsection = sec_name
+			grid.put_text(2, hy, sec_name, CP437.YELLOW, CP437.BLACK, 20)
+			hy += 1
+		var y: int = hy
+		hy += 1
 		var fg: int = CP437.WHITE if i == sel else CP437.LGRAY
-		var label: String = str(r["name"]) + (" (livestock)" if bool(r["livestock"]) else "")
+		var label: String = str(r["name"])
 		grid.put_text(2, y, label, fg, CP437.BLACK, 24)
 		if not bool(r["diagnosed"]):
 			grid.put_text(28, y, str(r["problem_text"]), CP437.YELLOW, CP437.BLACK, 20)
@@ -6911,7 +6922,7 @@ func _render_status_animals(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 
 	var y: int = 9
 	if animals.is_empty():
-		grid.put_text(2, y, "No domesticated animals.", CP437.LGRAY, CP437.BLACK, pw - 4)
+		grid.put_text(2, y, "(none)", CP437.DGRAY, CP437.BLACK, pw - 4) # 19.10 interim empty
 	else:
 		for i in range(off, end_i):
 			if y >= ph - 4:
@@ -7000,6 +7011,8 @@ func _render_status_kitchen(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 		maxi(0, rows.size() - 1))
 	var off: int = maxi(0, sel - vis_rows + 1) if sel >= vis_rows else 0
 	var y: int = 6
+	if rows.is_empty():
+		grid.put_text(2, y, "(none)", CP437.DGRAY, CP437.BLACK, 20) # 19.10 interim empty
 	for i in range(off, mini(rows.size(), off + vis_rows)):
 		if y >= ph - 3:
 			break
@@ -7056,6 +7069,8 @@ func _render_status_stone(grid: TerminalGrid, _sim: Simulation, ui: Dictionary) 
 	var end_i: int = mini(stones.size(), off + vis_rows)
 
 	var y: int = 6
+	if stones.is_empty():
+		grid.put_text(2, y, "(none)", CP437.DGRAY, CP437.BLACK, 20) # 19.10 interim empty
 	for i in range(off, end_i):
 		if y >= ph - 5:
 			break

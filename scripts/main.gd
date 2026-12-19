@@ -1304,7 +1304,7 @@ func _handle_key(ev: InputEventKey) -> void:
 	# Tab (or rebound arrange key): Cycles menu/map arrangements on fortress main view
 	# without cancelling active cursor/menu modes, moving cursor, changing z, unpausing,
 	# dismissing announcement boxes, or altering follow target.
-	if not _is_options_flow_open() and not menu.is_fullscreen() and bk == menu.get_binding("main_arrange", "Tab"):
+	if not _is_options_flow_open() and not menu.is_fullscreen() and not (sid == "status" and not str(ui_state.get("status_subscreen", "")).is_empty()) and bk == menu.get_binding("main_arrange", "Tab"):
 		_cycle_menu_arrangement()
 		get_viewport().set_input_as_handled()
 		return
@@ -1543,14 +1543,21 @@ func _handle_key(ev: InputEventKey) -> void:
 			var STATUS_TABS: Array[String] = [""]
 			STATUS_TABS.append_array(StatusMain19.tabs(sim.creatures))
 			var cur_tidx: int = clampi(int(ui_state.get("status_tab_idx", 0)), 0, STATUS_TABS.size() - 1)
+			# Prompt 19.10 precedence: inside a z sub-screen Tab/Left/Right
+			# do only their local job; arrangement/submenu globals inert.
+			const Chrome19 = preload("res://scripts/status_subscreens_chrome.gd")
+			var sub_now: String = str(ui_state.get("status_subscreen", ""))
+			var prec_key: String = "Tab" if kc == KEY_TAB else ("Left" if kc in [KEY_LEFT, KEY_KP_4] else ("Right" if kc in [KEY_RIGHT, KEY_KP_6] else ""))
+			if not sub_now.is_empty() and not prec_key.is_empty() and not Chrome19.is_local_action(sub_now, prec_key):
+				get_viewport().set_input_as_handled(); return
 			var tab_step: int = 0
 			if kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "stocks":
 				ui_state["status_stocks_mode"] = "single" if str(ui_state.get("status_stocks_mode", "grouped")) != "single" else "grouped"
 				ui_state["status_stocks_single_idx"] = 0
 				audio.play_sfx("select"); _refresh_screen()
 				get_viewport().set_input_as_handled(); return
-			elif kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "kitchen":
-				tab_step = 0 # Prompt 19.1: Tab changes kitchen category
+			elif kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) in ["kitchen", "stone"]:
+				tab_step = 0 # 19.10: Tab local (kitchen category / stone type)
 			elif kc == KEY_TAB:
 				tab_step = -1 if shift else 1
 			elif (kc == KEY_LEFT or kc == KEY_KP_4 or kc == KEY_RIGHT or kc == KEY_KP_6) and str(ui_state.get("status_subscreen", "")) == "animals":
@@ -1558,9 +1565,9 @@ func _handle_key(ev: InputEventKey) -> void:
 				ui_state["status_sub_list_idx"] = 0
 				audio.play_sfx("select"); _refresh_screen()
 				get_viewport().set_input_as_handled(); return
-			elif kc == KEY_LEFT or kc == KEY_KP_4:
+			elif (kc == KEY_LEFT or kc == KEY_KP_4) and str(ui_state.get("status_subscreen", "")) != "stone":
 				tab_step = -1
-			elif kc == KEY_RIGHT or kc == KEY_KP_6:
+			elif (kc == KEY_RIGHT or kc == KEY_KP_6) and str(ui_state.get("status_subscreen", "")) != "stone":
 				tab_step = 1
 			if tab_step != 0:
 				var next_tidx: int = (cur_tidx + tab_step + STATUS_TABS.size()) % STATUS_TABS.size()
