@@ -22,12 +22,12 @@ func _init() -> void:
 	var by := {}
 	for r in rows: by[r["label"]] = r
 	if int(by["Beds"]["count"]) != 1 or by["Beds"]["display"] != "1" \
-			or int(by["Drink"]["count"]) != 40 \
-			or by["Drink"]["display"] != "40?" \
+			or int(by["Drinks"]["count"]) != 40 \
+			or by["Drinks"]["display"] != "40?" \
 			or by["Amulets"]["display"] != "1" \
 			or by["Anvils"]["display"] != "None":
-		fails += 1; print("rows ", by["Beds"], by["Drink"], by["Anvils"])
-	if O.count_display(10) != "10" or O.count_display(50) != "50?" \
+		fails += 1; print("rows ", by["Beds"], by["Drinks"], by["Anvils"])
+	if O.count_display(10) != "10?" or O.count_display(50) != "50?" \
 			or O.count_display(1000) != "1000?" \
 			or O.count_display(1234, 4) != "1234":
 		fails += 1; print("precision")

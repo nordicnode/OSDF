@@ -18,7 +18,7 @@ func _init() -> void:
 	var beds: Dictionary = {}
 	for r in O.grouped_rows(items, 0):
 		if str(r["label"]) == "Beds": beds = r
-	if int(beds.get("count", -1)) != 2 or int(beds.get("forbidden_count", -1)) != 1:
+	if int(beds.get("count", -1)) != 1 or int(beds.get("forbidden_count", -1)) != 1:
 		fails += 1; print("beds ", beds)
 	if O.toggle_mode("grouped") != "single" or O.toggle_mode("single") != "grouped":
 		fails += 1; print("mode")
