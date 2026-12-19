@@ -13,6 +13,7 @@ const ArenaLayoutOwner = preload("res://scripts/arena_layout.gd")
 # editor global-class cache having scanned a newly added class_name file.
 const PauseStepIndicatorsOwner = preload("res://scripts/pause_step_indicators.gd")
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
+const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
@@ -65,6 +66,7 @@ var _mission_anim_accum: float = 0.0
 var _speed_idx: int = 2  # Default 10 ticks/sec
 var _last_ann_count: int = 0
 var _save_in_progress: bool = false
+var _save_config: Dictionary = {}
 var _mouse_drag_active: bool = false
 var _mouse_drag_start_x: int = -1
 var _mouse_drag_start_y: int = -1
@@ -189,6 +191,8 @@ func _ready() -> void:
 	AnnouncementsConfig.init_config()
 	RenderingServer.set_default_clear_color(CP437.color(CP437.BLACK))
 	world_store = WorldSaveStore.new()
+	_save_config = SaveLoadOwner.load_config()
+	world_store.save_config = _save_config
 	sim = Simulation.new(1337)
 	renderer = FortressRenderer.new()
 	menu = MenuSystem.new()
@@ -500,8 +504,14 @@ func _process(delta: float) -> void:
 		_tick_accum = minf(_tick_accum + delta, step_dt * 5.0)
 		while _tick_accum >= step_dt:
 			_tick_accum -= step_dt
+			var prev_tick: int = sim.tick
 			sim.step_tick()
 			stepped = true
+			# Prompt 20: seasonal/yearly autosave at the boundary
+			# tick (genuine default NONE never fires).
+			if app_screen == "fortress" and not _save_in_progress \
+					and SaveLoadOwner.autosave_due(prev_tick, sim.tick, _save_config):
+				_autosave_fortress()
 			if _process_new_announcements():
 				has_new_ann = true
 			if bool(ui_state["paused"]) or AnnouncementPresentation.is_box_modal_open(ui_state):
@@ -4266,6 +4276,22 @@ func _save_active_fortress_world() -> Dictionary:
 	return res
 
 
+func _autosave_fortress() -> void:
+	if _save_in_progress or sim == null:
+		return
+	_save_in_progress = true
+	var res: Dictionary = await _save_active_fortress_world()
+	_save_in_progress = false
+	if not is_inside_tree():
+		return
+	if bool(res.get("ok", false)):
+		if bool(_save_config.get("autosave_pause", false)):
+			ui_state["paused"] = true
+	else:
+		sim.add_announcement(str(res.get("error", "Autosave failed.")), CP437.LRED)
+	_refresh_screen()
+
+
 func _fortress_save_and_continue() -> void:
 	if _save_in_progress:
 		return
@@ -5773,6 +5799,9 @@ func _launch_fortress_for_world(folder: String) -> void:
 	if not loaded_from_save:
 		ui_state["unread_announcements"] = false
 		ui_state["paused"] = false
+	else:
+		# Prompt 20: genuine [PAUSE_ON_LOAD:YES] default.
+		ui_state["paused"] = bool(_save_config.get("pause_on_load", true))
 	menu.reset_to_main()
 	_sync_ui_from_menu()
 	sim.camera.menu_arrangement = FortressLayoutTable.STARTING_ARRANGEMENT_LOAD if loaded_from_save else FortressLayoutTable.STARTING_ARRANGEMENT_EMBARK

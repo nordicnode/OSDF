@@ -18,6 +18,8 @@ const SCHEMA_VERSION := 1
 # Prompt 20.6 owner, cited: header/version/compat/corruption/raw
 # snapshot contract. Delegation only; no rival scheme here.
 const SaveHeaderCompat = preload("res://scripts/save_header_compat.gd")
+# Prompt 20 owner, cited: config/sections/backup contract.
+const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -32,6 +34,17 @@ signal hydrated
 var _mem_worlds: Dictionary = {}
 var _hydrated: bool = false
 var debug_force_write_error: String = ""
+## Test/fixture isolation root; empty means the player save root.
+var save_root_override: String = ""
+var save_config: Dictionary = {}
+
+func _root() -> String:
+	return save_root_override if not save_root_override.is_empty() else SAVE_ROOT
+
+func _config() -> Dictionary:
+	if save_config.is_empty():
+		save_config = SaveLoadOwner.load_config()
+	return save_config
 
 
 
@@ -62,8 +75,8 @@ func ensure_hydrated() -> void:
 
 
 func _ensure_save_root() -> void:
-	if not DirAccess.dir_exists_absolute(SAVE_ROOT):
-		DirAccess.make_dir_recursive_absolute(SAVE_ROOT)
+	if not DirAccess.dir_exists_absolute(_root()):
+		DirAccess.make_dir_recursive_absolute(_root())
 
 
 func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
@@ -72,7 +85,7 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 		return {"ok": false, "path": "", "error": "Save failed: could not serialize world data."}
 
 	_ensure_save_root()
-	var folder_path: String = "%s/%s" % [SAVE_ROOT, folder]
+	var folder_path: String = "%s/%s" % [_root(), folder]
 	if not DirAccess.dir_exists_absolute(folder_path):
 		var mk_err: int = DirAccess.make_dir_recursive_absolute(folder_path)
 		if mk_err != OK:
@@ -91,6 +104,12 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 		DirAccess.remove_absolute(tmp_path)
 		return {"ok": false, "path": file_path, "error": "Save failed: disk write error %d while writing %s." % [write_err, tmp_path]}
 
+	# Prompt 20 AUTOBACKUP: rotate the previous good save inside
+	# the region folder before committing, so a crash mid-save
+	# never overwrites the only good copy. Slot naming interim
+	# (20.2 owns exact form); backups never list as worlds.
+	if bool(_config().get("autobackup", true)) and FileAccess.file_exists(file_path):
+		_rotate_autobackup(folder_path, file_path)
 	var ren_err: int = DirAccess.rename_absolute(tmp_path, file_path)
 	if ren_err != OK:
 		DirAccess.remove_absolute(tmp_path)
@@ -102,13 +121,13 @@ func _write_local_mirror(folder: String, copy_rec: Dictionary) -> Dictionary:
 func list_world_folders() -> Array[String]:
 	var names_map: Dictionary = {}
 	_ensure_save_root()
-	var dir: DirAccess = DirAccess.open(SAVE_ROOT)
+	var dir: DirAccess = DirAccess.open(_root())
 	if dir != null:
 		dir.list_dir_begin()
 		var entry: String = dir.get_next()
 		while not entry.is_empty():
 			if dir.current_is_dir() and not entry.begins_with("."):
-				var wpath: String = "%s/%s/%s" % [SAVE_ROOT, entry, WORLD_FILE]
+				var wpath: String = "%s/%s/%s" % [_root(), entry, WORLD_FILE]
 				if FileAccess.file_exists(wpath):
 					names_map[entry] = true
 			entry = dir.get_next()
@@ -164,11 +183,12 @@ func save_world_checked(folder: String, record: Dictionary) -> Dictionary:
 	if folder.is_empty():
 		return {"ok": false, "path": "", "error": "Save failed: world folder name is empty."}
 	if not debug_force_write_error.is_empty():
-		return {"ok": false, "path": "%s/%s/%s" % [SAVE_ROOT, folder, WORLD_FILE], "error": debug_force_write_error}
+		return {"ok": false, "path": "%s/%s/%s" % [_root(), folder, WORLD_FILE], "error": debug_force_write_error}
 
 	var copy_rec: Dictionary = record.duplicate(true)
 	copy_rec["schema"] = SCHEMA_VERSION
 	copy_rec["folder"] = folder
+	copy_rec["save_sections"] = SaveLoadOwner.build_sections(copy_rec, _config())
 
 	var local_res: Dictionary = _write_local_mirror(folder, copy_rec)
 	if bool(local_res.get("ok", false)):
@@ -181,25 +201,81 @@ func save_world(folder: String, record: Dictionary) -> bool:
 	return bool(res.get("ok", false))
 
 
-func load_world(folder: String) -> Dictionary:
-	if folder.is_empty():
-		return {}
-	if _mem_worlds.has(folder):
-		return (_mem_worlds[folder] as Dictionary).duplicate(true)
-	var file_path: String = "%s/%s/%s" % [SAVE_ROOT, folder, WORLD_FILE]
+
+func _rotate_autobackup(folder_path: String, file_path: String) -> void:
+	for i in range(SaveLoadOwner.BACKUP_DEPTH, 0, -1):
+		var dst := "%s/autobackup-%d" % [folder_path, i]
+		if i == SaveLoadOwner.BACKUP_DEPTH:
+			_remove_dir_recursive(dst)
+		else:
+			var src := "%s/autobackup-%d" % [folder_path, i]
+			if DirAccess.dir_exists_absolute(src):
+				DirAccess.rename_absolute(src, "%s/autobackup-%d" % [folder_path, i + 1])
+	var first := folder_path + "/autobackup-1"
+	DirAccess.make_dir_recursive_absolute(first)
+	DirAccess.copy_absolute(file_path, first + "/" + WORLD_FILE)
+
+
+func _remove_dir_recursive(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while not entry.is_empty():
+		var child := path + "/" + entry
+		if dir.current_is_dir():
+			_remove_dir_recursive(child)
+		else:
+			DirAccess.remove_absolute(child)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	DirAccess.remove_absolute(path)
+
+
+func _read_record_file(file_path: String, folder: String) -> Dictionary:
 	if not FileAccess.file_exists(file_path):
 		return {}
-	var f: FileAccess = FileAccess.open(file_path, FileAccess.READ)
+	var f := FileAccess.open(file_path, FileAccess.READ)
 	if f == null:
 		return {}
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
 	f.close()
 	if parsed is Dictionary:
 		var rec: Dictionary = parsed as Dictionary
+		if not bool(SaveLoadOwner.validate_sections(rec).get("ok", false)):
+			return {}
 		rec["folder"] = folder
-		_mem_worlds[folder] = rec.duplicate(true)
 		return rec
 	return {}
+
+
+## Load bypassing the memory cache; a torn/corrupt newest save
+## recovers the newest valid AUTOBACKUP copy instead of
+## respawning a fresh fortress. Recovery is named on the record.
+func load_world_fresh(folder: String) -> Dictionary:
+	if folder.is_empty():
+		return {}
+	var base := "%s/%s" % [_root(), folder]
+	var rec := _read_record_file(base + "/" + WORLD_FILE, folder)
+	if not rec.is_empty():
+		_mem_worlds[folder] = rec.duplicate(true)
+		return rec
+	for i in range(1, SaveLoadOwner.BACKUP_DEPTH + 1):
+		var bak := _read_record_file("%s/autobackup-%d/%s" % [base, i, WORLD_FILE], folder)
+		if not bak.is_empty():
+			bak["_recovered_from"] = "autobackup-%d" % i
+			_mem_worlds[folder] = bak.duplicate(true)
+			return bak
+	return {}
+
+
+func load_world(folder: String) -> Dictionary:
+	if folder.is_empty():
+		return {}
+	if _mem_worlds.has(folder):
+		return (_mem_worlds[folder] as Dictionary).duplicate(true)
+	return load_world_fresh(folder)
 
 
 func _build_world_record(
