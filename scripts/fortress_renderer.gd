@@ -2,6 +2,7 @@ class_name FortressRenderer
 extends RefCounted
 const UnitListShellOwner = preload("res://scripts/unit_list_shell.gd")
 const UnitListGeometryOwner = preload("res://scripts/unit_list_geometry.gd")
+const JobsScreenGeometryOwner = preload("res://scripts/jobs_screen_geometry.gd")
 const UnitListRowsOwner = preload("res://scripts/unit_list_rows.gd")
 const UnitListRowStringsOwner = preload("res://scripts/unit_list_row_strings.gd")
 const UnitListScaleOwner = preload("res://scripts/unit_list_scale.gd")
@@ -4780,15 +4781,15 @@ func _render_jobs_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -
 	var active_count: int = active.size()
 	var idle_count: int = maxi(0, table_rows.size() - active_count)
 	var right_lim: int = pw - 1
-	var content_x: int = 2
-	var col2_x: int = clampi(int(round(float(pw) * 0.375)), 24, maxi(24, pw - 30))
-	var col3_x: int = clampi(int(round(float(pw) * 0.75)), col2_x + 18, maxi(col2_x + 18, pw - 16))
+	var content_x: int = JobsScreenGeometryOwner.CONTENT_X
+	var col2_x: int = JobsScreenGeometryOwner.worker_x(pw)
+	var col3_x: int = JobsScreenGeometryOwner.target_x(pw)
 	var col1_w: int = maxi(1, col2_x - content_x - 1)
 	var col2_w: int = maxi(1, col3_x - col2_x - 1)
 	var col3_w: int = maxi(1, right_lim - col3_x)
 
 	# Ref 26: no tabs/column headers; list starts row2.
-	var list_top: int = 2
+	var list_top: int = JobsScreenGeometryOwner.LIST_TOP
 	var list_bottom: int = maxi(list_top + 1, ph - 5)
 	var vis_rows: int = maxi(1, list_bottom - list_top)
 	var frame: Dictionary = _get_active_menu_frame(ui)
@@ -4832,14 +4833,14 @@ func _render_jobs_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -
 	var f1_y: int = ph - 4
 	var f2_y: int = ph - 3
 	var javail: Dictionary = ListSharedKeysOwner.availability(ListSharedKeysOwner.context(sel_row.get("unit", {}), sel_row.get("job", {})))
-	_put_key_label(grid, 2, f1_y, 18, "v", "View Unit", CP437.BROWN if javail["v"] else CP437.DGRAY)
-	_put_key_label(grid, 18, f1_y, 32, "z", "Go to Unit", CP437.WHITE if javail["z"] else CP437.DGRAY)
-	_put_key_label(grid, 32, f1_y, 46, "b", "Go to Bld", CP437.WHITE if javail["b"] else CP437.DGRAY)
-	_put_key_label(grid, 46, f1_y, 60, "m", "Manager", CP437.WHITE)
+	_put_key_label(grid, 2, f1_y, 15, "v", "View Unit", CP437.BROWN if javail["v"] else CP437.DGRAY)
+	_put_key_label(grid, 15, f1_y, 32, "z", "Go to Unit", CP437.WHITE if javail["z"] else CP437.DGRAY)
+	_put_key_label(grid, 32, f1_y, 47, "b", "Go to Bld", CP437.WHITE if javail["b"] else CP437.DGRAY)
+	_put_key_label(grid, 47, f1_y, 62, "m", "Manager", CP437.WHITE)
 	_put_key_label(grid, 62, f1_y, pw - 1, "x", "Remove Worker", CP437.WHITE if javail["x"] else CP437.DGRAY)
 	_put_key_label(grid, 2, f2_y, 32, "r", "Set Job Repeat", CP437.WHITE if javail["r"] else CP437.DGRAY)
-	_put_key_label(grid, 32, f2_y, 46, "j", "View Job", CP437.WHITE if sel_job else CP437.DGRAY)
-	_put_key_label(grid, 46, f2_y, 60, "s", "Suspend Job", CP437.WHITE if sel_job else CP437.DGRAY)
+	_put_key_label(grid, 32, f2_y, 47, "j", "View Job", CP437.WHITE if sel_job else CP437.DGRAY)
+	_put_key_label(grid, 47, f2_y, 62, "s", "Suspend Job", CP437.WHITE if sel_job else CP437.DGRAY)
 	_put_key_label(grid, 62, f2_y, pw - 1, "c", "Cancel Job", CP437.WHITE if sel_job else CP437.DGRAY)
 
 
