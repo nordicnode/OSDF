@@ -8011,3 +8011,43 @@ INTERIM_DEFAULT: orthogonal (+/-1,0)/(0,+/-1), diagonal (+/-1,+/-1) one press no
 EVIDENCE: genuine interface.txt bindings quoted; ref 25-look-around panel shape; metric itself interim per spec a-C25
 CONSUMERS: look cursor movement, 15.2 panel browsing
 DISCHARGE: quoted 0.47.05 capture of diagonal/fast cursor step + rerun gate
+
+ID: VRF-15.2-verify-1
+TYPE: STRING
+OWNER: 15.2
+PIN_OWNER: 15.2
+DEADLINE: before Prompt 28.9 sweep and first consumer
+INTERIM_DEFAULT: no header/section rows shipped per ref25; spec Creatures/Objects/Buildings/Map tiles lead struck, entries in creature/item/building/terrain order
+EVIDENCE: ref 25-look-around.png viewed; genuine interface.txt D_LOOK/SECONDSCROLL bindings quoted
+CONSUMERS: look panel browsing/flags, 15.3/15.4
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate
+
+ID: VRF-15.2-verify-2
+TYPE: STRING
+OWNER: 15.2
+PIN_OWNER: 15.2
+DEADLINE: before Prompt 28.9 sweep and first consumer
+INTERIM_DEFAULT: plus down minus up pinned SECONDSCROLL; clamp never wrap interim, page 10 interim
+EVIDENCE: ref 25-look-around.png viewed; genuine interface.txt D_LOOK/SECONDSCROLL bindings quoted
+CONSUMERS: look panel browsing/flags, 15.3/15.4
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate
+
+ID: VRF-15.2-verify-3
+TYPE: STRING
+OWNER: 15.2
+PIN_OWNER: 15.2
+DEADLINE: before Prompt 28.9 sweep and first consumer
+INTERIM_DEFAULT: f forbid d dump m melt h hide pinned interface.txt D_LOOK_*; suffix display interim
+EVIDENCE: ref 25-look-around.png viewed; genuine interface.txt D_LOOK/SECONDSCROLL bindings quoted
+CONSUMERS: look panel browsing/flags, 15.3/15.4
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate
+
+ID: VRF-15.2-verify-4
+TYPE: STRING
+OWNER: 15.2
+PIN_OWNER: 15.2
+DEADLINE: before Prompt 28.9 sweep and first consumer
+INTERIM_DEFAULT: cursor persists from prior position/camp interim; reopen remembers last tile interim
+EVIDENCE: ref 25-look-around.png viewed; genuine interface.txt D_LOOK/SECONDSCROLL bindings quoted
+CONSUMERS: look panel browsing/flags, 15.3/15.4
+DISCHARGE: quoted staged 0.47.05 loo[k] capture + rerun gate

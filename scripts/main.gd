@@ -1808,14 +1808,20 @@ func _handle_key(ev: InputEventKey) -> void:
 					_run_menu_action(str(b_entries[bi]["action"]))
 			return
 	elif sid == "look":
-		match hk:
-			"1": _queue_live_tile_edit("edit_traffic"); return
-			"2": _queue_live_tile_edit("edit_fluid"); return
-			"3": _queue_live_tile_edit("edit_contaminant"); return
-			"4": _queue_live_tile_edit("edit_shape"); return
-			"5": _queue_live_tile_edit("edit_smooth"); return
-			"6": _queue_live_tile_edit("edit_desig_toggle"); return
-			"7": _queue_live_tile_edit("edit_light_outside"); return
+		# Prompt 15.2 exact: +-*/ browse, Enter detail, f/d/m/h item flags.
+		var _lp = preload("res://scripts/look_panel.gd")
+		var _lm = preload("res://scripts/look_mode.gd")
+		var _ents: Array = _lm.entries(sim, renderer, int(ui_state.get("cursor_x", sim.world.camp_x)), int(ui_state.get("cursor_y", sim.world.camp_y)), sim.camera.z)
+		var _sel: int = clampi(int(menu.top().get("list_index", 0)), 0, maxi(0, _ents.size() - 1))
+		if hk in ["+", "-", "*", "/"]:
+			menu.top()["list_index"] = _lp.browse(_sel, hk, _ents.size()); _refresh_screen(); return
+		if hk in ["f", "d", "m", "h"] and not _ents.is_empty():
+			_lp.toggle_flag(sim, _ents[_sel], hk); _refresh_screen(); return
+		if (kc == KEY_ENTER or kc == KEY_KP_ENTER) and not _ents.is_empty():
+			var _t: Dictionary = _lm.detail_target(_ents[_sel])
+			if bool(_t.get("open", false)) and str(_t.get("kind","")) == "creature":
+				_menu_push("unit_detail", {"data": {"unit_id": int(_t.get("id", 0))}})
+			return
 
 	# Strictly case-sensitive per-screen hotkey dispatch (from single-source-of-truth bindings)
 	if _dispatch_screen_hotkey(sid, bk):
