@@ -6587,12 +6587,13 @@ static func _format_status_season(sim: Simulation) -> String:
 	return TickPhaseCalendar.season_month_label(m_idx) # Prompt 14.15, ref 45
 
 
-func _render_status_tab_bar(grid: TerminalGrid, active_tab: int, row_y: int = 2, draw_divider_below: bool = false, show_health: bool = false) -> void:
+func _render_status_tab_bar(grid: TerminalGrid, active_tab: int, row_y: int = 2, draw_divider_below: bool = false, show_health: bool = false, show_justice: bool = true) -> void:
 	var pw: int = grid.cols
 	var TABS: Array[String] = ["Animals", "Kitchen", "Stone", "Stocks"]
 	if show_health:
 		TABS.append("Health")
-	TABS.append("Justice")
+	if show_justice:
+		TABS.append("Justice")
 	var act: int = clampi(active_tab, 0, TABS.size() - 1)
 	var col1_x: int = clampi(int(round(float(pw) * 0.02)), 2, 5)
 	var tab_gap: int = clampi(pw / 38, 3, 6)
@@ -6629,7 +6630,8 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 	# Row 2: Sub-header tab row (Main  Animals  Kitchen  Stone  Stocks  Justice)
 	var col1_x: int = clampi(int(round(float(pw) * 0.02)), 2, 5)
 	const Health19m = preload("res://scripts/health_screen.gd")
-	_render_status_tab_bar(grid, 0, 2, false, sim != null and Health19m.tab_visible(sim.creatures))
+	const StatusMain19m = preload("res://scripts/status_main_screen.gd")
+	_render_status_tab_bar(grid, 0, 2, false, sim != null and Health19m.tab_visible(sim.creatures), sim != null and StatusMain19m.justice_official_count(sim.creatures) >= 1)
 
 	# Row 4: Full-width horizontal grey divider bar
 	grid.fill_rect(0, 4, pw, 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)

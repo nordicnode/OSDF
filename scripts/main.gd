@@ -1539,11 +1539,9 @@ func _handle_key(ev: InputEventKey) -> void:
 				return
 
 		elif sid == "status":
-			const Health19t = preload("res://scripts/health_screen.gd")
-			var STATUS_TABS: Array[String] = ["", "animals", "kitchen", "stone", "stocks"]
-			if Health19t.tab_visible(sim.creatures):
-				STATUS_TABS.append("health")
-			STATUS_TABS.append("justice")
+			const StatusMain19 = preload("res://scripts/status_main_screen.gd")
+			var STATUS_TABS: Array[String] = [""]
+			STATUS_TABS.append_array(StatusMain19.tabs(sim.creatures))
 			var cur_tidx: int = clampi(int(ui_state.get("status_tab_idx", 0)), 0, STATUS_TABS.size() - 1)
 			var tab_step: int = 0
 			if kc == KEY_TAB and str(ui_state.get("status_subscreen", "")) == "stocks":
