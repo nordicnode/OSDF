@@ -55,8 +55,14 @@ func _init() -> void:
 	fails += ck.call(tr.SUBTITLE_FIRST.size() == 5, "subtitle first 5")
 	fails += ck.call(tr.SUBTITLE_SECOND.size() == 12, "subtitle second 12")
 	fails += ck.call("Tenacity" in tr.SUBTITLE_SECOND, "tenacity present")
+	var sim = Simulation.new(1337)
+	fails += ck.call(sim.world.width == sim.world.height, "default embark square")
+	var r = FortressRenderer.new()
+	var pane: Rect2i = l0["minimap_rect"]
+	var draw: Rect2i = r.compute_minimap_draw_rect(sim, pane)
+	fails += ck.call(draw.size == Vector2i(22, 22), "minimap content 22x22 %s" % str(draw.size))
 	print("verify_full_batch3_gate ", "PASS" if fails == 0 else "FAIL",
 		" PARTIAL fails=", fails,
 		" menu_px_diff=0/230400 title_px_diff=123 subtitle_only dividers_exact=5arrx2grids",
-		" blockers=space_running_label,subtitle_pool_sampled,about_credit,title_centred,minimap_22x18_vs_22x22")
+		" blockers=space_running_label,subtitle_pool_sampled,about_credit,title_centred,minimap_fixed_22x22_strip_rewritten")
 	quit(1 if fails else 0)

@@ -8,7 +8,7 @@ extends RefCounted
 ## Shared by rendering, pathfinding, fluids, temperature, jobs, and inspection.
 
 const BLOCK_SIZE := 48
-const DEFAULT_EMBARK_BLOCKS_X := 5
+const DEFAULT_EMBARK_BLOCKS_X := 4 # genuine default embark square 4x4; minimap 22x22
 const DEFAULT_EMBARK_BLOCKS_Y := 4
 const MIN_EMBARK_BLOCKS := 1
 const MAX_EMBARK_BLOCKS := 16 # Prompt 3.1: 16x16 embark must be embarkable

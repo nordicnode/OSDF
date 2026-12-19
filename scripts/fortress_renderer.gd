@@ -166,7 +166,7 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 	if idlers_mode != "OFF" and sim != null:
 		var idle_count: int = sim.get_idle_citizen_count()
 		var idl_str: String = " Idlers: %d " % idle_count
-		var ix: int = maxi(title_x1, bar_right - idl_str.length())
+		var ix: int = maxi(title_x1, w - 14) # genuine left-anchored col186 at 200, grows rightward
 		var idl_fg: int = CP437.YELLOW if idle_count > 0 else CP437.WHITE
 		grid.put_text(ix, 0, idl_str, idl_fg, CP437.BROWN, mini(idl_str.length(), bar_right - ix))
 		right_edge = ix
@@ -177,7 +177,7 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 	var paused: bool = bool(ui.get("paused", false))
 	var under_siege: bool = (sim != null and bool(sim.siege_active))
 	var left_lim: int = maxi(1, title_x0 - 1)
-	var lx: int = 0 # ref11 *PAUSED* col0
+	var lx: int = 1 # genuine *PAUSED* cols1-8, col0 grey frame preserved
 	if paused and lx < left_lim:
 		var p_tag: String = "*PAUSED*"
 		var p_len: int = mini(p_tag.length(), left_lim - lx)
@@ -205,9 +205,10 @@ func _render_fortress_top_bar(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 
 
 func _render_z_level_strip(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
-	# Real DF right-edge elevation strip (200x75 + ref11): col w-1, '>'
-	# selector top, cyan above current level, yellow marker, olive below,
-	# grey segment + absolute z digits stacked at bottom.
+	# Genuine strip (audit4 census): fixed centre marker, extent +-32,
+	# teal above-ground levels / olive underground, boundary moves with
+	# camera z, marker cyan at/above surface, yellow below, grey caps,
+	# absolute z digits black-on-light-grey above bottom frame.
 	var w: int = grid.cols
 	var h: int = grid.rows
 	if w < 5 or h < 8 or sim == null or sim.world == null:
@@ -215,20 +216,25 @@ func _render_z_level_strip(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	var zx: int = w - 1
 	var depth: int = maxi(1, sim.world.depth)
 	var cur_z: int = clampi(sim.camera.z if sim.camera != null else int(ui.get("current_z", sim.world.surface_z)), 0, depth - 1)
-	var digits: String = str(cur_z)
-	var digit_start: int = h - digits.length()
-	var bar_top: int = 1
-	var bar_bottom: int = digit_start - 2
-	var norm: float = 1.0 - float(cur_z) / float(maxi(1, depth - 1))
-	var marker: int = bar_top + clampi(int(round(norm * float(maxi(0, bar_bottom - bar_top)))), 0, maxi(0, bar_bottom - bar_top))
-	for y in range(bar_top, bar_bottom + 1):
-		var bg: int = CP437.CYAN if y < marker else (CP437.YELLOW if y == marker else CP437.BROWN)
+	var marker: int = h / 2
+	var top: int = maxi(5, marker - 32)
+	var bottom: int = mini(h - 6, marker + 32)
+	for y in range(top, bottom + 1):
+		var level: int = cur_z + (marker - y)
+		var bg: int = CP437.CYAN if level > sim.world.surface_z else CP437.BROWN
+		if y == marker:
+			bg = CP437.LCYAN if cur_z >= sim.world.surface_z else CP437.YELLOW
 		grid.set_cell(zx, y, CP437.G_SPACE, CP437.BLACK, bg)
-	grid.set_cell(zx, 0, CP437.char_to_code(">"), CP437.LGRAY, CP437.DGRAY)
-	if digit_start - 1 >= 0:
-		grid.set_cell(zx, digit_start - 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
+	grid.set_cell(zx, 0, CP437.char_to_code(">"), CP437.WHITE, CP437.BLACK)
+	for y in range(1, top):
+		grid.set_cell(zx, y, CP437.G_SPACE, CP437.BLACK, CP437.LGRAY if y == 2 else CP437.DGRAY)
+	var digits: String = str(cur_z)
+	var digit_start: int = h - 1 - digits.length()
+	for y in range(bottom + 1, digit_start):
+		grid.set_cell(zx, y, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 	for di in range(digits.length()):
-		grid.set_cell(zx, digit_start + di, CP437.char_to_code(digits.substr(di, 1)), CP437.LGRAY, CP437.BLACK)
+		grid.set_cell(zx, digit_start + di, CP437.char_to_code(digits.substr(di, 1)), CP437.BLACK, CP437.LGRAY)
+	grid.set_cell(zx, h - 1, CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 
 static func compute_layout_rects(cols: int, rows: int, arrangement: int = CameraState.ARRANGEMENT_MENU_AND_MINIMAP) -> Dictionary:
 	return FortressLayoutTable.compute_layout_from_grid(cols, rows, arrangement)
