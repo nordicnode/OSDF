@@ -8,6 +8,7 @@ extends RefCounted
 ## vermin bindings in genuine 0.47.05 interface.txt.
 ## Gates interim VRF-19.3-screen-gates; tameness cited
 ## VRF-180-tameness-decay owner Prompt 180.
+const TitleCustody = preload("res://scripts/animal_title_custody.gd") # Prompt 19.29
 const VIEWS := ["Creatures", "Overall Training"]
 const FOOTER := "829346: Scroll  Enter: Toggle pet availability.  b: Slaughter.  x: Geld. / t: Select trainer.  w: War training.  h: Hunting training."
 const KENNELS := {"building": "Kennels", "exists": true,
@@ -84,6 +85,15 @@ static func _stage_cmp(x: Dictionary, y: Dictionary) -> bool:
 	return int(x["id"]) < int(y["id"])
 static func eligible(a: Dictionary, action: String) -> bool:
 	if not listed(a):
+		return false
+	# Prompt 19.29: title bundle gates fortress orders;
+	# pet/foreign/caged never under livestock rules.
+	var right: String = {"slaughter": "slaughter",
+		"geld": "gelding", "war": "war_hunting_assignment",
+		"hunting": "war_hunting_assignment",
+		"adoption": "sale_trade"}.get(action, "")
+	if right != "" and action != "adoption" \
+			and not TitleCustody.attempt(a, right)["ok"]:
 		return false
 	match action:
 		"adoption":
