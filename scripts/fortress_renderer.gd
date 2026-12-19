@@ -1245,6 +1245,22 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		_:
 			return [CP437.G_CLUB if (h & 1) == 0 else CP437.G_SPADE, fg, CP437.BLACK]
 
+## Ramp foreground colour, exact to real DF census (minimap-capture
+## real-200x75-z0/zminus1, arena-audit real-03): bg always BLACK; fg is the
+## slope material colour -- grass/moss ramps vary per tile like grass floor
+## (dark green/olive, bright rare; evil grass red/magenta), soil/clay/sand/
+## stone uniform material colour (arena block ramp light grey 192 both ▲▼,
+## river ▼ blue is fluid, handled by fluid branch). Constructed/smoothed
+## ramps always uniform material colour.
+func _ramp_fg(sim: Simulation, w: SimWorld, x: int, y: int, z: int, i: int) -> int:
+	var m: int = w.material[i]
+	if w.is_constructed_idx(i) or w.smoothing[i] >= SimWorld.SMOOTH_SMOOTHED:
+		return GlyphTable.get_material_fg(m)
+	if m == SimWorld.M_GRASS or m == SimWorld.M_CAVE_MOSS:
+		return BiomeTable.resolve_ground_fg(x, y, z, w.world_seed, m, w.biome_id[i], sim.varied_ground_tiles)
+	return GlyphTable.get_material_fg(m)
+
+
 func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: int, z: int, show_flow_amounts: bool = false, allow_below: bool = true) -> void:
 	var w: SimWorld = sim.world
 	var i: int = w.idx(x, y, z)
@@ -1323,7 +1339,7 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 
 			# 2a) Ramp 1 level below is ▼ in normal material colour on BLACK
 			if below_sh == SimWorld.SHAPE_RAMP and (below_ft == SimWorld.F_NONE or below_fd <= 0):
-				var rfg: int = GlyphTable.get_material_fg(w.material[below_i])
+				var rfg: int = _ramp_fg(sim, w, x, y, bz, below_i)
 				_write_cell(out, CP437.G_TRI_DOWN, rfg, CP437.BLACK, TerminalGrid.FLASH_NONE, CP437.G_TRI_DOWN, rfg, CP437.BLACK)
 				return
 
@@ -1564,7 +1580,8 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 		SimWorld.SHAPE_FORTIFICATION:
 			glyph = CP437.G_BOX_DCROSS # ╬ in material colour
 		SimWorld.SHAPE_RAMP:
-			glyph = CP437.G_TRI_UP     # ▲ on current level
+			glyph = CP437.G_TRI_UP     # ▲ on current level, slope-material fg on black
+			fg = _ramp_fg(sim, w, x, y, z, i)
 		SimWorld.SHAPE_STAIRS_UP:
 			glyph = CP437.G_LESS       # <
 			fg = CP437.YELLOW

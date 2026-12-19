@@ -1510,7 +1510,11 @@ func generate(rng: SeededRng) -> Dictionary:
 					add_contaminant(x, y, z_sky_min, "snow", 2, CP437.WHITE)
 			elif x == hill_edge - 1:
 				shape[i_surf] = SHAPE_RAMP
-				material[i_surf] = M_SANDSTONE if is_desert_embark else M_GRANITE
+				# Slope material is the ground cover, not bare rock: real DF
+				# hillside ramps are grass (sand in desert), coloured like the
+				# ground they slope through (minimap-capture real-200x75-z0/z-1
+				# ▲▼ census: greens/olive/red grass colours, never stone grey).
+				material[i_surf] = M_YELLOW_SAND if is_desert_embark else M_GRASS
 				biome_id[i_surf] = BIOME_HIGHLAND_RIDGE
 				region_id[i_surf] = 8
 				temperature[i_surf] = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 15)))
