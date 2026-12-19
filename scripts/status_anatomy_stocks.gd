@@ -108,3 +108,18 @@ static func count_snapshot_census() -> Dictionary:
 static func count_snapshot(items: Array, tick: int = 0) -> Dictionary:
 	const Snap19 = preload("res://scripts/stocks_count_snapshot.gd")
 	return Snap19.open_stocks(Snap19.new_state(items, tick))["presentation"]
+
+static func knowledge_consumers_census() -> Dictionary:
+	# 19.47 knowledge owner: display/manager read the
+	# displayed precision figure over live truth, dwarf
+	# choice/trade/cancellation read live eligible truth,
+	# local belief governs nothing, PARTIAL naming
+	# VERIFY-40.01-19-47-knowledge.
+	const Know19 = preload("res://scripts/stock_knowledge_consumers.gd")
+	return {"rows": Know19.census().size(),
+		"verify_row": Know19.REGISTER_IDS[0],
+		"status": Know19.consumer_status()["status"]}
+static func knowledge_decide(state: Dictionary,
+		consumer: String, need: int = 1) -> Dictionary:
+	const Know19 = preload("res://scripts/stock_knowledge_consumers.gd")
+	return Know19.decide(state, consumer, need)
