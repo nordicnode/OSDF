@@ -71,7 +71,8 @@ static func wealth(items: Array, creatures: Array) -> Dictionary:
 	var created := 0
 	var imported := 0
 	var exported := 0
-	for it in items:
+	const Scope19 = preload("res://scripts/stocks_scope_staleness.gd")
+	for it in Scope19.appraisal_items(items):
 		var v := int(it.get("value", 10)) * _qty(it)
 		match str(it.get("origin", "created")):
 			"imported": imported += v
