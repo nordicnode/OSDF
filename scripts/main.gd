@@ -3227,7 +3227,7 @@ func _run_menu_action(action_id: String) -> void:
 			# Prompt 16.1 ref 61: t f/d/m/h toggles write back.
 			var _bi: Array = _get_items_in_cursor_building()
 			var _bk: String = {"building_item_forbid": "f", "building_item_dump": "d", "building_item_melt": "m", "building_item_hide": "h"}[action_id]
-			var _bidx: int = clampi(int(menu.top().get("list_index", 0)), 0, maxi(0, _bi.size() - 1))
+			var _bidx: int = clampi(int(menu.top().get("list_index", 0)) - 1, 0, maxi(0, _bi.size() - 1)) # row0=[B] part ref61
 			if not _bi.is_empty():
 				preload("res://scripts/view_mode_actions.gd").toggle_item_flag(_bi[_bidx], _bk)
 			audio.play_sfx("select")

@@ -2623,8 +2623,7 @@ func _render_building_items_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 
 	# Unclipped heading & building name
 	var y: int = start_y
-	grid.put_text(rx, y, "Items in Building", CP437.WHITE, CP437.BLACK, rw)
-	y += 1
+	# Ref 61 exact: no header; Ctrl+n row, name, blank, items.
 	_put_key_label(grid, rx, y, right_lim, "Ctrl+n", "Give name", CP437.WHITE)
 	y += 1
 	var bld_name: String = str(bld.get("name", "Wagon"))
@@ -2667,10 +2666,9 @@ func _render_building_items_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		var is_sel: bool = (idx == sel_i)
 		if is_sel:
 			sel_meltable = bool(it.get("meltable", false))
-		var row_bg: int = CP437.BLUE if is_sel else CP437.BLACK
+		# Ref 61: selected = yellow text on black, no fill.
+		var row_bg: int = CP437.BLACK
 		var fg_i: int = CP437.YELLOW if is_sel else _item_category_color(it)
-		if is_sel:
-			grid.fill_rect(rx, y, rw, 1, CP437.G_SPACE, fg_i, row_bg)
 		var is_part: bool = bool(it.get("is_building_part", false))
 		var tag_w: int = 4 if is_part else 0
 		var name_w: int = maxi(1, rw - tag_w)
