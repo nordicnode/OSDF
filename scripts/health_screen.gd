@@ -11,6 +11,8 @@ const OutcomeDistribution = preload(
 	"res://scripts/health_outcome_distribution.gd") # Prompt 19.43
 const DiagnosisKnowledge = preload(
 	"res://scripts/diagnosis_knowledge_partition.gd") # Prompt 19.48
+const PatientLifecycle = preload(
+	"res://scripts/patient_lifecycle_transitions.gd") # Prompt 19.51
 const TreatmentAtomicity = preload(
 	"res://scripts/treatment_atomicity.gd") # Prompt 19.46
 
@@ -42,6 +44,13 @@ static func diagnosis_knowledge_census() -> Dictionary:
 	return {"rows": DiagnosisKnowledge.census().size(),
 		"verify_row": DiagnosisKnowledge.VERIFY_ID,
 		"template_owner": DiagnosisKnowledge.TEMPLATE_OWNER}
+
+# Prompt 19.51: patient lifecycle transitions
+# delegate to the sole owner; restates none.
+static func patient_lifecycle_census() -> Dictionary:
+	return {"rows": PatientLifecycle.census().size(),
+		"verify_row": PatientLifecycle.VERIFY_ID,
+		"template_owner": PatientLifecycle.TEMPLATE_OWNER}
 
 static func patient_identity_transition(state: Dictionary,
 		transition: String,
