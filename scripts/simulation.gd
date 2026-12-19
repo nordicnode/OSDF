@@ -25,6 +25,7 @@ const JobInputRightsOwner = preload("res://scripts/job_input_rights.gd") # Promp
 const KitchenPermissionsOwner = preload("res://scripts/kitchen_permissions.gd") # Prompt 19.1
 const StonePermissionsOwner = preload("res://scripts/stone_permissions.gd") # Prompt 19.2
 const EconomicStoneReservationOwner = preload("res://scripts/economic_stone_reservation.gd") # Prompt 19.22
+const EconomicStonePrecedenceOwner = preload("res://scripts/economic_stone_precedence.gd") # Prompt 19.33
 const AnimalsScreenOwner = preload("res://scripts/animals_screen.gd") # Prompt 19.3
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
@@ -4543,6 +4544,9 @@ func toggle_stone_restriction(definition_id: String) -> Dictionary:
 				j["claimed_item_id"] = 0
 				r["released"] = int(r["released"]) + 1
 	return r
+func stone_claim_precedence(claims: Array, stones: Array, emergency: bool = false) -> Dictionary:
+	# Prompt 19.33: precedence among reserved-stone claimants.
+	return EconomicStonePrecedenceOwner.resolve(stone_permissions, claims, stones, emergency)
 func toggle_animal_action(animal_id: int, action: String) -> Dictionary:
 	var a: Dictionary = get_creature_by_id(animal_id)
 	if a.is_empty() or not AnimalsScreenOwner.eligible(a, action):
