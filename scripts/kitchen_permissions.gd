@@ -21,6 +21,7 @@ const SPEC_CATEGORIES := ["Vegetables, fruit, and leaves", "Seeds",
 const Inheritance19 = preload("res://scripts/kitchen_transformation_inheritance.gd")
 const Yield19 = preload("res://scripts/kitchen_yield_measurement.gd")
 const Identity19 = preload("res://scripts/kitchen_transformation_identity.gd")
+const Distribution19 = preload("res://scripts/kitchen_yield_distribution.gd")
 const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
@@ -220,3 +221,11 @@ static func transform_identity(inputs: Array, transform: String,
 		job_id: String, next_id: int) -> Dictionary:
 	return Identity19.transform_identity(inputs, transform,
 		job_id, next_id)
+
+static func transform_distribution(outcome: String,
+		transform: String, skill: String, ingredient: String,
+		batch: String) -> Dictionary:
+	# Prompt 19.41 owner: yield/quality/spoilage distribution,
+	# support and reroll boundary; no odds surface invented.
+	return Distribution19.tuple_for(outcome, transform, skill,
+		ingredient, batch)
