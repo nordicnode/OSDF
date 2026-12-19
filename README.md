@@ -2,8 +2,7 @@
   <img src="logo.png" alt="OSDF logo" width="220">
 </p>
 
-<h1 align="center">OSDF</h1>
-<p align="center"><strong>Open Source Dwarf Fortress</strong></p>
+<h1 align="center">OSDF: Open Source Dwarf Fortress</h1>
 <p align="center">Strike the earth. Again. In the open.</p>
 
 ---
