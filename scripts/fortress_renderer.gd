@@ -6618,8 +6618,9 @@ func _render_status_main(grid: TerminalGrid, sim: Simulation, ui: Dictionary) ->
 	# Row 0: Left fortress banner & Right date banner (BLACK on LGRAY)
 	var fort_name: String = sim.fortress_name if sim != null else "Fortress"
 	var grp_name: String = sim.group_name if sim != null else ""
-	var left_bar: String = " Outpost %s, \"%s\" " % [fort_name, grp_name] if not grp_name.is_empty() else " Outpost %s " % fort_name
-	var date_bar: String = " %s, %s " % [_format_df_date(sim), _format_status_season(sim)]
+	const Lines19 = preload("res://scripts/status_main_lines.gd")
+	var left_bar: String = Lines19.banner_left(fort_name, grp_name)
+	var date_bar: String = Lines19.banner_right(_format_df_date(sim), _format_status_season(sim))
 	if left_bar.length() + date_bar.length() + 4 > pw:
 		left_bar = " Outpost %s " % fort_name
 	grid.put_text(1, 0, left_bar, CP437.BLACK, CP437.LGRAY, mini(left_bar.length(), pw - 2))
