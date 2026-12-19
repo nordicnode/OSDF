@@ -5,6 +5,23 @@ extends RefCounted
 ## D_STATUS_OVERALL_HEALTH_RECENTER r; entity_default CHIEF_MEDICAL_DWARF
 ## NUMBER:1 RESPONSIBILITY:HEALTH_MANAGEMENT. Column headings, vacancy,
 ## units, zoom/view keys unpinned: VERIFY rows, interim labelled.
+const PatientIdentity = preload(
+	"res://scripts/health_patient_identity.gd")
+
+# Prompt 19.40: patient/body-part identity through
+# transformation, amputation and death delegates to the
+# sole owner; this screen restates none of it.
+static func patient_identity_census() -> Dictionary:
+	return {"rows": PatientIdentity.census().size(),
+		"verify_row": "VERIFY-37.13-identity",
+		"template_owner": PatientIdentity.TEMPLATE_OWNER}
+
+static func patient_identity_transition(state: Dictionary,
+		transition: String,
+		opts: Dictionary = {}) -> Dictionary:
+	return PatientIdentity.apply_transition(state,
+		transition, opts)
+
 const COLUMNS: Array[String] = ["Diagnosis", "Dressing", "Surgery", "Suturing", "Bone Setting", "Traction", "Crutch", "Rest"]
 const DIAGNOSIS_REQUEST := "Request Diagnosis" # VERIFY wording interim
 const SUPPLIES: Array = [
