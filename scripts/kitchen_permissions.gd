@@ -19,6 +19,7 @@ const CATEGORIES := ["Vegetables/fruit/leaves", "Seeds", "Drinks",
 const SPEC_CATEGORIES := ["Vegetables, fruit, and leaves", "Seeds",
 	"Drinks", "Meat, fish, and others"]
 const Inheritance19 = preload("res://scripts/kitchen_transformation_inheritance.gd")
+const Yield19 = preload("res://scripts/kitchen_yield_measurement.gd")
 const FoodRights19 = preload("res://scripts/food_entitlement_rights.gd")
 const FOOTER := "c: Toggle cook.  b: Toggle brew.    Tab: Change category."
 
@@ -205,3 +206,9 @@ static func transform_output(inputs: Array, transform: String,
 static func entitlement_allowed(it: Dictionary,
 		actor: Dictionary, which: String) -> bool:
 	return bool(FoodRights19.attempt(it, actor, which)["ok"])
+
+static func transform_yield(family: String, form: String,
+		stacks: Array, draw: int = -1) -> Dictionary:
+	# Prompt 19.36 owner: yield measurement, per-job pooled
+	# rounding, remainder returned to source stacks.
+	return Yield19.convert(family, form, stacks, draw)
