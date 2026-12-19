@@ -30,6 +30,8 @@ const AnatomyOwner = preload("res://scripts/save_folder_anatomy.gd")
 const TransientOwner = preload("res://scripts/transient_state_inventory.gd")
 # Prompt 20.7 owner, cited: current staging lifecycle.
 const StagingOwner = preload("res://scripts/staging_lifecycle.gd")
+# Prompt 20.11 owner, cited: recovery/branch/validation.
+const RecoveryOwner = preload("res://scripts/autosave_recovery.gd")
 
 func save_header_compat() -> Dictionary:
 	return {"matrix": SaveHeaderCompat.compatibility_matrix(),
@@ -369,7 +371,16 @@ func save_world_checked(folder: String, record: Dictionary) -> Dictionary:
 	if not debug_force_write_error.is_empty():
 		return {"ok": false, "path": "%s/%s/%s" % [_root(), folder, WORLD_FILE], "error": debug_force_write_error}
 
+	# Prompt 20.11 pre-rotation validation: a broken live
+	# state halts save+rotation together so successive
+	# autosaves cannot rotate every recovery slot to
+	# broken copies; prior slots stay byte-identical.
+	var decision: Dictionary = RecoveryOwner.rotation_decision(record, folder)
+	if not bool(decision.get("ok", false)):
+		return {"ok": false, "path": "%s/%s/%s" % [_root(), folder, WORLD_FILE],
+			"error": str(decision.get("error", "Save failed: state validation failed."))}
 	var copy_rec: Dictionary = record.duplicate(true)
+	copy_rec["branch_generation"] = int(copy_rec.get("branch_generation", 0))
 	copy_rec["schema"] = SCHEMA_VERSION
 	copy_rec["folder"] = folder
 	copy_rec["transient_inventory"] = TransientOwner.inventory()
@@ -457,6 +468,18 @@ func load_world_checked(folder: String) -> Dictionary:
 	return {"ok": true, "record": rec, "folder": folder, "error": ""}
 
 
+## Prompt 20.11: dated AUTOBACKUP copy folder form
+## <base>-<year>-<month>-<day> (Prompt 20.2 pattern).
+func _is_dated_copy_folder(folder: String) -> bool:
+	var parts := folder.split("-")
+	if parts.size() < 4:
+		return false
+	for i in range(parts.size() - 3, parts.size()):
+		if not parts[i].is_valid_int():
+			return false
+	return true
+
+
 func load_world_fresh(folder: String) -> Dictionary:
 	if folder.is_empty():
 		return {}
@@ -473,12 +496,18 @@ func load_world_fresh(folder: String) -> Dictionary:
 		rec = _read_record_file(base + "/"
 			+ AnatomyOwner.WORLD_FILE_FORTRESS, folder)
 	if not rec.is_empty():
+		# Prompt 20.11 branch identity: loading a dated
+		# AUTOBACKUP copy is a recovery-load; the branch
+		# marker increments so newest is branch+tick and
+		# the abandoned branch is never offered as newest.
+		if _is_dated_copy_folder(folder):
+			rec = RecoveryOwner.mark_recovery_load(rec, folder)
 		_mem_worlds[folder] = rec.duplicate(true)
 		return rec
 	for i in range(1, SaveLoadOwner.BACKUP_DEPTH + 1):
 		var bak := _read_record_file("%s/autobackup-%d/%s" % [base, i, WORLD_FILE], folder)
 		if not bak.is_empty():
-			bak["_recovered_from"] = "autobackup-%d" % i
+			bak = RecoveryOwner.mark_recovery_load(bak, "autobackup-%d" % i)
 			_mem_worlds[folder] = bak.duplicate(true)
 			return bak
 	return {}
