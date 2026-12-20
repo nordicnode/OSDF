@@ -17,6 +17,13 @@ foundations are in and growing daily, but this is not yet a complete game.
 Expect rough edges, missing systems, and dwarves with more enthusiasm than
 sense.
 
+## Play it in your browser
+
+**[Play OSDF](https://nordicnode.github.io/OSDF/)** — the current build,
+rebuilt automatically whenever this repo changes. Development progress:
+[tracker](https://nordicnode.github.io/OSDF/tracker.html) ·
+[stats](https://nordicnode.github.io/OSDF/stats.html).
+
 ## Run it
 
 You need [Godot 4.5+](https://godotengine.org/download).
