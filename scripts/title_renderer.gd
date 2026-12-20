@@ -5,6 +5,7 @@ const FortressIntroOwner = preload("res://scripts/fortress_intro.gd")
 const SiteSel = preload("res://scripts/site_selection.gd") # Slice Step 3
 const WorldHist = preload("res://scripts/world_history.gd") # Slice Step 4
 const WorldGenParamsOwner = preload("res://scripts/world_gen_params.gd") # Slice Step 5
+const ReclaimOwner = preload("res://scripts/reclaim_unretire.gd") # Slice Step 6
 
 static var _hist_cache_key: String = ""
 static var _hist_cache: Dictionary = {}
@@ -2680,7 +2681,13 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		"origin_civ_id": origin_id,
 		"civ_name": origin_name,
 		"civ_native": origin_native,
-		"reclaim_available": bool(record.get("fortress_retired", false)) and not (record.get("fortress_sim", {}) as Dictionary).is_empty(),
+		"reclaim_available": not ReclaimOwner.sites(record).is_empty(),
+		"reclaim_sites": ReclaimOwner.sites(record),
+		"reclaim_list_open": false,
+		"reclaim_idx": 0,
+		"reclaim_history_open": false,
+		"reclaim_site_id": "",
+		"reclaim_kind": "",
 		"status_msg": "",
 	}
 
@@ -3032,6 +3039,40 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			var after_r: int = _put_key_label(grid, col_rec, rows - 2, "R", ": ", col_r2 - 1, CP437.LGREEN, CP437.WHITE)
 			grid.put_text(after_r, rows - 2, "Reclaim/Unretire", CP437.WHITE if rec_avail else CP437.DGRAY, CP437.BLACK, maxi(0, col_r2 - after_r - 1))
 			_put_key_label(grid, col_r2, rows - 2, "f", ": Find Desired Location", cols - 1)
+
+	# Step 6: R reclaim/unretire list (layout interim, VERIFY).
+	if bool(state.get("reclaim_list_open", false)):
+		var sites6: Array = state.get("reclaim_sites", [])
+		var bw: int = mini(cols - 4, 64)
+		var bh: int = mini(rows - 4, maxi(8, sites6.size() + 7))
+		var bx: int = (cols - bw) / 2
+		var by: int = (rows - bh) / 2
+		grid.fill_rect(bx, by, bw, bh, CP437.G_SPACE, CP437.WHITE, CP437.BLACK)
+		for xx in range(bx, bx + bw):
+			grid.set_cell(xx, by, 196, CP437.LGRAY, CP437.BLACK)
+			grid.set_cell(xx, by + bh - 1, 196, CP437.LGRAY, CP437.BLACK)
+		for yy in range(by, by + bh):
+			grid.set_cell(bx, yy, 179, CP437.LGRAY, CP437.BLACK)
+			grid.set_cell(bx + bw - 1, yy, 179, CP437.LGRAY, CP437.BLACK)
+		grid.put_text(bx + 2, by + 1, "Reclaim/Unretire", CP437.WHITE, CP437.BLACK, bw - 4)
+		if sites6.is_empty():
+			grid.put_text(bx + 2, by + 3, "No reclaimable or retired sites.", CP437.LGRAY, CP437.BLACK, bw - 4)
+		var sidx6: int = clampi(int(state.get("reclaim_idx", 0)), 0, maxi(0, sites6.size() - 1))
+		for i in range(sites6.size()):
+			var yy2: int = by + 3 + i
+			if yy2 >= by + bh - 3: break
+			var st6: Dictionary = sites6[i]
+			var label6: String = "%s (%s) - %s" % [str(st6["name"]),
+				str(st6["group"]), "Unretire" if str(st6["kind"]) == "retired" else "Reclaim"]
+			if i == sidx6:
+				grid.fill_rect(bx + 1, yy2, bw - 2, 1, CP437.G_SPACE, CP437.WHITE, CP437.BLUE)
+			grid.put_text(bx + 2, yy2, label6, CP437.WHITE if i == sidx6 else CP437.LGRAY,
+				CP437.BLUE if i == sidx6 else CP437.BLACK, bw - 4)
+		if bool(state.get("reclaim_history_open", false)) and not sites6.is_empty():
+			grid.put_text(bx + 2, by + bh - 3,
+				str(sites6[sidx6].get("history", "")), CP437.YELLOW, CP437.BLACK, bw - 4)
+		grid.put_text(bx + 2, by + bh - 2,
+			"Enter: Select  Tab: History  Esc: Back", CP437.LGRAY, CP437.BLACK, bw - 4)
 
 
 static func render_prepare_embark(grid: TerminalGrid, _record: Dictionary, state: Dictionary) -> void:

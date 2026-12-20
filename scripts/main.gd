@@ -22,6 +22,7 @@ const SiteSelOwner = preload("res://scripts/site_selection.gd") # Slice Step 3
 const WorldHistOwner = preload("res://scripts/world_history.gd") # Slice Step 4
 const WorldGenParamsOwner = preload("res://scripts/world_gen_params.gd") # Slice Step 5
 const EmbarkLoadout = preload("res://scripts/embark_loadout.gd") # Slice Step 1 explicit preload
+const ReclaimOwner = preload("res://scripts/reclaim_unretire.gd") # Slice Step 6
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
@@ -4472,9 +4473,11 @@ func _fortress_abandon_and_return_to_title() -> void:
 	rec["group_name"] = sim.group_name
 	rec["start_year"] = sim.start_year
 	rec["active_mode"] = ""
-	# Slice Step 1: retire stores the fortress, never deletes it.
-	rec["fortress_sim"] = sim.serialize(true)
-	rec["fortress_retired"] = true
+	# Step 6: abandon = ruin, persists for reclaim (never deleted).
+	rec = ReclaimOwner.end_site(rec, sim.serialize(true), "ruin",
+		int(embark_site_state.get("reg_x", -1)),
+		int(embark_site_state.get("reg_y", -1)),
+		"Abandoned to ruin in year %d." % sim.start_year)
 	rec["fortress_queue_discharged"] = true
 	var legs: Array = rec.get("legends_entries", [])
 	legs.append({
@@ -4534,7 +4537,11 @@ func _fortress_retire_and_return_to_title() -> void:
 	rec["group_name"] = sim.group_name
 	rec["start_year"] = sim.start_year
 	rec["active_mode"] = ""
-	rec["fortress_sim"] = {}
+	# Step 6: retire = inhabited site, persists for unretire.
+	rec = ReclaimOwner.end_site(rec, sim.serialize(true), "retired",
+		int(embark_site_state.get("reg_x", -1)),
+		int(embark_site_state.get("reg_y", -1)),
+		"Retired in year %d." % sim.start_year)
 	rec["fortress_queue_discharged"] = true
 	var legs: Array = rec.get("legends_entries", [])
 	legs.append({
@@ -4593,7 +4600,10 @@ func _fortress_death_and_return_to_title() -> void:
 	rec["group_name"] = sim.group_name
 	rec["start_year"] = sim.start_year
 	rec["active_mode"] = ""
-	rec["fortress_sim"] = {}
+	rec = ReclaimOwner.end_site(rec, sim.serialize(true), "ruin",
+		int(embark_site_state.get("reg_x", -1)),
+		int(embark_site_state.get("reg_y", -1)),
+		"Fell to ruin in year %d." % sim.start_year)
 	rec["fortress_queue_discharged"] = true
 	var legs: Array = rec.get("legends_entries", [])
 	legs.append({
@@ -5294,8 +5304,54 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
-	if hk == "R" and bool(embark_site_state.get("reclaim_available", false)):
-		_launch_fortress_for_world(selected_world_folder, true)
+	if bool(embark_site_state.get("reclaim_list_open", false)):
+		var sites6: Array = ReclaimOwner.sites(selected_world_record)
+		var sidx6: int = clampi(int(embark_site_state.get("reclaim_idx", 0)),
+			0, maxi(0, sites6.size() - 1))
+		if kc == KEY_ESCAPE:
+			embark_site_state["reclaim_list_open"] = false
+			_refresh_screen()
+			return
+		if _is_nav_up(kc, hk):
+			embark_site_state["reclaim_idx"] = maxi(0, sidx6 - 1)
+			_refresh_screen()
+			return
+		if _is_nav_down(kc, hk):
+			embark_site_state["reclaim_idx"] = mini(
+				maxi(0, sites6.size() - 1), sidx6 + 1)
+			_refresh_screen()
+			return
+		if kc == KEY_TAB:
+			embark_site_state["reclaim_history_open"] = \
+				not bool(embark_site_state.get("reclaim_history_open", false))
+			_refresh_screen()
+			return
+		if _is_enter(kc) and not sites6.is_empty():
+			var site6: Dictionary = sites6[sidx6]
+			embark_site_state["reclaim_list_open"] = false
+			embark_site_state["reclaim_site_id"] = str(site6["id"])
+			embark_site_state["reclaim_kind"] = str(site6["kind"])
+			if int(site6.get("reg_x", -1)) >= 0:
+				embark_site_state["reg_x"] = int(site6["reg_x"])
+				embark_site_state["reg_y"] = int(site6["reg_y"])
+			if str(site6["kind"]) == "retired":
+				# Unretire: no prepare screen, straight in.
+				_launch_fortress_for_world(selected_world_folder, true)
+			else:
+				# Reclaim: prepare identical to normal embark.
+				embark_site_state["prepare_choice"] = 0
+				app_screen = "title_prepare_embark"
+				_refresh_screen()
+			return
+		return
+	if hk == "R":
+		embark_site_state["reclaim_sites"] = \
+			ReclaimOwner.sites(selected_world_record)
+		embark_site_state["reclaim_list_open"] = true
+		embark_site_state["reclaim_idx"] = 0
+		embark_site_state["reclaim_history_open"] = false
+		audio.play_sfx("select")
+		_refresh_screen()
 		return
 	if hk == "e":
 		embark_site_state["prepare_choice"] = 0
@@ -6077,7 +6133,35 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 	active_world_folder = folder
 	var saved_sim: Variant = rec.get("fortress_sim", {})
 	var loaded_from_save: bool = false
-	if (str(rec.get("active_mode", "")) == "fortress" or unretire) and saved_sim is Dictionary and not (saved_sim as Dictionary).is_empty():
+	# Step 6: persistent site entry (unretire retired / reclaim ruin).
+	var site_id6: String = str(embark_site_state.get("reclaim_site_id", ""))
+	var site6: Dictionary = ReclaimOwner.site_by_id(rec, site_id6) \
+		if site_id6 != "" else {}
+	if not site6.is_empty():
+		var site_sim: Dictionary = (site6["sim"] as Dictionary).duplicate(true)
+		if str(site6["kind"]) == "retired":
+			site_sim = ReclaimOwner.apply_unretire(site_sim)
+		else:
+			# Fresh party/wagon from a fresh embark sim, transplanted
+			# onto the OLD map with reclaim losses applied.
+			var pparams: Dictionary = (rec.get("worldgen_params", {}) as Dictionary).duplicate(true)
+			pparams["embark_party"] = EmbarkLoadout.party_from_state(
+				embark_site_state,
+				bool(embark_site_state.get("play_now", true)))
+			pparams["embark_arrival"] = true
+			pparams["start_year"] = int(rec.get("start_year", 251))
+			var party_sim = Simulation.new(int(rec.get("world_seed", 1337)), pparams)
+			site_sim = ReclaimOwner.apply_reclaim(site_sim,
+				party_sim.serialize(true))
+		sim = Simulation.deserialize(site_sim)
+		loaded_from_save = true
+		rec = ReclaimOwner.take_site(rec, site_id6)
+		rec["active_mode"] = "fortress"
+		rec["fortress_sim"] = sim.serialize(true)
+		embark_site_state["reclaim_site_id"] = ""
+		world_store.remember_record(folder, rec)
+		AnnouncementPresentation.restore_queue_state_on_load(ui_state, sim)
+	elif (str(rec.get("active_mode", "")) == "fortress" or unretire) and saved_sim is Dictionary and not (saved_sim as Dictionary).is_empty():
 		sim = Simulation.deserialize(saved_sim as Dictionary)
 		if rec.has("start_year"):
 			var rec_yr: int = maxi(1, int(rec.get("start_year", sim.start_year)))
@@ -6085,8 +6169,7 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 				sim.set_start_year(rec_yr)
 		loaded_from_save = true
 		if unretire:
-			# Two-week activation advance stub, labelled interim (Step 6).
-			sim.tick += EmbarkLoadout.ARRIVAL_TICK_OFFSET
+			sim.tick += ReclaimOwner.ADVANCE_TICKS
 			rec["active_mode"] = "fortress"
 			rec["fortress_retired"] = false
 			world_store.remember_record(folder, rec)
@@ -6189,7 +6272,7 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 	if loaded_from_save:
 		ReportsSystem.apply_flags_to_ui(sim.active_report_flags, ui_state, true)
 	ui_state["has_active_fortress"] = true
-	if not loaded_from_save:
+	if not loaded_from_save or site_id6 != "":
 		ui_state["unread_announcements"] = false
 		# Genuine arrival is paused behind the welcome screen
 		# (g09-paused.png *PAUSED*, Space: Resume).
@@ -6215,10 +6298,11 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 		ui_state["cursor_y"] = clampi(sim.camera.y + mh / 2, 0, sim.world.height - 1)
 	else:
 		_sync_camera_to_world()
-	if loaded_from_save:
+	if loaded_from_save and str(embark_site_state.get("reclaim_kind", "")) != "ruin":
 		app_screen = "fortress"
 	else:
 		_show_fortress_intro()
+	embark_site_state["reclaim_kind"] = ""
 	_moment_kind = ""
 	audio.play_sfx("pass")
 	_refresh_screen()
