@@ -17,6 +17,7 @@ const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd") # Prompt 20.1
 const MomentOwner = preload("res://scripts/save_load_screen_moment.gd") # Prompt 20.5
+const WorldGenOwner = preload("res://scripts/world_generation.gd") # Slice Step 2
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
@@ -484,28 +485,9 @@ func _process(delta: float) -> void:
 		return
 
 	if app_screen == "title_worldgen_progress":
+		# Slice Step 2: one real generation phase per frame.
 		if not bool(worldgen_progress.get("done", false)):
-			var el: float = float(worldgen_progress.get("elapsed", 0.0)) + delta
-			worldgen_progress["elapsed"] = el
-			var st: int = clampi(int(el / 0.14) + 1, 1, 7)
-			var target_yr: int = int(worldgen_progress.get("target_year", 5))
-			var prev_st: int = int(worldgen_progress.get("step_idx", 1))
-			worldgen_progress["step_idx"] = st
-			if st >= 7:
-				var hist_p: float = clampf((el - 0.95) / 0.45, 0.0, 1.0)
-				worldgen_progress["year"] = maxi(1, int(round(float(target_yr) * hist_p)))
-				worldgen_progress["hist_figs"] = maxi(12, int(round(float(int(worldgen_progress.get("target_figs", 155))) * hist_p)))
-				worldgen_progress["dead"] = int(round(float(int(worldgen_progress.get("target_dead", 10))) * hist_p))
-				worldgen_progress["events"] = maxi(18, int(round(float(int(worldgen_progress.get("target_events", 264))) * hist_p)))
-				if hist_p >= 1.0:
-					worldgen_progress["done"] = true
-					worldgen_progress["year"] = target_yr
-					worldgen_progress["hist_figs"] = int(worldgen_progress.get("target_figs", 155))
-					worldgen_progress["dead"] = int(worldgen_progress.get("target_dead", 10))
-					worldgen_progress["events"] = int(worldgen_progress.get("target_events", 264))
-				_refresh_screen()
-			elif st != prev_st:
-				_refresh_screen()
+			_advance_worldgen_phase()
 		return
 
 	if app_screen != "fortress":
@@ -4865,33 +4847,25 @@ func _handle_worldgen_progress_key(kc: int, hk: String) -> void:
 		worldgen_progress["pan_y"] = clampi(int(worldgen_progress.get("pan_y", 0)) + pan_d.y, -8, 8)
 		_refresh_screen()
 		return
-	if kc == KEY_SPACE and not bool(worldgen_progress.get("done", false)):
-		worldgen_progress["step_idx"] = 7
-		worldgen_progress["year"] = int(worldgen_progress.get("target_year", 5))
-		worldgen_progress["hist_figs"] = int(worldgen_progress.get("target_figs", 155))
-		worldgen_progress["dead"] = int(worldgen_progress.get("target_dead", 10))
-		worldgen_progress["events"] = int(worldgen_progress.get("target_events", 264))
-		worldgen_progress["done"] = true
-		audio.play_sfx("pass")
-		_refresh_screen()
-		return
 	if hk == "a" or kc == KEY_ESCAPE:
+		# Abort discards the generated world; nothing saved yet.
+		worldgen_progress = {}
 		audio.play_sfx("select")
 		_return_to_title("World generation aborted.", CP437.LGRAY)
 		return
+	if kc == KEY_SPACE and not bool(worldgen_progress.get("done", false)):
+		while not bool(worldgen_progress.get("done", false)):
+			_advance_worldgen_phase()
+		audio.play_sfx("pass")
+		_refresh_screen()
+		return
 	if _is_enter(kc):
 		if not bool(worldgen_progress.get("done", false)):
-			worldgen_progress["step_idx"] = 7
-			worldgen_progress["year"] = int(worldgen_progress.get("target_year", 5))
-			worldgen_progress["hist_figs"] = int(worldgen_progress.get("target_figs", 155))
-			worldgen_progress["dead"] = int(worldgen_progress.get("target_dead", 10))
-			worldgen_progress["events"] = int(worldgen_progress.get("target_events", 264))
-			worldgen_progress["done"] = true
+			while not bool(worldgen_progress.get("done", false)):
+				_advance_worldgen_phase()
 			_refresh_screen()
 			return
-		var folder: String = str(worldgen_progress.get("folder", ""))
-		audio.play_sfx("pass")
-		_return_to_title("Created new world in folder %s. Select Start Playing to enter." % folder, CP437.LGREEN)
+		_accept_generated_world()
 		return
 	if hk == "p" and bool(worldgen_progress.get("done", false)):
 		audio.play_sfx("select")
@@ -5637,78 +5611,104 @@ func _handle_create_world_key(kc: int, hk: String) -> void:
 		_execute_create_world_basic()
 
 
-func _open_worldgen_progress_screen(rec: Dictionary, seed_val: int, start_yr: int) -> void:
-	var wname: String = str(rec.get("world_name", "Inalacamade"))
-	var epithets: Array[String] = ["The Portentous Realms", "The Realm of Stone", "The Painted Continents", "The Deep Kingdoms"]
-	var regions: Array[String] = ["The Lone Waters", "The Misty Peaks", "The Amber Plains", "The Frozen Coast"]
-	var ages: Array[String] = ["The Age of Hydra and Savanna Titan", "The Age of Myth", "The Age of Legends", "The Age of Heroes"]
-	var h: int = abs(seed_val)
+func _open_worldgen_progress_screen(params: Dictionary, seed_val: int,
+		seed_str: String, created_mode: String) -> void:
+	# Slice Step 2: real generation job; record saved on Accept.
+	var state := {"params": params, "seed": seed_val, "attempt": 0}
 	worldgen_progress = {
-		"world_name": wname,
-		"epithet": epithets[h % epithets.size()],
-		"region_title": regions[(h / 3) % regions.size()],
-		"age_name": ages[(h / 7) % ages.size()],
-		"rejected": (h % 3),
-		"seed": seed_val,
-		"folder": str(rec.get("folder", "")),
-		"elapsed": 0.0,
-		"step_idx": 1,
-		"year": 1,
-		"target_year": maxi(5, start_yr),
-		"hist_figs": 20,
-		"target_figs": 120 + (h % 95),
-		"dead": 0,
-		"target_dead": 6 + (h % 24),
-		"events": 25,
-		"target_events": 190 + (h % 140),
-		"done": false,
-		"pan_x": 0,
-		"pan_y": 0,
+		"world_name": str(params.get("world_name", "")),
+		"epithet": "", "region_title": "",
+		"rejected": 0, "seed": seed_val, "seed_str": seed_str,
+		"created_mode": created_mode, "params": params, "state": state,
+		"phase": 0, "step_idx": 1, "done": false,
+		"year": int(params.get("end_year", 250)),
+		"pan_x": 0, "pan_y": 0, "folder": "",
 	}
 	app_screen = "title_worldgen_progress"
 	audio.play_sfx("pass")
 	_refresh_screen()
 
 
-func _execute_create_world_basic() -> void:
+func _advance_worldgen_phase() -> void:
+	var state: Dictionary = worldgen_progress.get("state", {})
+	if state.is_empty():
+		worldgen_progress["done"] = true
+		return
+	var phase: int = int(worldgen_progress.get("phase", 0)) + 1
+	WorldGenOwner.generate_phase(state, phase)
+	worldgen_progress["state"] = state
+	worldgen_progress["step_idx"] = clampi(phase + 1, 1, 7)
+	if phase >= 5:
+		var rejection: String = str(state.get("rejection", ""))
+		var attempt: int = int(state.get("attempt", 0))
+		if rejection != "" and attempt < 40:
+			state["attempt"] = attempt + 1
+			worldgen_progress["rejected"] = attempt + 1
+			worldgen_progress["phase"] = 0
+			worldgen_progress["step_idx"] = 1
+		else:
+			state["rejected"] = int(worldgen_progress.get("rejected", 0))
+			state["accepted"] = rejection == ""
+			var section: Dictionary = WorldGenOwner.record_section(state)
+			worldgen_progress["world_section"] = section
+			worldgen_progress["tallies"] = section.get("tallies", {})
+			worldgen_progress["primary_biome"] = \
+				WorldGenOwner.primary_biome(section)
+			worldgen_progress["step_idx"] = 7
+			worldgen_progress["done"] = true
+	else:
+		worldgen_progress["phase"] = phase
+	_refresh_screen()
+
+
+func _accept_generated_world() -> void:
 	if _save_in_progress:
 		return
-	var size_idx: int = clampi(int(create_world_cfg.get("size_idx", 3)), 0, 4)
-	var blocks: int = 2 + size_idx # 2..6
-	var hist_idx: int = clampi(int(create_world_cfg.get("history_idx", 2)), 0, 4)
-	var years_arr: Array[int] = [5, 100, 250, 550, 1050]
-	var start_yr: int = years_arr[hist_idx]
-	var seed_val: int = int(create_world_cfg.get("seed", 1337))
-	var seed_str: String = str(create_world_cfg.get("seed_str", str(seed_val)))
-	var params: Dictionary = {
-		"primary_biome": str(create_world_cfg.get("primary_biome", "temperate_grassland")),
-		"embark_blocks_x": blocks,
-		"embark_blocks_y": blocks,
-		"sky_levels": SimWorld.DEFAULT_SKY_LEVELS,
-		"soil_levels": 2,
-		"stone_levels": 4,
-		"cavern_levels": 3,
-		"magma_levels": 2,
-		"underworld_levels": 2,
-		"world_name": str(create_world_cfg.get("world_name", "")),
-	}
+	var params: Dictionary = (worldgen_progress.get("params", {}) as Dictionary).duplicate(true)
+	params["world"] = worldgen_progress.get("world_section", {})
+	params["primary_biome"] = str(worldgen_progress.get("primary_biome",
+		"temperate_grassland"))
+	params["embark_blocks_x"] = 4
+	params["embark_blocks_y"] = 4
+	params["sky_levels"] = SimWorld.DEFAULT_SKY_LEVELS
+	params["soil_levels"] = 2
+	params["stone_levels"] = 4
+	params["cavern_levels"] = 3
+	params["magma_levels"] = 2
+	params["underworld_levels"] = 2
+	var seed_val: int = int(worldgen_progress.get("seed", 1337))
+	var seed_str: String = str(worldgen_progress.get("seed_str", str(seed_val)))
+	var start_yr: int = int(params.get("end_year", 250))
+	var mode: String = str(worldgen_progress.get("created_mode", "standard"))
 	_save_in_progress = true
-	var cres: Dictionary = await world_store.create_world_async(seed_val, seed_str, params, start_yr, "standard")
+	var cres: Dictionary = await world_store.create_world_async(
+		seed_val, seed_str, params, start_yr, mode)
 	_save_in_progress = false
 	if not is_inside_tree():
 		return
 	if not bool(cres.get("ok", false)):
 		audio.play_sfx("fail")
-		_return_to_title(str(cres.get("error", "Save failed: could not persist new world.")), CP437.LRED)
+		_return_to_title(str(cres.get("error",
+			"Save failed: could not persist new world.")), CP437.LRED)
 		return
-	var rec: Dictionary = cres.get("record", {})
-	# Advance default seed for next creation
+	var folder: String = str(cres.get("folder", ""))
+	worldgen_progress = {}
+	audio.play_sfx("pass")
+	_return_to_title("Created new world in folder %s. Select Start Playing to enter." % folder, CP437.LGREEN)
+
+
+func _execute_create_world_basic() -> void:
+	if _save_in_progress:
+		return
+	var params: Dictionary = WorldGenOwner.basic_params(create_world_cfg)
+	var seed_val: int = int(create_world_cfg.get("seed", 1337))
+	var seed_str: String = str(create_world_cfg.get("seed_str", str(seed_val)))
 	var next_seed: int = maxi(1, (seed_val * 1103515245 + 12345) & 0x7FFF)
 	create_world_cfg["seed"] = next_seed
 	create_world_cfg["seed_str"] = str(next_seed)
 	create_world_cfg["world_name_custom"] = false
 	create_world_cfg["world_name"] = NameGenerator.generate_world_name(SeededRng.new(next_seed, 404))
-	_open_worldgen_progress_screen(rec, seed_val, start_yr)
+	_open_worldgen_progress_screen(params, seed_val, seed_str, "standard")
 
 
 func _handle_advanced_world_key(kc: int, hk: String) -> void:
@@ -5811,35 +5811,16 @@ func _execute_create_world_advanced() -> void:
 		return
 	var seed_val: int = int(adv_world_cfg.get("seed", 2048))
 	var seed_str: String = str(adv_world_cfg.get("seed_str", str(seed_val)))
-	var start_yr: int = int(adv_world_cfg.get("start_year", 251))
-	var params: Dictionary = {
-		"primary_biome": str(adv_world_cfg.get("primary_biome", "temperate_grassland")),
-		"embark_blocks_x": int(adv_world_cfg.get("blocks_x", 4)),
-		"embark_blocks_y": int(adv_world_cfg.get("blocks_y", 4)),
-		"sky_levels": int(adv_world_cfg.get("sky_levels", SimWorld.DEFAULT_SKY_LEVELS)),
-		"soil_levels": int(adv_world_cfg.get("soil_levels", 2)),
-		"stone_levels": int(adv_world_cfg.get("stone_levels", 4)),
-		"cavern_levels": int(adv_world_cfg.get("cavern_levels", 3)),
-		"magma_levels": int(adv_world_cfg.get("magma_levels", 2)),
-		"underworld_levels": int(adv_world_cfg.get("underworld_levels", 2)),
-		"world_name": str(adv_world_cfg.get("world_name", "")),
-	}
-	_save_in_progress = true
-	var cres: Dictionary = await world_store.create_world_async(seed_val, seed_str, params, start_yr, "advanced")
-	_save_in_progress = false
-	if not is_inside_tree():
-		return
-	if not bool(cres.get("ok", false)):
-		audio.play_sfx("fail")
-		_return_to_title(str(cres.get("error", "Save failed: could not persist advanced world.")), CP437.LRED)
-		return
-	var rec: Dictionary = cres.get("record", {})
+	var pvals: Dictionary = adv_world_cfg.get("param_vals", {}) \
+		if adv_world_cfg.get("param_vals") is Dictionary else {}
+	var params: Dictionary = WorldGenOwner.advanced_params(
+		int(adv_world_cfg.get("preset_idx", 0)), pvals, adv_world_cfg)
 	var next_seed: int = maxi(1, (seed_val * 1103515245 + 12345) & 0x7FFF)
 	adv_world_cfg["seed"] = next_seed
 	adv_world_cfg["seed_str"] = str(next_seed)
 	adv_world_cfg["world_name_custom"] = false
 	adv_world_cfg["world_name"] = NameGenerator.generate_world_name(SeededRng.new(next_seed, 404))
-	_open_worldgen_progress_screen(rec, seed_val, start_yr)
+	_open_worldgen_progress_screen(params, seed_val, seed_str, "advanced")
 
 
 func _show_fortress_intro() -> void:
@@ -5909,8 +5890,19 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 			"site_name": str(embark_site_state.get("site_name", "")),
 			"region_name": str(embark_site_state.get("region_name", "")),
 		}
-		var b_idx: int = abs(wseed + int(embark_site_state.get("reg_x", 12)) * 7 + int(embark_site_state.get("reg_y", 8)) * 13) % 4
-		params["primary_biome"] = ["temperate_grassland", "dense_forest", "temperate_grassland", "tundra"][b_idx]
+		# Slice Step 2: biome from generated world fields at the
+		# embark region tile (Step 3 makes site selection real).
+		var world_section: Dictionary = params.get("world", {}) \
+			if params.get("world") is Dictionary else {}
+		var field_biome: String = WorldGenOwner.biome_at(world_section,
+			int(embark_site_state.get("reg_x", 12)),
+			int(embark_site_state.get("reg_y", 8)))
+		if field_biome in ["temperate_grassland", "dense_forest",
+				"desert", "tundra", "savanna", "badlands", "glacier",
+				"highland_ridge"]:
+			params["primary_biome"] = field_biome
+		elif not world_section.is_empty():
+			params["primary_biome"] = WorldGenOwner.primary_biome(world_section)
 		sim = Simulation.new(wseed, params)
 		sim.legends_entries.clear()
 		var raw_legs: Variant = rec.get("legends_entries", [])

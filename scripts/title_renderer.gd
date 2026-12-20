@@ -376,7 +376,7 @@ static func render_worldgen_progress(grid: TerminalGrid, wg: Dictionary) -> void
 	var pan_x: int = int(wg.get("pan_x", 0))
 	var pan_y: int = int(wg.get("pan_y", 0))
 
-	var full_title: String = "%s, \"%s\"" % [wname, epithet]
+	var full_title: String = wname if epithet.is_empty() else "%s, \"%s\"" % [wname, epithet]
 	var left_w: int = clampi(int(round(float(cols) * 0.46)), 34, maxi(34, cols - 26))
 	var map_area_x: int = left_w + 1
 	var map_area_w: int = maxi(20, cols - map_area_x - 1)
@@ -407,18 +407,23 @@ static func render_worldgen_progress(grid: TerminalGrid, wg: Dictionary) -> void
 		grid.put_text(1, sy, steps[i], CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
 
-	# History stats below generation steps
+	# Real field tallies (Slice Step 2; history sim is Step 4,
+	# so no invented hist-fig/dead/event counters).
+	var tallies: Dictionary = wg.get("tallies", {}) \
+		if wg.get("tallies") is Dictionary else {}
+	var wparams: Dictionary = wg.get("params", {}) \
+		if wg.get("params") is Dictionary else {}
 	if step_idx >= steps.size() and sy + 6 < rows - 2:
-		sy += 1
-		grid.put_text(1, sy, age_name, CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
 		grid.put_text(1, sy, "Year %d" % cur_year, CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
-		grid.put_text(1, sy, "Hist Figs: %d" % hist_figs, CP437.LGRAY, CP437.BLACK, left_w)
+		grid.put_text(1, sy, "Land tiles: %d" % int(tallies.get("land_tiles", 0)), CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
-		grid.put_text(1, sy, "     Dead: %d" % dead_cnt, CP437.LGRAY, CP437.BLACK, left_w)
+		grid.put_text(1, sy, "Ocean tiles: %d" % int(tallies.get("ocean_tiles", 0)), CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
-		grid.put_text(1, sy, "   Events: %d" % events_cnt, CP437.LGRAY, CP437.BLACK, left_w)
+		grid.put_text(1, sy, "Civilizations: %d" % int(wparams.get("total_civ_number", 0)), CP437.LGRAY, CP437.BLACK, left_w)
+		sy += 1
+		grid.put_text(1, sy, "Site cap: %d" % int(wparams.get("site_cap", 0)), CP437.LGRAY, CP437.BLACK, left_w)
 
 	# Right side: large live deterministic CP437 ASCII world map positioned directly below region title
 	var map_w: int = clampi(int(round(float(map_area_w) * 0.72)), 24, maxi(24, map_area_w - 2))
@@ -426,8 +431,33 @@ static func render_worldgen_progress(grid: TerminalGrid, wg: Dictionary) -> void
 	var map_ox: int = map_area_x + maxi(0, (map_area_w - map_w) / 2)
 	var map_oy: int = 3
 
+	var section: Dictionary = wg.get("world_section", {}) \
+		if wg.get("world_section") is Dictionary else {}
+	var biome_bytes := PackedByteArray()
+	var dim_x: int = int(wparams.get("dim_x", 0))
+	var dim_y: int = int(wparams.get("dim_y", 0))
+	if not section.is_empty() and dim_x > 0:
+		biome_bytes = Marshalls.base64_to_raw(
+			str((section.get("fields_b64", {}) as Dictionary).get("biome", "")))
 	for my in range(map_h):
 		for mx in range(map_w):
+			if biome_bytes.size() == dim_x * dim_y and dim_x > 0:
+				var sx2: int = clampi(mx * dim_x / maxi(1, map_w), 0, dim_x - 1)
+				var sy2: int = clampi(my * dim_y / maxi(1, map_h), 0, dim_y - 1)
+				var b: int = biome_bytes[sy2 * dim_x + sx2]
+				var glyphs: Array[int] = [CP437.G_WAVES, CP437.G_OMEGA,
+					CP437.G_QUOTE, CP437.G_TILDE, CP437.G_COMMA,
+					CP437.G_QUOTE, CP437.G_QUOTE, CP437.G_CLUB,
+					CP437.G_TRI_UP, CP437.G_TRI_UP, CP437.G_INTERSECT,
+					CP437.G_WAVES]
+				var cols_b: Array[int] = [CP437.BLUE, CP437.WHITE,
+					CP437.LCYAN, CP437.YELLOW, CP437.BROWN,
+					CP437.BROWN, CP437.GREEN, CP437.LGREEN,
+					CP437.LGRAY, CP437.WHITE, CP437.BROWN, CP437.LBLUE]
+				grid.set_cell(map_ox + mx, map_oy + my,
+					glyphs[clampi(b, 0, glyphs.size() - 1)],
+					cols_b[clampi(b, 0, cols_b.size() - 1)], CP437.BLACK)
+				continue
 			var wx: float = float(mx + pan_x) / float(maxi(1, map_w - 1)) * 2.0 - 1.0
 			var wy: float = float(my + pan_y) / float(maxi(1, map_h - 1)) * 2.0 - 1.0
 			var h0: int = ((mx + pan_x) * 374761393 + (my + pan_y) * 668265263 + seed_val * 1442695041) & 0x7FFFFFFF
@@ -985,7 +1015,7 @@ static func render_create_world(grid: TerminalGrid, cfg: Dictionary, sel_idx: in
 			"default": 2,
 			"options": ["Very Short", "Short", "Medium", "Long", "Very Long"],
 			"desc": "This controls the length of world history.  Current: %s",
-			"currents": ["5 years", "100 years", "250 years", "550 years", "1050 years"],
+			"currents": ["5 years", "125 years", "250 years", "550 years", "1050 years"],
 		},
 		{
 			"label": "Number of Civilizations",
