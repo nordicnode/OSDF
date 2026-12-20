@@ -18,6 +18,7 @@ const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd") # Prompt 20.1
 const MomentOwner = preload("res://scripts/save_load_screen_moment.gd") # Prompt 20.5
 const WorldGenOwner = preload("res://scripts/world_generation.gd") # Slice Step 2
+const EmbarkLoadout = preload("res://scripts/embark_loadout.gd") # Slice Step 1 explicit preload
 
 @onready var terminal: TerminalGrid = $TerminalGrid
 @onready var audio: RetroAudio = $RetroAudio
