@@ -224,8 +224,10 @@ func _ready() -> void:
 	ui_state["report_filter"] = "all"
 	ui_state["report_flag_banner_cats"] = []
 	_init_worldgen_configs()
-	if InitConfig.is_intro_enabled():
-		TitleRenderer.preload_intro()
+	if InitConfig.is_intro_enabled() and TitleRenderer.intro_duration() > 0.0:
+		# No intro frames shipped (e.g. public/web build): go straight
+		# to the title instead of holding a black screen for the full
+		# INTRO_DURATION with nothing to show.
 		app_screen = "intro"
 		intro_elapsed = 0.0
 		_intro_start_msec = Time.get_ticks_msec()
