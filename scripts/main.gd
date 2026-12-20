@@ -189,9 +189,7 @@ var ui_state: Dictionary = {
 
 func _ready() -> void:
 	InitConfig.init_config()
-	if InitConfig.is_windowed() and not OS.has_feature("web"):
-		# Web: canvas size is fixed by the shell (1280x600); resizing
-		# the window here would shrink it back to 640x300.
+	if InitConfig.is_windowed():
 		DisplayServer.window_set_size(InitConfig.launch_window_size())
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, not InitConfig.is_resizable())
 	CP437.init_palette()
