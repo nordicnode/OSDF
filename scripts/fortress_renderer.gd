@@ -1480,74 +1480,57 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 						best = [fl, dx, dy]
 	if best.is_empty():
 		return []
+	# Audit18 fix (genuine crowns, element-by-element): per-tree
+	# monochromatic leaf patches, irregular outline, x-dominant glyph
+	# mix, tops still present at +5 and sparse at +6 for tall trees.
+	# Old form was a 9x9 Chebyshev square, ~90% black-filled, edge ring
+	# of ;/triangle, per-cell hash colours, nothing at +6.
+	var tx: int = x + int(best[1])
+	var ty: int = y + int(best[2])
+	var th: int = _tile_hash(tx, ty, 977) # per-tree identity hash
+	var tall: bool = (th % 3) != 0 # subset reach +6; rest top at +5
+	var top_lvl: int = 6 if tall else 5
+	if lvl > top_lvl:
+		return []
+	# Crown radius by level: broad +2/+3, narrowing to top cross.
+	var crown_r: float = [0.0, 0.0, 3.0, 3.0, 2.6, 2.0, 1.0][lvl]
+	var dist: float = sqrt(float(int(best[1]) * int(best[1]) + int(best[2]) * int(best[2])))
 	var h: int = _tile_hash(x, y, z * 7 + 41)
-	if lvl == 6:
-		return [] # fresh temperate +6 full stipple; mature taller tops PARTIAL
-	if lvl == 5:
-		# audit4 genuine +5: canopy glyphs olive/red on black, not solid black blobs
-		if best_d == 0 or (best_d == 1 and (h % 2) == 0):
-			match h % 6:
-				0:
-					return [CP437.G_SEMICOLON, CP437.BROWN, CP437.BLACK]
-				1:
-					return [CP437.G_O_UPPER, CP437.RED, CP437.BLACK]
-				2:
-					return [CP437.G_MID_DOT, CP437.BROWN, CP437.BLACK]
-				3:
-					return [30, CP437.RED, CP437.BLACK]
-				_:
-					return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
+	# Irregular outline: hash-eroded edge returns stipple, not black.
+	var edge_noise: float = float(h % 100) / 100.0 - 0.5
+	if dist > crown_r + edge_noise * 1.2:
 		return []
-	# Holes so canopy is not a solid block; leaf peak at +3 (fewest holes),
-	# branchier at +2, thinning at +4 -- gradual transition, not a switch.
-	# Genuine canopy spread is radius ~3 at +2/+3 (branch/leaf blobs in
-	# refs 04-06 span 7+ cells), shrinking to radius 2 at +4 and black
-	# tops at +5. Radius 2 at +2 left the sky mostly stipple in one step
-	# (user report 2026-12-19, second pass): blue must arrive as canopy
-	# coverage shrinks level by level.
-	if lvl == 4 and best_d > 3: # audit6
-		return []
-	if lvl == 5 and best_d > 1:
-		return []
-	if best_d == 4 and lvl >= 4:
-		return []
-	var hole_mod: int = 10 if lvl == 3 else (10 if lvl == 2 else 8) # audit6: trunk cut compensated, fuller canopy
-	if best_d >= 3:
-		# audit6: canopy edge glyphs (not solid black rectangles),
-		# hash-eroded so blobs are organic, not Chebyshev squares.
-		if absi(int(best[1])) >= 3 and absi(int(best[2])) >= 3 and (h % 4) != 0:
-			return [] # corner erosion only
-		if (h % 3) == 0:
-			return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
-		return [CP437.G_SEMICOLON if (h & 1) == 0 else 30, CP437.BROWN if (h & 2) == 0 else CP437.RED, CP437.BLACK]
-	if best_d > 0 and (h % hole_mod) == 0:
-		# Canopy gaps are black, not stipple: genuine +2 canopy blobs
-		# have black interiors, stipple only outside the canopy.
+	if lvl == 6 and dist > 1.01:
+		return [] # +6 sparse cross/bar tops only
+	# Interior notches: black gaps inside crown, stipple outside.
+	if dist > 0.5 and (h % 9) == 0:
 		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
+	# One species colour per crown (genuine monochromatic patches).
 	var fdata: Dictionary = GlyphTable.get_flora(int(best[0]))
 	var fg: int = CP437.clamp_slot(int(fdata.get("fg", CP437.GREEN)))
-	if best_d == 0:
-		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
-	# Real canopy (refs 04-06) is a part mix on black, not solid leaves:
-	# twigs ; olive, branches 0/- olive, % olive, small triangle, leaves club/spade.
-	# audit4 census: genuine canopy olive/red/purple dominant, not green
-	match h % 10:
-		0, 1, 2:
-			return [CP437.G_SEMICOLON, CP437.BROWN, CP437.BLACK]
-		3:
-			return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
-		4:
-			return [37, CP437.BROWN, CP437.BLACK]
-		5:
-			return [30, CP437.RED, CP437.BLACK]
-		6:
-			return [CP437.G_MINUS, CP437.BROWN, CP437.BLACK]
+	if fg in [CP437.GREEN, CP437.LGREEN]:
+		fg = [CP437.GREEN, CP437.LGREEN, CP437.BROWN][th % 3]
+	if lvl == 6:
+		return [CP437.G_MINUS if (h & 1) == 0 else CP437.G_MID_DOT, fg, CP437.BLACK]
+	if best_d == 0 and lvl <= 4:
+		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK] # trunk/branch core
+	# Leaf glyph mix: x dominant, then % 0 triangle - ; :
+	match h % 12:
+		0, 1, 2, 3, 4:
+			return [120, fg, CP437.BLACK] # x
+		5, 6:
+			return [CP437.G_PERCENT, fg, CP437.BLACK]
 		7:
-			return [CP437.G_CLUB, CP437.BROWN, CP437.BLACK]
+			return [CP437.G_O_UPPER, fg, CP437.BLACK]
 		8:
-			return [CP437.G_SPADE, CP437.RED if (h & 2) == 0 else CP437.MAGENTA, CP437.BLACK]
+			return [30, fg, CP437.BLACK]
+		9:
+			return [CP437.G_MINUS, fg, CP437.BLACK]
+		10:
+			return [CP437.G_SEMICOLON, fg, CP437.BLACK]
 		_:
-			return [CP437.G_CLUB if (h & 1) == 0 else CP437.G_SPADE, fg, CP437.BLACK]
+			return [CP437.G_COLON, fg, CP437.BLACK]
+
 
 ## Ramp foreground colour, exact to real DF census (minimap-capture
 ## real-200x75-z0/zminus1, arena-audit real-03): bg always BLACK; fg is the
@@ -1753,16 +1736,16 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 									branch_h = absi(bdx) >= absi(bdy)
 				if branch_d <= 3:
 					var ch: int = _tile_hash(x, y, z + 19)
-					# Density thins with distance: trunk-adjacent half,
-					# radius 2 quarter, radius 3 eighth (genuine +1 olive
-					# branch share is single-digit percent of map cells).
-					if (ch % (2 if branch_d <= 1 else (4 if branch_d == 2 else 8))) == 0:
-						var cg: int = CP437.G_O_UPPER
-						if (ch % 3) == 0:
-							cg = CP437.G_BOX_H if branch_h else CP437.G_BOX_V
-						elif (ch % 5) == 0:
-							cg = CP437.G_SPADE
-						var cfg_canopy: int = CP437.BROWN if (ch % 7) != 0 else CP437.GREEN
+					# Genuine +1: dense connected DOUBLE-line branch
+					# network (audit18), 0 at trunk/tips, sparse x leaves.
+					# Old form was hash-sparse single-line, mostly 0.
+					if branch_d == 0 or (ch % (1 if branch_d == 1 else (2 if branch_d == 2 else 3))) != 1:
+						var cg: int = 205 if branch_h else CP437.G_BOX_DV # ═ / ║
+						if branch_d == 0 or (ch % 6) == 0:
+							cg = CP437.G_O_UPPER
+						elif (ch % 7) == 0:
+							cg = 120 # x leaf
+						var cfg_canopy: int = CP437.BROWN
 						_write_cell(out, cg, cfg_canopy, CP437.BLACK, TerminalGrid.FLASH_NONE, cg, cfg_canopy, CP437.BLACK)
 						return
 
@@ -5575,61 +5558,90 @@ func _render_civ_nav_grid(grid: TerminalGrid, start_x: int, row_top: int, right_
 			grid.put_text(tx + 1, row_top + 1, ": " + str(t[2]), lfg, CP437.BLACK, maxi(0, right_lim - (tx + 1)))
 
 
+const SiteSelMap = preload("res://scripts/site_selection.gd")
+const WorldHistMap = preload("res://scripts/world_history.gd")
+static var _world_map_cache_key: String = ""
+static var _world_map_bundle: Dictionary = {}
+static var _world_map_sites: Array = []
+
+## Civilization/World map (audit18 fix): real Step 2 world fields +
+## Step 4 sites, not procedural hash terrain. Ocean LCYAN waves,
+## glacier cyan shade, evil magenta/red, forest club/spade greens,
+## mountains caret/triangle greys; site glyphs in entity
+## FRIENDLY_COLOR (dwarf LBLUE, elf LGREEN, human WHITE, goblin
+## LMAGENTA, kobold BROWN; DF2014 Map legend/Entity token).
 func _render_ascii_world_map(grid: TerminalGrid, sim: Simulation, ox: int, oy: int, mw: int, mh: int) -> void:
-	var seed_h: int = sim.world_seed_str.hash() if sim != null else 1337
-	var fort_x: int = clampi(mw / 2 + 1, 1, maxi(1, mw - 2))
-	var fort_y: int = clampi(mh / 2, 1, maxi(1, mh - 2))
+	var section: Dictionary = {}
+	if sim != null and sim.worldgen_params.get("world") is Dictionary:
+		section = sim.worldgen_params["world"]
+	if not SiteSelMap.has_fields(section):
+		# No world record (seeded scene): honest ocean/land fallback
+		# in genuine colours, no invented civ colours.
+		for my in range(mh):
+			for mx in range(mw):
+				var h1: int = _tile_hash(mx, my, 11)
+				var glyph: int = CP437.G_WAVES
+				var fg: int = CP437.LCYAN
+				if mx > mw / 3:
+					glyph = CP437.G_CLUB if (h1 % 5) == 0 else CP437.G_INTERSECT
+					fg = CP437.LGREEN if (h1 & 1) == 0 else CP437.GREEN
+				grid.set_cell(ox + mx, oy + my, glyph, fg, CP437.BLACK)
+		grid.set_cell(ox + mw / 2, oy + mh / 2, CP437.G_X_UPPER, CP437.YELLOW, CP437.BLACK)
+		return
+	var key: String = "%s:%d" % [str(section.get("seed", 0)), mw]
+	if key != _world_map_cache_key:
+		_world_map_cache_key = key
+		_world_map_bundle = SiteSelMap.bundle(section)
+		var hist: Dictionary = WorldHistMap.history_for_record(
+			{"worldgen_params": {"world": section}})
+		_world_map_sites = hist.get("sites", [])
+	var b: Dictionary = _world_map_bundle
+	var dim_x: int = int(b["dim_x"]); var dim_y: int = int(b["dim_y"])
 	for my in range(mh):
-		var ny: float = float(my) / float(maxi(1, mh - 1))
 		for mx in range(mw):
-			var nx: float = float(mx) / float(maxi(1, mw - 1))
-			if mx == fort_x and my == fort_y:
-				grid.set_cell(ox + mx, oy + my, CP437.G_X_UPPER, CP437.YELLOW, CP437.BLACK)
-				continue
-			var h1: int = _tile_hash(mx + (seed_h & 255), my + ((seed_h >> 8) & 255), 11)
-			var h2: int = _tile_hash(mx / 2 + (seed_h & 63), my / 2 + ((seed_h >> 6) & 63), 29)
-			var glyph: int = CP437.G_INTERSECT
-			var fg: int = CP437.LGREEN
-			var bg: int = CP437.BLACK
-			# Organic contour jitter so coasts and mountain ranges flow naturally across the map
-			var coast_j: float = sin(ny * 9.0 + float(seed_h & 7)) * 0.04 + cos(nx * 7.0) * 0.03
-			var mtn_j: float = sin(nx * 11.0 + float((seed_h >> 3) & 7)) * 0.05 + cos(ny * 8.0) * 0.04
-			# Upper-left ocean & coast
-			if nx < 0.40 + coast_j and ny < 0.34 - coast_j and (nx + ny) < 0.56 + coast_j:
-				if (nx + ny) < 0.42 + coast_j:
-					glyph = CP437.G_WAVES
-					fg = CP437.CYAN if (h1 & 3) != 0 else CP437.BLUE
-				else:
-					glyph = CP437.G_COMMA if (h1 & 1) == 0 else CP437.G_DOT
-					fg = CP437.YELLOW if (h1 & 2) == 0 else CP437.LGREEN
-			# Mountain ranges along right/upper-right and bottom with organic ridgelines
-			elif (nx > 0.44 + mtn_j and ny < 0.44 + mtn_j) or (ny > 0.84 + mtn_j * 0.6 and nx > 0.18 + mtn_j) or ((h2 % 17) == 0 and nx > 0.35):
-				glyph = CP437.G_TRI_UP
-				fg = CP437.WHITE if (h1 % 5) == 0 else (CP437.DGRAY if (h1 % 4) == 0 else CP437.LGRAY)
-			# River lines cutting from coast down toward fortress
-			elif mx == clampi(mw / 6, 1, mw - 2) and my >= mh / 3 and my <= (mh * 2) / 3:
-				glyph = CP437.G_BOX_V
-				fg = CP437.LCYAN
-			elif my == clampi(mh / 3, 1, mh - 2) and mx >= 1 and mx <= mw / 6:
-				glyph = CP437.G_BOX_H
-				fg = CP437.LCYAN
-			# Forest & hills in the middle/lower-left
-			elif (h1 % 7) == 0:
-				glyph = CP437.G_SPADE
-				fg = CP437.WHITE if (h2 % 3) == 0 else (CP437.LMAGENTA if (h2 % 5) == 0 else CP437.LGREEN)
-			elif (h1 % 5) == 0:
-				glyph = CP437.G_CLUB
-				fg = CP437.GREEN if (h2 & 1) == 0 else CP437.LGREEN
-			elif (h1 % 4) == 0:
-				glyph = CP437.G_INTERSECT
-				fg = CP437.LGREEN if ny > 0.45 else CP437.GREEN
-			elif (h1 % 3) == 0:
-				glyph = CP437.G_MU
-				fg = CP437.YELLOW if (h2 & 1) == 0 else CP437.BROWN
-			else:
-				glyph = CP437.G_SQRT if (h1 & 1) == 0 else CP437.G_INTERSECT
-				fg = CP437.GREEN if (h2 & 1) == 0 else CP437.LGREEN
-			grid.set_cell(ox + mx, oy + my, glyph, fg, bg)
+			var wx: int = mx * dim_x / maxi(1, mw)
+			var wy: int = my * dim_y / maxi(1, mh)
+			var t: Dictionary = SiteSelMap.tile(b, wx, wy)
+			var glyph: int; var fg: int
+			match str(t["biome"]):
+				"ocean": glyph = CP437.G_WAVES; fg = CP437.LCYAN
+				"glacier": glyph = CP437.G_SHADE_DARK; fg = CP437.LCYAN
+				"tundra": glyph = CP437.G_QUOTE; fg = CP437.LGRAY
+				"desert": glyph = CP437.G_WAVES; fg = CP437.YELLOW
+				"badlands": glyph = CP437.G_INTERSECT; fg = CP437.BROWN
+				"savanna": glyph = CP437.G_QUOTE; fg = CP437.GREEN
+				"dense_forest": glyph = CP437.G_CLUB; fg = CP437.GREEN
+				"swamp": glyph = CP437.G_INTERSECT; fg = CP437.GREEN
+				"mountain": glyph = CP437.G_CARET; fg = CP437.WHITE
+				"highland_ridge": glyph = CP437.G_TRI_UP; fg = CP437.LGRAY
+				_:
+					if int(t["elevation"]) >= 260:
+						glyph = CP437.G_TRI_UP; fg = CP437.LGRAY
+					else:
+						glyph = CP437.G_INTERSECT; fg = CP437.LGREEN
+			if int(t["evil"]) >= 128 and str(t["biome"]) != "ocean":
+				fg = CP437.MAGENTA if (mx + my) % 3 != 0 else CP437.RED
+			grid.set_cell(ox + mx, oy + my, glyph, fg, CP437.BLACK)
+	# Sites overlay: genuine glyph + FRIENDLY_COLOR per race.
+	for site in _world_map_sites:
+		var px: int = int(site.get("x", 0)) * mw / maxi(1, dim_x)
+		var py: int = int(site.get("y", 0)) * mh / maxi(1, dim_y)
+		if px < 0 or py < 0 or px >= mw or py >= mh:
+			continue
+		var sg: int; var sf: int
+		match str(site.get("race", "")):
+			"dwarf": sg = 234; sf = CP437.LBLUE # Omega
+			"elf": sg = 140; sf = CP437.LGREEN # i-circumflex
+			"goblin": sg = 227; sf = CP437.LMAGENTA # Pi
+			"kobold": sg = 249; sf = CP437.BROWN # middle dot cave
+			_: sg = 43; sf = CP437.WHITE # human town +
+		grid.set_cell(ox + px, oy + py, sg, sf, CP437.BLACK)
+	# Own fortress X at embark region tile.
+	var embark: Dictionary = sim.worldgen_params.get("embark_site", {}) \
+		if sim.worldgen_params.get("embark_site") is Dictionary else {}
+	var fx: int = clampi(int(embark.get("reg_x", dim_x / 2)) * mw / maxi(1, dim_x), 0, mw - 1)
+	var fy: int = clampi(int(embark.get("reg_y", dim_y / 2)) * mh / maxi(1, dim_y), 0, mh - 1)
+	grid.set_cell(ox + fx, oy + fy, CP437.G_X_UPPER, CP437.YELLOW, CP437.BLACK)
 
 
 func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
@@ -6361,7 +6373,15 @@ static func get_rooms_building_list(sim: Simulation) -> Array[Dictionary]:
 	var rows_data: Array[Dictionary] = []
 	if sim == null or sim.world == null:
 		return rows_data
-	if not sim.acceptance_scene_active:
+	# Genuine Building List (DF2014 Controls/Building list): rooms,
+	# buildings, stockpiles and activity zones, each once. The embark
+	# wagon is a real building since slice Step 1; only synthesise its
+	# row when no wagon building exists (audit18 showed Wagon twice).
+	var has_wagon_building := false
+	for b0 in sim.buildings:
+		if str(b0.get("kind", "")) == "embark_wagon":
+			has_wagon_building = true
+	if not sim.acceptance_scene_active and not has_wagon_building:
 		rows_data.append({
 			"label": "Wagon",
 			"owner": "Embark Wagon",
@@ -6382,6 +6402,14 @@ static func get_rooms_building_list(sim: Simulation) -> Array[Dictionary]:
 			"x": int(b.get("x", sim.world.camp_x)),
 			"y": int(b.get("y", sim.world.camp_y)),
 			"z": int(b.get("z", sim.world.surface_z)),
+		})
+	for sp in sim.stockpile_defs:
+		rows_data.append({
+			"label": str(sp.get("name", "Stockpile")),
+			"owner": "",
+			"x": int(sp.get("x", sim.world.camp_x)),
+			"y": int(sp.get("y", sim.world.camp_y)),
+			"z": int(sp.get("z", sim.world.surface_z)),
 		})
 	for z_idx in range(sim.zones.size()):
 		var zn: Dictionary = sim.zones[z_idx]

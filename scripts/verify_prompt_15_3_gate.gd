@@ -6,7 +6,7 @@ func _init() -> void:
 	var lines: Array[String] = []
 	var G = load("res://scripts/look_panel_geometry.gd")
 	if not G.validate().is_empty(): fails += 1; lines.append("validate "+str(G.validate()))
-	if G.ENTRY_INDENT != 1 or G.SELECTED_FG != CP437.BLUE or G.CURSOR_GLYPH != "X" or G.CURSOR_FG != CP437.YELLOW:
+	if G.ENTRY_INDENT != 1 or G.SELECTED_FG != CP437.LBLUE or G.CURSOR_GLYPH != "X" or G.CURSOR_FG != CP437.YELLOW:
 		fails += 1; lines.append("constants")
 	# 80x25 exact rows: menu_top=1 entries 2, env 19, footer 22
 	if 1 + G.ENTRY_TOP_OFFSET != 2 or 25 - G.ENV_FROM_BOTTOM != 19 or 25 - G.FOOTER_FROM_BOTTOM != 22:

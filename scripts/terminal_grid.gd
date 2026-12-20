@@ -115,7 +115,11 @@ var _preview_palette: Array[Color] = []
 
 func _ready() -> void:
 	CP437.init_palette()
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# Genuine init default [TEXTURE_PARAM:LINEAR]: glyphs smooth when
+	# cells scale non-1:1 (zoom/resize); NEAREST only if init says so.
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST \
+		if InitConfig.get_texture_param() == "NEAREST" \
+		else CanvasItem.TEXTURE_FILTER_LINEAR
 	var init_font_path: String = InitConfig.resolve_font_path(InitConfig.get_windowed_font())
 	set_font_atlas(init_font_path, false)
 	_rebuild_grid_size()

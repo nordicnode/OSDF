@@ -107,7 +107,8 @@ var world_seed_str: String = "1337"
 var worldgen_params: Dictionary = {}
 var tick: int = 0
 var start_year: int = 251
-var fortress_name: String = "Granitehold"
+var fortress_name: String = "Granitehold" # translated form
+var fortress_native_name: String = "Kogan Zas" # native Dwarven form (welcome screen)
 var group_name: String = "The Copperbeards"
 var world_name: String = "The Realm of Granite"
 var adventurer_name: String = "Urist Ironpick"
@@ -300,6 +301,9 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	artifact_name = NameGenerator.generate_artifact_name(rng_names)
 
 	fortress_name = TextEntry.sanitize_for_field("fortress_name", str(p_worldgen_params.get("fortress_name", "")), gen_fort)
+	fortress_native_name = TextEntry.sanitize_for_field("fortress_name", str(p_worldgen_params.get("fortress_native_name", "")), NameGenerator.generate_fortress_native_name(rng_names, fortress_name))
+	if fortress_native_name.to_lower() == fortress_name.to_lower():
+		fortress_native_name += " Zas"
 	group_name = TextEntry.sanitize_for_field("group_name", str(p_worldgen_params.get("group_name", "")), gen_group)
 	world_name = TextEntry.sanitize_for_field("world_name", str(p_worldgen_params.get("world_name", "")), gen_world)
 	adventurer_name = TextEntry.sanitize_for_field("adventurer_name", str(p_worldgen_params.get("adventurer_name", "")), gen_adv)
@@ -8552,6 +8556,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"tick": tick,
 		"start_year": start_year,
 		"fortress_name": fortress_name,
+		"fortress_native_name": fortress_native_name,
 		"group_name": group_name,
 		"world_name": world_name,
 		"adventurer_name": adventurer_name,
@@ -8687,6 +8692,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 	sim.start_year = maxi(1, int(data.get("start_year", 251)))
 	sim.world_seed_str = str(data.get("world_seed_str", str(sim.world_seed)))
 	sim.fortress_name = str(data.get("fortress_name", sim.fortress_name))
+	sim.fortress_native_name = str(data.get("fortress_native_name", sim.fortress_native_name))
 	sim.group_name = str(data.get("group_name", sim.group_name))
 	sim.world_name = str(data.get("world_name", sim.world_name))
 	sim.adventurer_name = str(data.get("adventurer_name", sim.adventurer_name))

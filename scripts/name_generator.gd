@@ -124,6 +124,21 @@ static func generate_fortress_name(rng: SeededRng) -> String:
 	return _clamp_field("fortress_name", p + s)
 
 
+## Genuine embark names are a native (Dwarven) name plus a distinct
+## translated name; the welcome screen prints both (audit18 found
+## ours printing the same name twice). Word-list composition is
+## interim behind VERIFY-208; the two-form split is pinned.
+static func generate_fortress_native_name(rng: SeededRng, translated: String) -> String:
+	var r1: String = str(rng.pick(DWARVEN_ROOTS))
+	var r2: String = str(rng.pick(DWARVEN_ROOTS))
+	if r2 == r1:
+		r2 = "Zas"
+	var out := "%s %s" % [r1, r2]
+	if out.to_lower() == translated.strip_edges().to_lower():
+		out += " Zas"
+	return _clamp_field("fortress_name", out)
+
+
 static func generate_group_name(rng: SeededRng) -> String:
 	var style: int = rng.next_int(0, 2)
 	var out: String = ""

@@ -6058,7 +6058,7 @@ func _show_fortress_intro() -> void:
 		if str(origin4.get("name", "")) != "" else sim.group_name
 	ui_state["intro_predator"] = FortressIntroOwner.predator_for_biome(
 		str(sim.worldgen_params.get("primary_biome", "")))
-	ui_state["intro_fort"] = sim.fortress_name
+	ui_state["intro_fort"] = sim.fortress_native_name
 	ui_state["intro_fort_translated"] = sim.fortress_name
 	app_screen = "fortress_intro"
 

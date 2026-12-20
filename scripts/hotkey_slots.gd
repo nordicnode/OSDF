@@ -6,8 +6,8 @@ extends RefCounted
 ## PINNED ref54: follow exists - "Set Follow Hotkey (F1 etc.): None".
 ## PINNED interface.txt D_HOT_KEYS=H, D_HOTKEY1..16=F1..F8,Shift+F1..F8,
 ## D_HOTKEY_CHANGE_NAME=n, D_HOTKEY_ZOOM=z.
-## Candidate defaults Wagon/Unnamed contradicted for unnamed display by
-## ref42; fresh-embark F1 name/position stays VRF-7.2-default-names PARTIAL.
+## Fresh embark F1 pinned DF2014:Hotkeys + ref42 genuine capture:
+## name "Gate", Zoom set to wagon position; others Hotkey N / None.
 const SLOT_COUNT := 16
 const STATE_EMPTY := "empty"
 const STATE_SET := "set"
@@ -23,13 +23,13 @@ static func empty_slot(slot:int,site_id:int=0)->Dictionary:
 static func fresh_slots(site_id:int,wagon:Vector3i)->Array:
 	var a:Array=[]
 	for i in SLOT_COUNT: a.append(empty_slot(i,site_id))
-	# Interim F1=wagon view origin; name pinned unnamed form, PARTIAL row.
-	a[0]={"name":default_name(0),"x":wagon.x,"y":wagon.y,"z":wagon.z,"is_set":true,"state":STATE_SET,"mode":MODE_ZOOM,"site_id":site_id,"follow_unit_id":0}
+	# Genuine default: F1 "Gate" zooming to the wagon.
+	a[0]={"name":"Gate","x":wagon.x,"y":wagon.y,"z":wagon.z,"is_set":true,"state":STATE_SET,"mode":MODE_ZOOM,"site_id":site_id,"follow_unit_id":0}
 	return a
 static func printed_table()->Array:
 	var rows:Array=[]
 	for i in SLOT_COUNT:
-		rows.append({"slot":i+1,"key":key_label(i),"default_name":default_name(i),"mode":"Zoom (F1 interim wagon)" if i==0 else "None","press_unnamed":"no-op interim VRF-7.2-unnamed-press"})
+		rows.append({"slot":i+1,"key":key_label(i),"default_name":"Gate" if i==0 else default_name(i),"mode":"Zoom" if i==0 else "None","press_unnamed":"no-op interim VRF-7.2-unnamed-press"})
 	return rows
 ## Fate tuple interim VRF-7.2-hotkey-scope: preserve save/load/retire-store/
 ## unretire-inherit/abandon-store; reset reclaim/new-fortress; adventure/

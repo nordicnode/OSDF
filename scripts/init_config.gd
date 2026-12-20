@@ -28,6 +28,7 @@ const DEFAULT_FULLSCREEN_FONT := "cp437_10x12.png"
 const DEFAULT_WEATHER_ENABLED := true
 const DEFAULT_TEMPERATURE_ENABLED := true # [TEMPERATURE:YES] genuine init
 const DEFAULT_PRINT_MODE := "2D" # [PRINT_MODE:2D] genuine init
+const DEFAULT_TEXTURE_PARAM := "LINEAR" # [TEXTURE_PARAM:LINEAR] genuine init default
 const DEFAULT_ZOOM_SPEED := 10 # [ZOOM_SPEED:10] grid units per wheel notch
 const DEFAULT_TRUETYPE := "24" # [TRUETYPE:24] TTF when cell_h >= 24; YES/NO force
 const DEFAULT_WINDOWED := true # [WINDOWED:YES]
@@ -50,6 +51,7 @@ static var _fullscreen_font: String = DEFAULT_FULLSCREEN_FONT
 static var _weather_enabled: bool = DEFAULT_WEATHER_ENABLED
 static var _temperature_enabled: bool = DEFAULT_TEMPERATURE_ENABLED
 static var _print_mode: String = DEFAULT_PRINT_MODE
+static var _texture_param: String = DEFAULT_TEXTURE_PARAM
 static var _zoom_speed: int = DEFAULT_ZOOM_SPEED
 static var _truetype: String = DEFAULT_TRUETYPE
 static var _windowed: bool = DEFAULT_WINDOWED
@@ -95,6 +97,11 @@ static func is_temperature_enabled() -> bool:
 
 static func get_print_mode() -> String:
 	return _print_mode
+
+static func get_texture_param() -> String:
+	if not _initialized:
+		init_config()
+	return _texture_param
 
 static func set_weather_enabled(enabled: bool) -> bool:
 	if not _initialized:
@@ -292,6 +299,7 @@ static func parse_init_txt_string(raw_text: String, source_path: String = "init.
 	var weather_enabled: bool = DEFAULT_WEATHER_ENABLED
 	var temperature_enabled: bool = DEFAULT_TEMPERATURE_ENABLED
 	var print_mode: String = DEFAULT_PRINT_MODE
+	var texture_param: String = DEFAULT_TEXTURE_PARAM
 	var zoom_speed: int = DEFAULT_ZOOM_SPEED
 	var truetype: String = DEFAULT_TRUETYPE
 	var windowed: bool = DEFAULT_WINDOWED
@@ -448,6 +456,12 @@ static func parse_init_txt_string(raw_text: String, source_path: String = "init.
 				if val == "YES": temperature_enabled = true
 				elif val == "NO": temperature_enabled = false
 				else: errors.append("%s:%d: Invalid TEMPERATURE value '%s' (expected YES or NO)" % [source_path, line_no, val])
+			elif key == "TEXTURE_PARAM":
+				seen_keys["TEXTURE_PARAM"] = true
+				var tp: String = val.strip_edges().to_upper()
+				if tp in ["LINEAR", "NEAREST"]:
+					texture_param = tp
+				else: errors.append("%s:%d: Invalid TEXTURE_PARAM value '%s'" % [source_path, line_no, val])
 			elif key == "PRINT_MODE":
 				seen_keys["PRINT_MODE"] = true
 				if val in ["2D", "TEXT", "FRAME_BUFFER"] or val.begins_with("PARTIAL"):
@@ -482,6 +496,7 @@ static func parse_init_txt_string(raw_text: String, source_path: String = "init.
 		"weather_enabled": weather_enabled,
 		"temperature_enabled": temperature_enabled,
 		"print_mode": print_mode,
+		"texture_param": texture_param,
 		"zoom_speed": zoom_speed,
 		"truetype": truetype,
 		"windowed": windowed,
@@ -537,6 +552,7 @@ static func load_init_txt(path: String = DEFAULT_INIT_TXT_PATH, apply_user_overr
 			_weather_enabled = bool(parsed.get("weather_enabled", DEFAULT_WEATHER_ENABLED))
 			_temperature_enabled = bool(parsed.get("temperature_enabled", DEFAULT_TEMPERATURE_ENABLED))
 			_print_mode = str(parsed.get("print_mode", DEFAULT_PRINT_MODE))
+			_texture_param = str(parsed.get("texture_param", DEFAULT_TEXTURE_PARAM))
 			_zoom_speed = int(parsed.get("zoom_speed", DEFAULT_ZOOM_SPEED))
 			_windowed = bool(parsed.get("windowed", DEFAULT_WINDOWED))
 			_windowed_x = int(parsed.get("windowed_x", DEFAULT_WINDOWED_X))
