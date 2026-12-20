@@ -1,5 +1,5 @@
 extends SceneTree
-## Prompt 14.42 gate PASS PARTIAL VERIFY-208-01-F18-14-42-accumulators
+## Prompt 14.42 gate PASS PARTIAL VERIFY-210-01-F18-14-42-accumulators
 const Owner = preload("res://scripts/frame_accumulator_pacing.gd")
 func _init() -> void:
 	var fails: Array = []
@@ -71,7 +71,7 @@ func _init() -> void:
 		var arr := [false, false, false, false, false, false]
 		arr[i] = true
 		if Owner.assess(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5])["flags"].is_empty(): fails.append("hazard flagged " + str(i))
-	if fails.is_empty(): print("verify_prompt_14_42_gate PASS PARTIAL census rows 108 reachable 80 VERIFY-208-01-F18-14-42-accumulators"); quit(0)
+	if fails.is_empty(): print("verify_prompt_14_42_gate PASS PARTIAL census rows 108 reachable 80 VERIFY-210-01-F18-14-42-accumulators"); quit(0)
 	else:
 		for x in fails: printerr("FAIL ", x)
 		quit(1)

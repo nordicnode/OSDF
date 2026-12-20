@@ -30,11 +30,11 @@ extends RefCounted
 ## fate, short-window bound. Interim rows
 ## candidate, project-chosen, non-classic,
 ## PARTIAL naming
-## VERIFY-208-01-F18-14-42-accumulators, spec
+## VERIFY-210-01-F18-14-42-accumulators, spec
 ## VERIFY-36.21-measurement, deadline before
 ## consumers rely on this insert.
 const LABEL := "candidate interim project-chosen non-classic"
-const VERIFY := "VERIFY-208-01-F18-14-42-accumulators"
+const VERIFY := "VERIFY-210-01-F18-14-42-accumulators"
 const SPEC_VERIFY := "VERIFY-36.21-measurement"
 const GENUINE := {"fps_cap_100_evidenced": true, "g_fps_cap_50_evidenced": true, "fps_zero_uncapped_evidenced": true, "gfps_zero_becomes_50_evidenced": true, "float_accumulators_evidenced": true, "interval_clamp_1000ms_evidenced": true, "outstanding_gframes_clamp_3_evidenced": true, "queued_frames_clamp_fps_times_3_evidenced": true, "display_truncating_evidenced": true, "under_50_timings_cap_display_evidenced": true, "error_bound_evidenced": false, "measurement_window_evidenced": false, "cap_change_remainder_evidenced": false, "short_window_bound_evidenced": false}
 const CAPS := ["fps", "gfps"]
