@@ -22,6 +22,14 @@ extends RefCounted
 ## identity, reference transfer or slot-reuse
 ## verdict is evidenced; contents spoilage and
 ## generic liquid evaporation are no-evidence rows.
+## Discharge batch 9 (2026-12-20, research R1
+## topic 4): wear terminal is destruction after XX
+## (806400 points/level, value 100/75/50/25%), no
+## worthless rags; rot has three terminals - corpse
+## to persistent skeleton, vermin remains vanish,
+## severed part to bone (DF2014:Corpse/Remains).
+## Liquid evaporation conditions pinned (1/7 at
+## normal underground temperature), rate unknown.
 ## Interim rows candidate/project-chosen/non-classic,
 ## PARTIAL naming VERIFY-200-01-F18-14-34-terminals,
 ## spec VERIFY-32.5-degradation-terminals, deadline
@@ -29,7 +37,7 @@ extends RefCounted
 const LABEL := "candidate interim project-chosen non-classic"
 const VERIFY := "VERIFY-200-01-F18-14-34-terminals"
 const SPEC_VERIFY := "VERIFY-32.5-degradation-terminals"
-const GENUINE := {"rots_templates_34_evidenced": true, "generates_miasma_14_separate_flag_evidenced": true, "evaporates_tears_spit_sweat_only_evidenced": true, "wear_presentation_marker_evidenced": true, "inv_wear_verb_bind_evidenced": true, "terminal_state_evidenced": false, "terminal_threshold_evidenced": false, "residue_identity_evidenced": false, "reference_transfer_evidenced": false, "slot_reuse_evidenced": false, "contents_spoilage_evidenced": false, "generic_liquid_evaporation_evidenced": false, "wear_terminal_evidenced": false}
+const GENUINE := {"rots_templates_34_evidenced": true, "generates_miasma_14_separate_flag_evidenced": true, "evaporates_tears_spit_sweat_only_evidenced": true, "wear_presentation_marker_evidenced": true, "inv_wear_verb_bind_evidenced": true, "wear_levels_value_destroyed_terminal_evidenced": true, "rot_three_terminals_evidenced": true, "liquid_evaporation_conditions_evidenced": true, "terminal_state_evidenced": false, "terminal_threshold_evidenced": false, "residue_identity_evidenced": false, "reference_transfer_evidenced": false, "slot_reuse_evidenced": false, "contents_spoilage_evidenced": false, "liquid_evaporation_rate_evidenced": false}
 const SURFACES := ["rots_material", "generates_miasma_material", "evaporates_material", "clothing_item_wear", "contents_spoilage", "generic_liquid_evaporation"]
 const FORMS := ["chain_census", "terminal_state", "reference_cleanup", "residue_identity", "id_slot_reuse", "interruption_arrest", "observable_surface", "hazard_labelling", "unevidenced_labelling"]
 const REACHABLE := {
@@ -61,8 +69,34 @@ static func terminal_fate(chain: String) -> String:
 		"evaporates_material":
 			return "deleted_no_residue"
 		"clothing_item_wear":
-			return "worthless_rags_persist"
+			return "destroyed_no_residue"
 	return ""
+## Pinned wear levels: plain/x/X/XX, value percent,
+## fourth step destroys. Level from wear points.
+static func wear_level(points: int) -> int:
+	return mini(points / 806400, 4)
+static func wear_value_percent(level: int) -> int:
+	match level:
+		0: return 100
+		1: return 75
+		2: return 50
+		3: return 25
+	return 0
+## Pinned rot terminals per subject (DF2014).
+static func rot_terminal(subject: String) -> String:
+	match subject:
+		"corpse": return "skeleton_persistent"
+		"partial_corpse": return "partial_skeleton"
+		"vermin_remains": return "vanishes_no_bones_no_miasma"
+		"severed_part": return "bone_item"
+	return ""
+## Pinned liquid evaporation conditions (DF2014):
+## depth 1/7 at normal underground temperature;
+## deeper only in scorching heat; never 1/7 over 7/7.
+static func liquid_evaporates(depth: int, scorching: bool, over_full: bool) -> bool:
+	if over_full:
+		return false
+	return depth == 1 or scorching
 static func is_evidenced_chain(chain: String) -> bool:
 	return terminal_fate(chain) != ""
 ## Interim residue verdict: only the rot chain
@@ -106,7 +140,7 @@ static func row(surface: String, form: String) -> Dictionary:
 			"chain_census":
 				behaviour = "every evidenced chain prints its row keyed by material template token interim, rot for the 34 [ROTS] templates, miasma as the separate [GENERATES_MIASMA] flag on 14, evaporation only for tears, spit and sweat, clothing wear as a presentation chain with no raw token, contents spoilage and generic liquid evaporation printing as no-evidence rows, no chain applying to a material whose template lacks its token and no chain inheriting another chain's terminal by default"
 			"terminal_state":
-				behaviour = "the terminal fate prints per chain interim, rot converting to remains or refuse, miasma material deleted after miasma, evaporating liquid deleted with no residue, worn clothing left as worthless rags, no single global decay-to-nothing rule deciding for every chain, a chain with stages but no terminal row incomplete and holding PARTIAL naming the missing row, no remembered threshold, stage count or probability baked in"
+				behaviour = "the terminal fate prints per chain interim, rot converting to remains or refuse, miasma material deleted after miasma, evaporating liquid deleted with no residue, worn clothing destroyed after XX with no rags, no single global decay-to-nothing rule deciding for every chain, a chain with stages but no terminal row incomplete and holding PARTIAL naming the missing row, no remembered threshold, stage count or probability baked in"
 			"reference_cleanup":
 				behaviour = "cleanup obligations print across jobs, claims, lists, relationships, inventories and schedules interim, hauling, eating, drinking and wearer jobs cancelled, material and ownership claims released, container contents and stockpile membership removed, worn and held slots cleared, stocks aggregates decremented under 19.27, forbid, dump and melt designations dying with the item, each reference class naming its cleanup owner and release order before the terminal transition following 18.12 and cited, cleanup by container or job-list iteration order forbidden, a terminal item still satisfying a job after its row says deleted a defect"
 			"residue_identity":
@@ -141,4 +175,4 @@ static func census() -> Dictionary:
 	var reachable := 0
 	for s in SURFACES:
 		reachable += REACHABLE[s].size()
-	return {"surfaces": SURFACES.size(), "forms": FORMS.size(), "rows": SURFACES.size() * FORMS.size(), "reachable": reachable, "impossible": SURFACES.size() * FORMS.size() - reachable, "hazards": HAZARDS.size(), "genuine_pins": 5, "unevidenced": 8, "label": LABEL, "verify": VERIFY}
+	return {"surfaces": SURFACES.size(), "forms": FORMS.size(), "rows": SURFACES.size() * FORMS.size(), "reachable": reachable, "impossible": SURFACES.size() * FORMS.size() - reachable, "hazards": HAZARDS.size(), "genuine_pins": 8, "unevidenced": 7, "label": LABEL, "verify": VERIFY}

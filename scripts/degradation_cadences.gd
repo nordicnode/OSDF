@@ -16,7 +16,19 @@ extends RefCounted
 ## a wear-degradation rule. No classic rot period,
 ## offset, eligible state, same-tick precedence,
 ## clothing/item wear, damage decay, contaminant
-## drying or barrel-liquid evaporation is evidenced;
+## drying or barrel-liquid evaporation is evidenced
+## in shipped text. Discharge batch 9 (2026-12-20,
+## research R1 topic 4): wear is now pinned from
+## 0.47-era sources - 806400 wear points per level,
+## worn clothing 1 level per 2 years (DF2014:Clothing;
+## v50 ten-year rate rejected), stored organics
+## 1 level per 100 years (bug 6003, DFHack 0.47.05-r7
+## tweak docs), burning 10 points/tick. Food rot
+## categories/protected places and miasma Dark
+## Subterranean condition pinned DF2014. Rot period
+## narrowed weeks-to-2-months, interim 33600 ticks;
+## refuse wear rate, miasma emission and contaminant
+## evaporation timing remain unknown.
 ## food/corpse/refuse/plant outcomes derive from
 ## their materials' flags, never a uniform spoilage
 ## class. Every period below is interim.
@@ -27,14 +39,14 @@ extends RefCounted
 const LABEL := "candidate interim project-chosen non-classic"
 const VERIFY := "VERIFY-193-01-F18-14-27-degradation"
 const SPEC_VERIFY := "VERIFY-30.4-degradation-periods"
-const GENUINE := {"rots_templates_34_evidenced": true, "generates_miasma_14_separate_flag_evidenced": true, "evaporates_tears_spit_sweat_only_evidenced": true, "material_templates_70_evidenced": true, "inv_wear_verb_bind_evidenced": true, "flag_derived_outcomes_evidenced": true, "rot_period_evidenced": false, "rot_offset_evidenced": false, "eligible_states_evidenced": false, "same_tick_precedence_evidenced": false, "clothing_item_wear_evidenced": false, "damage_decay_evidenced": false, "contaminant_drying_evidenced": false, "barrel_liquid_evaporation_evidenced": false}
+const GENUINE := {"rots_templates_34_evidenced": true, "generates_miasma_14_separate_flag_evidenced": true, "evaporates_tears_spit_sweat_only_evidenced": true, "material_templates_70_evidenced": true, "inv_wear_verb_bind_evidenced": true, "flag_derived_outcomes_evidenced": true, "wear_points_per_level_806400_evidenced": true, "worn_clothing_2yr_per_level_evidenced": true, "stored_organic_100yr_per_level_bug6003_evidenced": true, "burning_10_points_per_tick_evidenced": true, "refuse_stockpile_wears_clothing_armour_evidenced": true, "food_rot_categories_protected_places_evidenced": true, "miasma_dark_subterranean_evidenced": true, "rot_period_evidenced": false, "rot_offset_evidenced": false, "eligible_states_evidenced": false, "same_tick_precedence_evidenced": false, "refuse_wear_rate_evidenced": false, "miasma_emission_rate_evidenced": false, "damage_decay_evidenced": false, "contaminant_drying_evidenced": false, "barrel_liquid_evaporation_evidenced": false}
 const SURFACES := ["rots_material", "generates_miasma_material", "evaporates_material", "clothing_item_wear", "damage_decay", "contaminant_drying"]
 const FORMS := ["class_rows", "period_offset", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"]
 const REACHABLE := {
 	"rots_material": ["class_rows", "period_offset", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"],
 	"generates_miasma_material": ["class_rows", "period_offset", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"],
 	"evaporates_material": ["class_rows", "period_offset", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"],
-	"clothing_item_wear": ["class_rows", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"],
+	"clothing_item_wear": ["class_rows", "period_offset", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"],
 	"damage_decay": ["class_rows", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"],
 	"contaminant_drying": ["class_rows", "eligible_states", "same_tick_precedence", "boundary_save", "assertable_surface", "divergence_labelling", "tuple_fields", "unevidenced_labelling"],
 }
@@ -49,15 +61,48 @@ const HAZARDS := {
 ## Interim period in ticks per evidenced flag class,
 ## project-chosen, no remembered tick count baked as
 ## classic. Unevidenced classes and unknown refused.
+const WEAR_POINTS_PER_LEVEL := 806400
+const WORN_TICKS_PER_LEVEL := 806400
+const STORED_ORGANIC_TICKS_PER_LEVEL := 40320000
+const BURNING_POINTS_PER_TICK := 10
+const BURNING_PRISTINE_CONSUMED_TICKS := 322560
+## Rot interim narrowed (research R1): fresh to
+## rotten weeks-to-2-months, interim one month.
+## Miasma/emission and contaminant evaporation
+## periods remain unverified interim.
 static func interim_period(degradation_class: String) -> int:
 	match degradation_class:
 		"rots_material":
-			return 1200
+			return 33600
 		"generates_miasma_material":
 			return 1200
 		"evaporates_material":
 			return 600
+		"clothing_item_wear":
+			return WORN_TICKS_PER_LEVEL
 	return -1
+## Pinned food rot (DF2014): categories that rot,
+## never-rot categories, protected places. Barrel
+## alone gives no protection; raw fish rots anywhere;
+## plants wither instead. -1 unknown category.
+static func food_rots(category: String, place: String) -> int:
+	if category in ["milk", "fat", "tallow", "flour", "drink", "seed", "rock_nut_paste"]:
+		return 0
+	if category == "plant":
+		return 0
+	if category == "raw_fish":
+		return 1
+	if category in ["prepared_meal", "meat", "cheese", "egg", "prepared_fish"]:
+		if place in ["stockpile", "trade_depot", "wagon", "minecart", "carried", "reaction_component"]:
+			return 0
+		if category == "egg" and place == "nest_box":
+			return 0
+		return 1
+	return -1
+## Pinned miasma condition (DF2014): Dark
+## Subterranean tiles only.
+static func miasma_generates(dark: bool, subterranean: bool) -> bool:
+	return dark and subterranean
 static func is_evidenced_class(degradation_class: String) -> bool:
 	return interim_period(degradation_class) > 0
 ## Interim eligible states: evidenced flag classes
@@ -68,6 +113,8 @@ static func is_evidenced_class(degradation_class: String) -> bool:
 static func eligible(degradation_class: String, state: String) -> bool:
 	if not is_evidenced_class(degradation_class):
 		return false
+	if degradation_class == "clothing_item_wear":
+		return state in ["worn", "stockpiled", "refuse_stockpile"]
 	match state:
 		"stockpiled", "carried", "contained", "forbidden", "on_corpse":
 			return true
@@ -133,4 +180,4 @@ static func census() -> Dictionary:
 	var reachable := 0
 	for s in SURFACES:
 		reachable += REACHABLE[s].size()
-	return {"surfaces": SURFACES.size(), "forms": FORMS.size(), "rows": SURFACES.size() * FORMS.size(), "reachable": reachable, "impossible": SURFACES.size() * FORMS.size() - reachable, "hazards": HAZARDS.size(), "genuine_pins": 6, "unevidenced": 8, "label": LABEL, "verify": VERIFY}
+	return {"surfaces": SURFACES.size(), "forms": FORMS.size(), "rows": SURFACES.size() * FORMS.size(), "reachable": reachable, "impossible": SURFACES.size() * FORMS.size() - reachable, "hazards": HAZARDS.size(), "genuine_pins": 13, "unevidenced": 9, "label": LABEL, "verify": VERIFY}

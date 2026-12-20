@@ -3,9 +3,9 @@ extends SceneTree
 const Owner = preload("res://scripts/degradation_terminals.gd")
 func _init() -> void:
 	var fails: Array = []
-	for k in ["terminal_state_evidenced", "terminal_threshold_evidenced", "residue_identity_evidenced", "reference_transfer_evidenced", "slot_reuse_evidenced", "contents_spoilage_evidenced", "generic_liquid_evaporation_evidenced", "wear_terminal_evidenced"]:
+	for k in ["terminal_state_evidenced", "terminal_threshold_evidenced", "residue_identity_evidenced", "reference_transfer_evidenced", "slot_reuse_evidenced", "contents_spoilage_evidenced", "liquid_evaporation_rate_evidenced"]:
 		if Owner.GENUINE[k]: fails.append("unevidenced " + k)
-	for k in ["rots_templates_34_evidenced", "generates_miasma_14_separate_flag_evidenced", "evaporates_tears_spit_sweat_only_evidenced", "wear_presentation_marker_evidenced", "inv_wear_verb_bind_evidenced"]:
+	for k in ["rots_templates_34_evidenced", "generates_miasma_14_separate_flag_evidenced", "evaporates_tears_spit_sweat_only_evidenced", "wear_presentation_marker_evidenced", "inv_wear_verb_bind_evidenced", "wear_levels_value_destroyed_terminal_evidenced", "rot_three_terminals_evidenced", "liquid_evaporation_conditions_evidenced"]:
 		if not Owner.GENUINE[k]: fails.append("genuine pin " + k)
 	var n := 0
 	var reachable := 0
@@ -21,7 +21,7 @@ func _init() -> void:
 	if Owner.terminal_fate("rots_material") != "converted_to_remains_refuse": fails.append("rot terminal interim")
 	if Owner.terminal_fate("generates_miasma_material") != "deleted_after_miasma": fails.append("miasma terminal interim")
 	if Owner.terminal_fate("evaporates_material") != "deleted_no_residue": fails.append("evaporation terminal interim")
-	if Owner.terminal_fate("clothing_item_wear") != "worthless_rags_persist": fails.append("wear terminal interim")
+	if Owner.terminal_fate("clothing_item_wear") != "destroyed_no_residue": fails.append("wear terminal interim")
 	if Owner.terminal_fate("contents_spoilage") != "": fails.append("contents spoilage no-evidence refused fate")
 	if Owner.terminal_fate("generic_liquid_evaporation") != "": fails.append("generic evaporation no-evidence refused fate")
 	if Owner.terminal_fate("retired_chain") != "": fails.append("unknown chain refused fate")
@@ -31,7 +31,11 @@ func _init() -> void:
 		if Owner.references_transfer(s): fails.append("references never transfer interim " + s)
 		if Owner.id_reused(s): fails.append("id tombstoned never reused interim " + s)
 		if Owner.terminal_reversible(s): fails.append("terminal never reversed interim " + s)
-	if fates.size() != 4: fails.append("terminal fates distinct interim, no global decay-to-nothing")
+	if fates.size() != 4: fails.append("four distinct terminal fates, wear destroyed not rags")
+	if Owner.wear_level(0) != 0 or Owner.wear_level(806399) != 0 or Owner.wear_level(806400) != 1 or Owner.wear_level(3225600) != 4: fails.append("wear level thresholds pinned")
+	if Owner.wear_value_percent(0) != 100 or Owner.wear_value_percent(1) != 75 or Owner.wear_value_percent(2) != 50 or Owner.wear_value_percent(3) != 25 or Owner.wear_value_percent(4) != 0: fails.append("wear value pinned")
+	if Owner.rot_terminal("corpse") != "skeleton_persistent" or Owner.rot_terminal("vermin_remains") != "vanishes_no_bones_no_miasma" or Owner.rot_terminal("severed_part") != "bone_item" or Owner.rot_terminal("unknown") != "": fails.append("rot three terminals pinned")
+	if not Owner.liquid_evaporates(1, false, false) or Owner.liquid_evaporates(2, false, false) or Owner.liquid_evaporates(1, false, true) or not Owner.liquid_evaporates(7, true, false): fails.append("liquid evaporation conditions pinned")
 	if not Owner.residue_created("rots_material"): fails.append("rot residue interim")
 	for s in ["generates_miasma_material", "evaporates_material", "clothing_item_wear", "contents_spoilage"]:
 		if Owner.residue_created(s): fails.append("no residue interim " + s)
