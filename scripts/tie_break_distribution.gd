@@ -1,9 +1,14 @@
 class_name TieBreakDistribution
 extends RefCounted
-## Prompt 14.45 sole owner: interim
-## random tie-breaking distribution,
-## uniformity among equals and
-## starvation bounds. Cites host 14.5
+## Prompt 14.45 sole owner, corrected
+## discharge batch 11: equal-value job
+## ties resolve by pinned binary-heap
+## mechanics, NOT a uniform draw.
+## The earlier uniform-among-equals
+## interim contradicted the pinned
+## heap evidence and 14.31 as corrected
+## in discharge batch 10; removed at
+## root, not relabelled. Cites host 14.5
 ## RNG stream ownership, 14.31 decision
 ## tie-breaking, 14.40 iteration-order
 ## precedence, 70.30 randomness template,
@@ -56,7 +61,8 @@ const GENUINE := {"job_auction_evidenced": true, "job_heap_cap_2000_evidenced": 
 ## random. Candidate positions crossed
 ## per class: first, middle, last, sole.
 const CLASSES := ["worker_vs_worker", "job_vs_job", "need_vs_need", "need_vs_job", "order_vs_order", "workshop_claim_vs_claim", "blocked_job_steal"]
-const RANDOM_CLASSES := ["worker_vs_worker", "blocked_job_steal"]
+const RANDOM_CLASSES: Array = []
+const HEAP_CLASSES := ["worker_vs_worker", "blocked_job_steal"]
 const POSITIONS := ["first", "middle", "last", "sole"]
 const FORMS := ["randomness_census", "distribution_tuple", "continuity_reroll", "streak_starvation", "hazard_labelling", "feedback_surface", "unevidenced_labelling"]
 ## Streak and starvation rows exist only
@@ -78,79 +84,74 @@ const HAZARDS := {
 	"modulo_bias_in_index_draw": "repaired interim",
 	"tie_draw_shifts_unrelated_systems": "repaired interim",
 }
-## Interim distribution: uniform among
-## equals. Every equal candidate can
-## win with probability exactly 1/n;
-## priority, age, identity and arrival
-## are not weighting inputs beyond the
-## equality definition cited from 14.31.
-## Positional advantage bound is zero:
-## candidate ids are sorted stable
-## before the draw, so first, middle,
-## last and sole positions carry no
-## advantage. Unknown or empty support
-## refused.
+## Corrected distribution: NO uniform
+## draw exists for any rowed class.
+## Worker and steal contention are job
+## auction applications: highest value
+## wins, equal values resolve by binary
+## heap mechanics and insertion order
+## (pinned, R1/df-structures 387).
+## Positional advantage is therefore
+## NOT zero and not bounded by a clean
+## secondary key; exact sift comparison
+## variant (equal-child choice, sift-up
+## strictness) is interim unknown.
+## win_probability refuses: quoting
+## 1/n would present invented odds.
 static func win_probability(candidate_count: int) -> float:
-	if candidate_count < 1:
-		return -1.0
-	return 1.0 / float(candidate_count)
+	return -1.0
 static func positional_advantage_bound() -> float:
-	return 0.0
-## Exact uniformity needs rejection, not
-## modulo: a raw draw at or above the
-## largest multiple of n inside the draw
-## range is rejected and redrawn, so no
-## residue class is favoured. Returns
-## the acceptance limit, or -1 refused.
+	return -1.0
 static func acceptance_limit(candidate_count: int, draw_range: int) -> int:
-	if candidate_count < 1 or draw_range < candidate_count:
-		return -1
-	return draw_range - (draw_range % candidate_count)
-## One accepted draw picks the winner
-## from ids sorted stable, so iteration
-## position cannot advantage a
-## candidate. A draw at or above the
-## acceptance limit returns reroll, never
-## a biased winner. Empty, duplicate or
-## negative ids refused.
+	return -1
+## No draw is consumed. pick_winner
+## refuses every draw-based call so a
+## stale consumer cannot silently keep
+## uniform behaviour.
 static func pick_winner(candidate_ids: Array, draw_value: int, draw_range: int) -> Dictionary:
-	if candidate_ids.is_empty() or draw_value < 0:
+	return {"ok": false, "reason": "no uniform draw: equal job ties resolve by heap mechanics, use heap_winner"}
+## Binary max-heap over applications in
+## insertion order. Sift-up swaps only
+## on strictly greater value (equal
+## stays below its parent); pop moves
+## last to root, sift-down picks the
+## larger child, left on equal children,
+## swaps only on strictly greater child.
+## That variant is interim; pinned is
+## heap + insertion determinism, cap
+## 2000, highest value on top. Overflow
+## fate unevidenced: >2000 refused here,
+## never silently dropped as classic.
+static func heap_winner(applications: Array) -> Dictionary:
+	if applications.is_empty() or applications.size() > JOB_HEAP_CAP:
 		return {"ok": false}
-	var ids := candidate_ids.duplicate()
-	ids.sort()
-	for i in ids.size():
-		if int(ids[i]) < 0:
+	var heap: Array = []
+	for app in applications:
+		if typeof(app) != TYPE_DICTIONARY or not app.has("id") or not app.has("value"):
 			return {"ok": false}
-		if i > 0 and int(ids[i]) == int(ids[i - 1]):
+		if int(app["id"]) < 0:
 			return {"ok": false}
-	var limit := acceptance_limit(ids.size(), draw_range)
-	if limit < 0 or draw_value >= draw_range:
-		return {"ok": false}
-	if draw_value >= limit:
-		return {"ok": true, "reroll": true, "winner_id": -1}
-	return {"ok": true, "reroll": false, "winner_id": int(ids[draw_value % ids.size()])}
-## Starvation interim: unbounded in
-## words. No pity or rotation correction
-## exists as a printed term, the same
-## candidate can win every repeated tie,
-## and the longest losing streak for an
-## equal candidate has no finite bound;
-## its exact tail is ((n-1)/n)^k for k
-## straight losses, printed so a staged
-## streak is judged as a distribution,
-## not an anecdote.
+		heap.append({"id": int(app["id"]), "value": int(app["value"])})
+		var i := heap.size() - 1
+		while i > 0:
+			var parent := (i - 1) / 2
+			if int(heap[i]["value"]) > int(heap[parent]["value"]):
+				var tmp = heap[i]; heap[i] = heap[parent]; heap[parent] = tmp; i = parent
+			else:
+				break
+	return {"ok": true, "winner_id": int(heap[0]["id"]), "winner_value": int(heap[0]["value"]), "draws_consumed": 0, "heap_order": heap}
+## Deterministic heap resolution means
+## the same insertion order crowns the
+## same winner every round: a losing
+## equal candidate can starve unbounded
+## with no pity correction evidenced.
+## No streak probability exists to quote.
 static func lose_streak_probability(candidate_count: int, streak: int) -> float:
-	if candidate_count < 1 or streak < 0:
-		return -1.0
-	if candidate_count == 1:
-		return 1.0 if streak == 0 else 0.0
-	return pow(float(candidate_count - 1) / float(candidate_count), float(streak))
+	return -1.0
 static func win_all_probability(candidate_count: int, ties: int) -> float:
-	if candidate_count < 1 or ties < 0:
-		return -1.0
-	return pow(1.0 / float(candidate_count), float(ties))
+	return -1.0
 static func starvation_bound() -> String:
-	return "unbounded interim, no pity or rotation correction, same candidate may win every repeated tie"
+	return "unbounded: deterministic heap order can crown the same equal candidate every round, no pity correction evidenced"
 ## Acceptance sampling stated before
 ## results are read: trial count, seed
 ## set and tolerance printed per row so
@@ -167,19 +168,19 @@ static func row(tie_class: String, form: String) -> Dictionary:
 	if is_reachable:
 		match form:
 			"randomness_census":
-				behaviour = "every tie class cited from 14.31 crossed with candidate positions first middle last sole interim, worker versus worker and blocked job steal break randomly, job versus job need versus need need versus job order versus order and workshop claim versus claim print their deterministic rule by citation and are not dressed as random, the evidenced job auction equal-value heap mechanics cited from 14.40 and not restated as a uniform draw"
+				behaviour = "every tie class cited from 14.31 crossed with candidate positions first middle last sole interim, worker versus worker and blocked job steal resolve by pinned heap mechanics with no draw, job versus job need versus need need versus job order versus order and workshop claim versus claim print their deterministic rule by citation and are not dressed as random, the evidenced job auction equal-value heap mechanics cited from 14.40 and not restated as a uniform draw"
 			"distribution_tuple":
-				if is_random:
-					behaviour = "the full 70.30 randomness tuple prints per row interim citing the template and restating none, outcome host family support endpoints weights seed source stream identity roll and reroll moments continuity streak bounds visible-versus-internal boundary VERIFY ID and interim label, distribution uniform among equals in 1.3 notation probability exactly 1 over n endpoints explicit, priority age identity and arrival printed as not weighting inputs, every equal candidate can win, positional advantage bound zero by stable id sort before the draw, one accepted draw per tie from the project stream cited from 14.5 with rejection above the largest multiple of n so modulo bias cannot favour a residue"
+				if HEAP_CLASSES.has(tie_class):
+					behaviour = "the full 70.30 randomness tuple prints per row interim citing the template and restating none, outcome host family support endpoints weights seed source stream identity roll and reroll moments continuity streak bounds visible-versus-internal boundary VERIFY ID and interim label, no distribution and no 1 over n odds exist, highest application value wins and equal values resolve by heap mechanics and insertion order, positional advantage is not zero and has no clean secondary key, zero draws consumed"
 				else:
 					behaviour = "deterministic class interim, the full 70.30 tuple prints with absent randomness stated in words as a ruling, no draw consumed, no reroll surface, winner fixed by the 14.31 rule cited and never presented as a uniform draw"
 			"continuity_reroll":
-				if is_random:
-					behaviour = "repeating the same tie redraws independently interim, reordering candidates preserves the distribution exactly because ids sort stable before the draw, adding or removing equal candidates changes support to the new 1 over n printed, saving and loading between ties preserves stream position cited from 20.30 and never redraws a decided tie, identity name and storage position advantage no candidate beyond the zero positional bound, ties inside one tick resolve in rowed class order rather than container order, reroll permitted only for a rejected draw above the acceptance limit with that bound printed and excluded everywhere else in words"
+				if HEAP_CLASSES.has(tie_class):
+					behaviour = "repeating the same insertion order crowns the same heap winner interim, reordering insertion can change the equal-value winner because heap mechanics are position dependent, no reroll surface exists, zero draws consumed so no stream shifts"
 				else:
 					behaviour = "deterministic class interim, repeating reordering adding removing and save load preserve the cited rule outcome exactly, no reroll surface exists and none is implied"
 			"streak_starvation":
-				behaviour = "starvation unbounded in words interim, longest losing streak for an equal candidate has no finite bound with exact tail ((n-1)/n)^k for k straight losses, no pity or rotation correction exists as a printed term, the same candidate can win every repeated tie with probability (1/n)^k permitted and printed, draw consumption one accepted draw per tie so breaking one tie cannot shift unrelated systems unless a shared-stream row prints that coupling, acceptance sampling states 10000 trials seed set and 0.02 tolerance before results are read"
+				behaviour = "starvation unbounded interim, deterministic heap order can crown the same equal candidate every round, no pity correction evidenced, no streak probability exists to quote"
 			"hazard_labelling":
 				behaviour = "hazard rows print explicitly interim, tie winners biased by iteration position contrary to the rows, starvation beyond the printed bound, correlated winners across repeated ties where independence is rowed, a weighted or positional breaker presented as uniform, modulo bias in the index draw and a tie draw shifting unrelated systems each ruled repaired as candidate interim rulings labelled project-chosen and non-classic, genuine heap mechanics printed with these rows and not ruled away"
 			"feedback_surface":
