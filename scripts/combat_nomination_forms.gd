@@ -98,9 +98,9 @@ extends RefCounted
 ## remembered classic nomination
 ## behaviour baked. PARTIAL naming
 ## 70.95 and
-## VERIFY-99-01-F18-12-120-nomination.
+## VERIFY-100-01-F18-12-121-nomination.
 const LABEL := "candidate interim project-chosen non-classic"
-const VERIFY := "VERIFY-99-01-F18-12-120-nomination"
+const VERIFY := "VERIFY-100-01-F18-12-121-nomination"
 
 
 const GENUINE := {
