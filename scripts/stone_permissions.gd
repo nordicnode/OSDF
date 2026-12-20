@@ -35,7 +35,7 @@ const CATALOGUE := [
 	["basalt", "Basalt", 1, true, true, ["General stone"]],
 	["diorite", "Diorite", 1, true, false, ["General stone"]],
 	["gabbro", "Gabbro", 1, true, true, ["General stone"]],
-	["sandstone", "Sandstone", 1, true, false, ["General stone"]],
+	["sandstone", "Sandstone", 1, true, true, ["General stone"]], # R5: 1 of 7 magma-safe layer stones
 	["shale", "Shale", 1, true, false, ["General stone"]],
 	["slate", "Slate", 1, true, false, ["General stone"]],
 	["obsidian", "Obsidian", 1, false, true, ["General stone"]],

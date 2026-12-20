@@ -30,6 +30,7 @@ const EconomicStonePrecedenceOwner = preload("res://scripts/economic_stone_prece
 const AnimalsScreenOwner = preload("res://scripts/animals_screen.gd") # Prompt 19.3
 const EmbarkLoadoutOwner = preload("res://scripts/embark_loadout.gd") # Slice Step 1
 const DelayedEffectProvenanceOwner = preload("res://scripts/delayed_effect_provenance.gd") # Prompt 14.48 live wiring
+const R345Owner = preload("res://scripts/r345_pinned_constants.gd") # Discharge batch 12 R3+R4+R5
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -848,11 +849,14 @@ func rename_zone(zone_id: int, raw: String) -> Dictionary:
 
 
 func add_location(p_name: String = "", p_kind: String = "Tavern") -> Dictionary:
+	# Discharge 12: exactly four kinds (R5 pinned); hospital is not a location.
+	if not R345Owner.is_location_kind(p_kind):
+		return {}
 	var lid: int = next_location_id
 	next_location_id += 1
 	var gen: String = NameGenerator.generate_location_name(rng_names)
 	var final_name: String = TextEntry.sanitize_for_field("location_name", p_name, gen)
-	var loc: Dictionary = {"id": lid, "name": final_name, "kind": p_kind}
+	var loc: Dictionary = {"id": lid, "name": final_name, "kind": p_kind, "value": 0, "members": 0, "level": 0}
 	locations.append(loc)
 	sync_legends()
 	return loc
@@ -8400,7 +8404,7 @@ func _step_weather_simulation() -> void:
 		set_weather_state("rain")
 
 
-## Computes the authoritative current season state respecting embark hemisphere and tropical wet/dry schedule.
+## Computes current season state. R5 pinned: NO hemisphere flip in 0.47.05; tropical wet/dry wording interim.
 func _compute_current_season_state() -> Dictionary:
 	var d_now: Dictionary = get_date_dict()
 	var yr: int = int(d_now.get("year", start_year))
@@ -8409,10 +8413,10 @@ func _compute_current_season_state() -> Dictionary:
 		# Safe default gated behind VRF_12_4_WET_DRY_WORDING (owned by Prompt 52.1).
 		var wd_cfg: Dictionary = AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_WET_DRY_WORDING
 		var is_wet_north: bool = (m_idx >= 3 and m_idx <= 8)
-		var is_wet: bool = is_wet_north if embark_hemisphere == "north" else (not is_wet_north)
+		var is_wet: bool = is_wet_north # R5 pinned: no hemisphere season flip in 0.47.05
 		var cycle_lbl: String = str(wd_cfg["wet_label"]) if is_wet else str(wd_cfg["dry_label"])
 		var cycle_name: String = "wet" if is_wet else "dry"
-		var cycle_year: int = yr if (m_idx >= 3 or embark_hemisphere == "north") else yr
+		var cycle_year: int = yr
 		return {
 			"key": "%d:%s" % [cycle_year, cycle_name],
 			"label_id": cycle_lbl,
@@ -8420,7 +8424,7 @@ func _compute_current_season_state() -> Dictionary:
 			"season_idx": 1 if is_wet else 0,
 		}
 	var base_idx: int = (m_idx / 3) % 4
-	var eff_idx: int = base_idx if embark_hemisphere == "north" else ((base_idx + 2) % 4)
+	var eff_idx: int = base_idx # R5 pinned: seasons simultaneous both hemispheres (0.40.09)
 	var labels: Array[String] = ["SEASON_SPRING", "SEASON_SUMMER", "SEASON_AUTUMN", "SEASON_WINTER"]
 	var names: Array[String] = ["spring", "summer", "autumn", "winter"]
 	return {

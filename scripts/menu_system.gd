@@ -436,12 +436,10 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry("s", "Smooth Stone", "tool_smooth", true, "", "", sub_tool == "smooth"))
 			entries.append(_entry("e", "Engrave Stone", "tool_engrave", true, "", "", sub_tool == "engrave"))
 			entries.append(_entry("F", "Carve Fortifications", "tool_fortify", true, "", "", sub_tool == "fortify"))
-			entries.append(_entry("f", "Carve Fortifications", "tool_fortify", true, "", "", sub_tool == "fortify"))
 			entries.append(_entry("x", "Remove Designation", "tool_clear", true, "", "", sub_tool == "clear"))
 			entries.append(_entry("b", "Set Building/Item Property", "push_designate_properties"))
 			entries.append(_entry("m", "Standard/Marker Only", "toggle_desig_marker"))
-			var prio_on: bool = bool(ui.get("show_desig_priority", false))
-			entries.append(_entry("p", "Gather Plants", "toggle_desig_priority", true, "", "", prio_on))
+			entries.append(_entry("p", "Gather Plants", "tool_gather_plants", true, "", "", sub_tool == "gather_plants")) # DESIGNATE_PLANTS p; priority is -/+
 			entries.append(_entry(back_key, "Done", "menu_back"))
 
 		"designate_properties":

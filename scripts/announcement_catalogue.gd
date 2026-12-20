@@ -205,7 +205,7 @@ const SEASON_WET_DRY_VERIFY: Dictionary = {
 	"season_four_labels": ["SEASON_SPRING", "SEASON_SUMMER", "SEASON_AUTUMN", "SEASON_WINTER"],
 	"season_four_routing": "Display-only (A_D:D_D; NO PAUSE, NO BOX, NO ALERT; defaults VERIFY against 0.47.05)",
 	"wet_dry_substitution_rule": "VERIFY against Prompt 52.1 req 5 (which line replaces which in tropical wet/dry biomes).",
-	"hemisphere_rule": "Southern hemisphere gets opposite season on the same calendar date (+2 seasons mod 4).",
+	"hemisphere_rule": "No hemisphere flip in 0.47.05 (R5 pinned, 0.40.09): seasons simultaneous in both hemispheres.",
 }
 
 const FOOD_WARNING_RULE: Dictionary = {
@@ -1047,10 +1047,10 @@ static func get_table() -> Array[Dictionary]:
 		["WEATHER_EVIL_CLOUD", "A/D", "Evil cloud or fog rolls in (distinct from ordinary weather; VERIFY)", "A sinister <cloud_type> has rolled in!", CP437.LMAGENTA, "[WEATHER_EVIL_CLOUD:A_D:D_D:P]"],
 
 		# --- 12.4.5 Seasons & Wet/Dry Cycles (6 rows; display-only NO PAUSE/BOX/ALERT; hemisphere-aware) ---
-		["SEASON_SPRING", "A/D", "Spring begins (display-only; hemisphere-aware; defaults VERIFY)", "Spring has arrived!", CP437.LGREEN, "[SEASON_SPRING:A_D:D_D]"],
-		["SEASON_SUMMER", "A/D", "Summer begins (display-only; hemisphere-aware; defaults VERIFY)", "It is now summer.", CP437.YELLOW, "[SEASON_SUMMER:A_D:D_D]"],
-		["SEASON_AUTUMN", "A/D", "Autumn begins (display-only; hemisphere-aware; defaults VERIFY)", "Autumn has come.", CP437.BROWN, "[SEASON_AUTUMN:A_D:D_D]"],
-		["SEASON_WINTER", "A/D", "Winter begins (display-only; hemisphere-aware; defaults VERIFY)", "Winter is here.", CP437.LCYAN, "[SEASON_WINTER:A_D:D_D]"],
+		["SEASON_SPRING", "A/D", "Spring begins (display-only; no hemisphere flip, R5 pinned)", "Spring has arrived!", CP437.LGREEN, "[SEASON_SPRING:A_D:D_D]"],
+		["SEASON_SUMMER", "A/D", "Summer begins (display-only; no hemisphere flip, R5 pinned)", "It is now summer.", CP437.YELLOW, "[SEASON_SUMMER:A_D:D_D]"],
+		["SEASON_AUTUMN", "A/D", "Autumn begins (display-only; no hemisphere flip, R5 pinned)", "Autumn has come.", CP437.BROWN, "[SEASON_AUTUMN:A_D:D_D]"],
+		["SEASON_WINTER", "A/D", "Winter begins (display-only; no hemisphere flip, R5 pinned)", "Winter is here.", CP437.LCYAN, "[SEASON_WINTER:A_D:D_D]"],
 		["SEASON_WET", "A/D", "Tropical wet season begins (wording & substitution VERIFY vs Prompt 52.1 req 5)", "The wet season has arrived. (VERIFY)", CP437.LBLUE, "[SEASON_WET:A_D:D_D]"],
 		["SEASON_DRY", "A/D", "Tropical dry season begins (wording & substitution VERIFY vs Prompt 52.1 req 5)", "The dry season has arrived. (VERIFY)", CP437.YELLOW, "[SEASON_DRY:A_D:D_D]"],
 
@@ -1621,7 +1621,7 @@ static func validate_table_invariants(check_announcements_txt: bool = true) -> D
 	var guest_arrival_owner: String = ""
 	var required_cols: Array[String] = ["label_id", "owning_prompt", "mode", "trigger", "text_pattern", "colour", "default_routing", "source"]
 	var valid_owners: Array[String] = ["12.2", "12.3", "12.4", "12.7", "12.8"]
-	var forbidden_v50_substrings: Array[String] = ["GUILD", "WAGE", "MOUNT_", "EMERGENCY"]
+	var forbidden_v50_substrings: Array[String] = ["WAGE", "MOUNT_", "EMERGENCY"] # GUILD genuine 0.47.01, R5 pinned
 	var excluded_ids: Array[String] = ["MOUNTAINHOME", "SATISFIED_MONARCH", "GHOST_RISE", "GHOST_PUT_TO_REST"]
 
 	for row in table:
