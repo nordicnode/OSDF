@@ -6727,7 +6727,11 @@ func _step_6_update_events() -> void:
 
 	# 1) Wildlife enters from a map edge (explicit per-species data from CreatureTable)
 	if (tick == 30 or (tick > 30 and tick % 160 == 0)) and _count_faction("wildlife") < 4:
-		var sp_id: String = str(rng_events.pick(CreatureTable.WILDLIFE_SPAWN_IDS))
+		# Step 7: wildlife pool from embark biome/alignment/savagery.
+		var pool7: Array = world.local_map.get("fauna_pool", []) \
+			if world.local_map.get("fauna_pool") is Array else []
+		var sp_id: String = str(rng_events.pick(pool7)) if not pool7.is_empty() \
+			else str(rng_events.pick(CreatureTable.WILDLIFE_SPAWN_IDS))
 		var sp: Dictionary = CreatureTable.get_species(sp_id)
 		var sp_name: String = str(sp.get("name", sp_id.capitalize()))
 		var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)

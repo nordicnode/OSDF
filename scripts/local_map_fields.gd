@@ -1,0 +1,129 @@
+class_name LocalMapFields
+extends RefCounted
+
+## Vertical slice Step 7 (final): embark local map from world fields.
+## PARTIAL. Genuine pins (DF2014 Embark/Site finder/Fortress
+## Location + shipped world_gen.txt): 48x48 local tiles, readout
+## layer vocabulary describes the actual column (soil thickness,
+## clay, shallow metals in first two stone layers, deep metals,
+## flux anywhere in column, aquifer), finder facts (river, aquifer
+## light/heavy, flux, metals, soil, clay) must be honoured by the
+## embarked map, surroundings = savagery x alignment, depth tokens
+## LEVELS_ABOVE_GROUND/CAVERN_LAYER_COUNT/HAVE_BOTTOM_LAYER_1/2
+## (0 caverns / bottom off are genuine and honoured).
+## Interim (VERIFY-222): field->Celsius scale, elevation->hill
+## fraction, rain->flora scale, river/brook split, aquifer layer
+## placement, vein counts, flux position, evil/good flora rates,
+## fauna pools, cavern thickness.
+
+const SiteSel = preload("res://scripts/site_selection.gd")
+
+const GENUINE: Dictionary = {
+	"local_48x48_evidenced": true,
+	"readout_column_evidenced": true,
+	"finder_facts_honoured_evidenced": true,
+	"surroundings_axes_evidenced": true,
+	"depth_tokens_evidenced": true,
+	"temp_scale_evidenced": false,
+	"hill_fraction_evidenced": false,
+	"vein_counts_evidenced": false,
+	"fauna_pools_evidenced": false,
+}
+
+# World biome key -> [primary SimWorld biome id, secondary id].
+# Ids: 1 grassland 2 riverbank 3 highland 9 forest 10 savanna
+# 11 desert 12 badlands 13 tundra 14 glacier.
+const BIOME_IDS: Dictionary = {
+	"temperate_grassland": [1, 10], "riverbank": [1, 2],
+	"dense_forest": [9, 1], "savanna": [10, 1],
+	"desert": [11, 12], "badlands": [12, 11],
+	"tundra": [13, 14], "glacier": [14, 13],
+	"highland_ridge": [3, 1], "mountain": [3, 13],
+	"swamp": [9, 2], "ocean": [2, 1],
+}
+
+## Build the embark profile from a Step 2 world section + chosen
+## region tile + Step 5 depth values. Deterministic: same section
+## and tile always give the same profile.
+static func profile(section: Dictionary, reg_x: int, reg_y: int,
+		depth: Dictionary = {}) -> Dictionary:
+	if not SiteSel.has_fields(section):
+		return {}
+	var b: Dictionary = SiteSel.bundle(section)
+	var r: Dictionary = SiteSel.readout(b, reg_x, reg_y)
+	var t: Dictionary = r["tile"]
+	var g: Dictionary = r["geology"]
+	var biome: String = str(t["biome"])
+	var ids: Array = BIOME_IDS.get(biome, [1, 10])
+	var temp_f: int = int(t["temperature"])
+	var rain: int = int(t["rainfall"])
+	var drain: int = int(t["drainage"])
+	var elev: int = int(t["elevation"])
+	var evil_f: int = int(t["evil"])
+	var sav: int = int(t["savagery"])
+	var alignment: String = "good" if evil_f < 33 else \
+		("evil" if evil_f > 66 else "neutral")
+	# River fact from geology; brook = small/high/dry watercourse.
+	var river_kind: String = "none"
+	if bool(g["river"]):
+		river_kind = "brook" if (elev >= 180 or rain < 55) else "river"
+	return {
+		"biome": biome,
+		"biome_label": str(r["biome_label"]),
+		"primary_biome_id": int(ids[0]),
+		"secondary_biome_id": int(ids[1]),
+		"elevation": elev, "temperature_field": temp_f,
+		# Interim scale: field 0..100 -> -20..45 C.
+		"temp_c": -20.0 + float(temp_f) * 0.65,
+		"rainfall": rain, "drainage": drain,
+		"savagery": sav, "evil": evil_f, "alignment": alignment,
+		"surroundings": str(r["surroundings_label"]),
+		"trees": str(r["trees_label"]),
+		"soil": int(g["soil"]), "clay": bool(g["clay"]),
+		"shallow_clay": bool(g["shallow_clay"]),
+		"flux": bool(g["flux"]),
+		"shallow_metals": int(g["shallow_metals"]),
+		"deep_metals": int(g["deep_metals"]),
+		"aquifer": int(g["aquifer"]),
+		"river_kind": river_kind,
+		# Interim: elevation 100 (sea level) flat -> 300+ mostly hill.
+		"hill_fraction": clampf(float(elev - 130) / 220.0, 0.0, 0.85),
+		# Interim: rain scales flora; trees label caps it.
+		"flora_scale": _flora_scale(rain, str(r["trees_label"])),
+		"ponds": rain >= 55 and drain <= 45 and river_kind == "none",
+		"fauna_pool": fauna_pool(biome, alignment, sav),
+		"sky_levels": int(depth.get("sky_levels", 15)),
+		"cavern_levels": int(depth.get("cavern_levels", 3)),
+		"magma_levels": int(depth.get("magma_levels", 2)),
+		"underworld_levels": int(depth.get("underworld_levels", 2)),
+		"stone_levels": int(depth.get("stone_levels", 4)),
+	}
+
+static func _flora_scale(rain: int, trees: String) -> float:
+	var s: float = clampf(0.35 + float(rain) / 90.0, 0.35, 1.45)
+	match trees:
+		"None": return 0.0
+		"Scarce": return minf(s, 0.45)
+		"Sparse": return minf(s, 0.8)
+		"Heavily Forested": return maxf(s, 1.25)
+	return s
+
+## Wildlife pool by biome/alignment/savagery. Species ids must exist
+## in CreatureTable; gate asserts that. Composition interim.
+static func fauna_pool(biome: String, alignment: String,
+		savagery: int) -> Array:
+	var pool: Array = []
+	match biome:
+		"mountain", "highland_ridge":
+			pool = ["mountain_kea", "mountain_goat"]
+		"tundra", "glacier":
+			pool = ["timber_wolf", "mountain_goat"]
+		"desert", "badlands":
+			pool = ["honey_badger"]
+		_:
+			pool = ["honey_badger", "timber_wolf"]
+	if savagery > 66 and "timber_wolf" not in pool:
+		pool.append("timber_wolf")
+	if alignment == "evil" and "honey_badger" not in pool:
+		pool.append("honey_badger")
+	return pool

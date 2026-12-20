@@ -137,6 +137,7 @@ const FLAG_OUTSIDE := 1 << 1
 const FLAG_LIT := 1 << 2
 const FLAG_CONSTRUCTED := 1 << 3
 const FLAG_CLEARED := 1 << 4
+const FLAG_AQUIFER := 1 << 5 # Step 7: aquifer layer tile
 
 # Traffic costs cite Prompt 2.2 PathCostTemperature (VRF-2.2-path-cost-defaults); stored value is exactly a configured cost, never free per-tile
 const TRAFFIC_HIGH := 1        # Preferred main corridor
@@ -197,6 +198,7 @@ const QUALITY_NAMES: Array[String] = [
 var embark_blocks_x: int = DEFAULT_EMBARK_BLOCKS_X
 var embark_blocks_y: int = DEFAULT_EMBARK_BLOCKS_Y
 var primary_biome: String = "temperate_grassland"
+var local_map: Dictionary = {} # Step 7 field profile; empty = legacy
 var world_seed: int = 1337
 var width: int = DEFAULT_EMBARK_BLOCKS_X * BLOCK_SIZE
 var height: int = DEFAULT_EMBARK_BLOCKS_Y * BLOCK_SIZE
@@ -295,11 +297,15 @@ func _configure_from_params(params: Dictionary) -> void:
 	if params.has("world_seed"):
 		world_seed = int(params["world_seed"])
 	sky_levels = clampi(int(params.get("sky_levels", DEFAULT_SKY_LEVELS)), 2, 15)
-	soil_levels = clampi(int(params.get("soil_levels", DEFAULT_SOIL_LEVELS)), 1, 4)
+	# Step 7: genuine zero values honoured (no soil / no caverns /
+	# bottom layers off), not clamped away.
+	soil_levels = clampi(int(params.get("soil_levels", DEFAULT_SOIL_LEVELS)), 0, 4)
 	stone_levels = clampi(int(params.get("stone_levels", DEFAULT_STONE_LEVELS)), 2, 8)
-	cavern_levels = clampi(int(params.get("cavern_levels", DEFAULT_CAVERN_LEVELS)), 2, 6)
-	magma_levels = clampi(int(params.get("magma_levels", DEFAULT_MAGMA_LEVELS)), 1, 4)
-	underworld_levels = clampi(int(params.get("underworld_levels", DEFAULT_UNDERWORLD_LEVELS)), 1, 4)
+	cavern_levels = clampi(int(params.get("cavern_levels", DEFAULT_CAVERN_LEVELS)), 0, 6)
+	magma_levels = clampi(int(params.get("magma_levels", DEFAULT_MAGMA_LEVELS)), 0, 4)
+	underworld_levels = clampi(int(params.get("underworld_levels", DEFAULT_UNDERWORLD_LEVELS)), 0, 4)
+	local_map = (params.get("local_map", {}) as Dictionary).duplicate(true) \
+		if params.get("local_map") is Dictionary else {}
 
 	width = embark_blocks_x * BLOCK_SIZE
 	height = embark_blocks_y * BLOCK_SIZE
@@ -336,6 +342,7 @@ func get_worldgen_params() -> Dictionary:
 		"cavern_levels": cavern_levels,
 		"magma_levels": magma_levels,
 		"underworld_levels": underworld_levels,
+		"local_map": local_map.duplicate(true),
 	}
 
 
@@ -1293,8 +1300,12 @@ func generate(rng: SeededRng) -> Dictionary:
 		var base_temp: int = PathCostTemperature.UNDERGROUND_AMBIENT
 		var b_id: int = BIOME_STONE_STRATUM
 		var r_id: int = 3
-		if z >= z_soil_min:
-			base_mat = M_SOIL if z == z_soil_max else M_CLAY
+		if z >= z_soil_min and soil_levels > 0:
+			# Step 7: clay only where readout reported clay.
+			var has_clay: bool = local_map.is_empty() \
+				or bool(local_map.get("clay", false))
+			base_mat = M_SOIL if z == z_soil_max \
+				else (M_CLAY if has_clay else M_SOIL)
 			base_temp = PathCostTemperature.UNDERGROUND_AMBIENT
 			b_id = BIOME_SOIL_STRATUM
 			r_id = 2
@@ -1303,7 +1314,9 @@ func generate(rng: SeededRng) -> Dictionary:
 			match stone_offset % 4:
 				0: base_mat = M_GRANITE
 				1: base_mat = M_SLATE
-				2: base_mat = M_LIMESTONE
+				# Step 7: limestone is flux; only where reported.
+				2: base_mat = M_LIMESTONE if (local_map.is_empty() \
+					or bool(local_map.get("flux", false))) else M_GRANITE
 				_: base_mat = M_SANDSTONE
 			base_temp = PathCostTemperature.UNDERGROUND_AMBIENT
 			b_id = BIOME_STONE_STRATUM
@@ -1324,6 +1337,12 @@ func generate(rng: SeededRng) -> Dictionary:
 			b_id = BIOME_UNDERWORLD
 			r_id = 6
 
+		# Step 7: aquifer layers (light 1, heavy 2) at soil/stone
+		# boundary, flagged so digging/fluids can honour them.
+		var aquifer_n: int = int(local_map.get("aquifer", 0))
+		var aquifer_top: int = z_soil_max if soil_levels > 0 else z_stone_max
+		var is_aquifer: bool = aquifer_n > 0 and z <= aquifer_top \
+			and z > aquifer_top - aquifer_n and z >= z_stone_min
 		var z_off: int = z * wh
 		for k in range(wh):
 			var i: int = z_off + k
@@ -1332,6 +1351,8 @@ func generate(rng: SeededRng) -> Dictionary:
 			temperature[i] = base_temp
 			biome_id[i] = b_id
 			region_id[i] = r_id
+			if is_aquifer:
+				tile_flags[i] = tile_flags[i] | FLAG_AQUIFER
 
 	# 2) Diverse DF 0.47.05 mineral, ore (£ and *), gem (☼), and coal (☼) veins across stone & cavern strata
 	var area_blocks: int = embark_blocks_x * embark_blocks_y
@@ -1340,7 +1361,14 @@ func generate(rng: SeededRng) -> Dictionary:
 		M_NATIVE_COPPER, M_MALACHITE, M_GALENA, M_PITCHBLENDE, M_RUBY, M_EMERALD,
 	]
 	for z in range(z_cavern_min, z_stone_max + 1):
+		# Step 7: shallow metals = first two stone layers, deep =
+		# below; count scales with reported metal class (0 = none).
 		var vein_count: int = maxi(8, area_blocks * 5)
+		if not local_map.is_empty():
+			var shallow_zone: bool = z > z_stone_max - 2
+			var metals: int = int(local_map.get(
+				"shallow_metals" if shallow_zone else "deep_metals", 0))
+			vein_count = area_blocks * metals * 3
 		for _v in range(vein_count):
 			var vx: int = rng.next_int(2, width - 3)
 			var vy: int = rng.next_int(2, height - 3)
@@ -1451,6 +1479,10 @@ func generate(rng: SeededRng) -> Dictionary:
 	var embark_def: Dictionary = BiomeTable.get_embark_biome(primary_biome)
 	var primary_b_id: int = int(embark_def["primary_biome_id"])
 	var secondary_b_id: int = int(embark_def["secondary_biome_id"])
+	# Step 7: field biome ids override the 4-key embark menu table.
+	if not local_map.is_empty():
+		primary_b_id = int(local_map.get("primary_biome_id", primary_b_id))
+		secondary_b_id = int(local_map.get("secondary_biome_id", secondary_b_id))
 	var primary_b_def: Dictionary = BiomeTable.get_biome(primary_b_id)
 	var is_desert_embark: bool = (primary_b_id == BIOME_DESERT or primary_b_id == BIOME_BADLANDS)
 	var is_tundra_embark: bool = (primary_b_id == BIOME_TUNDRA or primary_b_id == BIOME_GLACIER)
@@ -1459,7 +1491,14 @@ func generate(rng: SeededRng) -> Dictionary:
 	var river_min_x: int = maxi(5, width / 8)
 	var river_max_x: int = maxi(river_min_x + 4, camp_x - 10)
 	var river_x: int = rng.next_int(river_min_x + 2, maxi(river_min_x + 2, river_max_x - 2))
+	# Step 7: river only where finder/readout reported one; hill
+	# extent from elevation field. Legacy (no profile) unchanged.
+	var river_kind: String = str(local_map.get("river_kind", "river"))
 	var hill_base_x: int = mini(width - 8, width - maxi(12, width / 5))
+	if not local_map.is_empty():
+		var hf: float = float(local_map.get("hill_fraction", 0.2))
+		hill_base_x = width if hf <= 0.01 else \
+			clampi(width - int(float(width) * hf), 8, width - 4)
 
 	# Pre-fill sky layers as revealed open air
 	var base_sky_temp: int = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 15))) - 4
@@ -1483,15 +1522,18 @@ func generate(rng: SeededRng) -> Dictionary:
 		var row_off: int = surf_off + y * width
 		var sky1_row: int = sky1_off + y * width
 		var hill_edge: int = hill_base_x + (_smooth_noise(0, y, 16, noise_salt + 701) / 14) - 3
+		if hill_base_x >= width: hill_edge = width + 4
 
 		for x in range(width):
 			var i_surf: int = row_off + x
 			var is_border: bool = (x == 0 or x == width - 1 or y == 0 or y == height - 1)
-			var river_half_w: int = 0 if is_desert_embark else 1
-			if abs(x - river_x) <= river_half_w:
+			var river_half_w: int = 0 if (is_desert_embark \
+				or river_kind == "brook") else 1
+			if river_kind != "none" and abs(x - river_x) <= river_half_w:
 				shape[i_surf] = SHAPE_FLOOR
 				material[i_surf] = M_YELLOW_SAND if (is_desert_embark or abs(x - river_x) == 1) else M_SOIL
-				fluid_type[i_surf] = F_BROOK if is_desert_embark else F_WATER
+				fluid_type[i_surf] = F_BROOK if (is_desert_embark \
+					or river_kind == "brook") else F_WATER
 				if y == 0:
 					fluid_depth[i_surf] = 7 if x == river_x else 5
 					river_inflow_tiles.append(Vector3i(x, y, surface_z))
@@ -1540,8 +1582,14 @@ func generate(rng: SeededRng) -> Dictionary:
 				var bdef: Dictionary = BiomeTable.get_biome(tile_b)
 				biome_id[i_surf] = tile_b
 				region_id[i_surf] = 7 if tile_b == BIOME_RIVERBANK else (2 if tile_b == secondary_b_id else 1)
-				temperature[i_surf] = PathCostTemperature.celsius_to_urist(float(bdef.get("base_temp", 15)))
+				temperature[i_surf] = PathCostTemperature.celsius_to_urist(
+					float(local_map.get("temp_c", float(bdef.get("base_temp", 15)))))
 				tile_flags[i_surf] = tile_flags[i_surf] | FLAG_REVEALED
+				# Step 7: murky ponds on wet, poorly drained sites.
+				if bool(local_map.get("ponds", false)) and not is_border \
+						and _smooth_noise(x, y, 14, noise_salt + 907) >= 78:
+					fluid_type[i_surf] = F_WATER
+					fluid_depth[i_surf] = 3
 
 				# Biome-coherent ground material selection (sand only where sand is, soil/stone where they belong)
 				var vh: int = _hash2d(x, y, noise_salt + 211) % 100
@@ -1608,6 +1656,12 @@ func generate(rng: SeededRng) -> Dictionary:
 					var t_pct: int = int(bdef["tree_pct_dense"]) if grove >= 58 else (int(bdef["tree_pct_mid"]) if grove >= 42 else int(bdef["tree_pct_open"]))
 					var sap_pct: int = int(bdef["sapling_pct_dense"]) if grove >= 58 else (int(bdef["sapling_pct_mid"]) if grove >= 42 else int(bdef["sapling_pct_open"]))
 					var sh_pct: int = int(bdef["shrub_pct_dense"]) if grove >= 58 else (int(bdef["shrub_pct_mid"]) if grove >= 42 else int(bdef["shrub_pct_open"]))
+					# Step 7: rainfall/trees field scales flora.
+					if not local_map.is_empty():
+						var fs: float = float(local_map.get("flora_scale", 1.0))
+						t_pct = int(round(float(t_pct) * fs))
+						sap_pct = int(round(float(sap_pct) * fs))
+						sh_pct = int(round(float(sh_pct) * fs))
 					var tree_list: Array = bdef.get("tree_species", [])
 					var shrub_list: Array = bdef.get("shrub_species", [])
 					var sap_id: int = int(bdef.get("sapling_species", 0))
@@ -1618,6 +1672,14 @@ func generate(rng: SeededRng) -> Dictionary:
 						else:
 							var sp_pick: int = _hash2d(x, y, noise_salt + 419) % tree_list.size()
 							flora[i_surf] = int(tree_list[sp_pick])
+							# Step 7: evil/good flora substitution.
+							var align7: String = str(local_map.get("alignment", ""))
+							var ah: int = _hash2d(x, y, noise_salt + 449) % 100
+							if align7 == "evil" and ah < 35:
+								flora[i_surf] = FLORA_BLOOD_THORN if ah < 18 \
+									else FLORA_GLUMPRONG
+							elif align7 == "good" and ah < 25:
+								flora[i_surf] = FLORA_FEATHER_TREE
 					elif sap_pct > 0 and sap_id > 0 and veg < t_pct + sap_pct:
 						flora[i_surf] = sap_id
 					elif sh_pct > 0 and not shrub_list.is_empty() and veg < t_pct + sap_pct + sh_pct:
@@ -1798,6 +1860,17 @@ func generate(rng: SeededRng) -> Dictionary:
 			tile_flags[i] = fl
 			if sh != SHAPE_OPEN_SPACE:
 				exposed_to_sky = false
+
+	# Step 7: no flux reported -> no limestone anywhere in column.
+	if not local_map.is_empty() and not bool(local_map.get("flux", false)):
+		for i in range(total_tiles):
+			if material[i] == M_LIMESTONE:
+				material[i] = M_GRANITE
+	# Step 7: no clay reported -> no clay material.
+	if not local_map.is_empty() and not bool(local_map.get("clay", false)):
+		for i in range(total_tiles):
+			if material[i] == M_CLAY:
+				material[i] = M_SOIL
 
 	# Clear startup dirty sets so initial state is clean
 	dirty_render_tiles.clear()

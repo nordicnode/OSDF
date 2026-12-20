@@ -19,6 +19,7 @@ const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd") # 
 const MomentOwner = preload("res://scripts/save_load_screen_moment.gd") # Prompt 20.5
 const WorldGenOwner = preload("res://scripts/world_generation.gd") # Slice Step 2
 const SiteSelOwner = preload("res://scripts/site_selection.gd") # Slice Step 3
+const LocalMapOwner = preload("res://scripts/local_map_fields.gd") # Slice Step 7
 const WorldHistOwner = preload("res://scripts/world_history.gd") # Slice Step 4
 const WorldGenParamsOwner = preload("res://scripts/world_gen_params.gd") # Slice Step 5
 const EmbarkLoadout = preload("res://scripts/embark_loadout.gd") # Slice Step 1 explicit preload
@@ -6226,8 +6227,20 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 				int(embark_site_state.get("reg_x", 12)),
 				int(embark_site_state.get("reg_y", 8)))
 			var sgeo: Dictionary = sread["geology"]
-			params["soil_levels"] = clampi(int(sgeo["soil"]), 1, 4)
+			params["soil_levels"] = clampi(int(sgeo["soil"]), 0, 4)
 			params["embark_geology"] = sgeo
+			# Step 7: local map generated from world fields.
+			params["local_map"] = LocalMapOwner.profile(world_section,
+				int(embark_site_state.get("reg_x", 12)),
+				int(embark_site_state.get("reg_y", 8)), {
+				"sky_levels": int(params.get("sky_levels", 15)),
+				"cavern_levels": int(params.get("cavern_levels", 3)),
+				"magma_levels": int(params.get("magma_levels", 2)),
+				"underworld_levels": int(params.get("underworld_levels", 2)),
+				"stone_levels": int(params.get("stone_levels", 4))})
+			if not (params["local_map"] as Dictionary).is_empty():
+				params["primary_biome"] = str(
+					params["local_map"].get("biome", params["primary_biome"]))
 			params["embark_readout"] = {
 				"biome_label": str(sread["biome_label"]),
 				"temperature": str(sread["temperature_label"]),
