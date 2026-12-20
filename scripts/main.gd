@@ -4458,7 +4458,9 @@ func _fortress_abandon_and_return_to_title() -> void:
 	rec["group_name"] = sim.group_name
 	rec["start_year"] = sim.start_year
 	rec["active_mode"] = ""
-	rec["fortress_sim"] = {}
+	# Slice Step 1: retire stores the fortress, never deletes it.
+	rec["fortress_sim"] = sim.serialize(true)
+	rec["fortress_retired"] = true
 	rec["fortress_queue_discharged"] = true
 	var legs: Array = rec.get("legends_entries", [])
 	legs.append({
@@ -5209,9 +5211,9 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 				var delta: int = -1 if (kc == KEY_LEFT or kc == KEY_KP_4) else 1
 				cd["idx"] = (int(cd.get("idx", 0)) + delta + vals.size()) % vals.size()
 				if fidx == 0:
-					embark_site_state["loc_w"] = clampi(int(vals[int(cd["idx"])]), 1, 8)
+					embark_site_state["loc_w"] = clampi(int(vals[int(cd["idx"])]), 2, 16)
 				elif fidx == 1:
-					embark_site_state["loc_h"] = clampi(int(vals[int(cd["idx"])]), 1, 8)
+					embark_site_state["loc_h"] = clampi(int(vals[int(cd["idx"])]), 2, 16)
 				audio.play_sfx("select")
 				_refresh_screen()
 			return
@@ -5231,6 +5233,9 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 		embark_site_state["finder_open"] = true
 		audio.play_sfx("select")
 		_refresh_screen()
+		return
+	if hk == "R" and bool(embark_site_state.get("reclaim_available", false)):
+		_launch_fortress_for_world(selected_world_folder, true)
 		return
 	if hk == "e":
 		embark_site_state["prepare_choice"] = 0
@@ -5260,16 +5265,16 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 			embark_site_state["loc_x"] = mini(12, int(embark_site_state.get("loc_x", 3)) + 1)
 			_refresh_screen()
 		"U":
-			embark_site_state["loc_h"] = maxi(1, int(embark_site_state.get("loc_h", 4)) - 1)
+			embark_site_state["loc_h"] = maxi(2, int(embark_site_state.get("loc_h", 4)) - 1)
 			_refresh_screen()
 		"M":
-			embark_site_state["loc_h"] = mini(8, int(embark_site_state.get("loc_h", 4)) + 1)
+			embark_site_state["loc_h"] = mini(16, int(embark_site_state.get("loc_h", 4)) + 1)
 			_refresh_screen()
 		"H":
-			embark_site_state["loc_w"] = maxi(1, int(embark_site_state.get("loc_w", 4)) - 1)
+			embark_site_state["loc_w"] = maxi(2, int(embark_site_state.get("loc_w", 4)) - 1)
 			_refresh_screen()
 		"K":
-			embark_site_state["loc_w"] = mini(8, int(embark_site_state.get("loc_w", 4)) + 1)
+			embark_site_state["loc_w"] = mini(16, int(embark_site_state.get("loc_w", 4)) + 1)
 			_refresh_screen()
 
 
@@ -5287,6 +5292,7 @@ func _handle_prepare_embark_key(kc: int, hk: String) -> void:
 	if _is_enter(kc):
 		var choice: int = clampi(int(embark_site_state.get("prepare_choice", 0)), 0, 1)
 		if choice == 0:
+			embark_site_state["play_now"] = true
 			_launch_fortress_for_world(selected_world_folder)
 		else:
 			embark_site_state["careful_tab"] = "skills"
@@ -5310,6 +5316,7 @@ func _handle_prepare_carefully_key(kc: int, hk: String) -> void:
 		_refresh_screen()
 		return
 	if hk == "e":
+		embark_site_state["play_now"] = false
 		_launch_fortress_for_world(selected_world_folder)
 		return
 	if kc == KEY_LEFT or kc == KEY_RIGHT or kc == KEY_KP_4 or kc == KEY_KP_6:
@@ -5352,18 +5359,19 @@ func _handle_prepare_carefully_key(kc: int, hk: String) -> void:
 					var cur_lvl: int = int(dsk.get(sk_nm, 0))
 					var d_pts: int = int(dw.get("pts", 10))
 					var tot_pts: int = int(embark_site_state.get("points", 400))
-					if (hk == "+" or hk == "=") and cur_lvl < 5 and d_pts > 0 and tot_pts >= 5:
+					var rank_cost: int = EmbarkLoadout.skill_rank_cost(cur_lvl)
+					if (hk == "+" or hk == "=") and cur_lvl < 5 and d_pts > 0 and tot_pts >= rank_cost:
 						dsk[sk_nm] = cur_lvl + 1
 						dw["skills"] = dsk
 						dw["pts"] = d_pts - 1
-						embark_site_state["points"] = tot_pts - 5
+						embark_site_state["points"] = tot_pts - rank_cost
 						audio.play_sfx("select")
 						_refresh_screen()
 					elif hk == "-" and cur_lvl > 0:
 						dsk[sk_nm] = cur_lvl - 1
 						dw["skills"] = dsk
 						dw["pts"] = d_pts + 1
-						embark_site_state["points"] = tot_pts + 5
+						embark_site_state["points"] = tot_pts + EmbarkLoadout.skill_rank_cost(cur_lvl - 1)
 						audio.play_sfx("select")
 						_refresh_screen()
 	else:
@@ -5845,7 +5853,7 @@ func _show_fortress_intro() -> void:
 	app_screen = "fortress_intro"
 
 
-func _launch_fortress_for_world(folder: String) -> void:
+func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 	_moment_kind = "loading"
 	_refresh_screen()
 	await get_tree().process_frame
@@ -5859,13 +5867,19 @@ func _launch_fortress_for_world(folder: String) -> void:
 	active_world_folder = folder
 	var saved_sim: Variant = rec.get("fortress_sim", {})
 	var loaded_from_save: bool = false
-	if str(rec.get("active_mode", "")) == "fortress" and saved_sim is Dictionary and not (saved_sim as Dictionary).is_empty():
+	if (str(rec.get("active_mode", "")) == "fortress" or unretire) and saved_sim is Dictionary and not (saved_sim as Dictionary).is_empty():
 		sim = Simulation.deserialize(saved_sim as Dictionary)
 		if rec.has("start_year"):
 			var rec_yr: int = maxi(1, int(rec.get("start_year", sim.start_year)))
 			if sim.start_year != rec_yr:
 				sim.set_start_year(rec_yr)
 		loaded_from_save = true
+		if unretire:
+			# Two-week activation advance stub, labelled interim (Step 6).
+			sim.tick += EmbarkLoadout.ARRIVAL_TICK_OFFSET
+			rec["active_mode"] = "fortress"
+			rec["fortress_retired"] = false
+			world_store.remember_record(folder, rec)
 		# Requirement 2 (VRF_12_Q_OPEN_BOX_REOPEN): load generates NO announcement of its own;
 		# restore all 7 queue rows (a)-(g) verbatim with zero side-effect re-firing.
 		AnnouncementPresentation.restore_queue_state_on_load(ui_state, sim)
@@ -5880,6 +5894,22 @@ func _launch_fortress_for_world(folder: String) -> void:
 		params["group_name"] = str(rec.get("group_name", ""))
 		params["adventurer_name"] = str(rec.get("adventurer_name", ""))
 		params["start_year"] = int(rec.get("start_year", 251))
+		# Slice Step 1: embark state honoured into launch.
+		var play_now: bool = bool(embark_site_state.get("play_now", true))
+		params["embark_party"] = EmbarkLoadout.party_from_state(embark_site_state, play_now)
+		params["embark_arrival"] = true
+		params["embark_blocks_x"] = EmbarkLoadout.clamp_rect(int(embark_site_state.get("loc_w", 4)))
+		params["embark_blocks_y"] = EmbarkLoadout.clamp_rect(int(embark_site_state.get("loc_h", 4)))
+		params["embark_site"] = {
+			"reg_x": int(embark_site_state.get("reg_x", 12)),
+			"reg_y": int(embark_site_state.get("reg_y", 8)),
+			"loc_x": int(embark_site_state.get("loc_x", 3)),
+			"loc_y": int(embark_site_state.get("loc_y", 9)),
+			"site_name": str(embark_site_state.get("site_name", "")),
+			"region_name": str(embark_site_state.get("region_name", "")),
+		}
+		var b_idx: int = abs(wseed + int(embark_site_state.get("reg_x", 12)) * 7 + int(embark_site_state.get("reg_y", 8)) * 13) % 4
+		params["primary_biome"] = ["temperate_grassland", "dense_forest", "temperate_grassland", "tundra"][b_idx]
 		sim = Simulation.new(wseed, params)
 		sim.legends_entries.clear()
 		var raw_legs: Variant = rec.get("legends_entries", [])

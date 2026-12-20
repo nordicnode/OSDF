@@ -2410,7 +2410,7 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		{"name": "pig tail seeds", "qty": 5, "cost": 1},
 		{"name": "cave wheat seeds", "qty": 5, "cost": 1},
 		{"name": "sweet pod seeds", "qty": 5, "cost": 1},
-		{"name": "rock nuts", "qty": 5, "cost": 1},
+		{"name": "quarry bush seeds", "qty": 5, "cost": 1},
 		{"name": "dimple cup spawn", "qty": 5, "cost": 1},
 		{"name": "prepared reindeer spleen", "qty": 15, "cost": 2},
 		{"name": "cave fish, ♀", "qty": 15, "cost": 2},
@@ -2420,6 +2420,11 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		{"name": "pig tail bags", "qty": 5, "cost": 20},
 		{"name": "pig tail ropes", "qty": 3, "cost": 20},
 		{"name": "large rat leather quivers", "qty": 3, "cost": 10},
+		{"name": "wheelbarrow", "qty": 1, "cost": 50},
+		{"name": "stepladder", "qty": 1, "cost": 50},
+		{"name": "wooden buckets", "qty": 3, "cost": 10},
+		{"name": "wooden splints", "qty": 3, "cost": 10},
+		{"name": "wooden crutches", "qty": 3, "cost": 10},
 	]
 
 	var animals: Array[Dictionary] = [
@@ -2476,7 +2481,7 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		"skill_names": skill_names,
 		"items": items,
 		"animals": animals,
-		"reclaim_available": false,
+		"reclaim_available": bool(record.get("fortress_retired", false)) and not (record.get("fortress_sim", {}) as Dictionary).is_empty(),
 		"status_msg": "",
 	}
 
@@ -2765,7 +2770,7 @@ static func render_prepare_carefully(grid: TerminalGrid, _record: Dictionary, st
 		if is_sel_s:
 			grid.fill_rect(mid_x, sy, maxi(1, cols - mid_x - 2), 1, CP437.G_SPACE, fg_s, bg_s)
 		grid.put_text(mid_x, sy, "%s %s" % [_skill_level_prefix(lvl), sk_nm], fg_s, bg_s, maxi(1, cost_sx - mid_x - 1))
-		grid.put_text(cost_sx, sy, "5", fg_s, bg_s, 3)
+		grid.put_text(cost_sx, sy, str(5 + mini(lvl, 4)), fg_s, bg_s, 3)
 
 	if rows >= 5:
 		var c1: int = 2

@@ -133,6 +133,7 @@ const PROFESSION_COLORS: Dictionary = {
 	"Fisherman": CP437.BLUE,
 	"Fish Dissector": CP437.BLUE,
 	"Fish Cleaner": CP437.BLUE,
+	"Fisherdwarf": CP437.BLUE,
 	# Farmers -> BROWN
 	"Farmer": CP437.BROWN,
 	"Planter": CP437.BROWN,

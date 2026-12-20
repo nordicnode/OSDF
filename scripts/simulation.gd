@@ -28,6 +28,7 @@ const StonePermissionsOwner = preload("res://scripts/stone_permissions.gd") # Pr
 const EconomicStoneReservationOwner = preload("res://scripts/economic_stone_reservation.gd") # Prompt 19.22
 const EconomicStonePrecedenceOwner = preload("res://scripts/economic_stone_precedence.gd") # Prompt 19.33
 const AnimalsScreenOwner = preload("res://scripts/animals_screen.gd") # Prompt 19.3
+const EmbarkLoadoutOwner = preload("res://scripts/embark_loadout.gd") # Slice Step 1
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -394,27 +395,36 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	river_outflow_volume = 0
 	edge_arrivals = 0
 	edge_departures = 0
+	# Slice Step 1: embark party honoured (Play Now default loadout when
+	# launch supplied none). Abstract counters derive from bought food/drink;
+	# genuine embark seeds no stockpiles, zones, work orders or macros.
+	var embark_party: Dictionary = p_worldgen_params.get("embark_party", {})
+	if embark_party.is_empty():
+		embark_party = EmbarkLoadoutOwner.party_from_state({}, true)
+	var party_food := 0
+	var party_drink := 0
+	for pit in embark_party.get("items", []):
+		var pname: String = str(pit.get("name", "")).to_lower()
+		if pname.contains("wine") or pname.contains("beer") or pname.contains("ale") or pname.contains("rum") or pname.contains("whiskey"):
+			party_drink += int(pit.get("qty", 0))
+		elif pname.contains("helmet") and not pname.contains("spawn"):
+			party_food += int(pit.get("qty", 0))
+		elif pname.contains("spleen") or pname.contains("fish") or pname.contains("meat") or pname.contains("cheese") or pname.contains("egg"):
+			party_food += int(pit.get("qty", 0))
 	resources = {
-		"stone": 12,
-		"wood": 14,
-		"iron_ore": 4,
-		"gold_ore": 1,
-		"coal": 3,
-		"food": 30,
-		"drink": 36,
+		"stone": 0,
+		"wood": 0,
+		"iron_ore": 0,
+		"gold_ore": 0,
+		"coal": 0,
+		"food": party_food,
+		"drink": party_drink,
 	}
+	if bool(p_worldgen_params.get("embark_arrival", false)):
+		tick = EmbarkLoadoutOwner.ARRIVAL_TICK_OFFSET # 15 Granite
 
 	# audit4: fresh embark has no squad, burrow or established location (genuine empty forms)
 	add_uniform("Metal Armor")
-	stockpile_defs = [
-		{"id": SimWorld.S_FOOD, "kind": "sp_food", "name": "Food Stockpile"},
-		{"id": SimWorld.S_STONE, "kind": "sp_stone", "name": "Stone Stockpile"},
-		{"id": SimWorld.S_WOOD, "kind": "sp_wood", "name": "Wood Stockpile"},
-		{"id": SimWorld.S_ORE, "kind": "sp_ore", "name": "Ore Stockpile"},
-	]
-	add_zone("Meeting Area")
-	add_work_order("Make rock blocks")
-	add_macro("Dig 3x3 Room")
 
 	# Register any starter buildings into authoritative tile occupant lists
 	var starter_blds: Array = gen_info.get("starter_buildings", [])
@@ -428,11 +438,9 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			int(sb["z"])
 		)
 
-	# Seed subterranean ore nugget in underground starter chamber (surface embark stays completely natural)
 	var cx: int = world.camp_x
 	var cy: int = world.camp_y
 	var sz: int = world.surface_z
-	spawn_item("ore", "Hematite Nugget", SimWorld.M_IRON_ORE, cx - 1, cy, world.z_soil_max)
 
 	# Seed river inflow & outflow tiles into fluid_queue (avoid dumping thousands of static magma tiles)
 	for p in world.river_inflow_tiles:
@@ -440,35 +448,80 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	for p in world.river_outflow_tiles:
 		fluid_queue.append(world.idx(p.x, p.y, p.z))
 
-	# Spawn starting expedition dwarves around the embark wagon (cx, cy - 2)
+	# Slice Step 1: real embark wagon building (3x3 at camp_x-1, camp_y-3;
+	# renderer visual centres camp_x, camp_y-2) with bought items inside it.
+	spawn_building("embark_wagon", "Wagon", SimWorld.M_WOOD, cx - 1, cy - 3, sz)
+	for pit2 in embark_party.get("items", []):
+		var iname: String = str(pit2.get("name", ""))
+		var iqty: int = int(pit2.get("qty", 0))
+		var ikind := "item"
+		var imat: int = SimWorld.M_WOOD
+		var low: String = iname.to_lower()
+		if low.contains("pick") or low.contains("axe"):
+			ikind = "weapon"; imat = SimWorld.M_COPPER
+		elif low.contains("anvil"):
+			ikind = "furniture"; imat = SimWorld.M_IRON
+		elif low.contains("wine") or low.contains("beer") or low.contains("ale"):
+			ikind = "drink"
+		elif low.contains("seed") or low.contains("spawn") or low.contains("nuts"):
+			ikind = "seeds"
+		elif low.contains("spleen") or low.contains("fish") or low.contains("helmet"):
+			ikind = "food"
+		elif low.contains("thread") or low.contains("cloth"):
+			ikind = "cloth"
+		elif low.contains("bag"):
+			ikind = "bag"
+		elif low.contains("rope"):
+			ikind = "rope"
+		elif low.contains("quiver"):
+			ikind = "quiver"
+		for _q in iqty:
+			spawn_item(ikind, iname, imat, cx, cy - 2, sz, {"in_wagon": true})
+
+	# Seven adult Peasant founders around the wagon; bought skills honoured,
+	# profession title from highest bought skill (interim mapping VERIFY-208).
 	var spawn_offsets: Array[Vector2i] = [
 		Vector2i(-2, -2), Vector2i(2, -2), Vector2i(-2, -1), Vector2i(2, -1),
-		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 0), Vector2i(-2, 0), Vector2i(2, 0),
+		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 0),
 	]
-	for idx_p in range(PROFESSIONS.size()):
-		var prof: Dictionary = PROFESSIONS[idx_p]
-		var fname: String = str(rng_creatures.pick(FIRST_NAMES))
-		var sname: String = str(rng_creatures.pick(SURNAMES))
+	var party_dwarves: Array = embark_party.get("dwarves", [])
+	var leader_idx: int = rng_creatures.next_int(0, EmbarkLoadoutOwner.FOUNDER_COUNT - 1)
+	for idx_p in range(EmbarkLoadoutOwner.FOUNDER_COUNT):
+		var pd: Dictionary = party_dwarves[idx_p] if idx_p < party_dwarves.size() else {}
+		var pname2: String = str(pd.get("name", ""))
+		if pname2.is_empty():
+			pname2 = "%s %s" % [str(rng_creatures.pick(FIRST_NAMES)), str(rng_creatures.pick(SURNAMES))]
+		var pskills: Dictionary = (pd.get("skills", {}) as Dictionary).duplicate(true)
+		var prof_name: String = str(pd.get("prof", "Peasant"))
+		if prof_name.is_empty() or prof_name == "Peasant":
+			prof_name = "Peasant"
+			var best_lvl := 0
+			for sk in pskills.keys():
+				if int(pskills[sk]) > best_lvl:
+					best_lvl = int(pskills[sk])
+					prof_name = str(sk)
 		var off: Vector2i = spawn_offsets[idx_p % spawn_offsets.size()]
 		var sx: int = clampi(cx + off.x, 1, world.width - 2)
 		var sy: int = clampi(cy + off.y, 1, world.height - 2)
 		var cid: int = next_creature_id
 		next_creature_id += 1
-		var prof_name: String = str(prof["name"])
 		var c: Dictionary = {
 			"id": cid,
 			"species": "dwarf",
-			"name": "%s %s" % [fname, sname],
+			"name": pname2,
 			"nickname": "",
 			"custom_profession": "",
 			"profession": prof_name,
+			"skills": pskills,
+			"age": rng_creatures.next_int(20, 60),
 			"faction": "fortress",
 			"glyph": CP437.G_SMILE_WHITE,
 			"color": CP437.CYAN,
 			"military": false,
-			"noble": bool(prof.get("noble", false)),
-			"child": bool(prof.get("child", false)),
-			"monarch": bool(prof.get("monarch", false)),
+			"noble": false,
+			"expedition_leader": idx_p == leader_idx,
+			"child": false,
+			"monarch": false,
 			"x": sx,
 			"y": sy,
 			"z": sz,
@@ -492,21 +545,32 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 		creatures_by_id[cid] = c
 		world.add_creature_occupant(sx, sy, sz, cid)
 
-	# Spawn classic embark animals (tame pets & livestock) near the wagon
-	var embark_animals: Array[Array] = [
-		["dog", "Dog", "Animal", Vector2i(-3, -2), {"tame": true}],
-		["cat", "Cat", "Animal", Vector2i(3, -2), {"tame": true}],
-		["cow", "Cow", "Livestock", Vector2i(-3, 1), {"tame": true}],
-		["horse", "Horse", "Livestock", Vector2i(3, 1), {"tame": true}],
+	# Bought animals exactly as prepared (Play Now default set otherwise).
+	var animal_offsets: Array[Vector2i] = [
+		Vector2i(-3, -2), Vector2i(3, -2), Vector2i(-3, 1), Vector2i(3, 1),
+		Vector2i(-3, 0), Vector2i(3, 0), Vector2i(-2, 2), Vector2i(2, 2),
 	]
-	for ea in embark_animals:
-		var aoff: Vector2i = ea[3]
-		var ax: int = clampi(cx + aoff.x, 1, world.width - 2)
-		var ay: int = clampi(cy + aoff.y, 1, world.height - 2)
-		var aextra: Dictionary = ea[4].duplicate(true)
-		aextra["state"] = "Grazing"
-		aextra["nickname"] = ""
-		spawn_creature(str(ea[0]), str(ea[1]), str(ea[2]), "fortress", "livestock", Vector3i(ax, ay, sz), aextra)
+	var a_idx := 0
+	for pan in embark_party.get("animals", []):
+		var aname: String = str(pan.get("name", ""))
+		var aqty2: int = int(pan.get("qty", 0))
+		var species: String = aname.split(",")[0].strip_edges().to_lower()
+		var young := false
+		for yw in ["foal", "calf", "puppy", "kitten"]:
+			if species.contains(yw):
+				young = true
+				species = species.replace(" " + yw, "").strip_edges()
+		if species.contains("dog"):
+			species = "dog"
+		var disp: String = species.capitalize()
+		for _aq in aqty2:
+			var aoff: Vector2i = animal_offsets[a_idx % animal_offsets.size()]
+			a_idx += 1
+			var ax: int = clampi(cx + aoff.x, 1, world.width - 2)
+			var ay: int = clampi(cy + aoff.y, 1, world.height - 2)
+			spawn_creature(species, disp, "Animal", "fortress", "livestock",
+				Vector3i(ax, ay, sz),
+				{"tame": true, "state": "Grazing", "nickname": "", "young": young})
 
 	sync_legends()
 
