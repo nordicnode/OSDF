@@ -120,6 +120,50 @@ static func advanced_params(preset_idx: int, param_vals: Dictionary,
 		"world_name": str(cfg.get("world_name", "")),
 	}
 
+## Step 5: advanced-set consumption helpers. Absent advanced block
+## (basic mode) keeps Step 2 behaviour exactly.
+static func _adv(params: Dictionary) -> Dictionary:
+	return params.get("advanced", {}) \
+		if params.get("advanced") is Dictionary else {}
+
+static func _tok(params: Dictionary, token: String, part: int,
+		fallback: int) -> int:
+	var vals: Dictionary = _adv(params).get("values", {})
+	var parts := str(vals.get(token, "")).split(":")
+	if part < parts.size() and parts[part].is_valid_int():
+		return int(parts[part])
+	return fallback
+
+static func _weighted(params: Dictionary, freq_token: String,
+		v: float) -> float:
+	var mesh := _tok(params, freq_token, 0, 1)
+	if mesh <= 1:
+		return v
+	var weights: Array[float] = []
+	var total := 0.0
+	for b in range(5):
+		var w := float(maxi(0, _tok(params, freq_token, b + 1, 1)))
+		weights.append(w)
+		total += w
+	if total <= 0.0:
+		return v
+	# Piecewise remap: band b of input spans weight share of output.
+	var band := clampi(int(v * 5.0), 0, 4)
+	var before := 0.0
+	for b in range(band):
+		before += weights[b]
+	var frac := v * 5.0 - float(band)
+	return clampf((before + weights[band] * frac) / total, 0.0, 1.0)
+
+static func _terrain(params: Dictionary, token: String,
+		freq_token: String, v: float, dflt_min: float,
+		dflt_max: float) -> float:
+	if _adv(params).is_empty():
+		return lerpf(dflt_min, dflt_max, v)
+	var mn := float(_tok(params, token, 0, int(dflt_min)))
+	var mx := float(_tok(params, token, 1, int(dflt_max)))
+	return lerpf(mn, mx, _weighted(params, freq_token, v))
+
 static func _noise_field(dim_x: int, dim_y: int, seed_val: int,
 		salt: int, scale: float) -> PackedFloat32Array:
 	# Seeded fractal fill (native FastNoiseLite value noise).
@@ -152,11 +196,15 @@ static func generate_phase(state: Dictionary, phase: int) -> Dictionary:
 		var elev := PackedByteArray()
 		elev.resize(n * 2)
 		var island: bool = bool(params.get("island", false))
-		var field := _noise_field(dim_x, dim_y, seed_val, 11, scale)
+		var var_scale: float = scale * clampf(
+			float(_tok(params, "ELEVATION", 2, 401)) / 401.0, 0.2, 4.0) \
+			if not _adv(params).is_empty() else scale
+		var field := _noise_field(dim_x, dim_y, seed_val, 11, var_scale)
 		for y in range(dim_y):
 			for x in range(dim_x):
 				var v: float = field[y * dim_x + x]
-				var e: float = lerpf(-60.0, 400.0, pow(v, 1.3))
+				var e: float = _terrain(params, "ELEVATION",
+					"ELEVATION_FREQUENCY", pow(v, 1.3), -60.0, 400.0)
 				if island:
 					var dx: float = (float(x) / float(dim_x - 1)) * 2.0 - 1.0
 					var dy: float = (float(y) / float(dim_y - 1)) * 2.0 - 1.0
@@ -166,6 +214,24 @@ static func generate_phase(state: Dictionary, phase: int) -> Dictionary:
 				var i: int = y * dim_x + x
 				elev[i * 2] = ei & 0xFF
 				elev[i * 2 + 1] = (ei >> 8) & 0xFF
+		var erosion := _tok(params, "EROSION_CYCLE_COUNT", 0, 0)
+		for _pass in range(mini(3, erosion / 100)):
+			var blurred := elev.duplicate()
+			for y2 in range(dim_y):
+				for x2 in range(dim_x):
+					var sum := 0
+					var cnt := 0
+					for d in [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]:
+						var nx: int = x2 + d[0]
+						var ny: int = y2 + d[1]
+						if nx >= 0 and ny >= 0 and nx < dim_x and ny < dim_y:
+							sum += _elev_at(elev, dim_x, nx, ny)
+							cnt += 1
+					var bi: int = (y2 * dim_x + x2) * 2
+					var bv: int = sum / maxi(1, cnt)
+					blurred[bi] = bv & 0xFF
+					blurred[bi + 1] = (bv >> 8) & 0xFF
+			elev = blurred
 		state["elevation"] = elev
 	elif phase == 2:
 		var temp := PackedByteArray(); temp.resize(n)
@@ -174,17 +240,35 @@ static func generate_phase(state: Dictionary, phase: int) -> Dictionary:
 		var tfield := _noise_field(dim_x, dim_y, seed_val, 23, scale)
 		var rfield := _noise_field(dim_x, dim_y, seed_val, 37, scale)
 		for y in range(dim_y):
-			# North pole: cold top, warm equator-ward (interim).
+			# Pole placement (Step 5): NONE flat, SOUTH flips,
+			# NORTH_AND_SOUTH cold both edges; else cold top.
 			var lat: float = float(y) / float(maxi(1, dim_y - 1))
+			var pole := str((_adv(params).get("values", {}) as Dictionary).get(
+				"POLE", "NORTH_AND_OR_SOUTH"))
+			if pole == "NONE":
+				lat = 0.5
+			elif pole == "SOUTH":
+				lat = 1.0 - lat
+			elif pole == "NORTH_AND_SOUTH":
+				lat = absf(lat - 0.5) * 2.0
 			for x in range(dim_x):
 				var i: int = y * dim_x + x
 				var ei: int = elev[i * 2] | (elev[i * 2 + 1] << 8)
 				var tn: float = tfield[i]
-				var t: float = 15.0 + lat * 65.0 + (tn - 0.5) * 24.0
+				var t: float
+				if _adv(params).is_empty():
+					t = 15.0 + lat * 65.0 + (tn - 0.5) * 24.0
+				else:
+					t = _terrain(params, "TEMPERATURE",
+						"TEMPERATURE_FREQUENCY", tn, 25.0, 75.0) \
+						+ (lat - 0.5) * 65.0
 				t -= maxf(0.0, float(ei - 150)) * 0.09
 				temp[i] = clampi(int(round(t)), 0, 100)
-				var rn: float = rfield[i]
-				rain[i] = clampi(int(round(rn * 100.0)), 0, 100)
+				var rn: float = _terrain(params, "RAINFALL",
+					"RAIN_FREQUENCY", rfield[i], 0.0, 100.0)
+				if _tok(params, "OROGRAPHIC_PRECIPITATION", 0, 0) != 0:
+					rn -= maxf(0.0, float(ei - 200)) * 0.1
+				rain[i] = clampi(int(round(rn)), 0, 100)
 		state["temperature"] = temp
 		state["rainfall"] = rain
 	elif phase == 3:
@@ -197,11 +281,23 @@ static func generate_phase(state: Dictionary, phase: int) -> Dictionary:
 		var sfield := _noise_field(dim_x, dim_y, seed_val, 53, scale)
 		var vfield := _noise_field(dim_x, dim_y, seed_val, 67, scale)
 		var efield := _noise_field(dim_x, dim_y, seed_val, 71, scale * 0.5)
+		var good_total := 0
+		var evil_total := 0
+		for part in range(3):
+			good_total += _tok(params, "GOOD_SQ_COUNTS", part, 0)
+			evil_total += _tok(params, "EVIL_SQ_COUNTS", part, 0)
+		var evil_shift := 0
+		if good_total + evil_total > 0:
+			evil_shift = int(round(40.0 * float(evil_total - good_total)
+				/ float(good_total + evil_total)))
 		for i in range(n):
-			drain[i] = clampi(int(round(dfield[i] * 100.0)), 0, 100)
-			sav[i] = clampi(int(round(sfield[i] * 100.0)) + bias, 0, 100)
-			volc[i] = clampi(int(round(vfield[i] * 100.0)), 0, 100)
-			evil[i] = clampi(int(round(efield[i] * 100.0)), 0, 100)
+			drain[i] = clampi(int(round(_terrain(params, "DRAINAGE",
+				"DRAINAGE_FREQUENCY", dfield[i], 0.0, 100.0))), 0, 100)
+			sav[i] = clampi(int(round(_terrain(params, "SAVAGERY",
+				"SAVAGERY_FREQUENCY", sfield[i], 0.0, 100.0))) + bias, 0, 100)
+			volc[i] = clampi(int(round(_terrain(params, "VOLCANISM",
+				"VOLCANISM_FREQUENCY", vfield[i], 0.0, 100.0))), 0, 100)
+			evil[i] = clampi(int(round(efield[i] * 100.0)) + evil_shift, 0, 100)
 		state["drainage"] = drain
 		state["savagery"] = sav
 		state["volcanism"] = volc
@@ -254,6 +350,10 @@ static func check_rejection(state: Dictionary) -> String:
 	if peaks < int(params.get("peak_min", 1)): return "too_few_peaks"
 	if volcanoes < int(params.get("volcano_min", 1)):
 		return "too_few_volcanoes"
+	if not _adv(params).is_empty():
+		var adv_fail := _advanced_rejection(state, params)
+		if adv_fail != "":
+			return adv_fail
 	if bool(params.get("island", false)):
 		var ocean_edges := 0
 		for x in range(dim_x):
@@ -264,6 +364,109 @@ static func check_rejection(state: Dictionary) -> String:
 			if _elev_at(elev, dim_x, dim_x - 1, y) < 100: ocean_edges += 1
 		var edge_total: int = 2 * (dim_x + dim_y)
 		if ocean_edges < edge_total * 3 / 4: return "ocean_edge"
+	return ""
+
+## Step 5 rejection: ocean edges, region-count initial squares,
+## characteristic ranges, subregion cap. Thresholds genuine tokens;
+## counting interim.
+static func _advanced_rejection(state: Dictionary,
+		params: Dictionary) -> String:
+	var dim_x: int = int(params["dim_x"])
+	var dim_y: int = int(params["dim_y"])
+	var elev: PackedByteArray = state["elevation"]
+	# Ocean edges: complete = whole edge ocean, partial = some.
+	var edges: Array = []
+	var top: Array = []
+	var bottom: Array = []
+	var left: Array = []
+	var right: Array = []
+	for x in range(dim_x):
+		top.append(_elev_at(elev, dim_x, x, 0))
+		bottom.append(_elev_at(elev, dim_x, x, dim_y - 1))
+	for y in range(dim_y):
+		left.append(_elev_at(elev, dim_x, 0, y))
+		right.append(_elev_at(elev, dim_x, dim_x - 1, y))
+	edges = [top, bottom, left, right]
+	var complete := 0
+	var partial := 0
+	for edge in edges:
+		var ocean := 0
+		for e in edge:
+			if int(e) < 100: ocean += 1
+		if ocean == edge.size(): complete += 1
+		elif ocean > 0: partial += 1
+	if complete < _tok(params, "COMPLETE_OCEAN_EDGE_MIN", 0, 0):
+		return "complete_ocean_edge"
+	if partial < _tok(params, "PARTIAL_OCEAN_EDGE_MIN", 0, 0):
+		return "partial_ocean_edge"
+	# Region-count initial squares by biome class.
+	var biome: PackedByteArray = state["biome"]
+	var class_of := {0: "OCEAN", 1: "GLACIER", 2: "TUNDRA",
+		3: "DESERT", 4: "DESERT", 5: "GRASSLAND", 6: "GRASSLAND",
+		7: "FOREST", 8: "HILLS", 9: "MOUNTAINS", 10: "SWAMP",
+		11: "GRASSLAND"}
+	var counts := {}
+	for b in biome:
+		var k: String = class_of.get(int(b), "GRASSLAND")
+		counts[k] = int(counts.get(k, 0)) + 1
+	var rc: Dictionary = _adv(params).get("region_counts", {})
+	for kind in rc:
+		var need := int(str(rc[kind]).split(":")[0])
+		if int(counts.get(kind, 0)) < need:
+			return "region_count_" + str(kind).to_lower()
+	# Characteristic ranges: low/mid/high thirds.
+	var fields := {"ELEVATION_RANGES": null, "RAIN_RANGES": "rainfall",
+		"DRAINAGE_RANGES": "drainage", "SAVAGERY_RANGES": "savagery",
+		"VOLCANISM_RANGES": "volcanism"}
+	for tok in fields:
+		var low_need := _tok(params, tok, 0, 0)
+		var mid_need := _tok(params, tok, 1, 0)
+		var high_need := _tok(params, tok, 2, 0)
+		if low_need + mid_need + high_need == 0:
+			continue
+		var lo := 0
+		var mid := 0
+		var hi := 0
+		var n := dim_x * dim_y
+		for i in range(n):
+			var v: float
+			if fields[tok] == null:
+				v = float(_elev_at(elev, dim_x, i % dim_x, i / dim_x)) / 400.0
+			else:
+				v = float((state[fields[tok]] as PackedByteArray)[i]) / 100.0
+			if v < 1.0 / 3.0: lo += 1
+			elif v < 2.0 / 3.0: mid += 1
+			else: hi += 1
+		if lo < low_need or mid < mid_need or hi < high_need:
+			return "range_" + tok.to_lower()
+	# Subregion cap: connected biome patches (flood fill).
+	var cap := _tok(params, "SUBREGION_MAX", 0, 5000)
+	if cap < 5000:
+		var seen := PackedByteArray()
+		seen.resize(dim_x * dim_y)
+		var patches := 0
+		for start in range(dim_x * dim_y):
+			if seen[start] != 0:
+				continue
+			patches += 1
+			if patches > cap:
+				return "subregion_max"
+			var target := biome[start]
+			var stack: Array[int] = [start]
+			seen[start] = 1
+			while not stack.is_empty():
+				var cur: int = stack.pop_back()
+				var cx := cur % dim_x
+				var cy := cur / dim_x
+				for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+					var nx: int = cx + d[0]
+					var ny: int = cy + d[1]
+					if nx < 0 or ny < 0 or nx >= dim_x or ny >= dim_y:
+						continue
+					var ni := ny * dim_x + nx
+					if seen[ni] == 0 and biome[ni] == target:
+						seen[ni] = 1
+						stack.append(ni)
 	return ""
 
 static func _elev_at(elev: PackedByteArray, dim_x: int, x: int,

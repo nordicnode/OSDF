@@ -4,6 +4,7 @@ extends RefCounted
 const FortressIntroOwner = preload("res://scripts/fortress_intro.gd")
 const SiteSel = preload("res://scripts/site_selection.gd") # Slice Step 3
 const WorldHist = preload("res://scripts/world_history.gd") # Slice Step 4
+const WorldGenParamsOwner = preload("res://scripts/world_gen_params.gd") # Slice Step 5
 
 static var _hist_cache_key: String = ""
 static var _hist_cache: Dictionary = {}
@@ -1257,8 +1258,13 @@ static func render_advanced_world(grid: TerminalGrid, cfg: Dictionary, sel_idx: 
 	var rows: int = grid.rows
 	var cols: int = grid.cols
 	var subview: String = str(cfg.get("subview", "presets"))
-	var preset_idx: int = clampi(int(cfg.get("preset_idx", sel_idx)), 0, ADV_WORLD_PRESETS.size() - 1)
-	var preset: Dictionary = ADV_WORLD_PRESETS[preset_idx]
+	var param_sets: Array = cfg.get("param_sets", []) \
+		if cfg.get("param_sets") is Array else []
+	if param_sets.is_empty():
+		param_sets = WorldGenParamsOwner.shipped_sets()
+	var preset_idx: int = clampi(int(cfg.get("preset_idx", sel_idx)), 0, param_sets.size() - 1)
+	var cur_set: Dictionary = param_sets[preset_idx]
+	var preset: Dictionary = ADV_WORLD_PRESETS[clampi(preset_idx, 0, ADV_WORLD_PRESETS.size() - 1)]
 	var preset_title: String = str(cfg.get("preset_title", str(preset["title"])))
 	if preset_title.is_empty():
 		preset_title = str(preset["title"])
@@ -1267,14 +1273,14 @@ static func render_advanced_world(grid: TerminalGrid, cfg: Dictionary, sel_idx: 
 		# Reference 06-advanced-parameter-list.png
 		_put_centered(grid, 0, preset_title, CP437.WHITE)
 		var val_x: int = clampi(int(round(float(cols) * 0.74)), 54, maxi(54, cols - 18))
-		var p_sel: int = clampi(int(cfg.get("param_idx", 0)), 0, ADV_WORLD_PARAM_DEFS.size() - 1)
-		var list_h: int = maxi(1, rows - 8)
+		var defs5: Array = WorldGenParamsOwner.param_defs()
+		var p_sel: int = clampi(int(cfg.get("param_idx", 0)), 0, defs5.size() - 1)
+		var list_h: int = maxi(1, rows - 9) # 16 rows + blank at 80x25 (capture 06)
 		var off: int = maxi(0, p_sel - list_h + 1) if p_sel >= list_h else 0
-		var end_i: int = mini(ADV_WORLD_PARAM_DEFS.size(), off + list_h)
-		var param_vals: Dictionary = cfg.get("param_vals", {}) if cfg.get("param_vals") is Dictionary else {}
+		var end_i: int = mini(defs5.size(), off + list_h)
 
 		for i in range(off, end_i):
-			var pd: Dictionary = ADV_WORLD_PARAM_DEFS[i]
+			var pd: Dictionary = defs5[i]
 			var py: int = 1 + (i - off)
 			var is_sel_p: bool = (i == p_sel)
 			var lbl_fg: int = CP437.WHITE if is_sel_p else CP437.LGRAY
@@ -1282,23 +1288,20 @@ static func render_advanced_world(grid: TerminalGrid, cfg: Dictionary, sel_idx: 
 			var lx: int = 3 if bool(pd.get("indent", false)) else 2
 			grid.put_text(lx, py, str(pd["label"]), lbl_fg, CP437.BLACK, maxi(1, val_x - lx - 1))
 
-			var pkey: String = str(pd["key"])
-			var ptype: String = str(pd["type"])
-			var raw_v: Variant = param_vals.get(pkey, pd["default"])
-			var v_str: String = ""
-			if ptype == "rand":
-				v_str = "Random" if int(raw_v) == 0 else "Custom"
-			elif ptype == "yesno":
-				v_str = "Yes" if int(raw_v) != 0 else "No"
-			else:
-				v_str = str(raw_v)
+			var v_str: String = WorldGenParamsOwner.display_value(cur_set, pd)
 			grid.put_text(val_x, py, v_str, val_fg, CP437.BLACK, maxi(1, cols - val_x - 1))
 
 		# Range indicator line
-		var cur_pd: Dictionary = ADV_WORLD_PARAM_DEFS[p_sel]
+		var cur_pd: Dictionary = defs5[p_sel]
 		var range_y: int = maxi(1 + list_h + 1, rows - 6)
 		if range_y < rows - 4:
-			grid.put_text(2, range_y, "Range: %s" % str(cur_pd.get("range", "0 to 1")), CP437.WHITE, CP437.BLACK, cols - 4)
+			var cons: String = str(cur_pd.get("consumed", ""))
+			var cons_txt: String = "" if cons == "consumed" else \
+				("  (recorded; not yet consumed)" if cons == "pending" \
+				else "  (recorded in world)")
+			grid.put_text(2, range_y, "Range: %s%s" % [
+				str(cur_pd.get("range", "0 to 1")), cons_txt],
+				CP437.WHITE, CP437.BLACK, cols - 4)
 
 		# Bottom 2-column controls
 		if rows >= 5:
@@ -1327,7 +1330,9 @@ static func render_advanced_world(grid: TerminalGrid, cfg: Dictionary, sel_idx: 
 
 	# Left top summary
 	var seed_disp: String = str(cfg.get("seed_str", "Random")) if bool(cfg.get("custom_seed", false)) else "Random"
-	var dims_disp: String = str(preset["dims"])
+	var dims_disp: String = "%dx%d" % [
+		WorldGenParamsOwner.get_int(cur_set, "DIM", 0, 0),
+		WorldGenParamsOwner.get_int(cur_set, "DIM", 1, 0)]
 	var name_disp: String = ("Name: %s" % str(cfg.get("world_name", ""))) if bool(cfg.get("world_name_custom", false)) else "Random Name"
 	grid.put_text(1, 2, "Title: %s" % preset_title, CP437.LGRAY, CP437.BLACK, left_lim)
 	grid.put_text(1, 3, "Seed: %s" % seed_disp, CP437.LGRAY, CP437.BLACK, left_lim)
@@ -1360,14 +1365,19 @@ static func render_advanced_world(grid: TerminalGrid, cfg: Dictionary, sel_idx: 
 	if rows >= 2:
 		_put_key_label(grid, 1, rows - 1, "ESC", " to abort.", left_lim, CP437.LGREEN, CP437.LGRAY)
 
-	# Right preset list
-	for i in range(ADV_WORLD_PRESETS.size()):
-		var py2: int = 2 + i
+	if str(cfg.get("status_msg", "")) != "" and rows >= 4:
+		grid.put_text(1, rows - 3, str(cfg["status_msg"]),
+			CP437.LCYAN, CP437.BLACK, left_lim)
+	# Right preset list (scrolls with selection)
+	var list_off: int = maxi(0, preset_idx - maxi(1, rows - 4) + 1) \
+		if preset_idx >= maxi(1, rows - 4) else 0
+	for i in range(list_off, param_sets.size()):
+		var py2: int = 2 + (i - list_off)
 		if py2 >= rows - 1:
 			break
 		var is_sel_pr: bool = (i == preset_idx)
 		var fg_pr: int = CP437.WHITE if is_sel_pr else CP437.LGRAY
-		grid.put_text(right_x, py2, str(ADV_WORLD_PRESETS[i]["title"]), fg_pr, CP437.BLACK, maxi(1, cols - right_x - 1))
+		grid.put_text(right_x, py2, str(param_sets[i].get("title", "")), fg_pr, CP437.BLACK, maxi(1, cols - right_x - 1))
 
 	if text_entry != null and text_entry.active:
 		_render_inline_text_entry(grid, 2, maxi(2, rows - 8), mini(76, cols - 4), text_entry)
@@ -2661,7 +2671,7 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		"skill_idx": 0,
 		"item_idx": 0,
 		"animal_idx": 0,
-		"points": 400,
+		"points": maxi(0, int((record.get("worldgen_params", {}) as Dictionary).get("embark_points", 1504)) - 1104),
 		"dwarves": dwarves,
 		"skill_names": skill_names,
 		"items": items,
@@ -2967,18 +2977,18 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			var tree_col: int = CP437.LGREEN \
 				if str(r["trees_label"]) in ["Woodland", "Heavily Forested"] \
 				else CP437.BROWN
-			grid.put_text(info_x, 4, str(r["biome_label"]),
+			grid.put_text(info_x, 3, str(r["biome_label"]),
 				CP437.WHITE, CP437.BLACK, info_actual_w)
-			_put_key_label(grid, info_x, 5, "Temperature: ",
+			_put_key_label(grid, info_x, 4, "Temperature: ",
 				str(r["temperature_label"]), info_lim, CP437.LGRAY, temp_col)
-			_put_key_label(grid, info_x, 6, "Trees: ",
+			_put_key_label(grid, info_x, 5, "Trees: ",
 				str(r["trees_label"]), info_lim, CP437.LGRAY, tree_col)
-			_put_key_label(grid, info_x, 7, "Other Vegetation: ",
+			_put_key_label(grid, info_x, 6, "Other Vegetation: ",
 				str(r["vegetation_label"]), info_lim, CP437.LGRAY, CP437.LGRAY)
-			_put_key_label(grid, info_x, 8, "Surroundings: ",
+			_put_key_label(grid, info_x, 7, "Surroundings: ",
 				str(r["surroundings_label"]), info_lim, CP437.LGRAY, CP437.LGRAY)
 			if bool(r["river"]):
-				grid.put_text(info_x, 10, "Brook: %s" % str(state.get(
+				grid.put_text(info_x, 9, "Brok: %s" % str(state.get(
 					"brook_name", "")), CP437.LGRAY, CP437.BLACK,
 					info_actual_w)
 			var ly2: int = 12
@@ -2998,7 +3008,7 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 				grid.put_text(info_x, rows - 5, fmsg, CP437.LGREEN,
 					CP437.BLACK, info_actual_w)
 		else:
-			grid.put_text(info_x, 4, "Temperate Grassland",
+			grid.put_text(info_x, 3, "Temperate Grassland",
 				CP437.WHITE, CP437.BLACK, info_actual_w)
 
 		# 3-row Embark Site Selection footer

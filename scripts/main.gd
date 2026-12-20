@@ -20,6 +20,7 @@ const MomentOwner = preload("res://scripts/save_load_screen_moment.gd") # Prompt
 const WorldGenOwner = preload("res://scripts/world_generation.gd") # Slice Step 2
 const SiteSelOwner = preload("res://scripts/site_selection.gd") # Slice Step 3
 const WorldHistOwner = preload("res://scripts/world_history.gd") # Slice Step 4
+const WorldGenParamsOwner = preload("res://scripts/world_gen_params.gd") # Slice Step 5
 const EmbarkLoadout = preload("res://scripts/embark_loadout.gd") # Slice Step 1 explicit preload
 
 @onready var terminal: TerminalGrid = $TerminalGrid
@@ -2084,6 +2085,31 @@ func _commit_text_entry(field_id: String, value: String, ctx: Dictionary) -> voi
 
 	if scope == "advanced_world":
 		match field_id:
+			"param_title":
+				var sets5: Array = adv_world_cfg.get("param_sets", [])
+				var idx5: int = clampi(int(adv_world_cfg.get("preset_idx", 0)), 0, maxi(0, sets5.size() - 1))
+				if not sets5.is_empty():
+					sets5[idx5]["title"] = value
+					adv_world_cfg["preset_title"] = value
+					adv_world_cfg["param_sets"] = sets5
+			"param_value":
+				var sets6: Array = adv_world_cfg.get("param_sets", [])
+				var idx6: int = clampi(int(adv_world_cfg.get("preset_idx", 0)), 0, maxi(0, sets6.size() - 1))
+				var defs6: Array = WorldGenParamsOwner.param_defs()
+				var pidx6: int = clampi(int(adv_world_cfg.get("param_idx", 0)), 0, defs6.size() - 1)
+				if not sets6.is_empty():
+					if WorldGenParamsOwner.set_typed(sets6[idx6], defs6[pidx6], value):
+						adv_world_cfg["param_sets"] = sets6
+					else:
+						adv_world_cfg["status_msg"] = "Value not accepted."
+			"world_name_custom":
+				var sets7: Array = adv_world_cfg.get("param_sets", [])
+				var idx7: int = clampi(int(adv_world_cfg.get("preset_idx", 0)), 0, maxi(0, sets7.size() - 1))
+				if not sets7.is_empty():
+					sets7[idx7]["values"]["CUSTOM_NAME"] = value
+					adv_world_cfg["param_sets"] = sets7
+				adv_world_cfg["world_name"] = value
+				adv_world_cfg["world_name_custom"] = true
 			"world_name":
 				adv_world_cfg["world_name"] = value
 				adv_world_cfg["world_name_custom"] = true
@@ -4203,6 +4229,8 @@ func _init_worldgen_configs() -> void:
 		"preset_title": "LARGE ISLAND",
 		"param_idx": 0,
 		"param_vals": {},
+		"param_sets": WorldGenParamsOwner.shipped_sets(),
+		"status_msg": "",
 		"custom_seed": false,
 		"primary_biome": "temperate_grassland",
 		"blocks_x": 6,
@@ -5748,6 +5776,17 @@ func _accept_generated_world() -> void:
 	params["cavern_levels"] = 3
 	params["magma_levels"] = 2
 	params["underworld_levels"] = 2
+	# Step 5: depth params consumed into the world record.
+	if params.get("param_set") is Dictionary:
+		var pset5: Dictionary = params["param_set"]
+		params["sky_levels"] = clampi(WorldGenParamsOwner.get_int(
+			pset5, "LEVELS_ABOVE_GROUND", 0, 15), 2, 100)
+		params["cavern_levels"] = clampi(WorldGenParamsOwner.get_int(
+			pset5, "CAVERN_LAYER_COUNT", 0, 3), 0, 3)
+		params["magma_levels"] = 2 if WorldGenParamsOwner.get_int(
+			pset5, "HAVE_BOTTOM_LAYER_1", 0, 1) != 0 else 0
+		params["underworld_levels"] = 2 if WorldGenParamsOwner.get_int(
+			pset5, "HAVE_BOTTOM_LAYER_2", 0, 1) != 0 else 0
 	var seed_val: int = int(worldgen_progress.get("seed", 1337))
 	var seed_str: String = str(worldgen_progress.get("seed_str", str(seed_val)))
 	var start_yr: int = int(params.get("end_year", 250))
@@ -5783,7 +5822,30 @@ func _execute_create_world_basic() -> void:
 	_open_worldgen_progress_screen(params, seed_val, seed_str, "standard")
 
 
+func _adv_sets() -> Array:
+	var sets: Array = adv_world_cfg.get("param_sets", []) \
+		if adv_world_cfg.get("param_sets") is Array else []
+	if sets.is_empty():
+		sets = WorldGenParamsOwner.shipped_sets()
+		adv_world_cfg["param_sets"] = sets
+	return sets
+
+func _adv_sync_title() -> void:
+	var sets := _adv_sets()
+	var idx: int = clampi(int(adv_world_cfg.get("preset_idx", 0)),
+		0, maxi(0, sets.size() - 1))
+	adv_world_cfg["preset_idx"] = idx
+	adv_world_sel_idx = idx
+	if not sets.is_empty():
+		adv_world_cfg["preset_title"] = str(sets[idx].get("title", ""))
+
+# Genuine binds (interface.txt WORLD_PARAM_*): a/c/d/t/e, N/n, S/s,
+# u/i/o/p dimensions, F1 load, F6 save, 4/6 adjust, Enter type,
+# n nullify, p preset field values, ESC done/abort, Enter create.
 func _handle_advanced_world_key(kc: int, hk: String) -> void:
+	var sets := _adv_sets()
+	var idx: int = clampi(int(adv_world_cfg.get("preset_idx", 0)),
+		0, maxi(0, sets.size() - 1))
 	var subview: String = str(adv_world_cfg.get("subview", "presets"))
 	if subview == "params":
 		if kc == KEY_ESCAPE:
@@ -5791,34 +5853,51 @@ func _handle_advanced_world_key(kc: int, hk: String) -> void:
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
-		var pcount: int = TitleRenderer.ADV_WORLD_PARAM_DEFS.size()
+		var defs: Array = WorldGenParamsOwner.param_defs()
+		var pcount: int = defs.size()
 		if _is_nav_up(kc, hk):
-			adv_world_cfg["param_idx"] = clampi(int(adv_world_cfg.get("param_idx", 0)) - 1, 0, pcount - 1)
+			adv_world_cfg["param_idx"] = clampi(
+				int(adv_world_cfg.get("param_idx", 0)) - 1, 0, pcount - 1)
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
 		if _is_nav_down(kc, hk):
-			adv_world_cfg["param_idx"] = clampi(int(adv_world_cfg.get("param_idx", 0)) + 1, 0, pcount - 1)
+			adv_world_cfg["param_idx"] = clampi(
+				int(adv_world_cfg.get("param_idx", 0)) + 1, 0, pcount - 1)
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
-		if kc == KEY_LEFT or kc == KEY_RIGHT or kc == KEY_KP_4 or kc == KEY_KP_6:
-			var delta: int = -1 if (kc == KEY_LEFT or kc == KEY_KP_4) else 1
-			var pidx: int = clampi(int(adv_world_cfg.get("param_idx", 0)), 0, pcount - 1)
-			var pd: Dictionary = TitleRenderer.ADV_WORLD_PARAM_DEFS[pidx]
-			var ptype: String = str(pd["type"])
-			if ptype != "text":
-				var pvals: Dictionary = adv_world_cfg.get("param_vals", {}) if adv_world_cfg.get("param_vals") is Dictionary else {}
-				var pkey: String = str(pd["key"])
-				var cur_v: int = int(pvals.get(pkey, pd["default"]))
-				var step_v: int = int(pd.get("step", 1))
-				pvals[pkey] = clampi(cur_v + delta * step_v, int(pd.get("min", 0)), int(pd.get("max", 1)))
-				adv_world_cfg["param_vals"] = pvals
+		var pidx: int = clampi(int(adv_world_cfg.get("param_idx", 0)),
+			0, pcount - 1)
+		var pd: Dictionary = defs[pidx]
+		if kc == KEY_LEFT or kc == KEY_RIGHT or kc == KEY_KP_4 \
+				or kc == KEY_KP_6 or hk == "4" or hk == "6":
+			var delta: int = -1 if (kc == KEY_LEFT or kc == KEY_KP_4 \
+				or hk == "4") else 1
+			WorldGenParamsOwner.adjust(sets[idx], pd, delta)
+			adv_world_cfg["param_sets"] = sets
+			audio.play_sfx("select")
+			_refresh_screen()
+			return
+		if _is_enter(kc):
+			_open_text_entry("param_value",
+				WorldGenParamsOwner.display_value(sets[idx], pd),
+				{"scope": "advanced_world"}, str(pd["label"]))
+			return
+		if hk == "n":
+			WorldGenParamsOwner.nullify(sets[idx], pd)
+			adv_world_cfg["param_sets"] = sets
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
 		if hk == "p":
-			adv_world_cfg["param_vals"] = {}
+			# Set preset field values: restore shipped set by title.
+			for s in WorldGenParamsOwner.shipped_sets():
+				if str(s["title"]) == str(sets[idx].get("title", "")):
+					sets[idx] = s
+					break
+			adv_world_cfg["param_sets"] = sets
+			adv_world_cfg["status_msg"] = "Preset field values restored."
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
@@ -5828,26 +5907,10 @@ func _handle_advanced_world_key(kc: int, hk: String) -> void:
 	if kc == KEY_ESCAPE:
 		_return_to_title()
 		return
-	var preset_count: int = TitleRenderer.ADV_WORLD_PRESETS.size()
-	if _is_nav_up(kc, hk):
-		var np: int = clampi(int(adv_world_cfg.get("preset_idx", 0)) - 1, 0, preset_count - 1)
-		adv_world_cfg["preset_idx"] = np
-		adv_world_sel_idx = np
-		adv_world_cfg["preset_title"] = str(TitleRenderer.ADV_WORLD_PRESETS[np]["title"])
-		var b_sz: int = int(TitleRenderer.ADV_WORLD_PRESETS[np]["blocks"])
-		adv_world_cfg["blocks_x"] = b_sz
-		adv_world_cfg["blocks_y"] = b_sz
-		audio.play_sfx("select")
-		_refresh_screen()
-		return
-	if _is_nav_down(kc, hk):
-		var np2: int = clampi(int(adv_world_cfg.get("preset_idx", 0)) + 1, 0, preset_count - 1)
-		adv_world_cfg["preset_idx"] = np2
-		adv_world_sel_idx = np2
-		adv_world_cfg["preset_title"] = str(TitleRenderer.ADV_WORLD_PRESETS[np2]["title"])
-		var b_sz2: int = int(TitleRenderer.ADV_WORLD_PRESETS[np2]["blocks"])
-		adv_world_cfg["blocks_x"] = b_sz2
-		adv_world_cfg["blocks_y"] = b_sz2
+	if _is_nav_up(kc, hk) or _is_nav_down(kc, hk):
+		var d: int = -1 if _is_nav_up(kc, hk) else 1
+		adv_world_cfg["preset_idx"] = clampi(idx + d, 0, sets.size() - 1)
+		_adv_sync_title()
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
@@ -5857,36 +5920,126 @@ func _handle_advanced_world_key(kc: int, hk: String) -> void:
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
+	if hk == "a":
+		var fresh: Dictionary = sets[idx].duplicate(true)
+		fresh["title"] = "NEW PARAM SET"
+		sets.append(fresh)
+		adv_world_cfg["param_sets"] = sets
+		adv_world_cfg["preset_idx"] = sets.size() - 1
+		_adv_sync_title()
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if hk == "c":
+		var copy_set: Dictionary = sets[idx].duplicate(true)
+		copy_set["title"] = str(copy_set.get("title", "")) + " COPY"
+		sets.insert(idx + 1, copy_set)
+		adv_world_cfg["param_sets"] = sets
+		adv_world_cfg["preset_idx"] = idx + 1
+		_adv_sync_title()
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if hk == "d":
+		if sets.size() > 1:
+			sets.remove_at(idx)
+			adv_world_cfg["param_sets"] = sets
+			adv_world_cfg["preset_idx"] = clampi(idx, 0, sets.size() - 1)
+			_adv_sync_title()
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if hk == "t":
+		_open_text_entry("param_title",
+			str(sets[idx].get("title", "")), {"scope": "advanced_world"})
+		return
+	if hk in ["u", "i", "o", "p"]:
+		var dim_x: int = WorldGenParamsOwner.get_int(sets[idx], "DIM", 0, 129)
+		var dim_y: int = WorldGenParamsOwner.get_int(sets[idx], "DIM", 1, dim_x)
+		var xi: int = WorldGenParamsOwner.DIMS.find(dim_x)
+		var yi: int = WorldGenParamsOwner.DIMS.find(dim_y)
+		if hk == "u": xi = clampi(xi - 1, 0, 4)
+		if hk == "i": xi = clampi(xi + 1, 0, 4)
+		if hk == "o": yi = clampi(yi - 1, 0, 4)
+		if hk == "p": yi = clampi(yi + 1, 0, 4)
+		sets[idx] = WorldGenParamsOwner.resized_set(sets[idx],
+			WorldGenParamsOwner.DIMS[xi], WorldGenParamsOwner.DIMS[yi])
+		adv_world_cfg["param_sets"] = sets
+		adv_world_cfg["status_msg"] = "Dimensions changed; parameters reset."
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if kc == KEY_F1:
+		var loaded: Array = WorldGenParamsOwner.load_sets(
+			"user://world_gen.txt")
+		if loaded.is_empty():
+			adv_world_cfg["status_msg"] = "No world_gen.txt to load."
+		else:
+			adv_world_cfg["param_sets"] = loaded
+			adv_world_cfg["preset_idx"] = 0
+			_adv_sync_title()
+			adv_world_cfg["status_msg"] = "Loaded %d param sets." % loaded.size()
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if kc == KEY_F6:
+		var ok: bool = WorldGenParamsOwner.save_sets(sets,
+			"user://world_gen.txt")
+		adv_world_cfg["status_msg"] = "Saved world params." if ok \
+			else "Save failed."
+		audio.play_sfx("select" if ok else "fail")
+		_refresh_screen()
+		return
 	if hk == "N":
+		sets[idx]["values"].erase("CUSTOM_NAME")
+		adv_world_cfg["param_sets"] = sets
 		adv_world_cfg["world_name_custom"] = false
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
 	if hk == "n":
-		_open_text_entry("world_name", str(adv_world_cfg.get("world_name", "")), {"scope": "advanced_world"})
+		_open_text_entry("world_name_custom",
+			str(adv_world_cfg.get("world_name", "")),
+			{"scope": "advanced_world"})
 		return
 	if hk == "S":
+		for tok in WorldGenParamsOwner.SEED_TOKENS:
+			sets[idx]["values"].erase(tok)
+		adv_world_cfg["param_sets"] = sets
 		adv_world_cfg["custom_seed"] = false
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
 	if hk == "s":
 		adv_world_cfg["custom_seed"] = true
-		_open_text_entry("world_seed", str(adv_world_cfg.get("seed_str", "2048")), {"scope": "advanced_world"})
+		_open_text_entry("world_seed",
+			str(adv_world_cfg.get("seed_str", "2048")),
+			{"scope": "advanced_world"})
 		return
 	if hk == "g" or _is_enter(kc):
 		_execute_create_world_advanced()
 
-
 func _execute_create_world_advanced() -> void:
 	if _save_in_progress:
 		return
+	var sets := _adv_sets()
+	var idx: int = clampi(int(adv_world_cfg.get("preset_idx", 0)),
+		0, maxi(0, sets.size() - 1))
+	var set_: Dictionary = sets[idx]
+	var params: Dictionary = WorldGenParamsOwner.generation_params(
+		set_, adv_world_cfg)
+	# Seed tokens consumed: SEED overrides, others carried in params.
 	var seed_val: int = int(adv_world_cfg.get("seed", 2048))
 	var seed_str: String = str(adv_world_cfg.get("seed_str", str(seed_val)))
-	var pvals: Dictionary = adv_world_cfg.get("param_vals", {}) \
-		if adv_world_cfg.get("param_vals") is Dictionary else {}
-	var params: Dictionary = WorldGenOwner.advanced_params(
-		int(adv_world_cfg.get("preset_idx", 0)), pvals, adv_world_cfg)
+	var vals: Dictionary = set_.get("values", {})
+	if vals.has("SEED"):
+		seed_str = str(vals["SEED"])
+		seed_val = Simulation.parse_seed_string(seed_str, seed_val)
+	params["history_seed"] = str(vals.get("HISTORY_SEED", ""))
+	params["name_seed"] = str(vals.get("NAME_SEED", ""))
+	params["creature_seed"] = str(vals.get("CREATURE_SEED", ""))
+	if str(params.get("world_name", "")) == "":
+		params["world_name"] = str(adv_world_cfg.get("world_name", ""))
 	var next_seed: int = maxi(1, (seed_val * 1103515245 + 12345) & 0x7FFF)
 	adv_world_cfg["seed"] = next_seed
 	adv_world_cfg["seed_str"] = str(next_seed)

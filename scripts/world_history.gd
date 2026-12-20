@@ -128,6 +128,8 @@ static func generate(section: Dictionary) -> Dictionary:
 		0, 500)
 	var site_cap: int = clampi(int(params.get("site_cap", 0)), 0, 10000)
 	var pop_cap: int = int(params.get("total_civ_population", 15000))
+	if pop_cap < 0:
+		pop_cap = 100000 # -1 = unlimited (wiki); interim bound
 	var seed_val: int = int(section.get("seed", 1337)) \
 		+ int(section.get("attempt", 0)) * 7919
 	var r := _rng(seed_val ^ 0x51AB)
@@ -243,7 +245,24 @@ static func generate(section: Dictionary) -> Dictionary:
 			beasts_alive.append(bf)
 	var step_years: int = maxi(1, end_year / 600)
 	var year := 1
+	# Step 5: BEAST_END_YEAR stoppage (mega+titan only, wiki).
+	var beast_check_year: int = int(params.get("beast_end_year", 0))
+	var beast_dead_pct: int = int(params.get("beast_dead_pct", -1))
+	var stoppage_total: int = int(params.get("megabeast_cap", 0)) \
+		+ int(params.get("titan_number", 0))
+	var stopped_year := 0
 	while year <= end_year:
+		if beast_dead_pct >= 0 and year >= beast_check_year \
+				and stoppage_total > 0:
+			var alive_stop := 0
+			for bf2 in beasts_alive:
+				if str(bf2["race"]) in ["megabeast", "titan"]:
+					alive_stop += 1
+			var dead_pct: int = 100 * (stoppage_total - alive_stop) \
+				/ stoppage_total
+			if dead_pct >= beast_dead_pct or alive_stop < 4:
+				stopped_year = year
+				break
 		# Growth: each living civ may found a site near capital.
 		for civ in civs:
 			if not bool(civ["alive"]) or sites.size() >= site_cap:
@@ -353,7 +372,12 @@ static func generate(section: Dictionary) -> Dictionary:
 		"figures": figures.size(), "dead": dead,
 		"events": events.size(), "population": pop_total,
 		"beasts_alive": beasts_alive.size(),
-		"beasts_total": beast_total}}
+		"beasts_total": beast_total,
+		"stopped_year": stopped_year,
+		"cull_historical_figures": int(params.get(
+			"cull_historical_figures", 0)),
+		"reveal_all_history": int(params.get(
+			"reveal_all_history", 1))}}
 
 static func _add_site(r: Dictionary, sites: Array, events: Array,
 		civ: Dictionary, x: int, y: int, capital: bool,
