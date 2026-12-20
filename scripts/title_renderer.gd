@@ -1,6 +1,8 @@
 class_name TitleRenderer
 extends RefCounted
 
+const FortressIntroOwner = preload("res://scripts/fortress_intro.gd")
+
 ## Pure, read-only Classic Dwarf Fortress 0.47.05 CP437 Renderer for:
 ##   - Intro Movie ([INTRO:YES] / [INTRO:NO])
 ##   - Title Screen (exact 0.47.05 entry order & labels, no Continue entry)
@@ -1271,9 +1273,9 @@ static func render_fortress_intro(grid: TerminalGrid, civ_name: String,
 	# no footer. Owner: FortressIntro (text/vars/dismiss).
 	grid.clear(CP437.BLACK)
 	FortressRenderer._draw_classic_frame(grid, grid.cols, grid.rows, false)
-	FortressRenderer._draw_top_title(grid, FortressIntro.TITLE, 0, grid.cols)
+	FortressRenderer._draw_top_title(grid, FortressIntroOwner.TITLE, 0, grid.cols)
 	var width: int = maxi(1, grid.cols - 4)
-	var lines := FortressIntro.body_lines(civ_name, predator_plural,
+	var lines := FortressIntroOwner.body_lines(civ_name, predator_plural,
 		fort_native, fort_translated, maxi(1, grid.cols - 8), width)
 	for i in range(lines.size()):
 		var y: int = 2 + i

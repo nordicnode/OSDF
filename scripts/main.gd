@@ -9,6 +9,7 @@ const FLASH_TICKS_PER_PHASE := 4
 const LOCAL_SAVE_PATH := "user://fortress_save_v3.json"
 const INTRO_DURATION := 27.98  # 335 captured frames @50fps, real 0.47.05 intro
 const ArenaLayoutOwner = preload("res://scripts/arena_layout.gd")
+const FortressIntroOwner = preload("res://scripts/fortress_intro.gd")
 # Explicit preload: direct `godot --path .` launch must not depend on the
 # editor global-class cache having scanned a newly added class_name file.
 const PauseStepIndicatorsOwner = preload("res://scripts/pause_step_indicators.gd")
@@ -4795,7 +4796,7 @@ func _handle_non_fortress_key(_ev: InputEventKey, kc: int, shift: bool, hk: Stri
 		"fortress_intro":
 			# Genuine: Enter dismisses to the paused fortress
 			# (g08->g09 capture); Esc/Space interim, FortressIntro.
-			if FortressIntro.is_dismiss_key(kc):
+			if FortressIntroOwner.is_dismiss_key(kc):
 				app_screen = "fortress"
 				audio.play_sfx("select")
 				_refresh_screen()
@@ -5846,7 +5847,7 @@ func _show_fortress_intro() -> void:
 	# civ = expedition group name, fort native = translated (sim
 	# carries one name), predator by embark biome.
 	ui_state["intro_civ"] = sim.group_name
-	ui_state["intro_predator"] = FortressIntro.predator_for_biome(
+	ui_state["intro_predator"] = FortressIntroOwner.predator_for_biome(
 		str(sim.worldgen_params.get("primary_biome", "")))
 	ui_state["intro_fort"] = sim.fortress_name
 	ui_state["intro_fort_translated"] = sim.fortress_name
