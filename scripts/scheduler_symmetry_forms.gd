@@ -36,12 +36,12 @@ extends RefCounted
 ## Interim rows candidate,
 ## project-chosen, non-classic,
 ## PARTIAL naming
-## VERIFY-222-01-F18-14-50-symmetry,
+## VERIFY-223-01-F18-14-50-symmetry,
 ## spec VERIFY-44.20-14-50-symmetry,
 ## deadline before consumers rely
 ## on this insert.
 const LABEL := "candidate interim project-chosen non-classic"
-const VERIFY := "VERIFY-222-01-F18-14-50-symmetry"
+const VERIFY := "VERIFY-223-01-F18-14-50-symmetry"
 const SPEC_VERIFY := "VERIFY-44.20-14-50-symmetry"
 const GENUINE := {"cancel_job_announcement_evidenced": true, "season_announcements_evidenced": true, "mandate_announcements_evidenced": true, "arrival_postponement_forward_evidenced": true, "sign_convention_evidenced": false, "recurrence_direction_evidenced": false, "cancel_inverse_evidenced": false, "reschedule_permission_evidenced": false, "symmetry_persistence_evidenced": false}
 ## Surfaces crossed with direction

@@ -1,5 +1,5 @@
 extends SceneTree
-## Prompt 14.50 gate PASS PARTIAL VERIFY-222-01-F18-14-50-symmetry
+## Prompt 14.50 gate PASS PARTIAL VERIFY-223-01-F18-14-50-symmetry
 const Owner = preload("res://scripts/scheduler_symmetry_forms.gd")
 func _init() -> void:
 	var fails: Array = []
@@ -55,7 +55,7 @@ func _init() -> void:
 		var arr := [false, false, false, false, false, false]
 		arr[i] = true
 		if Owner.assess(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5])["flags"].is_empty(): fails.append("hazard flagged " + str(i))
-	if fails.is_empty(): print("verify_prompt_14_50_gate PASS PARTIAL census combinations 30 reachable 11 VERIFY-222-01-F18-14-50-symmetry"); quit(0)
+	if fails.is_empty(): print("verify_prompt_14_50_gate PASS PARTIAL census combinations 30 reachable 11 VERIFY-223-01-F18-14-50-symmetry"); quit(0)
 	else:
 		for x in fails: printerr("FAIL ", x)
 		quit(1)
