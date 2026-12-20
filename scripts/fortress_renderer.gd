@@ -6276,7 +6276,7 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 	_draw_classic_frame(grid, pw, ph, false)
 	_draw_top_title(grid, "Locations")
 
-	var div_x: int = clampi(34, 20, maxi(20, pw - 36)) # audit4 genuine divider col34 at 200x75
+	var div_x: int = clampi(35, 20, maxi(20, pw - 36)) # audit8 genuine divider col35 at 200x75
 	grid.fill_rect(div_x, 1, 1, maxi(0, ph - 2), CP437.G_SPACE, CP437.BLACK, CP437.DGRAY)
 
 	var lx: int = 2
@@ -6336,7 +6336,7 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 	var lf_top: int = ph - 5
 	# Left pane bottom 4-row footer
 	if lf_top >= 2 and lf_top < ph - 1:
-		_put_key_label(grid, lx, lf_top, l_lim, "↑↓→←", "Scroll", CP437.WHITE)
+		_put_key_label(grid, lx, lf_top, l_lim, "829346", "Scroll", CP437.WHITE) # audit8 genuine footer key string
 	if lf_top + 1 < ph - 1:
 		_put_key_label(grid, lx, lf_top + 1, l_lim, "r", "Change restriction", mod_fg)
 	if lf_top + 2 < ph - 1:
@@ -6362,13 +6362,13 @@ func _render_locations_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictiona
 		if oy >= ph - 3:
 			break
 		grid.put_text(rx, oy, occ_roles[oi], CP437.LCYAN, CP437.BLACK, 19)
-		grid.put_text(rx + 20, oy, "Assign occupation", CP437.YELLOW, CP437.BLACK, maxi(0, r_lim - 1 - (rx + 20)))
+		grid.put_text(rx + 18, oy, "Assign occupation", CP437.YELLOW, CP437.BLACK, maxi(0, r_lim - 1 - (rx + 18)))
 		oy += 1
 
 	var rf_y: int = ph - 2
 	if rf_y >= 2 and rf_y < ph - 1:
 		_put_key_label(grid, rx, rf_y, r_lim - 10, "Enter", "Assign Occupation", CP437.WHITE)
-		var esc_x: int = rx + 25 # audit4 genuine ESC Done beside Enter, not far right
+		var esc_x: int = rx + 32 # audit8 genuine ESC col69 at 200x75 (rx37+32)
 		_put_key_label(grid, esc_x, rf_y, r_lim, "ESC", "Done", CP437.WHITE)
 
 
