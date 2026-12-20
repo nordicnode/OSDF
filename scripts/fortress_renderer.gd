@@ -1485,17 +1485,12 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	# dz5 .258 dz6 .157 dz7 .021 dz8 .002; any/tree dz2 9.45 dz3 6.64
 	# dz4 4.34 dz5 2.87 dz6 1.03 dz7 0.12. Height is per-tree
 	# archetype; glyphs only trunk O/box fg6, branch 172 fg2, twig
-	# 59 fg2 (growth prints override in season, species not modelled).
+	# 59; species/season growth prints override glyph/fg (raws).
 	var tx: int = x + int(best[1])
 	var ty: int = y + int(best[2])
-	var th: int = _tile_hash(tx, ty, 977) % 1000
-	var top_lvl: int = 3
-	if th >= 980: top_lvl = 8
-	elif th >= 959: top_lvl = 7
-	elif th >= 802: top_lvl = 6
-	elif th >= 702: top_lvl = 5
-	elif th >= 622: top_lvl = 4
-	elif th < 18: top_lvl = 2
+	# Stored per-plant height/top (follow-up 2), not hash archetype.
+	var ps: Dictionary = w.get_plant_state(tx, ty, z - lvl)
+	var top_lvl: int = int(ps.get("top_lvl", 3))
 	if lvl > top_lvl:
 		return []
 	var adx: int = absi(int(best[1])); var ady: int = absi(int(best[2]))
@@ -1520,10 +1515,17 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		trunk_pct = maxi(trunk_pct, 60)
 	if roll < trunk_pct:
 		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
+	# Species/season growth print (shipped raws): glyph override
+	# and/or fg; bare deciduous winter fg -1 = branch default brown.
+	var tp: Dictionary = GlyphTable.tree_print(int(best[0]), sim.tick)
+	var pfg: int = int(tp.get("fg", CP437.GREEN))
+	if pfg < 0:
+		pfg = CP437.BROWN
+	var pg: int = int(tp.get("glyph", -1))
 	var branch_pct: int = [0,0,41,32,41,30,10,8,8][lvl]
 	if roll < trunk_pct + (100 - trunk_pct) * branch_pct / 100:
-		return [172, CP437.GREEN, CP437.BLACK] # branch quarter glyph fg2
-	return [CP437.G_SEMICOLON, CP437.GREEN, CP437.BLACK] # twig fg2
+		return [pg if pg >= 0 else 172, pfg, CP437.BLACK]
+	return [pg if pg >= 0 else CP437.G_SEMICOLON, pfg, CP437.BLACK]
 
 ## Ramp foreground colour, exact to real DF census (minimap-capture
 ## real-200x75-z0/zminus1, arena-audit real-03): bg always BLACK; fg is the
@@ -1839,7 +1841,23 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 		var g_fl: int = int(fdata.get("glyph", CP437.G_QUOTE))
 		if str(fdata.get("kind", "")) == "tree" and fl != SimWorld.FLORA_SAGUARO and fl != SimWorld.FLORA_MANGROVE:
 			g_fl = CP437.G_O_UPPER
-			fg_fl = CP437.WHITE if fl == SimWorld.FLORA_FEATHER_TREE else (CP437.LGRAY if fl == SimWorld.FLORA_BIRCH else CP437.BROWN)
+			fg_fl = CP437.MAGENTA if fl == SimWorld.FLORA_GLUMPRONG else (CP437.WHITE if fl == SimWorld.FLORA_FEATHER_TREE else (CP437.LGRAY if fl == SimWorld.FLORA_BIRCH else CP437.BROWN))
+		# Evil grasses raw variants (plant_grasses): wormy tiles
+		# 242/243/169/170 fg5 magenta; eyeball O/o/9/248 fg7
+		# light grey (genuine evil embark census; dead fg0-bold).
+		if fl == SimWorld.FLORA_WORMY_TENDRILS or fl == SimWorld.FLORA_EYEBALL_GRASS:
+			var gv: int = _tile_hash(x, y, 733) % 4
+			if fl == SimWorld.FLORA_WORMY_TENDRILS:
+				g_fl = [242, 243, 169, 170][gv]
+				fg_fl = CP437.MAGENTA
+			else:
+				g_fl = [79, 111, 9, 248][gv]
+				fg_fl = CP437.LGRAY
+		# Sapling seasonal print colour (host SAPLING in raws).
+		if str(fdata.get("kind", "")) == "sapling":
+			var sp_tp: Dictionary = GlyphTable.tree_print(fl, sim.tick)
+			if int(sp_tp.get("fg", -1)) >= 0:
+				fg_fl = int(sp_tp["fg"])
 		if not lit and not GlyphTable.is_flora_fungi(fl):
 			fg_fl = _unlit_dark_pair(fg_fl)
 		_write_cell(out, g_fl, fg_fl, bg, flash_mode, g_fl, fg_fl, bg)
@@ -5555,6 +5573,8 @@ const WorldHistMap = preload("res://scripts/world_history.gd")
 static var _world_map_cache_key: String = ""
 static var _world_map_bundle: Dictionary = {}
 static var _world_map_sites: Array = []
+static var _world_map_civs: Array = []
+static var _world_map_territory: Dictionary = {}
 
 ## Civilization/World map (audit18 fix): real Step 2 world fields +
 ## Step 4 sites, not procedural hash terrain. Ocean LCYAN waves,
@@ -5562,7 +5582,7 @@ static var _world_map_sites: Array = []
 ## mountains caret/triangle greys; site glyphs in entity
 ## FRIENDLY_COLOR (dwarf LBLUE, elf LGREEN, human WHITE, goblin
 ## LMAGENTA, kobold BROWN; DF2014 Map legend/Entity token).
-func _render_ascii_world_map(grid: TerminalGrid, sim: Simulation, ox: int, oy: int, mw: int, mh: int) -> void:
+func _render_ascii_world_map(grid: TerminalGrid, sim: Simulation, ox: int, oy: int, mw: int, mh: int, holdings_on: bool = false) -> void:
 	var section: Dictionary = {}
 	if sim != null and sim.worldgen_params.get("world") is Dictionary:
 		section = sim.worldgen_params["world"]
@@ -5587,8 +5607,28 @@ func _render_ascii_world_map(grid: TerminalGrid, sim: Simulation, ox: int, oy: i
 		var hist: Dictionary = WorldHistMap.history_for_record(
 			{"worldgen_params": {"world": section}})
 		_world_map_sites = hist.get("sites", [])
+		_world_map_civs = hist.get("civs", [])
+		_world_map_territory = WorldHistMap.decode_territory(hist)
 	var b: Dictionary = _world_map_bundle
 	var dim_x: int = int(b["dim_x"]); var dim_y: int = int(b["dim_y"])
+	# Holdings (follow-up 2): origin civ + embark tile for category.
+	var origin_id: int = -1
+	var oc: Dictionary = sim.worldgen_params.get("origin_civ", {}) \
+		if sim.worldgen_params.get("origin_civ") is Dictionary else {}
+	origin_id = int(oc.get("id", -1))
+	if origin_id < 0:
+		for cv in _world_map_civs:
+			if str(cv.get("race", "")) == "dwarf":
+				origin_id = int(cv.get("id", -1)); break
+	var embark0: Dictionary = sim.worldgen_params.get("embark_site", {}) \
+		if sim.worldgen_params.get("embark_site") is Dictionary else {}
+	var embark_wx: int = int(embark0.get("reg_x", dim_x / 2))
+	var embark_wy: int = int(embark0.get("reg_y", dim_y / 2))
+	var origin_rel: Dictionary = {}
+	for cv in _world_map_civs:
+		if int(cv.get("id", -2)) == origin_id:
+			origin_rel = cv.get("relations", {})
+	var terr: Dictionary = _world_map_territory
 	for my in range(mh):
 		for mx in range(mw):
 			var wx: int = mx * dim_x / maxi(1, mw)
@@ -5613,7 +5653,40 @@ func _render_ascii_world_map(grid: TerminalGrid, sim: Simulation, ox: int, oy: i
 						glyph = CP437.G_INTERSECT; fg = CP437.LGREEN
 			if int(t["evil"]) >= 128 and str(t["biome"]) != "ocean":
 				fg = CP437.MAGENTA if (mx + my) % 3 != 0 else CP437.RED
-			grid.set_cell(ox + mx, oy + my, glyph, fg, CP437.BLACK)
+			var cell_bg: int = CP437.BLACK
+			if holdings_on:
+				# Genuine holdings census: claimed = solid 219
+				# fg=bg=relation colour; unclaimed = terrain glyph
+				# BLACK (water BLUE) on BROWN. Direct claim = 5
+				# cells east/south of fort.
+				var rel_col: int = -1
+				if not terr.is_empty():
+					var ti: int = wy * dim_x + wx
+					var owner: int = int((terr["owner"] as PackedInt32Array)[ti])
+					var ctrl: int = int((terr["controller"] as PackedInt32Array)[ti])
+					var kind: int = int((terr["kind"] as PackedInt32Array)[ti])
+					var dxe: int = wx - embark_wx
+					var dye: int = wy - embark_wy
+					if [Vector2i(1,0), Vector2i(2,0), Vector2i(0,1),
+							Vector2i(1,1), Vector2i(0,2)].has(Vector2i(dxe, dye)):
+						rel_col = CP437.LCYAN
+					elif owner >= 0 and ctrl == origin_id and owner != origin_id:
+						rel_col = CP437.MAGENTA if kind == 5 else CP437.LMAGENTA
+					elif owner == origin_id:
+						match kind:
+							2: rel_col = CP437.CYAN
+							4: rel_col = CP437.LGRAY
+							6: rel_col = CP437.GREEN
+							_: rel_col = CP437.LBLUE
+					elif owner >= 0:
+						rel_col = CP437.LRED if str(origin_rel.get(str(owner), "peace")) == "war" \
+							else CP437.LGREEN
+				if rel_col >= 0:
+					glyph = 219; fg = rel_col; cell_bg = rel_col
+				else:
+					cell_bg = CP437.BROWN
+					fg = CP437.BLUE if str(t["biome"]) in ["ocean", "glacier"] else CP437.BLACK
+			grid.set_cell(ox + mx, oy + my, glyph, fg, cell_bg)
 	# Sites overlay: genuine glyph + FRIENDLY_COLOR per race.
 	for site in _world_map_sites:
 		var px: int = int(site.get("x", 0)) * mw / maxi(1, dim_x)
@@ -5627,13 +5700,17 @@ func _render_ascii_world_map(grid: TerminalGrid, sim: Simulation, ox: int, oy: i
 			"goblin": sg = 227; sf = CP437.LMAGENTA # Pi
 			"kobold": sg = 249; sf = CP437.BROWN # middle dot cave
 			_: sg = 43; sf = CP437.WHITE # human town +
-		grid.set_cell(ox + px, oy + py, sg, sf, CP437.BLACK)
+		var sbg: int = int(grid.get_cell_debug(ox + px, oy + py).get("bg", CP437.BLACK)) \
+			if holdings_on else CP437.BLACK
+		grid.set_cell(ox + px, oy + py, sg, sf, sbg)
 	# Own fortress X at embark region tile.
 	var embark: Dictionary = sim.worldgen_params.get("embark_site", {}) \
 		if sim.worldgen_params.get("embark_site") is Dictionary else {}
 	var fx: int = clampi(int(embark.get("reg_x", dim_x / 2)) * mw / maxi(1, dim_x), 0, mw - 1)
 	var fy: int = clampi(int(embark.get("reg_y", dim_y / 2)) * mh / maxi(1, dim_y), 0, mh - 1)
-	grid.set_cell(ox + fx, oy + fy, CP437.G_X_UPPER, CP437.YELLOW, CP437.BLACK)
+	var fbg: int = int(grid.get_cell_debug(ox + fx, oy + fy).get("bg", CP437.BLACK)) \
+		if holdings_on else CP437.BLACK
+	grid.set_cell(ox + fx, oy + fy, CP437.G_X_UPPER, CP437.YELLOW, fbg)
 
 
 func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
@@ -5653,7 +5730,7 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 		# audit4 genuine 200x75: map cols1-65 rows1-65, info x144, no divider
 		var map_w: int = clampi(pw / 3, 23, 65)
 		var map_h: int = mini(inner_h, maxi(10, ph - 10)) if ph > 30 else inner_h
-		_render_ascii_world_map(grid, sim, 1, 1, map_w, map_h)
+		_render_ascii_world_map(grid, sim, 1, 1, map_w, map_h, bool(ui.get("civ_holdings_on", false)))
 		var rx: int = (pw - 55) if pw >= 120 else (map_w + 3) # genuine x145 at 200
 		var rw: int = maxi(1, right_lim - rx)
 		var y: int = 2
@@ -5698,9 +5775,26 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 				if cy >= info_lim_y: break
 				var cat: Array = cats[ci]
 				grid.set_cell(rx, cy, int(cat[0]), int(cat[1]), int(cat[2]))
-				grid.set_cell(rx + 1, cy, 219, int(cat[3]), CP437.BLACK)
-				grid.set_cell(rx + 1, cy + 1, 219, int(cat[3]), CP437.BLACK)
+				grid.set_cell(rx + 1, cy, 219, int(cat[3]), int(cat[3]))
+				grid.set_cell(rx, cy + 1, 219, int(cat[3]), int(cat[3]))
+				grid.set_cell(rx + 1, cy + 1, 219, int(cat[3]), int(cat[3]))
 				grid.put_text(rx + 3, cy, str(cat[4]), CP437.WHITE, CP437.BLACK, maxi(0, right_lim - (rx + 3)))
+			# Civ legend column (holdings+legend only, genuine):
+			# glyph x178, name WHITE x180 trunc 18, rows y2...
+			var civ_x: int = rx + 33
+			if holdings_on and civ_x + 2 < right_lim:
+				var cy2: int = 2
+				for cv in _world_map_civs:
+					if cy2 >= info_lim_y: break
+					if not bool(cv.get("alive", true)): continue
+					var cfg: int = int(cv.get("symbol_fg", CP437.WHITE))
+					var cglyph: int = int(cv.get("symbol_glyph", 43))
+					var cbg: int = int(cv.get("symbol_bg", CP437.BLACK))
+					grid.set_cell(civ_x, cy2, cglyph, cfg, cbg)
+					grid.put_text(civ_x + 2, cy2,
+						str(cv.get("translated", cv.get("name", ""))).substr(0, 18),
+						CP437.WHITE, CP437.BLACK, mini(18, maxi(0, right_lim - (civ_x + 2))))
+					cy2 += 1
 		else:
 			grid.put_text(rx, 1, world_nm, CP437.WHITE, CP437.BLACK, rw)
 			grid.put_text(rx, 2, biome_nm, CP437.WHITE, CP437.BLACK, rw)
@@ -5709,7 +5803,7 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 			grid.put_text(rx, 7, "Site government: " + grp_nm, CP437.WHITE, CP437.BLACK, rw)
 			grid.put_text(rx, 8, "Civilization: " + grp_nm, CP437.WHITE, CP437.BLACK, rw)
 		if holdings_on:
-			grid.put_text(0, ph - 1, "l: Legend", CP437.LGRAY, CP437.BLACK, 9)
+			grid.put_text(0, ph - 1, "l: Legend", CP437.WHITE, CP437.BLACK, 9)
 			grid.put_text(0, ph - 1, "l", CP437.LGREEN, CP437.BLACK, 1)
 		# Bottom-right 4-row footer keys matching Reference 18-civilizations.png
 		if fy < ph - 1:

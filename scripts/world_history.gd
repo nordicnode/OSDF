@@ -290,6 +290,23 @@ static func generate(section: Dictionary) -> Dictionary:
 					"text": "In %d, %s attacked %s; %s suffered the worse of it." % [
 						year, a["translated"], b["translated"],
 						loser["translated"]]})
+				# Occupation: winner may seize a loser site.
+				if _below(r, 100) < 22:
+					var winner: Dictionary = a if loser == b else b
+					var loser_sites: Array = []
+					for st in sites:
+						if int(st.get("owner_civ", -1)) == int(loser["id"]) \
+								and int(st.get("controller_civ", -1)) == int(loser["id"]) \
+								and not bool(st.get("capital", false)):
+							loser_sites.append(st)
+					if not loser_sites.is_empty():
+						var seized: Dictionary = loser_sites[_below(r, loser_sites.size())]
+						seized["controller_civ"] = int(winner["id"])
+						seized["link"] = "occupied"
+						events.append({"year": year, "kind": "site_occupied",
+							"civ": int(winner["id"]),
+							"text": "In %d, %s was occupied by %s." % [
+								year, seized["translated"], winner["translated"]]})
 				if _below(r, 100) < 4 and int(loser["sites"]) <= 1:
 					loser["alive"] = false
 					events.append({"year": year, "kind": "civ_fallen",
@@ -357,6 +374,16 @@ static func generate(section: Dictionary) -> Dictionary:
 			owner["population"] = int(owner["population"]) \
 				+ int(s["population"])
 			owner["sites"] = int(owner["sites"]) + 1
+	# Tributary/economic links (interim rates): some non-capital
+	# sites pay tribute to / trade-link their own civ capital.
+	for st in sites:
+		if bool(st.get("capital", false)) or str(st.get("link", "")) == "occupied":
+			continue
+		var roll: int = _below(r, 100)
+		if roll < 10:
+			st["link"] = "tributary"
+		elif roll < 22:
+			st["link"] = "economic"
 	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["year"]) < int(b["year"]))
 	if events.size() > MAX_EVENTS:
@@ -366,7 +393,9 @@ static func generate(section: Dictionary) -> Dictionary:
 		if int(f.get("died", 0)) > 0 and int(f["died"]) <= end_year:
 			dead += 1
 	var age := age_name(beasts_alive.size(), beast_total, civs)
+	var territory: Dictionary = _build_territory(sites, biome, dim_x, dim_y)
 	return {"civs": civs, "sites": sites, "figures": figures,
+		"territory": territory,
 		"events": events, "age_name": age, "end_year": end_year,
 		"summary": {"civs": civs.size(), "sites": sites.size(),
 		"figures": figures.size(), "dead": dead,
@@ -378,6 +407,96 @@ static func generate(section: Dictionary) -> Dictionary:
 			"cull_historical_figures", 0)),
 		"reveal_all_history": int(params.get(
 			"reveal_all_history", 1))}}
+
+
+## Follow-up 2: per-tile ownership/relation records. Compact RLE
+## arrays over dim_x*dim_y: owner (civ id, -1 unclaimed),
+## controller (civ id), kind code (0 none,1 direct,2 vassal,
+## 3 occupied,4 tributary,5 occupied_tributary,6 economic).
+## Each land tile is claimed by the best-scoring site disc
+## (capital/population weighted); ocean unclaimed.
+const TERR_KIND: Dictionary = {"none": 0, "direct": 1,
+	"vassal": 2, "occupied": 3, "tributary": 4,
+	"occupied_tributary": 5, "economic": 6}
+
+static func _rle_encode(vals: PackedInt32Array) -> Array:
+	var out: Array = []
+	var i := 0
+	while i < vals.size():
+		var v: int = vals[i]
+		var run := 1
+		while i + run < vals.size() and vals[i + run] == v:
+			run += 1
+		out.append(v)
+		out.append(run)
+		i += run
+	return out
+
+static func _rle_decode(raw: Variant, n: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(n)
+	out.fill(-1)
+	if not (raw is Array):
+		return out
+	var arr: Array = raw
+	var pos := 0
+	var i := 0
+	while i + 1 < arr.size() and pos < n:
+		var v: int = int(arr[i])
+		var run: int = int(arr[i + 1])
+		for _k in range(run):
+			if pos >= n:
+				break
+			out[pos] = v
+			pos += 1
+		i += 2
+	return out
+
+static func _build_territory(sites: Array, biome: PackedByteArray,
+		dim_x: int, dim_y: int) -> Dictionary:
+	var n: int = dim_x * dim_y
+	var owner := PackedInt32Array(); owner.resize(n); owner.fill(-1)
+	var controller := PackedInt32Array(); controller.resize(n); controller.fill(-1)
+	var kind := PackedInt32Array(); kind.resize(n); kind.fill(0)
+	var best := PackedInt32Array(); best.resize(n); best.fill(1000000)
+	for st in sites:
+		var sx: int = int(st["x"]); var sy: int = int(st["y"])
+		var radius: int = clampi(dim_x / 10, 3, 24) if bool(st.get("capital", false)) \
+			else clampi(dim_x / 16, 2, 14)
+		radius += clampi(int(st.get("population", 0)) / 400, 0, 4)
+		var link: String = str(st.get("link", "vassal"))
+		var kcode: int = int(TERR_KIND.get(link, 2))
+		if link == "tributary" and int(st.get("controller_civ", -1)) != int(st.get("owner_civ", -2)):
+			kcode = 5
+		for yy in range(maxi(0, sy - radius), mini(dim_y, sy + radius + 1)):
+			for xx in range(maxi(0, sx - radius), mini(dim_x, sx + radius + 1)):
+				var ti: int = yy * dim_x + xx
+				# Genuine claims cover water too (holdings census).
+				var d: int = maxi(absi(xx - sx), absi(yy - sy))
+				var score: int = d * 4 - radius
+				if score < best[ti]:
+					best[ti] = score
+					owner[ti] = int(st.get("owner_civ", st.get("civ", -1)))
+					controller[ti] = int(st.get("controller_civ", owner[ti]))
+					kind[ti] = kcode
+	return {"dim_x": dim_x, "dim_y": dim_y,
+		"owner_rle": _rle_encode(owner),
+		"controller_rle": _rle_encode(controller),
+		"kind_rle": _rle_encode(kind)}
+
+## Decoded territory arrays {owner, controller, kind} or {}.
+static func decode_territory(history: Dictionary) -> Dictionary:
+	var t: Dictionary = history.get("territory", {}) \
+		if history.get("territory") is Dictionary else {}
+	if t.is_empty():
+		return {}
+	var n: int = int(t.get("dim_x", 0)) * int(t.get("dim_y", 0))
+	if n <= 0:
+		return {}
+	return {"dim_x": int(t["dim_x"]), "dim_y": int(t["dim_y"]),
+		"owner": _rle_decode(t.get("owner_rle"), n),
+		"controller": _rle_decode(t.get("controller_rle"), n),
+		"kind": _rle_decode(t.get("kind_rle"), n)}
 
 static func _add_site(r: Dictionary, sites: Array, events: Array,
 		civ: Dictionary, x: int, y: int, capital: bool,
@@ -392,7 +511,14 @@ static func _add_site(r: Dictionary, sites: Array, events: Array,
 	sites.append({"name": sname, "translated": _translated(r),
 		"type": stype, "race": race, "civ": int(civ["id"]),
 		"x": x, "y": y, "founded": year, "capital": capital,
-		"population": 0})
+		"population": 0,
+		# Follow-up 2 holdings model: site government + owner/
+		# controller civs + link kind (direct/vassal/tributary/
+		# economic; war may set occupied + foreign controller).
+		"government_id": sites.size(),
+		"owner_civ": int(civ["id"]),
+		"controller_civ": int(civ["id"]),
+		"link": "direct" if capital else "vassal"})
 	events.append({"year": year, "kind": "site_founded",
 		"civ": int(civ["id"]),
 		"text": "In %d, %s, \"%s\", was founded." % [

@@ -126,17 +126,17 @@ const FLORA_TABLE: Dictionary = {
 	3: {"id": 3, "key": "tower_cap", "name": "Tower-Cap", "kind": "fungi_tree", "glyph": CP437.G_PILCROW, "fg": CP437.WHITE, "passable": false},
 	4: {"id": 4, "key": "cave_shrub", "name": "Cave Wheat Shrub", "kind": "fungi_shrub", "glyph": CP437.G_QUOTE, "fg": CP437.YELLOW, "passable": true},
 	5: {"id": 5, "key": "sapling", "name": "Oak Sapling", "kind": "sapling", "glyph": CP437.G_TAU, "fg": CP437.GREEN, "passable": true},
-	6: {"id": 6, "key": "birch_tree", "name": "Birch Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.LIGHT_GREEN, "passable": false},
+	6: {"id": 6, "key": "birch_tree", "name": "Birch Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.GREEN, "passable": false},
 	7: {"id": 7, "key": "pine_tree", "name": "Pine Tree", "kind": "tree", "glyph": CP437.G_UP, "fg": CP437.GREEN, "passable": false},
-	8: {"id": 8, "key": "willow_tree", "name": "Willow Tree", "kind": "tree", "glyph": CP437.G_GAMMA, "fg": CP437.GREEN, "passable": false},
+	8: {"id": 8, "key": "willow_tree", "name": "Willow Tree", "kind": "tree", "glyph": 244, "fg": CP437.GREEN, "passable": false},
 	9: {"id": 9, "key": "cedar_tree", "name": "Cedar Tree", "kind": "tree", "glyph": CP437.G_UPDOWN_BASE, "fg": CP437.GREEN, "passable": false},
 	10: {"id": 10, "key": "saguaro_tree", "name": "Saguaro", "kind": "tree", "glyph": CP437.G_INTEGRAL_TOP, "fg": CP437.GREEN, "passable": false},
-	11: {"id": 11, "key": "mangrove_tree", "name": "Mangrove Tree", "kind": "tree", "glyph": CP437.G_BOX_VR_D, "fg": CP437.GREEN, "passable": false},
+	11: {"id": 11, "key": "mangrove_tree", "name": "Mangrove Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.GREEN, "passable": false},
 	12: {"id": 12, "key": "feather_tree", "name": "Feather Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.WHITE, "passable": false},
 	# Underground fungi trees (exact DF 0.47.05 species colours)
 	13: {"id": 13, "key": "spore_tree", "name": "Spore Tree", "kind": "fungi_tree", "glyph": CP437.G_CLUB, "fg": CP437.CYAN, "passable": false},
 	14: {"id": 14, "key": "nether_cap", "name": "Nether-Cap", "kind": "fungi_tree", "glyph": CP437.G_PILCROW, "fg": CP437.BLUE, "passable": false},
-	15: {"id": 15, "key": "blood_thorn", "name": "Blood Thorn", "kind": "fungi_tree", "glyph": CP437.G_INTEGRAL_TOP, "fg": CP437.RED, "passable": false},
+	15: {"id": 15, "key": "blood_thorn", "name": "Blood Thorn", "kind": "fungi_tree", "glyph": 181, "fg": CP437.RED, "passable": false},
 	16: {"id": 16, "key": "goblin_cap", "name": "Goblin-Cap", "kind": "fungi_tree", "glyph": CP437.G_SPADE, "fg": CP437.LIGHT_RED, "passable": false},
 	17: {"id": 17, "key": "glumprong", "name": "Glumprong", "kind": "tree", "glyph": 180, "fg": CP437.MAGENTA, "passable": false},
 	18: {"id": 18, "key": "tunnel_tube", "name": "Tunnel Tube", "kind": "fungi_tree", "glyph": CP437.G_UPDOWN_BASE, "fg": CP437.LIGHT_MAGENTA, "passable": false},
@@ -151,10 +151,60 @@ const FLORA_TABLE: Dictionary = {
 	# Additional coloured shrub species (all use ")
 	25: {"id": 25, "key": "sun_berry_shrub", "name": "Sun Berry Shrub", "kind": "shrub", "glyph": CP437.G_QUOTE, "fg": CP437.LIGHT_GREEN, "passable": true},
 	26: {"id": 26, "key": "dimple_cup_shrub", "name": "Dimple Cup Shrub", "kind": "fungi_shrub", "glyph": CP437.G_QUOTE, "fg": CP437.BLUE, "passable": true},
-	27: {"id": 27, "key": "sliver_barb", "name": "Sliver Barb", "kind": "shrub", "glyph": CP437.G_TAU, "fg": CP437.BLACK, "passable": true},
-	28: {"id": 28, "key": "eyeball_grass", "name": "Eyeball Grass", "kind": "grass", "glyph": CP437.G_O_UPPER, "fg": CP437.WHITE, "passable": true},
+	27: {"id": 27, "key": "sliver_barb", "name": "Sliver Barb", "kind": "shrub", "glyph": CP437.G_QUOTE, "fg": CP437.GREEN, "passable": true},
+	28: {"id": 28, "key": "eyeball_grass", "name": "Eyeball Grass", "kind": "grass", "glyph": CP437.G_O_UPPER, "fg": CP437.LGRAY, "passable": true},
 	29: {"id": 29, "key": "wormy_tendrils", "name": "Wormy Tendrils", "kind": "grass", "glyph": 242, "fg": CP437.MAGENTA, "passable": true},
+	30: {"id": 30, "key": "glumprong_sapling", "name": "Glumprong Sapling", "kind": "sapling", "glyph": CP437.G_TAU, "fg": CP437.GREEN, "passable": true},
 }
+
+
+## Staged follow-up 2: species/season growth prints from shipped
+## 0.47.05 plant raws. Returns {glyph: override or -1, fg: slot}.
+## Deciduous (oak/birch/sapling): leaves 0..300000; green to
+## 209999, bright yellow 210000..239999, bright red
+## 240000..269999, red 270000..300000, bare after (fg -1 =
+## host branch/twig default). Evergreen green all year; pine
+## overrides host glyph with '*'. Willow catkins prio3 '*'
+## bright white 30000..99999. Mangrove flowers club bright
+## white 50000..119999. Feather white all year, eggs '%'
+## bright white 120000..200000. Underground/glumprong/blood
+## thorn have no growths: species colour year-round.
+static func tree_print(flora_id: int, year_tick: int) -> Dictionary:
+	var yt: int = ((year_tick % 403200) + 403200) % 403200
+	match flora_id:
+		1, 5, 6: # oak, oak sapling, birch: deciduous
+			if yt <= 209999:
+				return {"glyph": -1, "fg": CP437.GREEN}
+			if yt <= 239999:
+				return {"glyph": -1, "fg": CP437.YELLOW}
+			if yt <= 269999:
+				return {"glyph": -1, "fg": CP437.LIGHT_RED}
+			if yt <= 300000:
+				return {"glyph": -1, "fg": CP437.RED}
+			return {"glyph": -1, "fg": -1}
+		7: # pine: '*' green all year
+			return {"glyph": 42, "fg": CP437.GREEN}
+		8: # willow: catkins over evergreen leaves
+			if yt >= 30000 and yt <= 99999:
+				return {"glyph": 42, "fg": CP437.WHITE}
+			return {"glyph": -1, "fg": CP437.GREEN}
+		11: # mangrove flowers over evergreen leaves
+			if yt >= 50000 and yt <= 119999:
+				return {"glyph": 5, "fg": CP437.WHITE}
+			return {"glyph": -1, "fg": CP437.GREEN}
+		10: # saguaro flowers (trunk host)
+			if yt >= 50000 and yt <= 119999:
+				return {"glyph": 5, "fg": CP437.WHITE}
+			return {"glyph": -1, "fg": CP437.GREEN}
+		12: # feather tree
+			if yt >= 120000 and yt <= 200000:
+				return {"glyph": 37, "fg": CP437.WHITE}
+			return {"glyph": -1, "fg": CP437.WHITE}
+		9: # cedar evergreen
+			return {"glyph": -1, "fg": CP437.GREEN}
+		_:
+			var row: Dictionary = FLORA_TABLE.get(flora_id, {})
+			return {"glyph": -1, "fg": int(row.get("fg", CP437.GREEN))}
 
 # --- Fluid Visual Table ---
 const FLUIDS: Dictionary = {

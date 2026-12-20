@@ -61,7 +61,8 @@ const FLORA_SUN_BERRY := 25      # Sun Berry Shrub (")
 const FLORA_DIMPLE_CUP := 26
 const FLORA_SLIVER_BARB := 27
 const FLORA_EYEBALL_GRASS := 28
-const FLORA_WORMY_TENDRILS := 29     # Dimple Cup Shrub (")
+const FLORA_WORMY_TENDRILS := 29
+const FLORA_GLUMPRONG_SAPLING := 30
 
 # Materials (keyed to GlyphTable.MATERIALS)
 const M_AIR := 0
@@ -260,6 +261,11 @@ var designation_priority: Dictionary = {} # idx -> int (1..7, default 4)
 var tile_items: Dictionary = {}           # idx -> Array[int] (item IDs)
 var tile_creatures: Dictionary = {}       # idx -> Array[int] (creature IDs)
 var tile_buildings: Dictionary = {}       # idx -> Array[int] (building IDs)
+## Staged follow-up 2: stored per-plant state (genuine plant fields):
+## idx -> {species, grow_counter, height, top_lvl, body_height:10,
+## dim:7, hitpoints:400000, dead}. grow_counter is the age; sapling
+## matures at exactly 120960. Height/top from staged census profile.
+var plant_state: Dictionary = {}
 
 # Dirty tracking for redraw and repathing
 var dirty_render_tiles: Dictionary = {} # idx -> true
@@ -379,6 +385,62 @@ func idx_to_pos(i: int) -> Vector3i:
 	var x: int = rem % width
 	return Vector3i(x, y, z)
 
+
+const SAPLING_MATURE_COUNTER := 120960
+const TREE_BODY_HEIGHT := 10
+const TREE_DIM := 7
+
+func _plant_record(i: int, species: int) -> Dictionary:
+	var pos: Vector3i = idx_to_pos(i)
+	var h1: int = _hash2d(pos.x, pos.y, world_seed + pos.z * 131 + species * 17)
+	var h2: int = _hash2d(pos.y, pos.x, world_seed + 977 + species * 31)
+	if species in [FLORA_SAPLING, FLORA_GLUMPRONG_SAPLING]:
+		return {"species": species, "grow_counter": h1 % 109013,
+			"height": 1, "top_lvl": 0, "body_height": TREE_BODY_HEIGHT,
+			"dim": TREE_DIM, "hitpoints": 400000, "dead": false}
+	if species in [FLORA_SHRUB, FLORA_FUNGI_SHRUB, FLORA_SUN_BERRY,
+			FLORA_DIMPLE_CUP, FLORA_SLIVER_BARB]:
+		return {"species": species, "grow_counter": h1 % 8456,
+			"height": 1, "top_lvl": 0, "body_height": 1,
+			"dim": 1, "hitpoints": 400000, "dead": false}
+	# Census height profile: h<=4 66%, h5-6 18%, h>=7 16% (max 10).
+	var pct: int = h2 % 1000
+	var height: int
+	if pct < 660:
+		height = 3 + (h1 % 2)
+	elif pct < 840:
+		height = 5 + (h1 % 2)
+	elif pct < 979:
+		height = 7 + (h1 % 2)
+	else:
+		height = 9 + (h1 % 2)
+	return {"species": species,
+		"grow_counter": 131522 + (h1 % 20000000),
+		"height": height, "top_lvl": height - 1,
+		"body_height": TREE_BODY_HEIGHT, "dim": TREE_DIM,
+		"hitpoints": 400000, "dead": false}
+
+func _sync_plant_state(i: int) -> void:
+	var sp: int = flora[i]
+	if sp == FLORA_NONE or sp in [FLORA_TREE_TRUNK, FLORA_TREE_BRANCH,
+			FLORA_TREE_ROOT, FLORA_TREE_CANOPY, FLORA_PLUMP_HELMET,
+			FLORA_EYEBALL_GRASS, FLORA_WORMY_TENDRILS]:
+		plant_state.erase(i)
+		return
+	var cur: Dictionary = plant_state.get(i, {})
+	if cur.is_empty() or int(cur.get("species", -1)) != sp:
+		plant_state[i] = _plant_record(i, sp)
+
+func rebuild_plant_state() -> void:
+	plant_state.clear()
+	for i in range(total_tiles):
+		if flora[i] != FLORA_NONE:
+			_sync_plant_state(i)
+
+func get_plant_state(x: int, y: int, z: int) -> Dictionary:
+	if not in_bounds(x, y, z):
+		return {}
+	return plant_state.get(idx(x, y, z), {})
 
 func in_bounds(x: int, y: int, z: int) -> bool:
 	return x >= 0 and x < width and y >= 0 and y < height and z >= 0 and z < depth
@@ -633,6 +695,7 @@ func clear_flora_patch(x0: int, y0: int, x1: int, y1: int, z: int) -> int:
 			var i: int = idx(px, py, z)
 			if flora[i] != FLORA_NONE:
 				flora[i] = FLORA_NONE
+				plant_state.erase(i)
 				cleared_count += 1
 			tile_flags[i] = tile_flags[i] | FLAG_CLEARED
 			flora_revision += 1
@@ -721,11 +784,13 @@ func set_shape(x: int, y: int, z: int, new_shape: int) -> void:
 	shape[i] = new_shape & 0xFF
 	if new_shape == SHAPE_OPEN_SPACE:
 		flora[i] = FLORA_NONE
+		plant_state.erase(i)
 		smoothing[i] = SMOOTH_ROUGH
 		tile_flags[i] = tile_flags[i] & ~FLAG_CONSTRUCTED
 		tile_engravings.erase(i)
 	elif new_shape == SHAPE_WALL or new_shape == SHAPE_FORTIFICATION:
 		flora[i] = FLORA_NONE
+		plant_state.erase(i)
 	elif prev_shape == SHAPE_WALL or prev_shape == SHAPE_FORTIFICATION:
 		# Mining or destroying a wall clears constructed/smoothing wall state
 		smoothing[i] = SMOOTH_ROUGH
@@ -755,6 +820,7 @@ func set_flora(x: int, y: int, z: int, new_flora: int) -> void:
 	if flora[i] == new_flora:
 		return
 	flora[i] = new_flora & 0xFF
+	_sync_plant_state(i)
 	flora_revision += 1
 	mark_dirty_both(x, y, z)
 
@@ -1286,6 +1352,7 @@ func generate(rng: SeededRng) -> Dictionary:
 	tile_items.clear()
 	tile_creatures.clear()
 	tile_buildings.clear()
+	plant_state.clear()
 	dirty_render_tiles.clear()
 	dirty_path_tiles.clear()
 	river_inflow_tiles.clear()
@@ -1678,16 +1745,34 @@ func generate(rng: SeededRng) -> Dictionary:
 							# Step 7: evil/good flora substitution.
 							var align7: String = str(local_map.get("alignment", ""))
 							var ah: int = _hash2d(x, y, noise_salt + 449) % 100
-							if align7 == "evil" and ah < 35:
+							if align7 == "evil" and flora[i_surf] == FLORA_FEATHER_TREE:
+								flora[i_surf] = FLORA_GLUMPRONG
+							elif align7 == "evil" and ah < 17: # genuine census 16.6% of trees
 								# blood thorn cavern-only, never surface (evil census)
 								flora[i_surf] = FLORA_GLUMPRONG
 							elif align7 == "good" and ah < 25:
 								flora[i_surf] = FLORA_FEATHER_TREE
 					elif sap_pct > 0 and sap_id > 0 and veg < t_pct + sap_pct:
 						flora[i_surf] = sap_id
+						if str(local_map.get("alignment", "")) == "evil":
+							flora[i_surf] = FLORA_GLUMPRONG_SAPLING
 					elif sh_pct > 0 and not shrub_list.is_empty() and veg < t_pct + sap_pct + sh_pct:
 						var sh_pick: int = _hash2d(x, y, noise_salt + 433) % shrub_list.size()
 						flora[i_surf] = int(shrub_list[sh_pick])
+						if str(local_map.get("alignment", "")) == "evil" \
+								and (_hash2d(x, y, noise_salt + 467) % 100) < 14:
+							flora[i_surf] = FLORA_SLIVER_BARB # census 13.7% shrubs
+					elif str(local_map.get("alignment", "")) == "evil" \
+							and material[i_surf] == M_GRASS:
+						# Evil ground flora (follow-up 2): eyeball
+						# grass / wormy tendrils replace plain grass
+						# patches; census: each ~1/6 of grasses,
+						# combined 32.9% (named evil region).
+						var eh: int = _hash2d(x, y, noise_salt + 461) % 100
+						if eh < 16:
+							flora[i_surf] = FLORA_EYEBALL_GRASS
+						elif eh < 32:
+							flora[i_surf] = FLORA_WORMY_TENDRILS
 
 	# Every sloped tile displays its slope (real DF: continuous ▲ band along
 	# the whole hillside contour, ▼ seen from the level above). The per-row
@@ -1875,6 +1960,7 @@ func generate(rng: SeededRng) -> Dictionary:
 			if material[i] == M_CLAY:
 				material[i] = M_SOIL
 
+	rebuild_plant_state()
 	# Clear startup dirty sets so initial state is clean
 	dirty_render_tiles.clear()
 	dirty_path_tiles.clear()
@@ -2283,6 +2369,12 @@ func serialize() -> Dictionary:
 	for k in vap_keys:
 		ser_vap[str(int(k))] = tile_vapors[k].duplicate(true)
 
+	var ser_plant: Dictionary = {}
+	var plant_keys: Array = plant_state.keys()
+	plant_keys.sort()
+	for k in plant_keys:
+		ser_plant[str(int(k))] = plant_state[k].duplicate(true)
+
 	var ser_prio: Dictionary = {}
 	var prio_keys: Array = designation_priority.keys()
 	prio_keys.sort()
@@ -2315,6 +2407,7 @@ func serialize() -> Dictionary:
 		"cn": ser_cont,
 		"vp": ser_vap,
 		"dp": ser_prio,
+		"ps": ser_plant,
 		"oi": _serialize_sparse_int_arrays(tile_items),
 		"oc": _serialize_sparse_int_arrays(tile_creatures),
 		"ob": _serialize_sparse_int_arrays(tile_buildings),
@@ -2430,6 +2523,7 @@ func serialize_delta(p_seed: int) -> Dictionary:
 		"cn_d": _diff_sparse_dict(tile_contaminants, base.tile_contaminants),
 		"vp_d": _diff_sparse_dict(tile_vapors, base.tile_vapors),
 		"dp_d": _diff_sparse_dict(designation_priority, base.designation_priority),
+		"ps_d": _diff_sparse_dict(plant_state, base.plant_state),
 		"oi": _serialize_sparse_int_arrays(tile_items),
 		"oc": _serialize_sparse_int_arrays(tile_creatures),
 		"ob": _serialize_sparse_int_arrays(tile_buildings),
@@ -2530,6 +2624,23 @@ static func deserialize(data: Dictionary) -> SimWorld:
 				for k in dp_d["set"].keys():
 					w.designation_priority[int(k)] = clampi(int(dp_d["set"][k]), 1, 7)
 
+		if data.get("ps_d") is Dictionary:
+			var ps_d: Dictionary = data["ps_d"]
+			if ps_d.get("del") is Array:
+				for dk in ps_d["del"]:
+					w.plant_state.erase(int(dk))
+			if ps_d.get("set") is Dictionary:
+				for k in ps_d["set"].keys():
+					var e: Variant = ps_d["set"][k]
+					if e is Dictionary:
+						w.plant_state[int(k)] = (e as Dictionary).duplicate(true)
+		# Flora diff may have removed/added plants without state rows.
+		for i in range(w.total_tiles):
+			if w.flora[i] == FLORA_NONE:
+				w.plant_state.erase(i)
+			elif not w.plant_state.has(i):
+				w._sync_plant_state(i)
+
 		w.tile_items = _deserialize_sparse_int_arrays(data.get("oi"))
 		w.tile_creatures = _deserialize_sparse_int_arrays(data.get("oc"))
 		w.tile_buildings = _deserialize_sparse_int_arrays(data.get("ob"))
@@ -2622,6 +2733,17 @@ static func deserialize(data: Dictionary) -> SimWorld:
 	if data.get("dp") is Dictionary:
 		for k in data["dp"].keys():
 			w.designation_priority[int(k)] = clampi(int(data["dp"][k]), 1, 7)
+
+	if data.get("ps") is Dictionary:
+		for k in data["ps"].keys():
+			var e: Variant = data["ps"][k]
+			if e is Dictionary:
+				w.plant_state[int(k)] = (e as Dictionary).duplicate(true)
+	for i in range(w.total_tiles):
+		if w.flora[i] == FLORA_NONE:
+			w.plant_state.erase(i)
+		elif not w.plant_state.has(i):
+			w._sync_plant_state(i)
 
 	w.tile_items = _deserialize_sparse_int_arrays(data.get("oi"))
 	w.tile_creatures = _deserialize_sparse_int_arrays(data.get("oc"))
