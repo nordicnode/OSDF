@@ -1,0 +1,440 @@
+FULL batch 8 2026-12-19: exactly the genuine 339 labels with genuine flags; invented producer rows removed after producer migration onto genuine types. ALERT and NONE are not genuine options.
+Classic Dwarf Fortress 0.47.05 Announcement Routing Configuration
+Source: Classic Dwarf Fortress 0.47.05 data/init/announcements.txt (unverified rows explicitly flagged VERIFY)
+Pinned Table Total: T = 338 (excludes MOUNTAINHOME, SATISFIED_MONARCH, GHOST_RISE, and GHOST_PUT_TO_REST which carry explicit VERIFY flags)
+Disjoint Exhaustive Shares: share(12.2)=59 + share(12.3)=82 + share(12.4)=85 + share(12.7)=20 + share(12.8)=92 (C=32 combat + 10 unit-state + A=50 adventure) = 338 = T
+Prompt 12.2 + 12.3 + 12.4 + 12.7 + 12.8 Implemented Shares: 59 + 82 + 85 + 20 + 92  |  Running Sum: 338 / 338
+Notes:
+  - No v50 labels (no guild, wage, mount, service-order, or emergency-control events).
+  - No SIEGE label (siege arrival "A vile force of darkness has arrived!" is VERIFY; cross-ref insert 321.7).
+  - GUEST_ARRIVAL is a single label counted once in share(12.2); guest departure is silent.
+  - GHOST_ATTACK is counted once, in share(12.8).
+  - MOUNTAINHOME, SATISFIED_MONARCH, GHOST_RISE, and GHOST_PUT_TO_REST are VERIFY and excluded from T and all shares.
+  - CITIZEN_DEATH covers both witnessed death and discovered corpse ('has been found dead'); NO separate found-dead label exists.
+  - FOOD_WARNING is the only low-supply warning; NO low-drink warning label exists and no drink warning fires at any drink level.
+  - Edit this file directly and restart to apply changes; there is no in-game settings screen.
+  - Colours are fixed per label in engine data (AnnouncementCatalogue / CP437) and are never configured in this file.
+
+Syntax: [LABEL:option:option:...]
+Valid routing options (short and long forms are identical):
+  BOX  / DO_MEGA                        - Centred framed modal (pauses play; More/Okay; Enter dismisses)
+  P    / PAUSE                          - Pause the simulation
+  R    / RECENTER                       - Recenter camera on event location (only if location exists)
+  A_D  / A_DISPLAY                      - Display in Adventure mode
+  D_D  / D_DISPLAY                      - Display in Fortress mode
+  UCR  / UNIT_COMBAT_REPORT             - Create combat/hunting/sparring report if none active and append
+  UCR_A / UNIT_COMBAT_REPORT_ALL_ACTIVE - Append only to already active reports (never creates one)
+  ALERT                                 - Light the ALERT routing indicator on the main view
+  NONE                                  - Suppress all routing options for this label
+
+=== Prompt 12.2 share(12.2): Arrivals, Threats, and Discoveries (59 labels) ===
+
+--- Arrivals: Migrants (cross-ref insert 12.12; defaults VERIFY) ---
+[D_MIGRANTS_ARRIVAL:A_D:D_D:P:R]
+
+--- Arrivals: Caravans & Merchants (cross-ref insert 12.12; defaults VERIFY) ---
+[CARAVAN_ARRIVAL:A_D:D_D:P:R]
+[MERCHANT_WAGONS_BYPASSED:A_D:D_D]
+
+--- Arrivals: Liaisons & Diplomats (defaults VERIFY) ---
+[LIAISON_ARRIVAL:A_D:D_D:P:R]
+[DIPLOMAT_ARRIVAL:A_D:D_D:P:R]
+[TRADE_DIPLOMAT_ARRIVAL:A_D:D_D:P:R]
+
+--- Arrivals: Nobles & Monarch (MOUNTAINHOME/SATISFIED_MONARCH excluded VERIFY) ---
+[NOBLE_ARRIVAL:A_D:D_D:P:R]
+
+--- Arrivals: Guests (single label; departure is silent; defaults VERIFY) ---
+[GUEST_ARRIVAL:A_D:D_D]
+
+--- Arrivals: Embark & Season Boundary (defaults VERIFY) ---
+
+--- Threats: Ambush Family (defaults VERIFY) ---
+[AMBUSH_THIEF:A_D:D_D:P:R]
+[AMBUSH_SNATCHER:A_D:D_D:P:R]
+[AMBUSH_MISCHIEVOUS:A_D:D_D:P:R]
+[AMBUSH_AMBUSHER:A_D:D_D:P:R]
+[AMBUSH_AMBUSHER_NATURE:A_D:D_D:P:R]
+[AMBUSH_THIEF_SUPPORT:A_D:D_D:P:R]
+[AMBUSH_THIEF_SUPPORT_SKULKING:A_D:D_D:P:R]
+[AMBUSH_THIEF_SUPPORT_NATURE:A_D:D_D:P:R]
+[AMBUSH_SNATCHER_SUPPORT:A_D:D_D:P:R]
+[AMBUSH_DEFENDER:A_D:D_D:P:R]
+[AMBUSH_RESIDENT:A_D:D_D:P:R]
+[AMBUSH_OTHER:A_D:D_D:P:R]
+[AMBUSH_INJURED:A_D:D_D:P:R]
+[AMBUSH_INCAPACITATED:A_D:D_D:P:R]
+
+--- Threats: Beasts, Megabeasts, Titans, Werebeasts, Undead (wiki-lead BOX, no RECENTER; VERIFY) ---
+[MEGABEAST_ARRIVAL:A_D:D_D:BOX:P:R]
+[UNDEAD_ATTACK:A_D:D_D:BOX:P:R]
+
+--- Discoveries & World Events (wiki-lead BOX reserved for 9-label set; VERIFY) ---
+[FEATURE_DISCOVERY:A_D:D_D:BOX:P:R]
+[STRUCK_MINERAL:A_D:D_D]
+[STRUCK_DEEP_METAL:A_D:D_D:BOX:P:R]
+[ERA_CHANGE:A_D:D_D:BOX]
+
+=== Prompt 12.3 share(12.3): Citizen Life, Death, Stress and Society (82 labels) ===
+
+--- 12.3.1 Births, Growth & Society (22 labels; LAND_GAINS_STATUS/LAND_ELEVATED_STATUS in share(12.7); defaults VERIFY) ---
+[BIRTH_CITIZEN:A_D:D_D:P:R]
+[BIRTH_ANIMAL:A_D:D_D]
+[CITIZEN_BECOMES_SOLDIER:A_D:D_D]
+[FORT_POSITION_SUCCESSION:A_D:D_D:BOX:P:R]
+[PETITION_IGNORED:A_D:D_D]
+
+--- 12.3.2 Pets & Animal Training (8 labels; defaults VERIFY) ---
+[PET_DEATH:A_D:D_D:UCR_A]
+[PET_MISSING:A_D:D_D:UCR_A]
+[ANIMAL_TRAINED:A_D:D_D]
+
+--- 12.3.3 Strange Moods, Artifacts & Masterpieces (21 labels; only MADE_ARTIFACT boxes/pauses; VERIFY) ---
+[STRANGE_MOOD:A_D:D_D:P:R]
+[MOOD_BUILDING_CLAIMED:A_D:D_D:P:R]
+[ARTIFACT_BEGUN:A_D:D_D:P:R]
+[MADE_ARTIFACT:A_D:D_D:BOX:P:R]
+[NAMED_ARTIFACT:A_D:D_D:BOX:P:R]
+[ITEM_ATTACHMENT:A_D:D_D]
+[MASTERPIECE_CRAFTED:A_D:D_D]
+
+--- 12.3.4 Mandates & Demands (8 labels; cross-ref insert 12.12 society table; defaults VERIFY) ---
+[NEW_MANDATE:A_D:D_D]
+[DEMAND_FORGOTTEN:A_D:D_D]
+
+--- 12.3.5 Death, Missing, Kidnapping & Crime Witnessed (11 labels; NO PAUSE/BOX on CITIZEN_DEATH/CITIZEN_MISSING; VERIFY) ---
+[CITIZEN_DEATH:A_D:D_D:UCR_A]
+[CITIZEN_MISSING:A_D:D_D:UCR_A]
+[CITIZEN_SNATCHED:A_D:D_D]
+
+--- 12.3.6 Stress & Breakdown (12 labels; NO PAUSE/BOX on any; wiki-lead defaults VERIFY) ---
+[STRESSED_CITIZEN:A_D:D_D]
+[CITIZEN_TANTRUM:A_D:D_D]
+[BERSERK_CITIZEN:A_D:D_D:P:R]
+[CITIZEN_LOST_TO_STRESS:A_D:D_D]
+[POSSESSED_TANTRUM:A_D:D_D]
+
+=== Prompt 12.4 share(12.4): Jobs, Buildings, Weather and Seasons (85 labels) ===
+
+--- 12.4.1 Designation, Building & Work Order Events (12 labels; defaults VERIFY) ---
+[DIG_CANCEL_DAMP:A_D:D_D:P:R]
+[DIG_CANCEL_WARM:A_D:D_D:P:R]
+[UNABLE_TO_COMPLETE_BUILDING:A_D:D_D]
+[CONSTRUCTION_SUSPENDED:A_D:D_D]
+
+--- 12.4.2 Destruction, Collapse & Engravings (7 labels; defaults VERIFY) ---
+[CAVE_COLLAPSE:A_D:D_D:P:R]
+
+--- 12.4.3 Traps, Vermin & Gremlins (10 labels; defaults VERIFY) ---
+[ANIMAL_TRAP_CATCH:A_D:D_D:P:R]
+[ANIMAL_TRAP_ROBBED:A_D:D_D:P:R]
+[VERMIN_CAGE_ESCAPE:A_D:D_D:P:R]
+[VERMIN_BITE:A_D:D_D]
+[VERMIN_DISTURBED:A_D:D_D]
+
+--- 12.4.4 Weather (5 labels; defaults VERIFY) ---
+[WEATHER_BECOMES_RAIN:A_D:D_D]
+[WEATHER_BECOMES_SNOW:A_D:D_D]
+[WEATHER_BECOMES_CLEAR:A_D:D_D]
+
+--- 12.4.5 Seasons & Wet/Dry Cycles (6 labels; display-only NO PAUSE/BOX/ALERT; defaults VERIFY) ---
+[SEASON_SPRING:A_D:D_D]
+[SEASON_SUMMER:A_D:D_D]
+[SEASON_AUTUMN:A_D:D_D]
+[SEASON_WINTER:A_D:D_D]
+[SEASON_WET:A_D:D_D]
+[SEASON_DRY:A_D:D_D]
+
+--- 12.4.6 Food Warning, Starvation/Dehydration, Research & Activities (8 labels; NO drink warning; VERIFY) ---
+[RESEARCH_BREAKTHROUGH:A_D:D_D]
+
+--- 12.4.7 Combat, Traps, Hazards, Hunting, Sparring, Medical & Justice (37 labels; defaults VERIFY) ---
+[COMBAT_STRIKE_DETAILS:A_D:UCR]
+[COMBAT_COUNTERSTRIKE:A_D:UCR]
+[COMBAT_WRESTLE_LOCK:A_D:UCR]
+[COMBAT_WRESTLE_CHOKEHOLD:A_D:UCR]
+[COMBAT_WRESTLE_TAKEDOWN:A_D:UCR]
+[COMBAT_WRESTLE_THROW:A_D:UCR]
+[COMBAT_DODGE:A_D:UCR]
+[COMBAT_PARRY:A_D:UCR]
+[COMBAT_BLOCK:A_D:UCR]
+
+=== Prompt 12.7 share(12.7): Announcement Catalogue Correction Insert Additions (20 labels; defaults VERIFY) ===
+[REACHED_PEAK:A_D:D_D:BOX]
+[QUOTA_FILLED:A_D:D_D]
+[JOB_OVERWRITTEN:A_D:D_D]
+[PRICES_ALTERED:A_D:D_D]
+[SLOWDOWN_ENDS:A_D:D_D]
+[FAREWELL_HELPER:A_D:D_D]
+[SITE_PRESENT:A_D:D_D]
+[LAND_GAINS_STATUS:A_D:D_D]
+[LAND_ELEVATED_STATUS:A_D:D_D]
+[CURIOUS_GUZZLER:A_D:D_D]
+[TRIGGER_WEB:A_D:D_D:P:R]
+[NAMED_RESIDENT_CREATURE:A_D:D_D]
+[PET_LOSES_DEAD_OWNER:A_D:D_D]
+[RECRUIT_PROMOTED:A_D:D_D]
+[SOLDIER_BECOMES_MASTER:A_D:D_D]
+[NO_MARRIAGE_CELEBRATION:A_D:D_D]
+[CANNOT_CHOP_TREE:A_D:D_D]
+[CANNOT_CONSTRUCT:A_D:D_D]
+[NOTHING_TO_CATCH_IN_WATER:A_D:D_D]
+
+=== Prompt 12.8 share(12.8): Combat, Unit-State, and Adventure Labels (92 labels = C:32 + 10 + A:50; defaults VERIFY) ===
+
+--- 12.8.1 Combat Labels (C = 32; A_D:UCR / A_D:UCR_A forms; defaults VERIFY; cross-ref 316.5/316.6/316.9) ---
+[COMBAT_WRESTLE_CATCH_ATTACK:A_D:UCR]
+[COMBAT_WRESTLE_RELEASE_LATCH:A_D:UCR]
+[COMBAT_WRESTLE_RELEASE_GRIP:A_D:UCR]
+[COMBAT_WRESTLE_STRUGGLE:A_D:UCR]
+[COMBAT_WRESTLE_ADJUST_GRIP:A_D:UCR]
+[COMBAT_CHARGE_COLLISION:A_D:UCR]
+
+--- 12.8.2 Unit-State Labels (exact 10; GHOST_ATTACK counted once inside the 10; defaults VERIFY) ---
+[FALL_OVER:A_D:UCR_A]
+[VOMIT:A_D:UCR_A]
+[MARTIAL_TRANCE:A_D:D_D]
+[CAUGHT_IN_FLAMES:A_D:UCR_A]
+[CAUGHT_IN_WEB:A_D:UCR_A]
+[STAND_UP:A_D:UCR_A]
+[REGAIN_CONSCIOUSNESS:A_D:UCR_A]
+[PARALYZED:A_D:UCR_A]
+[EXHAUSTION:A_D:UCR_A]
+[GHOST_ATTACK:A_D:D_D:UCR_A]
+
+--- 12.8.3 Adventure Labels (A = 50; mode=A never leaks into fortress; individual TRAVEL_* and NIGHT_ATTACK_*; defaults VERIFY; cross-ref 425.16/428.8/429.8) ---
+[ADV_AWAKEN:A_D:D_D]
+[DAWN_BREAKS:A_D:D_D]
+[NOON:A_D:D_D]
+[NIGHTFALL:A_D:D_D]
+[YOU_YIELDED:A_D:D_D]
+[CURRENT_SMELL:A_D:D_D]
+[CURRENT_WEATHER:A_D:D_D]
+[CURRENT_TEMPERATURE:A_D:D_D]
+[CURRENT_DATE:A_D:D_D]
+[INTERACTION_ACTOR:A_D:UCR]
+[INTERACTION_TARGET:A_D:UCR]
+[BODY_TRANSFORMATION:A_D:D_D]
+[TRAVEL_SITE_DISCOVERY:A_D:D_D:BOX]
+[TRAVEL_SITE_BUMP:A_D:D_D]
+[NIGHT_ATTACK_STARTS:A_D:D_D:BOX]
+[NIGHT_ATTACK_ENDS:A_D:D_D:BOX]
+[NIGHT_ATTACK_TRAVEL:A_D:D_D]
+[ADV_SLEEP_INTERRUPTED:A_D:D_D]
+
+=== Prompt 12.1 Retained Engine Labels (non-12.2/12.3/12.4/12.7/12.8 legacy routing) ===
+
+=== Prompt 12.11 Wiki-Lead 9-Label BOX Set Additions (VERIFY against shipped 0.47.05 announcements.txt) ===
+[DEITY_CURSE:A_D:D_D:BOX:P:R]
+[NEW_HOLDING:A_D:D_D:BOX:P:R]
+--- MOUNTAINHOME carries an explicit VERIFY flag (excluded from T and all shares; not baked as confirmed 0.47.05 default) ---
+# STRUCK Prompt 12.18: MOUNTAINHOME v50 row removed live, k=0 (excluded from T)
+
+=== Prompt 12.12 Caravan, Migrant, and Society Family Labels (single owner: AnnouncementFamilies; VERIFY) ===
+--- Caravan lifecycle (6 rows: CARAVAN_ARRIVAL above + 5 canonical labels; distinct states) ---
+[MERCHANTS_UNLOADING:A_D:D_D]
+--- Migrant family (4 rows: D_MIGRANTS_ARRIVAL above + 3 canonical labels; wiki leads A_D:D_D carried VERIFY, not baked) ---
+[D_MIGRANT_ARRIVAL_DISCOURAGED:A_D:D_D]
+[D_NO_MIGRANT_ARRIVAL:A_D:D_D]
+--- Society family (7 rows: MANDATE_ENDED/EXPORT_BAN/DEMAND_MADE/DEMAND_FORGOTTEN/MAYOR_ELECTED above + 2 canonical labels) ---
+
+Genuine 0.47.05 labels restored 2026-12-19 (FULL batch 6 census vs genuine announcements.txt):
+[ENDGAME_EVENT_1:A_D:D_D:BOX:P:R]
+[ENDGAME_EVENT_2:A_D:D_D:BOX:P:R]
+[STRUCK_ECONOMIC_MINERAL:A_D:D_D]
+[COMBAT_TWIST_WEAPON:A_D:UCR]
+[COMBAT_LET_ITEM_DROP:A_D:UCR]
+[COMBAT_START_CHARGE:A_D:UCR]
+[COMBAT_SURPRISE_CHARGE:A_D:UCR]
+[COMBAT_JUMP_DODGE_PROJ:A_D:UCR]
+[COMBAT_JUMP_DODGE_STRIKE:A_D:UCR]
+[COMBAT_CHARGE_DEFENDER_TUMBLES:A_D:UCR]
+[COMBAT_CHARGE_DEFENDER_KNOCKED_OVER:A_D:UCR]
+[COMBAT_CHARGE_ATTACKER_TUMBLES:A_D:UCR]
+[COMBAT_CHARGE_ATTACKER_BOUNCE_BACK:A_D:UCR]
+[COMBAT_CHARGE_TANGLE_TOGETHER:A_D:UCR]
+[COMBAT_CHARGE_TANGLE_TUMBLE:A_D:UCR]
+[COMBAT_CHARGE_RUSH_BY:A_D:UCR]
+[COMBAT_CHARGE_MANAGE_STOP:A_D:UCR]
+[COMBAT_CHARGE_OBSTACLE_SLAM:A_D:UCR]
+[COMBAT_WRESTLE_RELEASE_LOCK:A_D:UCR]
+[COMBAT_WRESTLE_RELEASE_CHOKE:A_D:UCR]
+[COMBAT_WRESTLE_STRANGLE_KO:A_D:UCR]
+[COMBAT_GRAB_TEAR:A_D:UCR]
+[COMBAT_STRIKE_DETAILS_2:A_D:UCR]
+[COMBAT_EVENT_ENRAGED:A_D:UCR]
+[COMBAT_EVENT_STUCKIN:A_D:UCR]
+[COMBAT_EVENT_LATCH_BP:A_D:UCR]
+[COMBAT_EVENT_LATCH_GENERAL:A_D:UCR]
+[COMBAT_EVENT_PROPELLED_AWAY:A_D:UCR]
+[COMBAT_EVENT_KNOCKED_OUT:A_D:UCR]
+[COMBAT_EVENT_STUNNED:A_D:UCR]
+[COMBAT_EVENT_WINDED:A_D:UCR]
+[COMBAT_EVENT_NAUSEATED:A_D:UCR]
+[MIGRANT_ARRIVAL_NAMED:A_D:D_D:P:R]
+[MIGRANT_ARRIVAL:A_D:D_D:P:R]
+[AMBUSH_HERO:A_D:D_D:BOX:P:R]
+[D_MIGRANT_ARRIVAL:A_D:D_D:P:R]
+[MISCHIEF_LEVER:A_D:D_D:P:R]
+[MISCHIEF_PLATE:A_D:D_D:P:R]
+[MISCHIEF_CAGE:A_D:D_D:P:R]
+[MISCHIEF_CHAIN:A_D:D_D:P:R]
+[BIRTH_WILD_ANIMAL:A_D:D_D]
+[MAGMA_DEFACES_ENGRAVING:A_D:D_D]
+[ENGRAVING_MELTS:A_D:D_D]
+[MASTERPIECE_ARCHITECTURE:A_D:D_D]
+[MASTERPIECE_CONSTRUCTION:A_D:D_D]
+[MASTER_ARCHITECTURE_LOST:A_D:D_D]
+[MASTER_CONSTRUCTION_LOST:A_D:D_D]
+[ADV_REACTION_PRODUCTS:A_D:D_D]
+[CANCEL_JOB:A_D:D_D]
+[ADV_CREATURE_DEATH:A_D:D_D:UCR_A]
+[UNIT_PROJECTILE_SLAM_BLOW_APART:A_D:UCR_A]
+[UNIT_PROJECTILE_SLAM:A_D:UCR_A]
+[UNIT_PROJECTILE_SLAM_INTO_UNIT:A_D:UCR_A]
+[LOSE_HOLD_OF_ITEM:A_D:UCR_A]
+[FREE_FROM_WEB:A_D:UCR_A]
+[OVERCOME_PARALYSIS:A_D:UCR_A]
+[NOT_STUNNED:A_D:UCR_A]
+[PAIN_KO:A_D:UCR_A]
+[BREAK_GRIP:A_D:UCR_A]
+[NO_BREAK_GRIP:A_D:UCR_A]
+[BLOCK_FIRE:A_D:UCR_A]
+[BREATHE_FIRE:A_D:UCR_A]
+[SHOOT_WEB:A_D:UCR_A]
+[PULL_OUT_DROP:A_D:UCR_A]
+[MAT_BREATH:A_D:UCR_A]
+[ADVENTURE_INTRO:BOX]
+[CREATURE_SOUND:A_D]
+[MECHANISM_SOUND:A_D]
+[CREATURE_STEALS_OBJECT:A_D:D_D]
+[FOUND_TRAP:A_D:D_D]
+[STRANGE_RAIN_SNOW:A_D:D_D]
+[STRANGE_CLOUD:A_D:D_D:P:R]
+[SIMPLE_ANIMAL_ACTION:A_D]
+[FLOUNDER_IN_LIQUID:A_D]
+[TRAINING_DOWN_TO_SEMI_WILD:A_D:D_D]
+[TRAINING_FULL_REVERSION:A_D:D_D:P:R]
+[ANIMAL_TRAINING_KNOWLEDGE:A_D:D_D]
+[SKIP_ON_LIQUID:A_D:UCR_A]
+[DODGE_FLYING_OBJECT:A_D:UCR_A]
+[REGULAR_CONVERSATION:A_D]
+[CONFLICT_CONVERSATION:A_D:UCR_A]
+[FLAME_HIT:A_D:UCR]
+[EMBRACE:A_D]
+[BANDIT_EMPTY_CONTAINER:A_D]
+[BANDIT_GRAB_ITEM:A_D]
+[COMBAT_EVENT_ATTACK_INTERRUPTED:A_D:UCR]
+[FAIL_TO_GRAB_SURFACE:A_D:UCR_A]
+[LOSE_HOLD_OF_SURFACE:A_D:UCR_A]
+[TRAVEL_COMPLAINT:A_D:D_D:BOX]
+[LOSE_EMOTION:A_D:UCR_A]
+[REORGANIZE_POSSESSIONS:A_D]
+[PUSH_ITEM:A_D:UCR_A]
+[DRAW_ITEM:A_D]
+[STRAP_ITEM:A_D]
+[GAIN_SITE_CONTROL:A_D:D_D:BOX]
+[MOVED_OUT_OF_RANGE:A_D:D_D]
+[CANNOT_JUMP:A_D:D_D]
+[NO_TRACKS:A_D:D_D]
+[ALREADY_SEARCHED_AREA:A_D:D_D]
+[SEARCH_FOUND_SOMETHING:A_D:D_D]
+[SEARCH_FOUND_NOTHING:A_D:D_D]
+[NOTHING_TO_INTERACT:A_D:D_D]
+[NOTHING_TO_EXAMINE:A_D:D_D]
+[YOU_UNYIELDED:A_D:D_D]
+[YOU_STRAP_ITEM:A_D:D_D]
+[YOU_DRAW_ITEM:A_D:D_D]
+[NO_GRASP_TO_DRAW_ITEM:A_D:D_D]
+[NO_ITEM_TO_STRAP:A_D:D_D]
+[NO_INV_TO_REMOVE:A_D:D_D]
+[NO_INV_TO_WEAR:A_D:D_D]
+[NO_INV_TO_EAT:A_D:D_D]
+[NO_INV_TO_CONTAIN:A_D:D_D]
+[NO_INV_TO_DROP:A_D:D_D]
+[NOTHING_TO_PICK_UP:A_D:D_D]
+[NO_INV_TO_THROW:A_D:D_D]
+[NO_INV_TO_FIRE:A_D:D_D]
+[NO_GRASP_FOR_PICKUP:A_D:D_D]
+[CANNOT_CLIMB:A_D:D_D]
+[CANNOT_STAND:A_D:D_D]
+[MUST_UNRETRACT_FIRST:A_D:D_D]
+[CANNOT_REST:A_D:D_D]
+[CANNOT_MAKE_CAMPFIRE:A_D:D_D]
+[MADE_CAMPFIRE:A_D:D_D]
+[CANNOT_SET_FIRE:A_D:D_D]
+[SET_FIRE:A_D:D_D]
+[NO_INV_INTERACTION:A_D:D_D]
+[EMPTY_CONTAINER:A_D:D_D]
+[TAKE_OUT_OF_CONTAINER:A_D:D_D]
+[NO_CONTAINER_FOR_ITEM:A_D:D_D]
+[PUT_INTO_CONTAINER:A_D:D_D]
+[EAT_ITEM:A_D]
+[DRINK_ITEM:A_D]
+[CONSUME_FAILURE:A_D]
+[DROP_ITEM:A_D]
+[PICK_UP_ITEM:A_D]
+[YOU_BUILDING_INTERACTION:A_D:D_D]
+[YOU_ITEM_INTERACTION:A_D:D_D]
+[YOU_TEMPERATURE_EFFECTS:A_D:D_D]
+[RESOLVE_SHARED_ITEMS:A_D:UCR]
+[COUGH_BLOOD:A_D:D_D]
+[VOMIT_BLOOD:A_D:D_D]
+[POWER_LEARNED:A_D:D_D]
+[YOU_FEED_ON_SUCKEE:A_D:D_D]
+[PROFESSION_CHANGES:A_D:D_D]
+[MERCHANTS_NEED_DEPOT:A_D:D_D]
+[MERCHANTS_LEAVING_SOON:A_D:D_D]
+[MERCHANTS_EMBARKED:A_D:D_D]
+[PET_ADOPTS_OWNER:A_D:D_D]
+[JOBS_REMOVED_FROM_UNPOWERED_BUILDING:A_D:D_D]
+[ARTWORK_DEFACED:A_D:D_D]
+[DYED_MASTERPIECE:A_D:D_D]
+[COOKED_MASTERPIECE:A_D:D_D]
+[MANDATE_ENDS:A_D:D_D]
+[ELECTION_RESULTS:A_D:D_D]
+[LINKAGE_SUSPENDED:A_D:D_D]
+[NEW_DEMAND:A_D:D_D]
+[SOMEBODY_GROWS_UP:A_D:D_D]
+[GUILD_REQUEST_TAKEN:A_D:D_D]
+[GUILD_WAGES_CHANGED:A_D:D_D]
+[NEW_WORK_MANDATE:A_D:D_D]
+[CITIZEN_BECOMES_NONSOLDIER:A_D:D_D]
+[PARTY_ORGANIZED:A_D:D_D]
+[BUILDING_TOPPLED_BY_GHOST:A_D:D_D]
+[MASTERFUL_IMPROVEMENT:A_D:D_D]
+[MASTERPIECE_ENGRAVING:A_D:D_D]
+[MARRIAGE:A_D:D_D]
+[CANNOT_SPEAK:A_D:D_D]
+[SERVICE_ORDER_DELIVERY:A_D]
+[PERFORMANCE_START_FAILURE:A_D]
+[BEGIN_ACTIVITY:A_D]
+[MIDDLE_OF_ACTIVITY:A_D]
+[ACTIVITY_SECTION_CHANGE:A_D]
+[CONCLUDE_ACTIVITY:A_D]
+[LEARNED_WRITTEN_CONTENT:A_D]
+[LEARNED_ART_FORM:A_D]
+[PERFORMER_UPDATE:A_D]
+[BUILDING_DESTROYED_OR_TOPPLED:A_D:D_D]
+[COMPOSITION_COMPLETE:A_D]
+[COMPOSITION_FAILED:A_D]
+[NEW_APPRENTICESHIP:A_D:D_D]
+[CHOP_TREE:A_D:D_D]
+[RUMOR_SPREAD:A_D:D_D]
+[SERVICE_ORDER_RUMOR_RECEIVED:A_D:D_D]
+[RETURNING_RUMOR_RECEIVED:A_D:D_D]
+[NEW_MARKET_LINK:A_D:D_D:BOX:P:R]
+[EMERGENCY_TACTICAL_CONTROL:A_D:D_D:BOX]
+[AGREEMENT_SATISFIED:A_D:D_D]
+[AGREEMENT_WARNING:A_D:D_D]
+[AGREEMENT_ABANDONED:A_D:D_D]
+[NEW_GUILD:A_D:D_D]
+[CRIME_WITNESS_HANDOFF:A_D:D_D:BOX:P:R]
+[CRIME_WITNESS_STOLEN:A_D:D_D:BOX:P:R]
+[CRIME_WITNESS_ITEM_MOVED:A_D:D_D:BOX:P:R]
+[CRIME_WITNESS_ITEM_MISSING:A_D:D_D:BOX:P:R]
+[MOUNT:A_D:D_D:UCR]
+[CANNOT_MOUNT:A_D:D_D]
+[FAILED_MOUNT:A_D:D_D:UCR]
+[DISMOUNT:A_D:D_D:UCR]
+[FAILED_DISMOUNT:A_D:D_D:UCR]

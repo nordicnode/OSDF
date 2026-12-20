@@ -1,8 +1,8 @@
 .godot/
 *.tmp
 
-# Original Dwarf Fortress audio: local only, never push to public OSDF repo
-assets/audio/local_original/
+# Audio is NOT ours: never ship any original audio in public OSDF repo/web build
+assets/audio/
 
 # Native extension: source only in public repo, no binaries/deps
 native/godot-cpp/
