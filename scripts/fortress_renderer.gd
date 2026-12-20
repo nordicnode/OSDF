@@ -57,15 +57,118 @@ const CLASSIC_INDICATORS: Array[Dictionary] = FortressLayoutTable.EDGE_INDICATOR
 var _cell_buf := PackedInt32Array()
 var _below_buf := PackedInt32Array()
 var _build_job_at: Dictionary = {}
-# Zoom-perf caches. Minimap sampled cells keyed by (render_revision, z, clip
-# size); map tile visuals per tile idx, valid for one (render_revision, tick,
-# show_flow) -- zoom refreshes within a tick hit instead of re-resolving
-# every tile. Overlays (creatures/designations/cursor/notes/build) are
-# applied after the cached sample in _render_map, never cached.
+# Zoom/z-switch perf caches (2026-12-19 z-switch hitch: air-level tile
+# sampling scans canopy radius 4 over 5 levels, ~740ms cold at 90x37 when
+# the cache cleared every tick/revision). Map tile visuals persist per tile
+# idx across ticks and z switches; world dirty_render_tiles drive precise
+# eviction (expanded to canopy/branch/wall-neighbour influence). Minimap
+# sampled cells keyed by (z, clip size), evicted when a dirty tile falls in
+# their sampled z range. Overlays (creatures/designations/cursor/notes/
+# build) are applied after the cached sample in _render_map, never cached.
 var _minimap_caches: Dictionary = {}
 var _flora_tree_memo: Dictionary = {}
 var _tile_cache_key: Array = []
 var _tile_cache: Dictionary = {}
+var _cache_world_id: int = 0
+var _cache_revision_seen: int = -1
+# Flora-id -> is-tree byte tables (GlyphTable.is_flora_tree does a dict
+# lookup + String alloc per call; canopy scan calls it ~400x per air tile).
+var _flora_tree_table := PackedByteArray()
+var _flora_tree_below_table := PackedByteArray()
+# Precomputed canopy/branch fields over the camera region (+margin):
+# splatting each tree once replaces a 405-cell scan per air tile.
+# Rebuilt when z or camera region changes; dropped on dirty eviction.
+var _canopy_field_z: int = -1
+var _canopy_field_rect := Rect2i(0, 0, 0, 0)
+var _canopy_best_d := PackedByteArray()
+var _canopy_lvl := PackedByteArray()
+var _canopy_dx := PackedInt32Array()
+var _canopy_dy := PackedInt32Array()
+var _canopy_flora := PackedInt32Array()
+var _branch_field_z: int = -1
+var _branch_field_rect := Rect2i(0, 0, 0, 0)
+var _branch_best_d := PackedByteArray()
+var _branch_h := PackedByteArray()
+var _field_flora_revision: int = -1
+var _canopy_field_cam := Vector2i(-99999, -99999)
+var _branch_field_cam := Vector2i(-99999, -99999)
+
+
+func _ensure_flora_tables() -> void:
+	if not _flora_tree_table.is_empty():
+		return
+	_flora_tree_table.resize(1024)
+	_flora_tree_below_table.resize(1024)
+	for fid in range(1024):
+		_flora_tree_table[fid] = 1 if GlyphTable.is_flora_tree(fid) else 0
+		_flora_tree_below_table[fid] = 1 if VisibilityRules.is_tree_flora_below(fid) else 0
+
+
+func _is_tree_flora_id(fl: int) -> bool:
+	if fl <= 0:
+		return false
+	_ensure_flora_tables()
+	if fl < _flora_tree_table.size():
+		return _flora_tree_table[fl] != 0
+	return GlyphTable.is_flora_tree(fl)
+
+
+## Evict cached tile/minimap samples affected by world dirty tiles.
+## A dirty tile influences: itself, wall neighbours (same z, r1), the
+## level-above sample (z+1), branch spread (z+1, r3) and air canopy
+## (z+2..z+6, r4) -- expanded once as r4 over z..z+6. Revision bump with
+## no dirty tiles (direct bumps) clears everything, as before.
+func _evict_dirty_caches(w: SimWorld) -> void:
+	if w.get_instance_id() != _cache_world_id:
+		_cache_world_id = w.get_instance_id()
+		_cache_revision_seen = w.render_revision
+		_tile_cache.clear()
+		_minimap_caches.clear()
+		_canopy_field_z = -1
+		_branch_field_z = -1
+		return
+	if w.render_revision == _cache_revision_seen:
+		return
+	_cache_revision_seen = w.render_revision
+	var dirty: Dictionary = w.dirty_render_tiles
+	if dirty.is_empty() or dirty.size() > 4096:
+		_tile_cache.clear()
+		_minimap_caches.clear()
+		_canopy_field_z = -1
+		_branch_field_z = -1
+		return
+	if w.flora_revision != _field_flora_revision:
+		_field_flora_revision = w.flora_revision
+		_canopy_field_z = -1
+		_branch_field_z = -1
+	var ww: int = w.width
+	var wh: int = w.width * w.height
+	var dirty_z_min: int = w.depth
+	var dirty_z_max: int = -1
+	for di_v in dirty.keys():
+		var di: int = int(di_v)
+		var dz: int = di / wh
+		var rem: int = di % wh
+		var dy: int = rem / ww
+		var dx: int = rem % ww
+		dirty_z_min = mini(dirty_z_min, dz)
+		dirty_z_max = maxi(dirty_z_max, dz)
+		for ez in range(dz, mini(w.depth, dz + 7)):
+			var zoff: int = ez * wh
+			for ey in range(maxi(0, dy - 4), mini(w.height, dy + 5)):
+				var row: int = zoff + ey * ww
+				for ex in range(maxi(0, dx - 4), mini(ww, dx + 5)):
+					_tile_cache.erase(row + ex)
+	# Minimap at level z samples z and canopy bases z-5..z-1: evict any
+	# cached level whose range [z-5, z] intersects the dirty z span.
+	if not _minimap_caches.is_empty():
+		var drop: Array = []
+		for k_v in _minimap_caches.keys():
+			var mz: int = int(str(k_v).split("|")[0])
+			if mz >= dirty_z_min and mz - 5 <= dirty_z_max:
+				drop.append(k_v)
+		for k_v in drop:
+			_minimap_caches.erase(k_v)
 
 
 func _init() -> void:
@@ -759,7 +862,8 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 	var has_notes: bool = not notes_by_tile.is_empty()
 	var tile_flags := w.tile_flags
 	var world_w: int = w.width
-	var tile_key: Array = [w.render_revision, sim.tick, show_flow_amounts, sim.acceptance_scene_active, sim.varied_ground_tiles]
+	_evict_dirty_caches(w)
+	var tile_key: Array = [show_flow_amounts, sim.acceptance_scene_active, sim.varied_ground_tiles]
 	if tile_key != _tile_cache_key:
 		_tile_cache_key = tile_key
 		_tile_cache.clear()
@@ -785,9 +889,15 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			else:
 				_sample_tile_glyph_into(_cell_buf, sim, wx, wy, cur_z, show_flow_amounts, true)
 				cell = _cell_buf.duplicate()
-				if _tile_cache.size() >= 65536:
-					_tile_cache.clear()
-				_tile_cache[sample_ti] = cell
+				# Only tick-dependent sample: creature cycle on the tile
+				# below (tick/4). Never cache those; all other inputs are
+				# dirty-tracked by the world setters.
+				var below_multi: bool = cur_z > 0 and tile_creatures.has(sample_ti - w.width * w.height) \
+					and (tile_creatures[sample_ti - w.width * w.height] as Array).size() > 1
+				if not below_multi:
+					if _tile_cache.size() >= 65536:
+						_tile_cache.clear()
+					_tile_cache[sample_ti] = cell
 			var glyph: int = cell[0]
 			var fg: int = cell[1]
 			var bg: int = cell[2]
@@ -1198,30 +1308,176 @@ func _sample_tile_glyph(sim: Simulation, x: int, y: int, z: int, _is_look_mode: 
 ## +3 51%, +4 56%, +5 83%, +6 100% -- the blue arrives gradually as
 ## canopy coverage shrinks, it does not switch on. Radius 2 at +2/+3/+4
 ## (leaf peak +3, branchier +2, thinning +4), black tops at +5.
+## Region covered by canopy/branch fields: camera viewport + margin so
+## small pans and z switches replay instead of rebuilding.
+func _field_rect(sim: Simulation, w: SimWorld) -> Rect2i:
+	var mw: int = maxi(55, map_rect.size.x)
+	var mh: int = maxi(35, map_rect.size.y)
+	var x0: int = clampi(sim.camera.x - 24, 0, w.width - 1)
+	var y0: int = clampi(sim.camera.y - 16, 0, w.height - 1)
+	var x1: int = clampi(sim.camera.x + mw + 24, x0 + 1, w.width)
+	var y1: int = clampi(sim.camera.y + mh + 16, y0 + 1, w.height)
+	return Rect2i(x0, y0, x1 - x0, y1 - y0)
+
+
+## Splat every tree in base levels z-6..z-2 into per-cell best
+## (distance, level, dx, dy, flora). Iteration order base_z, tree_y,
+## tree_x reproduces the old per-tile scan's tie-breaking exactly:
+## update only on strictly nearer, or equal distance at a nearer level.
+func _build_canopy_field(sim: Simulation, z: int) -> void:
+	var w: SimWorld = sim.world
+	_ensure_flora_tables()
+	_canopy_field_z = z
+	_canopy_field_cam = Vector2i(sim.camera.x, sim.camera.y)
+	_field_flora_revision = w.flora_revision
+	_canopy_field_rect = _field_rect(sim, w)
+	var rect: Rect2i = _canopy_field_rect
+	var n: int = rect.size.x * rect.size.y
+	_canopy_best_d = PackedByteArray()
+	_canopy_best_d.resize(n)
+	_canopy_best_d.fill(99)
+	_canopy_lvl = PackedByteArray()
+	_canopy_lvl.resize(n)
+	_canopy_dx = PackedInt32Array()
+	_canopy_dx.resize(n)
+	_canopy_dy = PackedInt32Array()
+	_canopy_dy.resize(n)
+	_canopy_flora = PackedInt32Array()
+	_canopy_flora.resize(n)
+	var flora_arr := w.flora
+	var tree_table := _flora_tree_table
+	var ww: int = w.width
+	var wh: int = w.width * w.height
+	var radius: int = 4
+	for base_z in range(maxi(0, z - 6), z - 1):
+		var blvl: int = z - base_z
+		if blvl < 2 or blvl > 6:
+			continue
+		var zoff: int = base_z * wh
+		var sy0: int = maxi(0, rect.position.y - radius)
+		var sy1: int = mini(w.height, rect.position.y + rect.size.y + radius)
+		var sx0: int = maxi(0, rect.position.x - radius)
+		var sx1: int = mini(ww, rect.position.x + rect.size.x + radius)
+		for ty in range(sy0, sy1):
+			var row: int = zoff + ty * ww
+			for tx in range(sx0, sx1):
+				var fl: int = flora_arr[row + tx]
+				if fl == SimWorld.FLORA_NONE or (fl < tree_table.size() and tree_table[fl] == 0) \
+						or (fl >= tree_table.size() and not GlyphTable.is_flora_tree(fl)):
+					continue
+				var cy0: int = maxi(rect.position.y, ty - radius)
+				var cy1: int = mini(rect.position.y + rect.size.y, ty + radius + 1)
+				var cx0: int = maxi(rect.position.x, tx - radius)
+				var cx1: int = mini(rect.position.x + rect.size.x, tx + radius + 1)
+				for cy in range(cy0, cy1):
+					var dy: int = ty - cy
+					var ady: int = absi(dy)
+					var frow: int = (cy - rect.position.y) * rect.size.x
+					for cx in range(cx0, cx1):
+						var dx: int = tx - cx
+						var d: int = maxi(absi(dx), ady)
+						var fi: int = frow + (cx - rect.position.x)
+						if d < _canopy_best_d[fi] or (d == _canopy_best_d[fi] and blvl < _canopy_lvl[fi]):
+							_canopy_best_d[fi] = d
+							_canopy_lvl[fi] = blvl
+							_canopy_dx[fi] = dx
+							_canopy_dy[fi] = dy
+							_canopy_flora[fi] = fl
+
+
+## Branch field for level z: nearest tree on z-1 within radius 3.
+func _build_branch_field(sim: Simulation, z: int) -> void:
+	var w: SimWorld = sim.world
+	_ensure_flora_tables()
+	_branch_field_z = z
+	_branch_field_cam = Vector2i(sim.camera.x, sim.camera.y)
+	_field_flora_revision = w.flora_revision
+	_branch_field_rect = _field_rect(sim, w)
+	var rect: Rect2i = _branch_field_rect
+	var n: int = rect.size.x * rect.size.y
+	_branch_best_d = PackedByteArray()
+	_branch_best_d.resize(n)
+	_branch_best_d.fill(99)
+	_branch_h = PackedByteArray()
+	_branch_h.resize(n)
+	var bz: int = z - 1
+	if bz < 0:
+		return
+	var flora_arr := w.flora
+	var below_table := _flora_tree_below_table
+	var ww: int = w.width
+	var zoff: int = bz * ww * w.height
+	var radius: int = 3
+	var sy0: int = maxi(0, rect.position.y - radius)
+	var sy1: int = mini(w.height, rect.position.y + rect.size.y + radius)
+	var sx0: int = maxi(0, rect.position.x - radius)
+	var sx1: int = mini(ww, rect.position.x + rect.size.x + radius)
+	for ty in range(sy0, sy1):
+		var row: int = zoff + ty * ww
+		for tx in range(sx0, sx1):
+			var fl: int = flora_arr[row + tx]
+			if fl <= 0 or fl >= below_table.size() or below_table[fl] == 0:
+				continue
+			var cy0: int = maxi(rect.position.y, ty - radius)
+			var cy1: int = mini(rect.position.y + rect.size.y, ty + radius + 1)
+			var cx0: int = maxi(rect.position.x, tx - radius)
+			var cx1: int = mini(rect.position.x + rect.size.x, tx + radius + 1)
+			for cy in range(cy0, cy1):
+				var dy: int = ty - cy
+				var ady: int = absi(dy)
+				var frow: int = (cy - rect.position.y) * rect.size.x
+				for cx in range(cx0, cx1):
+					var dx: int = tx - cx
+					var d: int = maxi(absi(dx), ady)
+					var fi: int = frow + (cx - rect.position.x)
+					if d < _branch_best_d[fi]:
+						_branch_best_d[fi] = d
+						_branch_h[fi] = 1 if absi(dx) >= ady else 0
+
+
 func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var w: SimWorld = sim.world
 	var radius: int = 4 # audit6: wider canopy after trunk cut
 	var best: Array = []
 	var best_d: int = 99
 	var lvl: int = 0
-	for base_z in range(maxi(0, z - 6), z - 1):
-		var blvl: int = z - base_z
-		if blvl < 2 or blvl > 6:
-			continue
-		for dy in range(-radius, radius + 1):
-			for dx in range(-radius, radius + 1):
-				var tx: int = x + dx
+	if _canopy_field_z != z or (_canopy_field_cam != Vector2i(sim.camera.x, sim.camera.y) and not _canopy_field_rect.has_point(Vector2i(x, y))):
+		_build_canopy_field(sim, z)
+	if _canopy_field_rect.has_point(Vector2i(x, y)):
+		var fi: int = (y - _canopy_field_rect.position.y) * _canopy_field_rect.size.x + (x - _canopy_field_rect.position.x)
+		if _canopy_best_d[fi] < 99:
+			best_d = _canopy_best_d[fi]
+			lvl = _canopy_lvl[fi]
+			best = [_canopy_flora[fi], _canopy_dx[fi], _canopy_dy[fi]]
+	else:
+		_ensure_flora_tables()
+		var flora_arr := w.flora
+		var tree_table := _flora_tree_table
+		var ww: int = w.width
+		var wh: int = w.width * w.height
+		for base_z in range(maxi(0, z - 6), z - 1):
+			var blvl: int = z - base_z
+			if blvl < 2 or blvl > 6:
+				continue
+			var zoff: int = base_z * wh
+			for dy in range(-radius, radius + 1):
 				var ty: int = y + dy
-				if tx < 0 or ty < 0 or tx >= w.width or ty >= w.height:
+				if ty < 0 or ty >= w.height:
 					continue
-				var fl: int = w.flora[w.idx(tx, ty, base_z)]
-				if fl == SimWorld.FLORA_NONE or not GlyphTable.is_flora_tree(fl):
-					continue
-				var d: int = maxi(absi(dx), absi(dy))
-				if d < best_d or (d == best_d and blvl < lvl):
-					best_d = d
-					lvl = blvl
-					best = [fl, dx, dy]
+				var row: int = zoff + ty * ww
+				for dx in range(-radius, radius + 1):
+					var tx: int = x + dx
+					if tx < 0 or tx >= ww:
+						continue
+					var fl: int = flora_arr[row + tx]
+					if fl == SimWorld.FLORA_NONE or (fl < tree_table.size() and tree_table[fl] == 0) \
+							or (fl >= tree_table.size() and not GlyphTable.is_flora_tree(fl)):
+						continue
+					var d: int = maxi(absi(dx), absi(dy))
+					if d < best_d or (d == best_d and blvl < lvl):
+						best_d = d
+						lvl = blvl
+						best = [fl, dx, dy]
 	if best.is_empty():
 		return []
 	var h: int = _tile_hash(x, y, z * 7 + 41)
@@ -1469,17 +1725,32 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 			if not sim.acceptance_scene_active and below_sh == SimWorld.SHAPE_FLOOR:
 				var branch_d: int = 99
 				var branch_h: bool = false
-				for bdy in range(-3, 4):
-					for bdx in range(-3, 4):
-						var tx2: int = x + bdx
+				if _branch_field_z != z or (_branch_field_cam != Vector2i(sim.camera.x, sim.camera.y) and not _branch_field_rect.has_point(Vector2i(x, y))):
+					_build_branch_field(sim, z)
+				if _branch_field_rect.has_point(Vector2i(x, y)):
+					var bfi: int = (y - _branch_field_rect.position.y) * _branch_field_rect.size.x + (x - _branch_field_rect.position.x)
+					branch_d = _branch_best_d[bfi]
+					branch_h = _branch_h[bfi] != 0
+				else:
+					_ensure_flora_tables()
+					var flora_b := w.flora
+					var below_table := _flora_tree_below_table
+					var bz_off: int = bz * w.width * w.height
+					for bdy in range(-3, 4):
 						var ty2: int = y + bdy
-						if tx2 < 0 or ty2 < 0 or tx2 >= w.width or ty2 >= w.height:
+						if ty2 < 0 or ty2 >= w.height:
 							continue
-						if VisibilityRules.is_tree_flora_below(w.flora[w.idx(tx2, ty2, bz)]):
-							var bd: int = maxi(absi(bdx), absi(bdy))
-							if bd < branch_d:
-								branch_d = bd
-								branch_h = absi(bdx) >= absi(bdy)
+						var brow: int = bz_off + ty2 * w.width
+						for bdx in range(-3, 4):
+							var tx2: int = x + bdx
+							if tx2 < 0 or tx2 >= w.width:
+								continue
+							var bfl: int = flora_b[brow + tx2]
+							if bfl > 0 and bfl < below_table.size() and below_table[bfl] != 0:
+								var bd: int = maxi(absi(bdx), absi(bdy))
+								if bd < branch_d:
+									branch_d = bd
+									branch_h = absi(bdx) >= absi(bdy)
 				if branch_d <= 3:
 					var ch: int = _tile_hash(x, y, z + 19)
 					# Density thins with distance: trunk-adjacent half,
@@ -3481,10 +3752,11 @@ func _render_minimap(grid: TerminalGrid, sim: Simulation, ox: int, oy: int, mm_w
 	var wh: float = float(maxi(1, w.height))
 
 	# Single-pass whole-embark mapping: non-overlapping partition 0..clip_h-1 -> 0..world_h-1 and 0..clip_w-1 -> 0..world_w-1 ONCE (no tiling/wrap).
-	# Sampled cells cached by (render_revision, z, clip size): terrain/fluid/
-	# flora changes bump render_revision via mark_dirty_render, so a zoom or
-	# camera move replays the cache; only the X marker below is live.
-	var mm_key: String = "%d|%d|%d|%d|%d|%d" % [w.render_revision, cur_z, clip_w, clip_h, w.width, w.height]
+	# Sampled cells cached by (z, clip size); dirty tiles evict levels whose
+	# sampled range they fall in (_evict_dirty_caches), so a z switch back
+	# replays the cache; only the X marker below is live.
+	_evict_dirty_caches(w)
+	var mm_key: String = "%d|%d|%d|%d|%d" % [cur_z, clip_w, clip_h, w.width, w.height]
 	var mm_cached: Variant = _minimap_caches.get(mm_key, null)
 	if mm_cached != null and (mm_cached as PackedInt32Array).size() == clip_w * clip_h * 3:
 		var cache_arr: PackedInt32Array = mm_cached
@@ -3552,15 +3824,24 @@ func _is_flora_tree(flora_id: int) -> bool:
 ## because real canopy spreads radius ~3 from each trunk; a point sample
 ## of the trunk tile alone made the minimap jump straight to stipple.
 func _minimap_canopy_near(w: SimWorld, x: int, y: int, z: int) -> bool:
+	_ensure_flora_tables()
+	var flora_arr := w.flora
+	var tree_table := _flora_tree_table
+	var ww: int = w.width
+	var wh: int = w.width * w.height
 	for base_z in range(maxi(0, z - 5), z):
+		var zoff: int = base_z * wh
 		for dy in range(-3, 4):
+			var ty: int = y + dy
+			if ty < 0 or ty >= w.height:
+				continue
+			var row: int = zoff + ty * ww
 			for dx in range(-3, 4):
 				var tx: int = x + dx
-				var ty: int = y + dy
-				if tx < 0 or ty < 0 or tx >= w.width or ty >= w.height:
+				if tx < 0 or tx >= ww:
 					continue
-				var fl: int = w.flora[w.idx(tx, ty, base_z)]
-				if fl != SimWorld.FLORA_NONE and _is_flora_tree(fl):
+				var fl: int = flora_arr[row + tx]
+				if fl > 0 and fl < tree_table.size() and tree_table[fl] != 0:
 					return true
 	return false
 

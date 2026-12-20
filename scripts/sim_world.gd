@@ -260,6 +260,7 @@ var tile_buildings: Dictionary = {}       # idx -> Array[int] (building IDs)
 var dirty_render_tiles: Dictionary = {} # idx -> true
 var dirty_path_tiles: Dictionary = {}   # idx -> true
 var render_revision: int = 1
+var flora_revision: int = 1 # bumped by flora mutators; renderer canopy fields key on it
 var path_revision: int = 1
 
 # Live O(1) summary counters for menus
@@ -624,6 +625,7 @@ func clear_flora_patch(x0: int, y0: int, x1: int, y1: int, z: int) -> int:
 				flora[i] = FLORA_NONE
 				cleared_count += 1
 			tile_flags[i] = tile_flags[i] | FLAG_CLEARED
+			flora_revision += 1
 			mark_dirty_both(px, py, z)
 	return cleared_count
 
@@ -719,6 +721,7 @@ func set_shape(x: int, y: int, z: int, new_shape: int) -> void:
 		smoothing[i] = SMOOTH_ROUGH
 		tile_flags[i] = tile_flags[i] & ~FLAG_CONSTRUCTED
 		tile_engravings.erase(i)
+	flora_revision += 1
 	recompute_column_lighting(x, y)
 	mark_dirty_both(x, y, z)
 	if prev_shape == SHAPE_WALL or prev_shape == SHAPE_FORTIFICATION or new_shape == SHAPE_WALL or new_shape == SHAPE_FORTIFICATION:
@@ -742,6 +745,7 @@ func set_flora(x: int, y: int, z: int, new_flora: int) -> void:
 	if flora[i] == new_flora:
 		return
 	flora[i] = new_flora & 0xFF
+	flora_revision += 1
 	mark_dirty_both(x, y, z)
 
 
