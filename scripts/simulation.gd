@@ -29,6 +29,7 @@ const EconomicStoneReservationOwner = preload("res://scripts/economic_stone_rese
 const EconomicStonePrecedenceOwner = preload("res://scripts/economic_stone_precedence.gd") # Prompt 19.33
 const AnimalsScreenOwner = preload("res://scripts/animals_screen.gd") # Prompt 19.3
 const EmbarkLoadoutOwner = preload("res://scripts/embark_loadout.gd") # Slice Step 1
+const DelayedEffectProvenanceOwner = preload("res://scripts/delayed_effect_provenance.gd") # Prompt 14.48 live wiring
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -222,6 +223,8 @@ var adventure_combat_feed: Array[Dictionary] = []
 var announcement_routing_overrides: Dictionary = {}
 var mandates: Array[Dictionary] = []
 var next_mandate_id: int = 1
+var crimes: Array[Dictionary] = [] # Prompt 14.48 genuine crime records, no decay
+var next_crime_id: int = 1
 var petitions: Array[Dictionary] = []
 var next_petition_id: int = 1
 var known_trained_species: Dictionary = {}
@@ -260,6 +263,16 @@ var verify_register_diff: Dictionary = {}
 func _init(p_seed: int = 1337, p_worldgen_params: Dictionary = {}) -> void:
 	reset(p_seed, p_worldgen_params)
 
+
+
+## Follow-up 2: SimWorld params must not discard embark/world/
+## origin records (holdings map needs them). Merge, world wins
+## only for its own keys.
+static func _merged_worldgen_params(base: Dictionary, extra: Dictionary) -> Dictionary:
+	var out: Dictionary = extra.duplicate(true)
+	for k in base.keys():
+		out[k] = base[k]
+	return out
 
 func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	world_seed = p_seed
@@ -310,7 +323,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 
 	world = SimWorld.new(worldgen_params)
 	world.world_seed = world_seed
-	worldgen_params = world.get_worldgen_params()
+	worldgen_params = _merged_worldgen_params(world.get_worldgen_params(), p_worldgen_params)
 	var gen_info: Dictionary = world.generate(rng_world)
 	camera = CameraState.new()
 	camera.reset_for_world(world)
@@ -368,6 +381,8 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	adventure_combat_feed.clear()
 	mandates.clear()
 	next_mandate_id = 1
+	crimes.clear()
+	next_crime_id = 1
 	petitions.clear()
 	next_petition_id = 1
 	known_trained_species.clear()
@@ -7599,7 +7614,7 @@ func trigger_mandate_event(forced_item: String = "", qty: int = 0, kind: String 
 		"material": material_name,
 		"count": req_qty,
 		"issued_tick": tick,
-		"due_tick": tick + 400,
+		"due_tick": tick + DelayedEffectProvenanceOwner.MANDATE_TICKS,
 		"fulfilled": false,
 		"ended_announced": false,
 	}
@@ -7650,7 +7665,13 @@ func end_mandate(mandate_id: int, satisfied: bool = true, silent_removal: bool =
 func _step_mandates_and_petitions() -> void:
 	for m in mandates:
 		if not bool(m.get("ended_announced", false)) and tick >= int(m.get("due_tick", 0)):
-			end_mandate(int(m["id"]), true)
+			# Prompt 14.48: mandate expiry is violation, not satisfaction;
+			# skill-appropriate dwarves are sentenced (crime records).
+			if str(m.get("kind", "production")) in ["production", "material"]:
+				_sentence_mandate_violation(m)
+				end_mandate(int(m["id"]), false)
+			else:
+				end_mandate(int(m["id"]), true)
 	for p in petitions:
 		if not bool(p.get("resolved", false)) and tick >= int(p.get("due_tick", 0)):
 			ignore_petition(int(p["id"]))
@@ -7668,6 +7689,65 @@ func trigger_kidnapping_event(cid: int, is_child_snatch: bool = true) -> Diction
 	return emit_catalogue_announcement(lbl, {"name": cname, "Profession": prof}, loc_v, [_make_entity_ref(cid, cname, "creature")])
 
 
+## Prompt 14.48 live wiring: genuine crime record (df.crime fields),
+## attribution never decays; past one year it is a cold case, still open.
+func record_crime(mode: String, criminal_id: int, accused_id: int, victim_id: int, item_id: int = -1) -> Dictionary:
+	var rec: Dictionary = {"id": next_crime_id, "mode": mode, "criminal": criminal_id, "accused": accused_id, "victim": victim_id, "event_year": tick / DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "event_time": tick % DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "discovered_year": -1, "discovered_time": -1, "incident_id": -1, "site": -1, "entity": -1, "item_id": item_id, "witnesses": [], "sentenced": false, "discovered": false}
+	next_crime_id += 1
+	crimes.append(rec)
+	return rec
+
+func crime_status(rec: Dictionary) -> String:
+	var age: int = tick - (int(rec.get("event_year", 0)) * DelayedEffectProvenanceOwner.TICKS_PER_YEAR + int(rec.get("event_time", 0)))
+	return DelayedEffectProvenanceOwner.attribution("crime_consequence", age)
+
+func _sentence_mandate_violation(m: Dictionary) -> void:
+	# Skill-appropriate: fortress dwarves whose skills match the mandated
+	# item/material word, else all adult fortress dwarves with any skill.
+	var want: String = str(m.get("item", "")).to_lower()
+	var sentenced: Array = []
+	for c in creatures:
+		if str(c.get("species", "")) != "dwarf" or str(c.get("faction", "")) != "fortress" or bool(c.get("child", false)):
+			continue
+		var sk: Dictionary = c.get("skills", {})
+		var match_skill := false
+		for k in sk.keys():
+			if want.contains(str(k).to_lower()) or str(k).to_lower().contains(want):
+				match_skill = true
+		if match_skill:
+			sentenced.append(int(c["id"]))
+	if sentenced.is_empty():
+		for c in creatures:
+			if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress" and not bool(c.get("child", false)) and not (c.get("skills", {}) as Dictionary).is_empty():
+				sentenced.append(int(c["id"]))
+	m["sentenced_ids"] = sentenced
+	for cid in sentenced:
+		var rec: Dictionary = record_crime("violation_of_production_order", int(cid), int(cid), int(m.get("noble_id", -1)))
+		rec["sentenced"] = true
+		rec["discovered"] = true
+
+## Prompt 14.48: export-ban hauler incriminated the instant the banned
+## item is carried off the map. Returns crime record or {}.
+func record_export_hauler_off_map(hauler_id: int, item_name: String) -> Dictionary:
+	for m in mandates:
+		if str(m.get("kind", "")) == "export_ban" and not bool(m.get("ended_announced", false)) and str(m.get("item", "")).to_lower() == item_name.to_lower():
+			var rec: Dictionary = record_crime("export_ban_violation", hauler_id, hauler_id, int(m.get("noble_id", -1)))
+			rec["discovered"] = true
+			return rec
+	return {}
+
+## Prompt 14.48: syndrome stored with genuine fields only; any source
+## argument is deliberately NOT stored (no source-unit field exists).
+func apply_syndrome(cid: int, syndrome_type: String, wound_id: int = -1, symptoms: Array = []) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return {}
+	var rec: Dictionary = {"syndrome_type": syndrome_type, "year": tick / DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "year_time": tick % DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "ticks": 0, "wound_id": wound_id, "symptoms": symptoms.duplicate()}
+	if not c.has("syndromes"):
+		c["syndromes"] = []
+	(c["syndromes"] as Array).append(rec)
+	return rec
+
 ## Real simulation event: Justice/crime witnessed variants (witnessed, handoff, stolen, moved, missing_property).
 func trigger_crime_witnessed_event(witness_cid: int, variant: String = "witnessed", item_name: String = "artifact") -> Dictionary:
 	var c: Dictionary = get_creature_by_id(witness_cid)
@@ -7677,6 +7757,12 @@ func trigger_crime_witnessed_event(witness_cid: int, variant: String = "witnesse
 	var prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
 	var loc_v: Vector3i = Vector3i(int(c["x"]), int(c["y"]), int(c["z"]))
 	var v: String = variant.strip_edges().to_lower()
+	# Prompt 14.48: witnessing creates a crime record + witness report.
+	var crime_rec: Dictionary = record_crime(v, -1, -1, -1)
+	crime_rec["discovered"] = true
+	crime_rec["discovered_year"] = tick / DelayedEffectProvenanceOwner.TICKS_PER_YEAR
+	crime_rec["discovered_time"] = tick % DelayedEffectProvenanceOwner.TICKS_PER_YEAR
+	(crime_rec["witnesses"] as Array).append({"witness": witness_cid, "accused": -1, "type": v, "year": crime_rec["discovered_year"], "year_tick": crime_rec["discovered_time"], "reported": true})
 	var lbl: String = "CRIME_WITNESSED"
 	match v:
 		"handoff": lbl = "CRIME_WITNESSED_HANDOFF"
@@ -7684,7 +7770,9 @@ func trigger_crime_witnessed_event(witness_cid: int, variant: String = "witnesse
 		"moved": lbl = "CRIME_WITNESSED_MOVED"
 		"missing_property": lbl = "CRIME_MISSING_PROPERTY"
 		_: lbl = "CRIME_WITNESSED"
-	return emit_catalogue_announcement(lbl, {"name": cname, "Profession": prof, "item": item_name}, loc_v, [_make_entity_ref(witness_cid, cname, "creature")])
+	var crime_ann: Dictionary = emit_catalogue_announcement(lbl, {"name": cname, "Profession": prof, "item": item_name}, loc_v, [_make_entity_ref(witness_cid, cname, "creature")])
+	crime_ann["crime_id"] = int(crime_rec["id"])
+	return crime_ann
 
 
 ## Real simulation event: Stress & Breakdown state transition.
@@ -7974,9 +8062,9 @@ func trigger_cave_in_at(x: int, y: int, z: int, actor: Dictionary = {}) -> Dicti
 		_reveal_from_action(x, y, impact_z, false, false, actor)
 	var rubble: Dictionary = spawn_item("stone", "Collapsed %s Rubble" % GlyphTable.get_material_name(mat), mat, x, y, impact_z)
 	world.add_contaminant(x, y, impact_z, "dust", 3, CP437.LIGHT_GREY)
+	# Prompt 14.48: collapse announcement names no agent; actor is
+	# deliberately not an announcement entity (genuine has no blame record).
 	var ents: Array = [_make_entity_ref(int(rubble["id"]), str(rubble["name"]), "item")]
-	if not actor.is_empty():
-		ents.append(_make_entity_ref(int(actor.get("id", 0)), str(actor.get("name", "Dwarf")), "creature"))
 	var cids_hit: Array = world.get_creatures_at(x, y, impact_z).duplicate()
 	for hcid_v in cids_hit:
 		var hcid: int = int(hcid_v)
@@ -8556,7 +8644,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"varied_ground_tiles": varied_ground_tiles,
 		"seed": world_seed,
 		"world_seed_str": world_seed_str,
-		"worldgen_params": world.get_worldgen_params(),
+		"worldgen_params": _merged_worldgen_params(world.get_worldgen_params(), worldgen_params),
 		"tick": tick,
 		"start_year": start_year,
 		"fortress_name": fortress_name,
@@ -8713,7 +8801,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 	if data.get("world") is Dictionary:
 		sim.world = SimWorld.deserialize(data["world"])
 		sim.world.world_seed = sim.world_seed
-		sim.worldgen_params = sim.world.get_worldgen_params()
+		sim.worldgen_params = _merged_worldgen_params(sim.world.get_worldgen_params(), wg_params)
 
 	sim.creatures.clear()
 	sim.creatures_by_id.clear()

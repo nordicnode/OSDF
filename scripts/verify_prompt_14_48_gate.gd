@@ -52,7 +52,37 @@ func _init() -> void:
 		var arr := [false, false, false, false, false, false]
 		arr[i] = true
 		if Owner.assess(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5])["flags"].is_empty(): fails.append("hazard " + str(i))
-	if fails.is_empty(): print("verify_prompt_14_48_gate PASS PARTIAL genuine-fields no-chain no-decay census 32 VERIFY-219-01-F18-14-48-provenance"); quit(0)
+
+	# Live wiring (2026-12-20): simulation consumers use genuine fields.
+	var sim := Simulation.new(1448, {"embark_blocks_x": 1, "embark_blocks_y": 1, "sky_levels": 2, "soil_levels": 1, "stone_levels": 1, "cavern_levels": 0, "magma_levels": 0, "underworld_levels": 0})
+	if sim.creatures.is_empty(): fails.append("live creatures")
+	else:
+		var cid: int = int(sim.creatures[0]["id"])
+		var syn: Dictionary = sim.apply_syndrome(cid, "test_poison", 7, ["dizziness"])
+		if syn.has("source") or syn.has("source_id") or syn.has("attacker"): fails.append("syndrome source stored")
+		if syn.get("syndrome_type") != "test_poison" or int(syn.get("wound_id", -9)) != 7: fails.append("syndrome fields")
+		var ann: Dictionary = sim.trigger_crime_witnessed_event(cid, "stolen", "gem")
+		if not ann.has("crime_id") or sim.crimes.is_empty(): fails.append("crime record live")
+		else:
+			var rec: Dictionary = sim.crimes[sim.crimes.size() - 1]
+			if (rec["witnesses"] as Array).size() != 1: fails.append("witness report live")
+			sim.tick += 403201
+			if sim.crime_status(rec) != "cold_case": fails.append("cold case live")
+			sim.tick -= 403201
+		var m_ann: Dictionary = sim.trigger_mandate_event("gem", 1, "production")
+		if m_ann.is_empty() or sim.mandates.is_empty(): fails.append("mandate live")
+		else:
+			var m: Dictionary = sim.mandates[sim.mandates.size() - 1]
+			if int(m["due_tick"]) - int(m["issued_tick"]) != 201600: fails.append("mandate half year live")
+			sim.tick = int(m["due_tick"])
+			sim._step_mandates_and_petitions()
+			if bool(m.get("fulfilled", true)): fails.append("mandate expiry not satisfied")
+			if not m.has("sentenced_ids"): fails.append("mandate sentencing live")
+		var ban: Dictionary = sim.trigger_mandate_event("gem", 1, "export_ban")
+		if ban.is_empty(): fails.append("export ban live")
+		elif sim.record_export_hauler_off_map(cid, "gem").is_empty(): fails.append("export incrimination live")
+		elif not sim.record_export_hauler_off_map(cid, "sock").is_empty(): fails.append("export non-banned refused")
+	if fails.is_empty(): print("verify_prompt_14_48_gate PASS PARTIAL genuine-fields live-wired no-chain no-decay census 32 VERIFY-219-01-F18-14-48-provenance"); quit(0)
 	else:
 		for x in fails: printerr("FAIL ", x)
 		quit(1)

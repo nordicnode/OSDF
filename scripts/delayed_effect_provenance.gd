@@ -33,10 +33,16 @@ extends RefCounted
 ## expendable copy 2026-12-20:
 ## genuine aborted at texture reset
 ## twice, no state read, not claimed.
-## PARTIAL: live consumers unwired,
-## staged diff still owed.
+## Live consumers wired 2026-12-20
+## (simulation crime/mandate/
+## collapse/syndrome). PARTIAL:
+## staged genuine diff still owed
+## (texture-reset abort, env).
 ## VERIFY-219-01-F18-14-48-provenance
-const LABEL := "genuine-fields corrected, consumers unwired, PARTIAL"
+const LABEL := "genuine-fields corrected, live consumers wired, PARTIAL staged diff owed"
+const TICKS_PER_YEAR := 403200
+const MANDATE_TICKS := 201600 ## about half a year, wiki Mandate
+const COLD_CASE_AFTER := 403200
 const VERIFY := "VERIFY-219-01-F18-14-48-provenance"
 const SPEC_VERIFY := "VERIFY-42.20-14-48-causality"
 const GENUINE := {"cave_collapse_announcement_evidenced": true, "mandate_announcements_evidenced": true, "crime_witness_announcements_evidenced": true, "general_provenance_chain_exists": false, "attribution_decay_exists": false, "shared_credit_exists": false, "crime_fields_evidenced": true, "cold_cases_over_one_year_evidenced": true, "mandate_half_year_evidenced": true, "export_hauler_incrimination_evidenced": true, "syndrome_source_field_evidenced": false}
