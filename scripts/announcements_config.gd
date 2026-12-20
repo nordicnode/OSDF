@@ -1245,13 +1245,13 @@ static func load_announcements_txt(path: String = DEFAULT_ANNOUNCEMENTS_TXT_PATH
 	if not FileAccess.file_exists(path):
 		var msg_missing: String = "%s:0: announcements.txt file not found; falling back to safe defaults." % path
 		_load_errors.append(msg_missing)
-		push_warning("announcements.txt parse error: %s" % msg_missing)
+		print(msg_missing)  # absent by design in public build; safe defaults apply
 	else:
 		var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 		if f == null:
 			var msg_open: String = "%s:0: Could not open announcements.txt; falling back to safe defaults." % path
 			_load_errors.append(msg_open)
-			push_warning("announcements.txt parse error: %s" % msg_open)
+			print(msg_open)
 		else:
 			var raw_text: String = f.get_as_text()
 			f.close()

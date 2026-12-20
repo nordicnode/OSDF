@@ -600,13 +600,19 @@ static func load_colors_txt(path: String = DEFAULT_COLORS_TXT_PATH) -> Dictionar
 	_initialized = true
 
 	if not FileAccess.file_exists(path):
-		_log_colors_error(path, 0, "colors.txt file not found; falling back to shipped DF 0.47.05 defaults.")
+		# Absent by design in the public build (original data file not shipped);
+		# built-in defaults apply, so this is a plain note, not an error.
+		var msg_missing: String = "%s:0: colors.txt file not found; falling back to shipped DF 0.47.05 defaults." % path
+		_load_errors.append(msg_missing)
+		print(msg_missing)
 		_rebuild_derived_palette()
 		return {"ok": false, "path": path, "errors": _load_errors.duplicate()}
 
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		_log_colors_error(path, 0, "Could not open colors.txt; falling back to shipped DF 0.47.05 defaults.")
+		var msg_open: String = "%s:0: Could not open colors.txt; falling back to shipped DF 0.47.05 defaults." % path
+		_load_errors.append(msg_open)
+		print(msg_open)
 		_rebuild_derived_palette()
 		return {"ok": false, "path": path, "errors": _load_errors.duplicate()}
 
