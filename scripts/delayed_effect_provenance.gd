@@ -29,10 +29,15 @@ extends RefCounted
 ## with no source-unit field, so
 ## poison source attribution is
 ## unobservable in stored fields.
-## Staged DFHack scene attempted
-## expendable copy 2026-12-20:
-## genuine aborted at texture reset
-## twice, no state read, not claimed.
+## Staged genuine diff 2026-12-20:
+## texture abort root cause was
+## remote-server.json missing
+## allow_remote (DFHack Json asBool
+## terminate); fixed, genuine ran.
+## Crime/syndrome/mandate field
+## census live; old crime persisted;
+## syndrome ticks 1/tick; mandate
+## timeout_counter ~1/10 ticks.
 ## Live consumers wired 2026-12-20
 ## (simulation crime/mandate/
 ## collapse/syndrome). PARTIAL:
