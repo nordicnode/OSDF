@@ -138,7 +138,7 @@ const FLORA_TABLE: Dictionary = {
 	14: {"id": 14, "key": "nether_cap", "name": "Nether-Cap", "kind": "fungi_tree", "glyph": CP437.G_PILCROW, "fg": CP437.BLUE, "passable": false},
 	15: {"id": 15, "key": "blood_thorn", "name": "Blood Thorn", "kind": "fungi_tree", "glyph": CP437.G_INTEGRAL_TOP, "fg": CP437.RED, "passable": false},
 	16: {"id": 16, "key": "goblin_cap", "name": "Goblin-Cap", "kind": "fungi_tree", "glyph": CP437.G_SPADE, "fg": CP437.LIGHT_RED, "passable": false},
-	17: {"id": 17, "key": "glumprong", "name": "Glumprong", "kind": "fungi_tree", "glyph": CP437.G_BOX_VR_D, "fg": CP437.MAGENTA, "passable": false},
+	17: {"id": 17, "key": "glumprong", "name": "Glumprong", "kind": "tree", "glyph": 180, "fg": CP437.MAGENTA, "passable": false},
 	18: {"id": 18, "key": "tunnel_tube", "name": "Tunnel Tube", "kind": "fungi_tree", "glyph": CP437.G_UPDOWN_BASE, "fg": CP437.LIGHT_MAGENTA, "passable": false},
 	19: {"id": 19, "key": "fungiwood", "name": "Fungiwood", "kind": "fungi_tree", "glyph": CP437.G_PILCROW, "fg": CP437.YELLOW, "passable": false},
 	# Classic tree part tiles (trunk, branch, root, canopy)
@@ -151,6 +151,9 @@ const FLORA_TABLE: Dictionary = {
 	# Additional coloured shrub species (all use ")
 	25: {"id": 25, "key": "sun_berry_shrub", "name": "Sun Berry Shrub", "kind": "shrub", "glyph": CP437.G_QUOTE, "fg": CP437.LIGHT_GREEN, "passable": true},
 	26: {"id": 26, "key": "dimple_cup_shrub", "name": "Dimple Cup Shrub", "kind": "fungi_shrub", "glyph": CP437.G_QUOTE, "fg": CP437.BLUE, "passable": true},
+	27: {"id": 27, "key": "sliver_barb", "name": "Sliver Barb", "kind": "shrub", "glyph": CP437.G_TAU, "fg": CP437.BLACK, "passable": true},
+	28: {"id": 28, "key": "eyeball_grass", "name": "Eyeball Grass", "kind": "grass", "glyph": CP437.G_O_UPPER, "fg": CP437.WHITE, "passable": true},
+	29: {"id": 29, "key": "wormy_tendrils", "name": "Wormy Tendrils", "kind": "grass", "glyph": 242, "fg": CP437.MAGENTA, "passable": true},
 }
 
 # --- Fluid Visual Table ---

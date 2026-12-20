@@ -2996,7 +2996,7 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			_put_key_label(grid, info_x, 7, "Surroundings: ",
 				str(r["surroundings_label"]), info_lim, CP437.LGRAY, CP437.LGRAY)
 			if bool(r["river"]):
-				grid.put_text(info_x, 9, "Brok: %s" % str(state.get(
+				grid.put_text(info_x, 9, "Brook: %s" % str(state.get(
 					"brook_name", "")), CP437.LGRAY, CP437.BLACK,
 					info_actual_w)
 			var ly2: int = 12

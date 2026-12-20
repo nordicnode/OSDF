@@ -58,7 +58,10 @@ const FLORA_TREE_ROOT := 22      # Oak Roots (:)
 const FLORA_TREE_CANOPY := 23    # Oak Canopy (♠)
 const FLORA_PLUMP_HELMET := 24   # Plump Helmet (♠ magenta)
 const FLORA_SUN_BERRY := 25      # Sun Berry Shrub (")
-const FLORA_DIMPLE_CUP := 26     # Dimple Cup Shrub (")
+const FLORA_DIMPLE_CUP := 26
+const FLORA_SLIVER_BARB := 27
+const FLORA_EYEBALL_GRASS := 28
+const FLORA_WORMY_TENDRILS := 29     # Dimple Cup Shrub (")
 
 # Materials (keyed to GlyphTable.MATERIALS)
 const M_AIR := 0
@@ -1676,8 +1679,8 @@ func generate(rng: SeededRng) -> Dictionary:
 							var align7: String = str(local_map.get("alignment", ""))
 							var ah: int = _hash2d(x, y, noise_salt + 449) % 100
 							if align7 == "evil" and ah < 35:
-								flora[i_surf] = FLORA_BLOOD_THORN if ah < 18 \
-									else FLORA_GLUMPRONG
+								# blood thorn cavern-only, never surface (evil census)
+								flora[i_surf] = FLORA_GLUMPRONG
 							elif align7 == "good" and ah < 25:
 								flora[i_surf] = FLORA_FEATHER_TREE
 					elif sap_pct > 0 and sap_id > 0 and veg < t_pct + sap_pct:

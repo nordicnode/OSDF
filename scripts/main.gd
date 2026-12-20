@@ -109,6 +109,8 @@ var ui_state: Dictionary = {
 	"scroll_offset": 0,
 	"legends_index": 0,
 	"civ_subtab": "world",
+	"civ_holdings_on": false,
+	"civ_legend_on": false,
 	"hotkey_index": 0,
 	"notes_sub": "notes",
 	"note_edit_part": "symbol",
@@ -1382,6 +1384,9 @@ func _handle_key(ev: InputEventKey) -> void:
 			_refresh_screen()
 			get_viewport().set_input_as_handled()
 			return
+		if sid == "legends" and bool(ui_state.get("civ_legend_on", false)):
+			ui_state["civ_legend_on"] = false
+			_refresh_screen(); get_viewport().set_input_as_handled(); return
 		if sid == "options":
 			_close_options_and_continue()
 			get_viewport().set_input_as_handled()
@@ -1574,8 +1579,14 @@ func _handle_key(ev: InputEventKey) -> void:
 				_refresh_screen()
 				get_viewport().set_input_as_handled()
 				return
-			elif hk == "y":
-				ui_state["civ_subtab"] = "world"
+			elif hk == "h" and str(ui_state.get("civ_subtab", "world")) == "world":
+				ui_state["civ_holdings_on"] = not bool(ui_state.get("civ_holdings_on", false))
+				audio.play_sfx("select"); _refresh_screen(); get_viewport().set_input_as_handled(); return
+			elif hk == "l" and str(ui_state.get("civ_subtab", "world")) == "world":
+				ui_state["civ_legend_on"] = not bool(ui_state.get("civ_legend_on", false))
+				audio.play_sfx("select"); _refresh_screen(); get_viewport().set_input_as_handled(); return
+			elif hk == "y": # centre on fort; subtab/toggles unchanged (genuine)
+				pass
 				audio.play_sfx("select")
 				_refresh_screen()
 				get_viewport().set_input_as_handled()
@@ -4030,6 +4041,8 @@ func _run_menu_action(action_id: String) -> void:
 			})
 		"push_legends":
 			ui_state["civ_subtab"] = "world"
+			ui_state["civ_holdings_on"] = false
+			ui_state["civ_legend_on"] = false
 			_menu_push("legends", {"list_index": 0})
 		"push_help":
 			_menu_push("help", {"list_index": 0})

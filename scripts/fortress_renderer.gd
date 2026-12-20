@@ -1348,10 +1348,10 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 	var tree_table := _flora_tree_table
 	var ww: int = w.width
 	var wh: int = w.width * w.height
-	var radius: int = 4
-	for base_z in range(maxi(0, z - 7), z - 1):
+	var radius: int = 3 # genuine dim 7x7 max radius 3 (isolated-tree census)
+	for base_z in range(maxi(0, z - 8), z - 1):
 		var blvl: int = z - base_z
-		if blvl < 2 or blvl > 7:
+		if blvl < 2 or blvl > 8:
 			continue
 		var zoff: int = base_z * wh
 		var sy0: int = maxi(0, rect.position.y - radius)
@@ -1437,7 +1437,7 @@ func _build_branch_field(sim: Simulation, z: int) -> void:
 
 func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var w: SimWorld = sim.world
-	var radius: int = 4 # audit6: wider canopy after trunk cut
+	var radius: int = 3 # genuine dim 7x7
 	var best: Array = []
 	var best_d: int = 99
 	var lvl: int = 0
@@ -1455,9 +1455,9 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		var tree_table := _flora_tree_table
 		var ww: int = w.width
 		var wh: int = w.width * w.height
-		for base_z in range(maxi(0, z - 7), z - 1):
+		for base_z in range(maxi(0, z - 8), z - 1):
 			var blvl: int = z - base_z
-			if blvl < 2 or blvl > 7:
+			if blvl < 2 or blvl > 8:
 				continue
 			var zoff: int = base_z * wh
 			for dy in range(-radius, radius + 1):
@@ -1480,60 +1480,50 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 						best = [fl, dx, dy]
 	if best.is_empty():
 		return []
-	# Audit18 fix (genuine crowns, element-by-element): per-tree
-	# monochromatic leaf patches, irregular outline, x-dominant glyph
-	# mix, tops still present at +5 and sparse at +6 for tall trees.
-	# Old form was a 9x9 Chebyshev square, ~90% black-filled, edge ring
-	# of ;/triangle, per-cell hash colours, nothing at +6.
+	# Isolated-tree census 2026-12-20 (997 genuine trees, DFHack body
+	# tiles, not neighbour scan): present dz2 .991 dz3 .973 dz4 .341
+	# dz5 .258 dz6 .157 dz7 .021 dz8 .002; any/tree dz2 9.45 dz3 6.64
+	# dz4 4.34 dz5 2.87 dz6 1.03 dz7 0.12. Height is per-tree
+	# archetype; glyphs only trunk O/box fg6, branch 172 fg2, twig
+	# 59 fg2 (growth prints override in season, species not modelled).
 	var tx: int = x + int(best[1])
 	var ty: int = y + int(best[2])
-	var th: int = _tile_hash(tx, ty, 977) # per-tree identity hash
-	# Staged genuine census 2026-12-20 (996 surface trees, DFHack):
-	# branch+twig tiles/tree +2 19.1, +3 13.7, +4 8.9, +5 6.7,
-	# +6 2.44, +7 0.17, +8 ~0. All trees body_height 10, dim 7x7.
-	var tall: bool = (th % 6) == 0 # ~1/6 reach +7 sparse; rest top +6
-	var top_lvl: int = 7 if tall else 6
+	var th: int = _tile_hash(tx, ty, 977) % 1000
+	var top_lvl: int = 3
+	if th >= 980: top_lvl = 8
+	elif th >= 959: top_lvl = 7
+	elif th >= 802: top_lvl = 6
+	elif th >= 702: top_lvl = 5
+	elif th >= 622: top_lvl = 4
+	elif th < 18: top_lvl = 2
 	if lvl > top_lvl:
 		return []
-	# Crown radius by level: broad +2/+3, narrowing to top cross.
-	var crown_r: float = [0.0, 0.0, 2.6, 2.2, 1.8, 1.6, 1.0, 0.5][lvl] # measured occupancy radii
-	var dist: float = sqrt(float(int(best[1]) * int(best[1]) + int(best[2]) * int(best[2])))
-	var h: int = _tile_hash(x, y, z * 7 + 41)
-	# Irregular outline: hash-eroded edge returns stipple, not black.
-	var edge_noise: float = float(h % 100) / 100.0 - 0.5
-	if dist > crown_r + edge_noise * 1.2:
-		return []
-	if lvl == 7 and dist > 0.51:
-		return [] # +7 sparse tops only (0.17 tiles/tree measured)
-	# Interior notches: black gaps inside crown, stipple outside.
-	if dist > 0.5 and (h % 9) == 0:
-		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
-	# One species colour per crown (genuine monochromatic patches).
-	var fdata: Dictionary = GlyphTable.get_flora(int(best[0]))
-	var fg: int = CP437.clamp_slot(int(fdata.get("fg", CP437.GREEN)))
-	if fg in [CP437.GREEN, CP437.LGREEN]:
-		fg = [CP437.GREEN, CP437.LGREEN, CP437.BROWN][th % 3]
-	if lvl == 7:
-		return [CP437.G_MINUS if (h & 1) == 0 else CP437.G_MID_DOT, fg, CP437.BLACK]
-	if best_d == 0 and lvl <= 4:
-		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK] # trunk/branch core
-	# Leaf glyph mix: x dominant, then % 0 triangle - ; :
-	match h % 12:
-		0, 1, 2, 3, 4:
-			return [120, fg, CP437.BLACK] # x
-		5, 6:
-			return [CP437.G_PERCENT, fg, CP437.BLACK]
-		7:
-			return [CP437.G_O_UPPER, fg, CP437.BLACK]
-		8:
-			return [30, fg, CP437.BLACK]
-		9:
-			return [CP437.G_MINUS, fg, CP437.BLACK]
-		10:
-			return [CP437.G_SEMICOLON, fg, CP437.BLACK]
-		_:
-			return [CP437.G_COLON, fg, CP437.BLACK]
-
+	var adx: int = absi(int(best[1])); var ady: int = absi(int(best[2]))
+	var cheb: int = maxi(adx, ady)
+	# Plus-shaped occupancy: cardinal > diagonal, radius max 3.
+	# Thresholds calibrated to any/tree above per level.
+	var occ: int = 0
+	if cheb == 0: occ = [0,0,85,70,60,50,40,30,30][lvl]
+	elif adx == 0 or ady == 0:
+		occ = [0,0,82,55,45,40,25,15,10][lvl] if cheb == 1 else ([0,0,48,25,20,15,8,4,2][lvl] if cheb == 2 else [0,0,6,3,2,1,0,0,0][lvl])
+	else:
+		occ = [0,0,63,40,30,25,15,8,4][lvl] if cheb == 1 else ([0,0,6,4,3,2,1,0,0][lvl] if cheb == 2 else 0)
+	# Tall archetypes are broad at dz4-5 (any/present 12.7/11.1).
+	if top_lvl >= 6 and lvl >= 4 and lvl <= 5:
+		occ = mini(95, occ * 2)
+	var h: int = _tile_hash(x, y, z * 7 + 41) % 100
+	if h >= occ:
+		return [] # gap shows stipple/below, never black notch
+	var roll: int = _tile_hash(x, y, z * 13 + 7) % 100
+	var trunk_pct: int = [0,0,29,20,10,3,1,0,0][lvl]
+	if cheb == 0 and lvl <= 5:
+		trunk_pct = maxi(trunk_pct, 60)
+	if roll < trunk_pct:
+		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
+	var branch_pct: int = [0,0,41,32,41,30,10,8,8][lvl]
+	if roll < trunk_pct + (100 - trunk_pct) * branch_pct / 100:
+		return [172, CP437.GREEN, CP437.BLACK] # branch quarter glyph fg2
+	return [CP437.G_SEMICOLON, CP437.GREEN, CP437.BLACK] # twig fg2
 
 ## Ramp foreground colour, exact to real DF census (minimap-capture
 ## real-200x75-z0/zminus1, arena-audit real-03): bg always BLACK; fg is the
@@ -1737,21 +1727,20 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 								if bd < branch_d:
 									branch_d = bd
 									branch_h = absi(bdx) >= absi(bdy)
-				if branch_d <= 3:
-					var ch: int = _tile_hash(x, y, z + 19)
-					# Genuine +1: dense connected DOUBLE-line branch
-					# network (audit18), 0 at trunk/tips, sparse x leaves.
-					# Old form was hash-sparse single-line, mostly 0.
-					if branch_d == 0 or (ch % (1 if branch_d == 1 else (2 if branch_d == 2 else 3))) != 1:
-						var cg: int = 205 if branch_h else CP437.G_BOX_DV # ═ / ║
-						if branch_d == 0 or (ch % 6) == 0:
-							cg = CP437.G_O_UPPER
-						elif (ch % 7) == 0:
-							cg = 120 # x leaf
-						var cfg_canopy: int = CP437.BROWN
-						_write_cell(out, cg, cfg_canopy, CP437.BLACK, TerminalGrid.FLASH_NONE, cg, cfg_canopy, CP437.BLACK)
+				if branch_d <= 2:
+					# Genuine +1 census: trunk 4.59/tree plus-shape,
+					# branch+twig only 0.67. O fg6, rare 172/; fg2.
+					var ch: int = _tile_hash(x, y, z + 19) % 100
+					var occ1: int = 100 if branch_d == 0 else (82 if branch_d == 1 else 25)
+					if ch < occ1:
+						var cg: int = CP437.G_O_UPPER
+						var cfg1: int = CP437.BROWN
+						if branch_d > 0 and ch >= 88:
+							cg = 172 if ch < 94 else CP437.G_SEMICOLON
+							cfg1 = CP437.GREEN
+						_write_cell(out, cg, cfg1, CP437.BLACK, TerminalGrid.FLASH_NONE, cg, cfg1, CP437.BLACK)
 						return
-
+				
 			# 2i) Terrain / Wall 1 level below: walls keep wall glyph, ground floors show as normal-colour dots (·) on BLACK
 			_sample_tile_glyph_into(_below_buf, sim, x, y, bz, show_flow_amounts, false)
 			if _below_buf[0] != CP437.G_SPACE:
@@ -5665,7 +5654,7 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 		var map_w: int = clampi(pw / 3, 23, 65)
 		var map_h: int = mini(inner_h, maxi(10, ph - 10)) if ph > 30 else inner_h
 		_render_ascii_world_map(grid, sim, 1, 1, map_w, map_h)
-		var rx: int = (pw - 56) if pw >= 120 else (map_w + 3)
+		var rx: int = (pw - 55) if pw >= 120 else (map_w + 3) # genuine x145 at 200
 		var rw: int = maxi(1, right_lim - rx)
 		var y: int = 2
 		var fy: int = maxi(1, ph - 5)
@@ -5687,53 +5676,49 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 					else:
 						pet_n += 1
 
-		# World & Region Header
-		if y < info_lim_y:
-			grid.put_text(rx, y, world_nm, CP437.WHITE, CP437.BLACK, rw)
-			y += 1
-		if y < info_lim_y:
-			grid.put_text(rx, y, biome_nm, CP437.WHITE, CP437.BLACK, rw)
-			y += 1
-		y += 2
-
-		# Selected Site (Fortress)
-		if y < info_lim_y:
-			grid.put_text(rx, y, fort_nm, CP437.WHITE, CP437.BLACK, rw)
-			y += 1
-		if y < info_lim_y:
-			grid.put_text(rx, y, grp_nm, CP437.WHITE, CP437.BLACK, rw)
-			y += 1
-		if y < info_lim_y:
-			var pop_str: String = ("Dwarven population: %d" % pop_n) if pop_n > 0 else "No civilized population"
-			grid.put_text(rx, y, pop_str, CP437.WHITE, CP437.BLACK, rw)
-			y += 1
-		y += 2
-
-		# Artifacts (Rumored)
-		if y < info_lim_y:
-			grid.put_text(rx, y, "Artifacts (Rumored)", CP437.WHITE, CP437.BLACK, rw)
-			y += 1
-			var art_shown: int = 0
-			if sim != null:
-				if not sim.artifact_name.is_empty() and y < info_lim_y - 4:
-					grid.put_text(rx, y, sim.artifact_name, CP437.WHITE, CP437.BLACK, rw)
-					y += 1
-					art_shown += 1
-				for e in sim.legends_entries:
-					if str(e.get("kind", "")) == "artifact" and str(e.get("title", "")) != sim.artifact_name and y < info_lim_y - 4:
-						grid.put_text(rx, y, str(e.get("title", "")), CP437.LGRAY, CP437.BLACK, rw)
-						y += 1
-						art_shown += 1
-		y += 1
-
+		# Genuine info form (holdings census): y1 world y2 region
+		# y5 fort y6 Your location y7 Site government y8 Civilization.
+		# Legend replaces info panel when on; civ column needs holdings.
+		var holdings_on: bool = bool(ui.get("civ_holdings_on", false))
+		var legend_on: bool = bool(ui.get("civ_legend_on", false))
+		if legend_on:
+			var cats: Array = [
+				[67, CP437.YELLOW, CP437.MAGENTA, CP437.LCYAN, "Your site and direct holdings"],
+				[67, CP437.YELLOW, CP437.MAGENTA, CP437.CYAN, "Vassal holdings"],
+				[67, CP437.YELLOW, CP437.MAGENTA, CP437.LMAGENTA, "Occupied holdings"],
+				[84, CP437.BLACK, CP437.LGRAY, CP437.LGRAY, "Tributaries"],
+				[79, CP437.BLACK, CP437.MAGENTA, CP437.MAGENTA, "Occupied tributaries"],
+				[69, CP437.BLACK, CP437.GREEN, CP437.GREEN, "Economically linked"],
+				[146, CP437.LBLUE, CP437.RED, CP437.LBLUE, "Your civilization"],
+				[88, CP437.WHITE, CP437.LGRAY, CP437.LGREEN, "Peace"],
+				[88, CP437.WHITE, CP437.LGRAY, CP437.LRED, "War"],
+			]
+			for ci in range(cats.size()):
+				var cy: int = 2 + ci * 2
+				if cy >= info_lim_y: break
+				var cat: Array = cats[ci]
+				grid.set_cell(rx, cy, int(cat[0]), int(cat[1]), int(cat[2]))
+				grid.set_cell(rx + 1, cy, 219, int(cat[3]), CP437.BLACK)
+				grid.set_cell(rx + 1, cy + 1, 219, int(cat[3]), CP437.BLACK)
+				grid.put_text(rx + 3, cy, str(cat[4]), CP437.WHITE, CP437.BLACK, maxi(0, right_lim - (rx + 3)))
+		else:
+			grid.put_text(rx, 1, world_nm, CP437.WHITE, CP437.BLACK, rw)
+			grid.put_text(rx, 2, biome_nm, CP437.WHITE, CP437.BLACK, rw)
+			grid.put_text(rx, 5, fort_nm, CP437.WHITE, CP437.BLACK, rw)
+			grid.put_text(rx, 6, "Your location", CP437.WHITE, CP437.BLACK, rw)
+			grid.put_text(rx, 7, "Site government: " + grp_nm, CP437.WHITE, CP437.BLACK, rw)
+			grid.put_text(rx, 8, "Civilization: " + grp_nm, CP437.WHITE, CP437.BLACK, rw)
+		if holdings_on:
+			grid.put_text(0, ph - 1, "l: Legend", CP437.LGRAY, CP437.BLACK, 9)
+			grid.put_text(0, ph - 1, "l", CP437.LGREEN, CP437.BLACK, 1)
 		# Bottom-right 4-row footer keys matching Reference 18-civilizations.png
 		if fy < ph - 1:
 			grid.put_text(rx, fy, "r", CP437.LGREEN, CP437.BLACK, 1)
-			grid.put_text(rx + 1, fy, ": Explore this site (creates new mission)", CP437.WHITE, CP437.BLACK, maxi(0, right_lim - (rx + 1)))
+			grid.put_text(rx + 1, fy, ": Cannot raid your civilization", CP437.DGRAY, CP437.BLACK, maxi(0, right_lim - (rx + 1)))
 		if fy + 1 < ph - 1:
 			grid.put_text(rx, fy + 1, "y", CP437.LGREEN, CP437.BLACK, 1)
 			grid.put_text(rx + 1, fy + 1, ": Center on fort", CP437.WHITE, CP437.BLACK, maxi(0, right_lim - (rx + 1)))
-			var h_step: int = clampi((rw * 2) / 5, 20, 32) if rw > 42 else 20
+			var h_step: int = 25 if pw >= 120 else 20 # genuine h x170
 			var hx: int = rx + h_step
 			if hx < right_lim:
 				grid.put_text(hx, fy + 1, "h", CP437.LGREEN, CP437.BLACK, 1)
@@ -5772,7 +5757,7 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 		if subtab == "civs" and str(ce.get("id", "")) == "group_fortress" and sim != null:
 			ct = "%s, \"%s\", Dwarven" % [sim.group_name, sim.fortress_name]
 		max_entry_len = maxi(max_entry_len, ct.length())
-	var badge_x: int = clampi(3 + max_entry_len + 3, 30, mini(56, pw - 3))
+	var badge_x: int = 77 if pw >= 100 else clampi(3 + max_entry_len + 3, 30, mini(56, pw - 3)) # genuine P at x77
 
 	var y2: int = list_top
 	if subtab == "missions":
@@ -5813,7 +5798,7 @@ func _render_legends_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 			grid.put_text(sc_x, foot_top, "↑↓→←", CP437.LGREEN, CP437.BLACK, 4)
 			grid.put_text(sc_x + 4, foot_top, ": Scroll", CP437.WHITE, CP437.BLACK, maxi(0, right_lim - (sc_x + 4)))
 	if foot_top + 2 < ph:
-		var nav_x: int = mini(25, maxi(2, pw - 50))
+		var nav_x: int = (pw - 55) if pw >= 120 else mini(25, maxi(2, pw - 50))
 		_render_civ_nav_grid(grid, nav_x, foot_top + 1, right_lim, subtab)
 
 
