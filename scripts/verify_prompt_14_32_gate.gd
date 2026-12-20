@@ -20,9 +20,9 @@ func _init() -> void:
 	if n != 63 or reachable != 61 or Owner.census()["rows"] != 63 or Owner.census()["impossible"] != 2: fails.append("census")
 	for s in Owner.SURFACES:
 		if Owner.verdict(s) == "" or Owner.aging_class(s) == "" or Owner.preempts_from(s) == "": fails.append("verdict interim " + s)
-		if Owner.stale_age_cap(s) <= 0: fails.append("bounded cap interim " + s)
+		if s != "need_interrupt" and Owner.stale_age_cap(s) <= 0: fails.append("bounded cap interim " + s)
 		if Owner.may_defer(s, Owner.stale_age_cap(s)): fails.append("cap must run interim " + s)
-		if not Owner.may_defer(s, 0) and Owner.stale_age_cap(s) > 0: fails.append("below cap may defer interim " + s)
+		if s != "need_interrupt" and not Owner.may_defer(s, 0) and Owner.stale_age_cap(s) > 0: fails.append("below cap may defer interim " + s)
 		var safety: bool = s in ["flee_threat_response", "need_interrupt"]
 		if Owner.row(s, "partial_work_fate")["reachable"] == safety: fails.append("partial fate reachability " + s)
 		for g in ["target_destroyed", "path_lethal", "order_retracted", "threat_transition"]:
@@ -30,7 +30,8 @@ func _init() -> void:
 	if Owner.verdict("flee_threat_response") != "degraded_rule_flee_directly_away_ignoring_path_quality": fails.append("flee degraded interim")
 	if Owner.verdict("idle_work_rescan") != "go_idle": fails.append("idle verdict interim")
 	if Owner.verdict("military_obey") != "keep_current_intent": fails.append("military verdict interim")
-	if Owner.stale_age_cap("flee_threat_response") != 1 or Owner.stale_age_cap("need_interrupt") != 10: fails.append("safety caps interim")
+	if Owner.stale_age_cap("flee_threat_response") != 1 or Owner.stale_age_cap("need_interrupt") != -1: fails.append("need cap is threshold")
+	if Owner.need_cancel_threshold("hunger") != 65000 or Owner.need_cancel_threshold("thirst") != 35000 or Owner.need_cancel_threshold("drowsiness") != -1: fails.append("need thresholds pinned")
 	if Owner.stale_age_cap("idle_work_rescan") != 200: fails.append("routine cap interim")
 	if Owner.aging_class("mood_claim") != "priority_medium": fails.append("mood aging interim")
 	if Owner.preempts_from("flee_threat_response") != "idle_work_rescan": fails.append("safety preempts routine interim")

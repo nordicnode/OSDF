@@ -68,9 +68,9 @@ const HAZARDS := {
 static func primary_key(tie_class: String) -> String:
 	match tie_class:
 		"worker_vs_worker":
-			return "nearer_wins_project_distance"
+			return "highest_application_value"
 		"job_vs_job":
-			return "older_job_intent_wins"
+			return "designation_priority_1_to_7_strict"
 		"need_vs_need":
 			return "longer_waiting_need_wins"
 		"need_vs_job":
@@ -111,7 +111,7 @@ static func secondary_key(tie_class: String) -> String:
 static func final_breaker(tie_class: String) -> String:
 	match tie_class:
 		"worker_vs_worker", "blocked_job_steal":
-			return "draw_project_stream"
+			return "heap_mechanics_equal_value"
 		"job_vs_job", "need_vs_need", "need_vs_job", "order_vs_order", "workshop_claim_vs_claim":
 			return "deterministic_lowest_identity"
 	return ""
@@ -124,9 +124,7 @@ static func final_breaker(tie_class: String) -> String:
 ## count or reproducibility guarantee asserted.
 static func draws_for(tie_class: String, contenders: int) -> int:
 	match final_breaker(tie_class):
-		"draw_project_stream":
-			return maxi(contenders - 1, 0)
-		"deterministic_lowest_identity":
+		"heap_mechanics_equal_value", "deterministic_lowest_identity":
 			return 0
 	return -1
 ## Deterministic resolution interim: contenders
@@ -185,13 +183,13 @@ static func row(surface: String, form: String) -> Dictionary:
 			"equality_definition":
 				behaviour = "only the residue the owning stack leaves exactly equal is governed interim, priority values exactly equal per class and near-equal cases resolving by the owning stack rows instead and never re-decided here, the row naming the stack cited for that residue, a conflict the stack already resolves never reopened as a tie"
 			"primary_key":
-				behaviour = "primary key printed with direction interim project-chosen, nearer older longer-waiting or earlier-issued winning only as project choices, distance measured through 14.16 topology cited and STORE_DIST apparent-distance or PATH_COST traffic weights never generalised into a classic tie key, skill age and identity unevidenced as classic keys"
+				behaviour = "worker contention pinned highest application value wins in 2000-node heap, designation priority 1 to 7 strict over distance, value formula weights interim unknown, distance straight-line narrowed metric unpinned, STORE_DIST and PATH_COST never generalised"
 			"secondary_key":
 				behaviour = "secondary key printed in order after the primary interim project-chosen with direction stated, keys compared in printed order only and never combined into an unprinted weighted score, any candidate score printing its terms and weights labelled project-chosen so the winner is computable by hand from the fixture state"
 			"final_breaker":
-				behaviour = "draw-or-deterministic ruled per class interim, drawn classes using only the project stream assignment citing 14.5 project-chosen non-classic and deterministic classes ending on lowest identity, genuine g_src evidencing only mt_trandom and trandom with seed push and pop and no classic decision stream draw count or reproducibility guarantee asserted, a draw taken when printed keys already separated contenders a defect against the project assignment"
+				behaviour = "equal application values pinned to resolve by binary heap mechanics and insertion order, not a documented secondary key or fair draw; other classes deterministic lowest identity interim"
 			"draw_count":
-				behaviour = "drawn tie consumes one draw per contender beyond the first interim as a project property, project stream position after the tie checkable and a re-run of the same tick from the same state reproducing the same winner under the project assignment only, no classic draw count per tie or reproducibility guarantee asserted"
+				behaviour = "no draw consumed by pinned heap resolution, equal-value winner heap-mechanics dependent, formula and heap order interim unknown pending staged ladder scenes"
 			"forbidden_breakers":
 				behaviour = "resolution by container insertion order hash-map iteration order memory address thread completion order or render and screen order forbidden in every row interim, contenders sorted by the printed keys before selection where a data structure would supply such an order, staging contenders whose insertion order disagrees with the printed winner detecting any violation, an exact residue naming its final breaker rather than falling through to container order"
 			"observable_consequence":

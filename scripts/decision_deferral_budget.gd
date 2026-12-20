@@ -70,7 +70,7 @@ static func verdict(decision_class: String) -> String:
 		"idle_work_rescan":
 			return "go_idle"
 		"need_interrupt":
-			return "degraded_rule_nearest_satisfier_no_quality_check"
+			return "cancel_at_pinned_need_threshold"
 		"flee_threat_response":
 			return "degraded_rule_flee_directly_away_ignoring_path_quality"
 		"military_obey", "mood_claim", "cancellation_retry", "blocked_job_retest":
@@ -98,13 +98,22 @@ static func stale_age_cap(decision_class: String) -> int:
 		"flee_threat_response":
 			return 1
 		"need_interrupt":
-			return 10
+			return -1
 		"military_obey":
 			return 25
 		"mood_claim":
 			return 50
 		"idle_work_rescan", "cancellation_retry", "blocked_job_retest":
 			return 200
+	return -1
+## Pinned deferral bound discharge batch 10:
+## hunger 65000, thirst 35000, sleep none
+## documented (-1). No separate cap timer.
+static func need_cancel_threshold(kind: String) -> int:
+	match kind:
+		"hunger": return 65000
+		"thirst": return 35000
+		"drowsiness": return -1
 	return -1
 static func may_defer(decision_class: String, stale_age: int) -> bool:
 	var cap := stale_age_cap(decision_class)

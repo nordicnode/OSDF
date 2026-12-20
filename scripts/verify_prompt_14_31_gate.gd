@@ -20,12 +20,12 @@ func _init() -> void:
 	if n != 63 or reachable != 58 or Owner.census()["rows"] != 63 or Owner.census()["impossible"] != 5: fails.append("census")
 	for s in Owner.SURFACES:
 		if Owner.primary_key(s) == "" or Owner.secondary_key(s) == "" or Owner.final_breaker(s) == "" or Owner.loser_fate(s) == "": fails.append("keys interim " + s)
-		var drawn: bool = Owner.final_breaker(s) == "draw_project_stream"
+		var drawn: bool = Owner.final_breaker(s) == "heap_mechanics_equal_value"
 		if Owner.row(s, "draw_count")["reachable"] != drawn: fails.append("draw count reachability " + s)
-	if Owner.primary_key("worker_vs_worker") != "nearer_wins_project_distance": fails.append("worker primary interim")
+	if Owner.primary_key("worker_vs_worker") != "highest_application_value": fails.append("worker auction value pinned")
 	if Owner.secondary_key("need_vs_job") != "need_before_job": fails.append("need secondary interim")
 	if Owner.final_breaker("job_vs_job") != "deterministic_lowest_identity": fails.append("job final interim")
-	if Owner.draws_for("worker_vs_worker", 2) != 1 or Owner.draws_for("worker_vs_worker", 5) != 4: fails.append("draw count interim")
+	if Owner.draws_for("worker_vs_worker", 2) != 0 or Owner.draws_for("worker_vs_worker", 5) != 0: fails.append("heap tie no draw")
 	if Owner.draws_for("need_vs_need", 5) != 0: fails.append("deterministic no draws interim")
 	if Owner.draws_for("retired_class", 3) != -1: fails.append("unknown class refused draws")
 	var contenders := [{"id": 9, "primary": 3, "secondary": 1}, {"id": 4, "primary": 3, "secondary": 1}, {"id": 7, "primary": 5, "secondary": 0}]

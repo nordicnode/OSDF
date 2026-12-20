@@ -55,8 +55,10 @@ const HAZARDS := {
 	"class_neither_period_nor_trigger": "repaired interim",
 	"collision_order_by_call_order": "repaired interim",
 }
-## Interim periods in ticks, project-chosen, no
-## classic period implied. Threat, mood and
+## Periods: idle re-scan and cancellation
+## retry corrected discharge batch 10 to
+## pinned 100-tick auction (JobAuctionNeeds);
+## rest interim project-chosen. Threat, mood and
 ## military classes are event-advanced: the
 ## named event fires immediately and the period
 ## is only the backstop re-check.
@@ -73,7 +75,7 @@ static func period(decision_class: String) -> int:
 		"mood_claim_recheck":
 			return 100
 		"cancellation_retry":
-			return 200
+			return 100
 		"military_order_recheck":
 			return 25
 	return 0
@@ -133,22 +135,17 @@ static func collision_order() -> Array:
 	return ["threat_redecision", "military_order_recheck", "mood_claim_recheck", "need_reevaluation", "blocked_job_retest", "cancellation_retry", "idle_work_rescan"]
 static func max_decisions_per_tick() -> int:
 	return 3
-## Need-check asymmetry interim, unevidenced
-## project-chosen per state: on a job 50 ticks,
-## idle 100, under military orders 25, in a
-## mood suspended until mood ends (period 0,
-## never interrupt gathering by scan accident;
-## failure clock cites 12.26 restated none).
+## Need response corrected discharge batch
+## 10: no fixed cadence pinned; idle consider
+## band rolls 1/120 per tick to hard decide,
+## busy cancels at threshold (JobAuctionNeeds).
+## Military difference is sleep suppression,
+## not faster checking; mood unknown. -1 =
+## no fixed period.
 static func need_period(state: String) -> int:
 	match state:
-		"on_job":
-			return 50
-		"idle":
-			return 100
-		"military":
-			return 25
-		"mood":
-			return 0
+		"on_job", "idle", "military", "mood":
+			return -1
 	return -1
 static func row(surface: String, form: String) -> Dictionary:
 	if not SURFACES.has(surface) or not FORMS.has(form):
@@ -168,7 +165,7 @@ static func row(surface: String, form: String) -> Dictionary:
 			"boundary_collisions":
 				behaviour = "co-due classes decide in printed order interim citing 14.4 restated none, threat military mood need blocked cancellation idle, never subsystem call order, an earlier decision deferring a later co-due class to its next period, at most three decisions per unit per tick, equal-priority outcomes citing 14.31 and observable consequence citing 16.11 restated none"
 			"need_check_asymmetry":
-				behaviour = "need re-evaluation cadence ruled per unit state interim unevidenced project-chosen, on a job fifty ticks idle one hundred under military orders twenty-five and in a mood suspended until the mood ends, no classic period trigger or stagger implied, a need interrupting only at job end a stated row never a scan-period accident, failure clock citing 12.26 restated none"
+				behaviour = "need response pinned threshold and idle 1/120 consider roll with hard decide point, no fixed cadence, military sleep suppression not faster checking, mood suppression unknown, failure clock citing 12.26 restated none"
 			"assertable_surface":
 				behaviour = "through 6.14 only decision class period offset due tick and retest wait are exposed interim for a seeded idle population released onto one job pool and a silently cleared blocked job, decision ticks matching the stagger rows, no same-tick grab unless a printed synchrony row allows it, no unit waiting beyond its period after clearing, cleanup stated per Check, synchrony asserted only as hypothetical project risk"
 			"tuple_fields":

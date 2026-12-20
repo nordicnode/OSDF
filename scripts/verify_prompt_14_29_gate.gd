@@ -38,7 +38,7 @@ func _init() -> void:
 	if not Owner.order_visible(100, 105, 2): fails.append("order visible later")
 	if Owner.mid_action_verdict("flee_threat_response") != "abort_now": fails.append("flee abort interim")
 	if Owner.mid_action_verdict("mood_claim") != "abort_now": fails.append("mood abort interim")
-	if Owner.mid_action_verdict("need_interrupt") != "finish_step": fails.append("need finish step interim")
+	if Owner.mid_action_verdict("need_interrupt") != "finish_job_or_cancel_at_threshold": fails.append("need threshold verdict pinned")
 	if Owner.mid_action_verdict("job_take") != "finish_job": fails.append("job take finish job interim")
 	if Owner.mid_action_verdict("retired_class") != "": fails.append("unknown class refused verdict")
 	if Owner.order_hash() != Owner.order_hash() or Owner.order_hash() == 0: fails.append("order hash stable")

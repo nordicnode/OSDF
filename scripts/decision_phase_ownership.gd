@@ -99,10 +99,14 @@ static func order_visible(issued_frame: int, frame: int, phase: int) -> bool:
 	if frame > issued_frame + order_latency_frames():
 		return true
 	return frame == issued_frame + order_latency_frames() and phase >= 1
-## Mid-action verdict interim per class: flee and
-## mood abort now, need, military, cancellation
-## and blocked finish the current step, job take
-## finishes the whole job; partial work and
+## Mid-action verdict: flee and mood abort
+## now interim; need corrected discharge
+## batch 10 to pinned threshold rule (busy
+## finish job if it ends first, hunger job
+## cancelled at 65000, thirst at 35000, sleep
+## no documented cancel; JobAuctionNeeds);
+## military, cancellation, blocked finish
+## step interim, job take finishes job; partial work and
 ## carried materials fate cite their owners,
 ## abandoned intent returns to the pool under
 ## 12.46 interim, never stranded without a row.
@@ -110,7 +114,9 @@ static func mid_action_verdict(decision_class: String) -> String:
 	match decision_class:
 		"flee_threat_response", "mood_claim":
 			return "abort_now"
-		"need_interrupt", "military_obey", "cancellation_retry", "blocked_job_redecision", "player_order_landing":
+		"need_interrupt":
+			return "finish_job_or_cancel_at_threshold"
+		"military_obey", "cancellation_retry", "blocked_job_redecision", "player_order_landing":
 			return "finish_step"
 		"job_take":
 			return "finish_job"
@@ -138,7 +144,7 @@ static func row(surface: String, form: String) -> Dictionary:
 			"same_tick_visibility":
 				behaviour = "material same-tick pairs print visibility verdicts interim citing 14.3 hazard framing restated none, a later phase seeing earlier decisions, the same phase seeing the pre-tick snapshot except serialised job takes where the second decider sees the first take and is displaced by that named rule rather than both taking one job, threat arrival and mood onset visible only from their lawful phase, player-order latency stated only as project-chosen interim in frames, visibility by container iteration order forbidden in every row"
 			"mid_action_verdict":
-				behaviour = "each class prints abort now, finish the current step or finish the whole job interim, flee and mood aborting now, need military cancellation blocked and player-order landing finishing the step, job take finishing the job, distinguishing carrying, mid-path and engaged circumstances where the verdict varies, partial work and carried materials fate cited to their owners and abandoned intent returned to the pool under 12.46, an abort stranding partial work with no fate row incomplete"
+				behaviour = "each class prints abort now, finish the current step or finish the whole job interim, flee and mood aborting now interim, need finishing the job or cancelled at the pinned hunger 65000 thirst 35000 thresholds with sleep no documented cancel, military cancellation blocked and player-order landing finishing the step interim, job take finishing the job, distinguishing carrying, mid-path and engaged circumstances where the verdict varies, partial work and carried materials fate cited to their owners and abandoned intent returned to the pool under 12.46, an abort stranding partial work with no fate row incomplete"
 			"latency_boundary":
 				behaviour = "the earliest frame and phase a player order can influence autonomous decisions prints as project-chosen interim in frames citing 14.33, one frame interim first observable at input of the next frame, latency unevidenced in genuine material where init evidences only FPS_CAP, G_FPS_CAP and PAUSE_ON_LOAD, zero stated latency forbidden and no latency presented as a classic tick-phase fact, paused issuance ruled in 14.33 and cited never restated, no class observing before the boundary or ignoring after it without a printed row in the owning stack"
 			"determinism_conformance":
