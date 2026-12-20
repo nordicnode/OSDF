@@ -1,188 +1,153 @@
 class_name DelayedEffectProvenance
 extends RefCounted
-## Prompt 14.48 sole owner: interim
-## delayed-effect provenance, chain
-## retention, intervening-action
-## breaks and attribution decay.
-## Cites host 14.47, neighbours
-## 14.26, 14.46 and 20.15, template
-## 70.37, registers 140.22/444.19 by
-## label; none restated. No live
-## consumers rewired, no screen
-## changed, so no visual debt is
-## created or announced here.
-## Genuine evidence first: shipped
-## 0.47.05 announcements.txt pins
-## CAVE_COLLAPSE A_D:D_D:P:R,
-## NEW_MANDATE, NEW_WORK_MANDATE and
-## MANDATE_ENDS A_D:D_D, and the four
-## crime-witness forms
-## CRIME_WITNESS_HANDOFF, _STOLEN,
-## _ITEM_MOVED and _ITEM_MISSING, all
-## A_D:D_D:BOX:P:R. Zero provenance,
-## attribution, causality, chain-break
-## or decay tokens in genuine
-## interface, d_init, init and
-## announcements text (grep verified
-## 2026-12-20). No classic chain
-## retention length, intervening-action
-## break rule, decay point, credit or
-## blame split, pause or speed
-## survival, or explicit no-cause
-## marking is evidenced anywhere.
-## Interim rows candidate,
-## project-chosen, non-classic, PARTIAL
-## naming VERIFY-219-01-F18-14-48-provenance,
-## spec VERIFY-42.20-14-48-causality,
-## deadline before consumers rely on
-## this insert.
-const LABEL := "candidate interim project-chosen non-classic"
+## Prompt 14.48 sole owner, corrected
+## 2026-12-20 immediate PARTIAL
+## address. Research (df-structures
+## df.crime.xml, wiki Justice/
+## Mandate/Cave-in DF2014 era,
+## shipped announcements) proves
+## genuine 0.47.05 has NO general
+## provenance chain: no chain
+## retention, no intervening break,
+## no attribution decay, no shared
+## credit. The interim 4-link cutoff,
+## decay points and equal shares
+## were invented and are REMOVED.
+## Each subsystem stores its own
+## fields: crime criminal/accused/
+## victim/event/discovered/witnesses
+## with cold cases older than one
+## year still open (no decay);
+## mandate about half a year, expiry
+## sentences skill-appropriate
+## dwarves, export ban incriminates
+## each hauler the instant the item
+## is carried off the map; collapse
+## announcement names no agent;
+## unit_syndrome carries type/year/
+## year_time/ticks/wound/symptoms
+## with no source-unit field, so
+## poison source attribution is
+## unobservable in stored fields.
+## Staged DFHack scene attempted
+## expendable copy 2026-12-20:
+## genuine aborted at texture reset
+## twice, no state read, not claimed.
+## PARTIAL: live consumers unwired,
+## staged diff still owed.
+## VERIFY-219-01-F18-14-48-provenance
+const LABEL := "genuine-fields corrected, consumers unwired, PARTIAL"
 const VERIFY := "VERIFY-219-01-F18-14-48-provenance"
 const SPEC_VERIFY := "VERIFY-42.20-14-48-causality"
-const GENUINE := {"cave_collapse_announcement_evidenced": true, "mandate_announcements_evidenced": true, "crime_witness_announcements_evidenced": true, "chain_retention_evidenced": false, "intervening_break_evidenced": false, "attribution_decay_evidenced": false, "credit_blame_split_evidenced": false, "pause_speed_survival_evidenced": false, "no_cause_marking_evidenced": false}
-## Delayed-effect classes named by
-## the prompt and evidenced surfaces,
-## crossed with delay, pause and
-## speed history, intervening-action
-## forms and decay boundaries. Every
-## class can decay and be intervened
-## in, so no combination is
-## impossible; unknown classes are
-## refused, never rowed by analogy.
+const GENUINE := {"cave_collapse_announcement_evidenced": true, "mandate_announcements_evidenced": true, "crime_witness_announcements_evidenced": true, "general_provenance_chain_exists": false, "attribution_decay_exists": false, "shared_credit_exists": false, "crime_fields_evidenced": true, "cold_cases_over_one_year_evidenced": true, "mandate_half_year_evidenced": true, "export_hauler_incrimination_evidenced": true, "syndrome_source_field_evidenced": false}
 const CLASSES := ["delayed_collapse", "mandate_consequence", "poison_onset", "crime_consequence"]
 const INTERVENTIONS := ["repair", "countermand", "treatment", "hazard_removal", "new_order", "witness_presence"]
 const FORMS := ["causality_census", "causality_tuple", "chain_retention", "intervening_break", "pause_speed_survival", "attribution_decay", "hazard_labelling", "feedback_surface"]
-## Interim chain cutoff: at most four
-## links retained, direct cause,
-## orderer, builder or handler, and
-## environmental cause; longer chains
-## truncate at the cutoff and print
-## the truncation, never silently.
-const CHAIN_CUTOFF := 4
-## Interim decay points in fortress
-## ticks: collapse one season
-## (100800), poison onset one month
-## (33600), mandate and crime
-## consequences one year (403200).
-## At or after the point attribution
-## decays to the successor form and
-## the original agent is no longer
-## credited or blamed by inertia.
-const DECAY_TICKS := {"delayed_collapse": 100800, "mandate_consequence": 403200, "poison_onset": 33600, "crime_consequence": 403200}
-const DECAY_SUCCESSOR := {"delayed_collapse": "environmental", "mandate_consequence": "explicit_no_cause", "poison_onset": "environmental", "crime_consequence": "explicit_no_cause"}
+## Stored attribution fields per
+## class, df-structures evidenced.
+const STORED_FIELDS := {
+	"delayed_collapse": [],
+	"mandate_consequence": ["noble", "item_type", "deadline"],
+	"poison_onset": ["syndrome_type", "year", "year_time", "ticks", "wound_id", "symptoms"],
+	"crime_consequence": ["criminal", "accused", "victim", "event_year", "event_time", "discovered_year", "discovered_time", "incident_id", "site", "entity", "item_id", "witnesses"],
+}
+const HAZARDS := {
+	"invented_chain_cutoff": "removed, no genuine chain",
+	"invented_attribution_decay": "removed, cold cases persist",
+	"invented_shared_credit": "removed, no genuine counterpart",
+	"collapse_blames_agent": "refused, announcement names none",
+	"poison_source_invented": "refused, no source field",
+	"witness_breaks_chain": "refused, witness creates report",
+}
 static func reachable(effect_class: String, form: String) -> bool:
 	return CLASSES.has(effect_class) and FORMS.has(form)
-const HAZARDS := {
-	"attributed_after_decay_point": "repaired interim",
-	"intervening_action_fails_to_break": "repaired interim",
-	"pause_or_speed_rewrites_provenance": "repaired interim",
-	"last_toucher_credit_by_inertia": "repaired interim",
-	"owner_blamed_for_environmental_harm": "repaired interim",
-	"unknown_cause_shown_as_no_cause": "repaired interim",
-}
-## Interim retained chain length:
-## the shorter of the true chain and
-## the cutoff, at least the direct
-## cause while undecayed; negative
-## chain lengths refused.
+## No chain is retained in genuine:
+## retained length is always zero,
+## negative refused. Kept as a
+## refusal surface so stale interim
+## consumers fail loudly in gates.
 static func retained_chain(chain_length: int) -> int:
 	if chain_length < 0:
 		return -1
-	return mini(chain_length, CHAIN_CUTOFF)
-## Interim attribution at landing:
-## before the decay point the
-## original chain stands, at or after
-## it attribution is the successor
-## form, environmental or explicit
-## no-cause, distinct from unknown.
-## Negative delays and unknown
-## classes refused.
+	return 0
+## Attribution never decays. Crime
+## stays criminal/accused however
+## old (cold case past one year);
+## mandate consequence is expiry
+## sentencing, not decay; collapse
+## and poison name no agent at any
+## delay. Unknown/negative refused.
 static func attribution(effect_class: String, delay_ticks: int) -> String:
 	if not CLASSES.has(effect_class) or delay_ticks < 0:
 		return "refused"
-	if delay_ticks < int(DECAY_TICKS[effect_class]):
-		return "original_chain"
-	return String(DECAY_SUCCESSOR[effect_class])
-## Interim intervening-action rule:
-## repair, countermand, treatment
-## and hazard removal break the
-## chain, a new order covering the
-## same effect shares it, and mere
-## witness or presence breaks
-## nothing. Unknown forms refused.
+	match effect_class:
+		"crime_consequence":
+			return "cold_case" if delay_ticks > 403200 else "criminal_accused_record"
+		"mandate_consequence":
+			return "expiry_sentencing_by_skill"
+		"delayed_collapse":
+			return "no_agent_named"
+		"poison_onset":
+			return "no_source_field"
+	return "refused"
+## No chain to break. Witnessing a
+## crime creates a witness report
+## naming the accused; other
+## interventions have no provenance
+## effect in genuine fields.
 static func intervention(intervention_form: String) -> String:
 	match intervention_form:
-		"repair", "countermand", "treatment", "hazard_removal":
-			return "breaks_chain"
-		"new_order":
-			return "shares_chain"
 		"witness_presence":
-			return "leaves_chain_intact"
+			return "creates_witness_report"
+		"repair", "countermand", "treatment", "hazard_removal", "new_order":
+			return "no_provenance_effect"
 	return "refused"
-## Interim pause and speed survival:
-## pause and speed change alter when
-## the effect lands, never who caused
-## it; provenance is identical before
-## and after, and save, load or
-## retire across the delay preserves
-## the retained chain as-of the saved
-## moment without extending it or
-## reviving decayed blame.
 static func provenance_after_pause_speed(attribution_before: String) -> String:
-	if attribution_before == "original_chain" or attribution_before == "environmental" or attribution_before == "explicit_no_cause" or attribution_before == "unknown":
+	if attribution_before in ["criminal_accused_record", "cold_case", "expiry_sentencing_by_skill", "no_agent_named", "no_source_field", "unknown"]:
 		return attribution_before
 	return "refused"
-## Interim shared credit: equal
-## shares among named recipients,
-## summing to exactly one, never
-## collapsing to the last toucher,
-## the owner or nobody; zero or
-## negative recipients refused.
+## Shared credit has no genuine
+## counterpart: always refused.
 static func shared_share(recipients: int) -> float:
-	if recipients <= 0:
-		return -1.0
-	return 1.0 / float(recipients)
+	return -1.0
+static func stored_fields(effect_class: String) -> Array:
+	if not CLASSES.has(effect_class):
+		return []
+	return STORED_FIELDS[effect_class].duplicate()
 static func row(effect_class: String, form: String) -> Dictionary:
 	if not CLASSES.has(effect_class) or not FORMS.has(form):
 		return {"ok": false, "label": LABEL, "verify": VERIFY}
 	var behaviour := ""
 	match form:
 		"causality_census":
-			behaviour = "every delayed-effect class delayed collapse mandate consequence poison onset and crime consequence crossed with every delay length pause and speed-change history intervening-action form and decay boundary interim, impossible combinations print impossible and none arise here, no row inherits another fields, every direct indirect environmental shared counterfactual and no-cause form every cutoff position and every credit blame and liability recipient appears once"
+			behaviour = "four delayed-effect classes crossed with eight forms; genuine stores per-subsystem fields only, no general provenance chain exists in df-structures"
 		"causality_tuple":
-			behaviour = "the full 70.37 causality tuple prints per row interim citing the template and restating none, effect class direct cause indirect orderer builder and handler causes environmental cause intervening agents and chain-break rules chain length and cutoff counterfactual and multi-cause shared-credit forms explicit no-cause and unknown marking credit blame and liability recipients and split attribution persistence correction and decay save load retire and mode-transfer survival VERIFY ID and interim label, no cause no credit no blame no liability no persistence and no decay stated in words where ruled never silent, explicit no-cause distinct from unknown and from missing data in every row"
+			behaviour = "stored fields per class as evidenced: crime criminal accused victim event discovered incident site entity item witnesses; mandate noble item deadline; syndrome type year year_time ticks wound symptoms; collapse none"
 		"chain_retention":
-			behaviour = "a delayed effect carries its provenance chain from scheduling to landing interim, at most four links retained direct cause orderer builder or handler and environmental cause with truncation at the cutoff printed never silent, delay alone neither extends the chain to new causes nor drops the original direct and ordering causes before the decay point, identical causal shapes attribute identically in every consumer"
+			behaviour = "no chain retained in genuine; retained length zero at every true length, interim four-link cutoff removed as invented"
 		"intervening_break":
-			behaviour = "an intervening repair countermand treatment or removal of the hazard breaks the chain interim, a new order covering the same effect shares it with every recipient and split named, an intervening agent who merely witnesses or is present breaks nothing, attribution never collapses to the last toucher the owner or nobody contrary to rows"
+			behaviour = "no chain to break; witnessing creates a witness report naming the accused, repair countermand treatment hazard removal and new order have no provenance effect in genuine fields"
 		"pause_speed_survival":
-			behaviour = "pause and speed change alter when the effect lands never who caused it interim, a save load or retire across the delay preserves the retained chain as-of the saved moment without extending a chain reviving decayed blame or dropping a no-cause marking, correction is by supersession and reaches every consumer the original reached"
+			behaviour = "stored records persist across pause speed save and load as records; cold cases older than one year remain open and convictable"
 		"attribution_decay":
-			behaviour = "at the printed decay point interim, collapse one season 100800 ticks poison onset one month 33600 ticks mandate and crime consequences one year 403200 ticks, attribution decays to the rowed successor form environmental or explicit no-cause, an effect landing at or after that point is never still credited or blamed to the original agent by inertia, decayed attribution is not immortal and unknown cause never decays into explicit no-cause by silence"
+			behaviour = "attribution does not decay in genuine; interim decay points removed, crime past one year is a cold case not explicit no-cause, mandate expiry sentences skill-appropriate dwarves, export haulers incriminated instant item carried off map"
 		"hazard_labelling":
-			behaviour = "hazard rows print explicitly interim, delayed effects attributed after their decay point intervening actions failing to break chains pause or speed change rewriting provenance last-toucher credit owner-blamed environmental harm and unknown cause shown as no-cause each ruled repaired as candidate interim rulings labelled project-chosen and non-classic, no faithful quirk silently preserved or fixed, genuine collapse mandate and crime-witness announcement facts printed with these rows and not ruled away"
+			behaviour = "hazards are the removed inventions: chain cutoff, decay, shared credit, collapse agent blame, invented poison source, witness breaks chain; each refused"
 		"feedback_surface":
-			behaviour = "each row states what chain the delayed effect retained what the intervening action did to it and whether attribution had decayed by landing interim, cave collapse keeps its evidenced pause and recenter form mandate announcements their evidenced form and crime witness reports their evidenced box form, no surface presents interim as classic or discloses beyond its row, identical causal shapes present identical surfaces, unknown cause never displays as explicit no-cause or the reverse"
-	return {"ok": true, "classic": false, "reachable": true, "causality_census": "causality census interim as rowed, four classes six interventions, none classic", "causality_tuple": "causality tuple interim as rowed, citing 70.37, none classic", "chain_retention": "chain retention interim as rowed, cutoff four links, none classic", "intervening_break": "intervening break interim as rowed, witness breaks nothing, none classic", "pause_speed_survival": "pause and speed survival interim as rowed, provenance unchanged, none classic", "attribution_decay": "attribution decay interim as rowed per class, none classic", "hazard_labelling": "hazard labelling interim as rowed, repaired, none classic", "feedback_surface": "feedback surface interim as rowed, evidenced announcement forms kept, none classic", "persistence": "persistence interim, retained chain and decay state carried across save load retire and mode transfer as-of the saved moment", "unknown_class": "unknown class interim, unknown represented unknown, never shown as rowed no-cause or classic, an unrowed delayed effect gets no invented provenance", "behaviour": behaviour, "label": LABEL, "verify": VERIFY}
-static func assess(after_decay: bool, fails_to_break: bool, pause_rewrites: bool, last_toucher: bool, owner_blamed: bool, unknown_as_no_cause: bool) -> Dictionary:
+			behaviour = "collapse announcement names no agent, mandate announcements evidenced form, crime witness reports evidenced box form, justice screen shows injured party status and witnesses"
+	return {"ok": true, "classic": false, "reachable": true, "causality_census": "per-subsystem fields, no general chain", "causality_tuple": "stored fields evidenced per class", "chain_retention": "none in genuine, zero retained", "intervening_break": "none; witness creates report", "pause_speed_survival": "records persist, cold cases open", "attribution_decay": "none in genuine, removed", "hazard_labelling": "inventions removed and refused", "feedback_surface": "evidenced announcement and justice forms", "persistence": "crime and syndrome records persist in save structures", "unknown_class": "unknown refused, never invented provenance", "behaviour": behaviour, "label": LABEL, "verify": VERIFY}
+static func assess(invented_chain: bool, invented_decay: bool, invented_shared: bool, collapse_blames: bool, poison_source: bool, witness_breaks: bool) -> Dictionary:
 	var flags: Array = []
-	if after_decay:
-		flags.append("delayed effect attributed after its decay point")
-	if fails_to_break:
-		flags.append("intervening action failed to break the chain")
-	if pause_rewrites:
-		flags.append("pause or speed change rewrote provenance")
-	if last_toucher:
-		flags.append("last toucher credited by inertia")
-	if owner_blamed:
-		flags.append("owner blamed for environmental harm")
-	if unknown_as_no_cause:
-		flags.append("unknown cause shown as explicit no-cause")
+	if invented_chain: flags.append("invented chain cutoff presented")
+	if invented_decay: flags.append("invented attribution decay presented")
+	if invented_shared: flags.append("invented shared credit presented")
+	if collapse_blames: flags.append("collapse blames an agent")
+	if poison_source: flags.append("poison source invented")
+	if witness_breaks: flags.append("witness breaks chain claimed")
 	return {"ok": true, "flags": flags, "label": LABEL, "verify": VERIFY}
 static func census() -> Dictionary:
 	var reach := 0
 	for c in CLASSES:
 		for form in FORMS:
-			if reachable(c, form):
-				reach += 1
-	return {"classes": CLASSES.size(), "interventions": INTERVENTIONS.size(), "forms": FORMS.size(), "chain_cutoff": CHAIN_CUTOFF, "rows": CLASSES.size() * FORMS.size(), "reachable": reach, "impossible": CLASSES.size() * FORMS.size() - reach, "hazards": HAZARDS.size(), "genuine_pins": 3, "unevidenced": 6, "label": LABEL, "verify": VERIFY}
+			if reachable(c, form): reach += 1
+	return {"classes": CLASSES.size(), "interventions": INTERVENTIONS.size(), "forms": FORMS.size(), "rows": CLASSES.size() * FORMS.size(), "reachable": reach, "impossible": CLASSES.size() * FORMS.size() - reach, "hazards": HAZARDS.size(), "label": LABEL, "verify": VERIFY}
