@@ -3,6 +3,27 @@ extends RefCounted
 
 const FortressIntroOwner = preload("res://scripts/fortress_intro.gd")
 const SiteSel = preload("res://scripts/site_selection.gd") # Slice Step 3
+const WorldHist = preload("res://scripts/world_history.gd") # Slice Step 4
+
+static var _hist_cache_key: String = ""
+static var _hist_cache: Dictionary = {}
+
+static func _history_cached(record: Dictionary) -> Dictionary:
+	var wp: Dictionary = record.get("worldgen_params", {}) \
+		if record.get("worldgen_params") is Dictionary else {}
+	var sec: Dictionary = wp.get("world", {}) \
+		if wp.get("world") is Dictionary else {}
+	var prm: Dictionary = sec.get("params", {})
+	var key: String = "%d|%d|%d|%d|%d|%d" % [
+		int(record.get("world_seed", 0)), int(sec.get("seed", 0)),
+		int(sec.get("attempt", 0)), int(prm.get("dim_x", 0)),
+		int(prm.get("end_year", 0)),
+		int(prm.get("total_civ_number", 0))]
+	if key == _hist_cache_key and not _hist_cache.is_empty():
+		return _hist_cache
+	_hist_cache = WorldHist.history_for_record(record)
+	_hist_cache_key = key
+	return _hist_cache
 
 ## Pure, read-only Classic Dwarf Fortress 0.47.05 CP437 Renderer for:
 ##   - Intro Movie ([INTRO:YES] / [INTRO:NO])
@@ -414,7 +435,7 @@ static func render_worldgen_progress(grid: TerminalGrid, wg: Dictionary) -> void
 		if wg.get("tallies") is Dictionary else {}
 	var wparams: Dictionary = wg.get("params", {}) \
 		if wg.get("params") is Dictionary else {}
-	if step_idx >= steps.size() and sy + 6 < rows - 2:
+	if step_idx >= steps.size() and sy + 10 < rows - 1:
 		sy += 1
 		grid.put_text(1, sy, "Year %d" % cur_year, CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
@@ -422,9 +443,17 @@ static func render_worldgen_progress(grid: TerminalGrid, wg: Dictionary) -> void
 		sy += 1
 		grid.put_text(1, sy, "Ocean tiles: %d" % int(tallies.get("ocean_tiles", 0)), CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
-		grid.put_text(1, sy, "Civilizations: %d" % int(wparams.get("total_civ_number", 0)), CP437.LGRAY, CP437.BLACK, left_w)
+		var hsum: Dictionary = wg.get("history_summary", {}) \
+			if wg.get("history_summary") is Dictionary else {}
+		grid.put_text(1, sy, "Civilizations: %d" % int(hsum.get("civs", int(wparams.get("total_civ_number", 0)))), CP437.LGRAY, CP437.BLACK, left_w)
 		sy += 1
-		grid.put_text(1, sy, "Site cap: %d" % int(wparams.get("site_cap", 0)), CP437.LGRAY, CP437.BLACK, left_w)
+		grid.put_text(1, sy, "Sites: %d" % int(hsum.get("sites", 0)), CP437.LGRAY, CP437.BLACK, left_w)
+		sy += 1
+		grid.put_text(1, sy, "Historical figures: %d (%d dead)" % [int(hsum.get("figures", 0)), int(hsum.get("dead", 0))], CP437.LGRAY, CP437.BLACK, left_w)
+		sy += 1
+		grid.put_text(1, sy, "Events: %d" % int(hsum.get("events", 0)), CP437.LGRAY, CP437.BLACK, left_w)
+		sy += 1
+		grid.put_text(1, sy, str(wg.get("age_name", "")), CP437.LGRAY, CP437.BLACK, left_w)
 
 	# Right side: large live deterministic CP437 ASCII world map positioned directly below region title
 	var map_w: int = clampi(int(round(float(map_area_w) * 0.72)), 24, maxi(24, map_area_w - 2))
@@ -677,7 +706,106 @@ static func render_mode_select(grid: TerminalGrid, folder: String, modes: Array[
 	_render_title_credits(grid)
 
 
+static func _legends_from_history(record: Dictionary,
+		hist: Dictionary) -> Dictionary:
+	var figures: Array[Dictionary] = []
+	for f in hist.get("figures", []):
+		var life: String = "b. %d" % int(f["born"])
+		if int(f.get("died", 0)) > 0:
+			life += ", d. %d" % int(f["died"])
+		figures.append({
+			"display": "%s, \"%s\", %s %s" % [str(f["name"]),
+				str(f["translated"]), str(f["race"]),
+				str(f["title"])],
+			"summary": "%s. %s." % [life, str(f["translated"])]})
+	var raw_entries: Variant = record.get("legends_entries", [])
+	if raw_entries is Array:
+		for le in (raw_entries as Array):
+			if le is Dictionary and str(le.get("category", "")) == "Historical Figures":
+				var t: String = str(le.get("title", ""))
+				if not t.is_empty():
+					figures.append({"display": "%s, dwarf hero" % t,
+						"summary": str(le.get("summary", ""))})
+	var civ_by_id := {}
+	for civ in hist.get("civs", []):
+		civ_by_id[int(civ["id"])] = civ
+	var sites: Array[Dictionary] = []
+	for st in hist.get("sites", []):
+		var owner: Dictionary = civ_by_id.get(int(st["civ"]), {})
+		sites.append({"name": str(st["name"]),
+			"translated": str(st["translated"]),
+			"type": str(st["type"]),
+			"summary": "Founded in %d. Population %d. Ruled by %s." % [
+				int(st["founded"]), int(st["population"]),
+				str(owner.get("translated", "no one"))]})
+	var fort_name: String = str(record.get("fortress_name", ""))
+	if not fort_name.is_empty():
+		sites.append({"name": fort_name, "translated": fort_name,
+			"type": "Fortress",
+			"summary": "A dwarven fortress site chartered in this world."})
+	var civs: Array[Dictionary] = []
+	for civ in hist.get("civs", []):
+		civs.append({
+			"display": "%s (%s civilization)" % [
+				str(civ["translated"]),
+				str(civ["race"]).capitalize()],
+			"summary": "%s, founded %d. %d sites, population %d. Ruler: %s.%s" % [
+				str(civ["name"]), int(civ["founded"]),
+				int(civ["sites"]), int(civ["population"]),
+				str(civ["ruler"]),
+				"" if bool(civ["alive"]) else " Fallen."]})
+	var age_events: Array[Dictionary] = []
+	for e in hist.get("events", []):
+		age_events.append({"display": str(e["text"]),
+			"summary": str(e["text"])})
+	var wp: Dictionary = record.get("worldgen_params", {}) \
+		if record.get("worldgen_params") is Dictionary else {}
+	var sec: Dictionary = wp.get("world", {}) \
+		if wp.get("world") is Dictionary else {}
+	var tallies: Dictionary = sec.get("tallies", {})
+	var regions: Array[Dictionary] = []
+	for k in tallies:
+		if k in ["land_tiles", "ocean_tiles"]:
+			continue
+		regions.append({"display": "%s (%d region tiles)" % [
+			str(k).replace("_", " "), int(tallies[k])],
+			"summary": "%d region tiles." % int(tallies[k])})
+	var reveal: int = int((sec.get("params", {}) as Dictionary).get(
+		"reveal_all_history", 1))
+	var age_name: String = str(hist.get("age_name", "The Age of Myth"))
+	var categories: Array[Dictionary] = [
+		{"id": "figures", "label": "Historical Figures",
+			"count": "%d/%d" % [figures.size(), figures.size()]},
+		{"id": "sites", "label": "Sites",
+			"count": "%d/%d" % [sites.size(), sites.size()]},
+		{"id": "codices", "label": "Codices, scrolls, etc.",
+			"count": "0/0"},
+		{"id": "regions", "label": "Regions",
+			"count": "%d/%d" % [regions.size(), regions.size()]},
+		{"id": "ug_regions", "label": "Underground Regions",
+			"count": "0/0"},
+		{"id": "civs", "label": "Civilizations and other entities",
+			"count": "%d/%d" % [civs.size(), civs.size()]},
+		{"id": "structures", "label": "Structures",
+			"count": "0/0"},
+		{"id": "maps", "label": "Historical Maps", "count": ""},
+		{"id": "age", "label": age_name,
+			"count": "%d/%d" % [age_events.size(),
+				age_events.size()]},
+	]
+	return {"age_name": age_name,
+		"events_left": 0 if reveal == 1 else age_events.size(),
+		"categories": categories, "figures": figures,
+		"sites": sites, "codices": [], "structures": [],
+		"regions": regions, "ug_regions": [], "civs": civs,
+		"age": age_events}
+
 static func build_legends_data(record: Dictionary) -> Dictionary:
+	# Slice Step 4: real generated history when the world has
+	# fields; legacy canned lists only for pre-field records.
+	var hist: Dictionary = _history_cached(record)
+	if not (hist.get("civs", []) as Array).is_empty():
+		return _legends_from_history(record, hist)
 	var wseed: int = int(record.get("world_seed", 1337))
 	var h: int = abs(wseed)
 	var ages: Array[String] = [
@@ -2492,6 +2620,15 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 			SiteSel.bundle(wsection))
 		reg_x = cur.x
 		reg_y = cur.y
+	# Step 4: origin civ defaults to first real dwarven civ.
+	var hist4: Dictionary = _history_cached(record)
+	var dcivs4: Array = WorldHist.dwarf_civs(hist4)
+	var origin_name: String = str(dcivs4[0]["translated"]) \
+		if not dcivs4.is_empty() else "The Mountainhomes"
+	var origin_native: String = str(dcivs4[0]["name"]) \
+		if not dcivs4.is_empty() else ""
+	var origin_id: int = int(dcivs4[0]["id"]) \
+		if not dcivs4.is_empty() else -1
 	var journey_site: String = str(record.get("fortress_name", ""))
 	if journey_site.is_empty():
 		journey_site = fort_site_names[h % fort_site_names.size()]
@@ -2529,6 +2666,10 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		"skill_names": skill_names,
 		"items": items,
 		"animals": animals,
+		"origin_idx": 0,
+		"origin_civ_id": origin_id,
+		"civ_name": origin_name,
+		"civ_native": origin_native,
 		"reclaim_available": bool(record.get("fortress_retired", false)) and not (record.get("fortress_sim", {}) as Dictionary).is_empty(),
 		"status_msg": "",
 	}
@@ -2760,14 +2901,50 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			grid.put_text(info_x, 6, note if note != "" else "(no notes)",
 				CP437.WHITE, CP437.BLACK, info_actual_w)
 		elif mode_idx == 1:
-			# Neighbors: civs arrive Step 4; origin only for now.
-			grid.put_text(info_x, 3, "Dwarves", CP437.WHITE,
-				CP437.BLACK, info_actual_w)
+			# Step 4 Neighbors: nearest reachable civ per race,
+			# kobolds excluded, hostile red dashes (genuine).
+			var hist_n: Dictionary = _history_cached(record)
+			var nb: Array = WorldHist.neighbors(hist_n, rx, ry,
+				int(state.get("origin_civ_id", -1)), dim_x)
+			var ny: int = 3
+			if nb.is_empty():
+				grid.put_text(info_x, ny, "No neighbors can reach here.",
+					CP437.LGRAY, CP437.BLACK, info_actual_w)
+			for entry in nb:
+				if ny >= rows - 4:
+					break
+				grid.put_text(info_x, ny, str(entry["label"]),
+					CP437.WHITE, CP437.BLACK, info_actual_w)
+				ny += 1
+				if bool(entry["hostile"]) and ny < rows - 4:
+					grid.put_text(info_x, ny, "-----",
+						CP437.LRED, CP437.BLACK, info_actual_w)
+					ny += 1
 		elif mode_idx == 2:
-			grid.put_text(info_x, 3, str(state.get("civ_name",
-				"The Mountainhomes")), CP437.WHITE, CP437.BLACK,
-				info_actual_w)
-			grid.put_text(info_x, 5, "+/-: Cycle civilization",
+			# Step 4 Your Civilization: real dwarven civs.
+			var hist_c: Dictionary = _history_cached(record)
+			var dcivs: Array = WorldHist.dwarf_civs(hist_c)
+			var oi: int = clampi(int(state.get("origin_idx", 0)),
+				0, maxi(0, dcivs.size() - 1))
+			if dcivs.is_empty():
+				grid.put_text(info_x, 3, "No dwarven civilization survives.",
+					CP437.LRED, CP437.BLACK, info_actual_w)
+			else:
+				var oc: Dictionary = dcivs[oi]
+				grid.put_text(info_x, 3, str(oc["translated"]),
+					CP437.WHITE, CP437.BLACK, info_actual_w)
+				grid.put_text(info_x, 4, str(oc["name"]),
+					CP437.LGRAY, CP437.BLACK, info_actual_w)
+				grid.put_text(info_x, 6, "Sites: %d" % int(oc["sites"]),
+					CP437.LGRAY, CP437.BLACK, info_actual_w)
+				grid.put_text(info_x, 7, "Population: %d" % int(oc["population"]),
+					CP437.LGRAY, CP437.BLACK, info_actual_w)
+				grid.put_text(info_x, 8, "Ruler: %s" % str(oc["ruler"]),
+					CP437.LGRAY, CP437.BLACK, info_actual_w)
+				if not bool(oc["alive"]):
+					grid.put_text(info_x, 9, "This civilization has fallen.",
+						CP437.LRED, CP437.BLACK, info_actual_w)
+			grid.put_text(info_x, 11, "+/-: Cycle civilization",
 				CP437.LGRAY, CP437.BLACK, info_actual_w)
 		elif mode_idx == 3 or mode_idx == 4:
 			if has_fields:

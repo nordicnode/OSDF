@@ -19,6 +19,7 @@ const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd") # 
 const MomentOwner = preload("res://scripts/save_load_screen_moment.gd") # Prompt 20.5
 const WorldGenOwner = preload("res://scripts/world_generation.gd") # Slice Step 2
 const SiteSelOwner = preload("res://scripts/site_selection.gd") # Slice Step 3
+const WorldHistOwner = preload("res://scripts/world_history.gd") # Slice Step 4
 const EmbarkLoadout = preload("res://scripts/embark_loadout.gd") # Slice Step 1 explicit preload
 
 @onready var terminal: TerminalGrid = $TerminalGrid
@@ -5231,6 +5232,23 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
+	if (hk == "+" or hk == "=" or hk == "-") \
+			and int(embark_site_state.get("mode_idx", 0)) == 2:
+		# Step 4: +/- cycles origin among real dwarven civs.
+		var hist4: Dictionary = WorldHistOwner.history_for_record(
+			selected_world_record)
+		var dcivs: Array = WorldHistOwner.dwarf_civs(hist4)
+		if not dcivs.is_empty():
+			var delta4: int = -1 if hk == "-" else 1
+			var oi: int = (int(embark_site_state.get("origin_idx", 0))
+				+ delta4 + dcivs.size()) % dcivs.size()
+			embark_site_state["origin_idx"] = oi
+			embark_site_state["origin_civ_id"] = int(dcivs[oi]["id"])
+			embark_site_state["civ_name"] = str(dcivs[oi]["translated"])
+			embark_site_state["civ_native"] = str(dcivs[oi]["name"])
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
 	if hk == "n":
 		embark_site_state["notes_open"] = \
 			not bool(embark_site_state.get("notes_open", false))
@@ -5699,7 +5717,12 @@ func _advance_worldgen_phase() -> void:
 			state["rejected"] = int(worldgen_progress.get("rejected", 0))
 			state["accepted"] = rejection == ""
 			var section: Dictionary = WorldGenOwner.record_section(state)
+			# Slice Step 4: civs + coarse history over the fields.
+			var history: Dictionary = WorldHistOwner.generate(section)
+			section["history"] = history
 			worldgen_progress["world_section"] = section
+			worldgen_progress["history_summary"] = history.get("summary", {})
+			worldgen_progress["age_name"] = str(history.get("age_name", ""))
 			worldgen_progress["tallies"] = section.get("tallies", {})
 			worldgen_progress["primary_biome"] = \
 				WorldGenOwner.primary_biome(section)
@@ -5876,7 +5899,10 @@ func _show_fortress_intro() -> void:
 	# Embark welcome screen (FortressIntro owner). Vars interim:
 	# civ = expedition group name, fort native = translated (sim
 	# carries one name), predator by embark biome.
-	ui_state["intro_civ"] = sim.group_name
+	var origin4: Dictionary = sim.worldgen_params.get("origin_civ", {}) \
+		if sim.worldgen_params.get("origin_civ") is Dictionary else {}
+	ui_state["intro_civ"] = str(origin4.get("name", "")) \
+		if str(origin4.get("name", "")) != "" else sim.group_name
 	ui_state["intro_predator"] = FortressIntroOwner.predator_for_biome(
 		str(sim.worldgen_params.get("primary_biome", "")))
 	ui_state["intro_fort"] = sim.fortress_name
@@ -5928,6 +5954,11 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 		# Slice Step 1: embark state honoured into launch.
 		var play_now: bool = bool(embark_site_state.get("play_now", true))
 		params["embark_party"] = EmbarkLoadout.party_from_state(embark_site_state, play_now)
+		# Step 4: origin civ honoured into launch/welcome.
+		params["origin_civ"] = {
+			"id": int(embark_site_state.get("origin_civ_id", -1)),
+			"name": str(embark_site_state.get("civ_native", "")),
+			"translated": str(embark_site_state.get("civ_name", ""))}
 		params["embark_arrival"] = true
 		params["embark_blocks_x"] = EmbarkLoadout.clamp_rect(int(embark_site_state.get("loc_w", 4)))
 		params["embark_blocks_y"] = EmbarkLoadout.clamp_rect(int(embark_site_state.get("loc_h", 4)))
