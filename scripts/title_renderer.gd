@@ -1262,6 +1262,26 @@ static func render_about(grid: TerminalGrid) -> void:
 	_render_title_credits_footer(grid)
 
 
+static func render_fortress_intro(grid: TerminalGrid, civ_name: String,
+		predator_plural: String, fort_native: String, fort_translated: String) -> void:
+	# Genuine 0.47.05 embark welcome (capture g08-embarked.png):
+	# grey frame full grid, "A Dwarven Outpost" black on light grey
+	# centred in the top frame, white justified body from col 2
+	# row 2 width cols-4 (measured g08: cols 2-197 at 200 wide),
+	# no footer. Owner: FortressIntro (text/vars/dismiss).
+	grid.clear(CP437.BLACK)
+	FortressRenderer._draw_classic_frame(grid, grid.cols, grid.rows, false)
+	FortressRenderer._draw_top_title(grid, FortressIntro.TITLE, 0, grid.cols)
+	var width: int = maxi(1, grid.cols - 4)
+	var lines := FortressIntro.body_lines(civ_name, predator_plural,
+		fort_native, fort_translated, maxi(1, grid.cols - 8), width)
+	for i in range(lines.size()):
+		var y: int = 2 + i
+		if y >= grid.rows - 1:
+			break
+		grid.put_text(2, y, lines[i], CP437.WHITE, CP437.BLACK, width)
+
+
 static func render_halted(grid: TerminalGrid) -> void:
 	grid.clear(CP437.BLACK)
 	var mid_y: int = maxi(4, grid.rows / 2 - 2)

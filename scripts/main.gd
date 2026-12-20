@@ -758,6 +758,12 @@ func _refresh_screen() -> void:
 		_draw_moment_overlay()
 		terminal.commit()
 		return
+	elif app_screen == "fortress_intro":
+		TitleRenderer.render_fortress_intro(terminal,
+			str(ui_state.get("intro_civ", "")), str(ui_state.get("intro_predator", "")),
+			str(ui_state.get("intro_fort", "")), str(ui_state.get("intro_fort_translated", "")))
+		terminal.commit()
+		return
 	elif app_screen == "title_halted":
 		TitleRenderer.render_halted(terminal)
 		terminal.commit()
@@ -3160,9 +3166,11 @@ func _apply_new_embark() -> void:
 	sim.varied_ground_tiles = keep_varied
 	_last_ann_count = sim.total_announcements_added
 	ui_state["acceptance_table"] = 0
+	ui_state["paused"] = true
 	menu.reset_to_main()
 	_sync_ui_from_menu()
 	_sync_camera_to_world()
+	_show_fortress_intro()
 	audio.play_sfx("pass")
 	_refresh_screen()
 
@@ -4782,6 +4790,13 @@ func _handle_non_fortress_key(_ev: InputEventKey, kc: int, shift: bool, hk: Stri
 			_handle_arena_source_key(kc, hk)
 		"title_continue_list":
 			_handle_continue_list_key(kc, hk)
+		"fortress_intro":
+			# Genuine: Enter dismisses to the paused fortress
+			# (g08->g09 capture); Esc/Space interim, FortressIntro.
+			if FortressIntro.is_dismiss_key(kc):
+				app_screen = "fortress"
+				audio.play_sfx("select")
+				_refresh_screen()
 		"title_halted":
 			if kc == KEY_ESCAPE or _is_enter(kc):
 				_return_to_title()
@@ -5818,6 +5833,18 @@ func _execute_create_world_advanced() -> void:
 	_open_worldgen_progress_screen(rec, seed_val, start_yr)
 
 
+func _show_fortress_intro() -> void:
+	# Embark welcome screen (FortressIntro owner). Vars interim:
+	# civ = expedition group name, fort native = translated (sim
+	# carries one name), predator by embark biome.
+	ui_state["intro_civ"] = sim.group_name
+	ui_state["intro_predator"] = FortressIntro.predator_for_biome(
+		str(sim.worldgen_params.get("primary_biome", "")))
+	ui_state["intro_fort"] = sim.fortress_name
+	ui_state["intro_fort_translated"] = sim.fortress_name
+	app_screen = "fortress_intro"
+
+
 func _launch_fortress_for_world(folder: String) -> void:
 	_moment_kind = "loading"
 	_refresh_screen()
@@ -5864,8 +5891,8 @@ func _launch_fortress_for_world(folder: String) -> void:
 		# an empty queue and no inherited pause; discharged fortress entries never resurrect.
 		AnnouncementPresentation.reset_ui_queue_state(ui_state, "fortress")
 		sim.announcement_queue_state = AnnouncementPresentation.capture_queue_state(ui_state, sim)
-		# Embark arrival announcement existence/wording/routing is VERIFY against 0.47.05;
-		# emit no embark arrival announcement and seed no a-log entries until verified.
+		# Embark welcome is the fortressintro screen (FortressIntro),
+		# not an announcement: no a-log entry is seeded for it.
 		# Immediately persist active fortress lock onto this world folder
 		rec["active_mode"] = "fortress"
 		rec["saved_paused"] = false
@@ -5892,7 +5919,9 @@ func _launch_fortress_for_world(folder: String) -> void:
 	ui_state["has_active_fortress"] = true
 	if not loaded_from_save:
 		ui_state["unread_announcements"] = false
-		ui_state["paused"] = false
+		# Genuine arrival is paused behind the welcome screen
+		# (g09-paused.png *PAUSED*, Space: Resume).
+		ui_state["paused"] = true
 	else:
 		# Prompt 20.1: PAUSE_ON_LOAD:YES pauses; NO remains in
 		# the saved pause state, never force-unpausing.
@@ -5914,7 +5943,10 @@ func _launch_fortress_for_world(folder: String) -> void:
 		ui_state["cursor_y"] = clampi(sim.camera.y + mh / 2, 0, sim.world.height - 1)
 	else:
 		_sync_camera_to_world()
-	app_screen = "fortress"
+	if loaded_from_save:
+		app_screen = "fortress"
+	else:
+		_show_fortress_intro()
 	_moment_kind = ""
 	audio.play_sfx("pass")
 	_refresh_screen()
