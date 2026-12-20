@@ -7608,9 +7608,17 @@ func trigger_mandate_event(forced_item: String = "", qty: int = 0, kind: String 
 	var nname: String = str(noble["name"])
 	var nprof: String = AnnouncementCatalogue.resolve_unit_profession(noble)
 	var mkind: String = kind.strip_edges().to_lower()
+	var timeout_limit: int = rng_events.next_int(DelayedEffectProvenanceOwner.MANDATE_LIMIT_MIN, DelayedEffectProvenanceOwner.MANDATE_LIMIT_MAX)
 	var mrec: Dictionary = {
 		"id": mid,
 		"kind": mkind,
+		"mode": DelayedEffectProvenanceOwner.MANDATE_MODE_EXPORT if mkind == "export_ban" else DelayedEffectProvenanceOwner.MANDATE_MODE_PRODUCTION,
+		"amount_total": req_qty,
+		"amount_remaining": req_qty,
+		"timeout_counter": 0,
+		"timeout_limit": timeout_limit,
+		"punishment": {"hammerstrikes": 0, "prison_time": 0, "give_beating": 1},
+		"punish_multiple": 0,
 		"noble_id": int(noble["id"]),
 		"noble_name": nname,
 		"noble_profession": nprof,
@@ -7618,7 +7626,7 @@ func trigger_mandate_event(forced_item: String = "", qty: int = 0, kind: String 
 		"material": material_name,
 		"count": req_qty,
 		"issued_tick": tick,
-		"due_tick": tick + DelayedEffectProvenanceOwner.MANDATE_TICKS,
+		"due_tick": tick + timeout_limit * DelayedEffectProvenanceOwner.MANDATE_COUNTER_TICKS,
 		"fulfilled": false,
 		"ended_announced": false,
 	}
@@ -7669,8 +7677,8 @@ func end_mandate(mandate_id: int, satisfied: bool = true, silent_removal: bool =
 func _step_mandates_and_petitions() -> void:
 	for m in mandates:
 		if not bool(m.get("ended_announced", false)) and tick >= int(m.get("due_tick", 0)):
-			# Prompt 14.48: mandate expiry is violation, not satisfaction;
-			# skill-appropriate dwarves are sentenced (crime records).
+			# Prompt 14.48 staged: mandate expiry ends mandate; no crime
+			# was created in genuine export/production expiry scenes.
 			if str(m.get("kind", "production")) in ["production", "material"]:
 				_sentence_mandate_violation(m)
 				end_mandate(int(m["id"]), false)
@@ -7706,29 +7714,13 @@ func crime_status(rec: Dictionary) -> String:
 	return DelayedEffectProvenanceOwner.attribution("crime_consequence", age)
 
 func _sentence_mandate_violation(m: Dictionary) -> void:
-	# Skill-appropriate: fortress dwarves whose skills match the mandated
-	# item/material word, else all adult fortress dwarves with any skill.
-	var want: String = str(m.get("item", "")).to_lower()
-	var sentenced: Array = []
-	for c in creatures:
-		if str(c.get("species", "")) != "dwarf" or str(c.get("faction", "")) != "fortress" or bool(c.get("child", false)):
-			continue
-		var sk: Dictionary = c.get("skills", {})
-		var match_skill := false
-		for k in sk.keys():
-			if want.contains(str(k).to_lower()) or str(k).to_lower().contains(want):
-				match_skill = true
-		if match_skill:
-			sentenced.append(int(c["id"]))
-	if sentenced.is_empty():
-		for c in creatures:
-			if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress" and not bool(c.get("child", false)) and not (c.get("skills", {}) as Dictionary).is_empty():
-				sentenced.append(int(c["id"]))
-	m["sentenced_ids"] = sentenced
-	for cid in sentenced:
-		var rec: Dictionary = record_crime("violation_of_production_order", int(cid), int(cid), int(m.get("noble_id", -1)))
-		rec["sentenced"] = true
-		rec["discovered"] = true
+	# Staged genuine 2026-12-20: production mandate expiry (mode 1,
+	# amount_remaining 1, sheriff + relevant-skill dwarves present)
+	# ended the mandate with NO crime record. The previous
+	# sentence-every-matching/all-skilled rule was invented and is
+	# removed. Sentencing selection remains PARTIAL/unproven; do
+	# not fabricate crimes on expiry.
+	m["sentenced_ids"] = []
 
 ## Prompt 14.48: export-ban hauler incriminated the instant the banned
 ## item is carried off the map. Returns crime record or {}.

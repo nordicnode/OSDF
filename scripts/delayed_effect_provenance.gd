@@ -18,9 +18,10 @@ extends RefCounted
 ## victim/event/discovered/witnesses
 ## with cold cases older than one
 ## year still open (no decay);
-## mandate about half a year, expiry
-## sentences skill-appropriate
-## dwarves, export ban incriminates
+## mandate timeout_limit variable
+## (staged 10098-16819 counter
+## units, +1/10 ticks), expiry
+## staged no crime, export ban incriminates
 ## each hauler the instant the item
 ## is carried off the map; collapse
 ## announcement names no agent;
@@ -44,13 +45,18 @@ extends RefCounted
 ## staged genuine diff still owed
 ## (texture-reset abort, env).
 ## VERIFY-219-01-F18-14-48-provenance
-const LABEL := "genuine-fields corrected, live consumers wired, PARTIAL staged diff owed"
+const LABEL := "genuine mandate staged 2026-12-20, live consumers corrected, PARTIAL sentencing/export-carryoff unproven"
 const TICKS_PER_YEAR := 403200
-const MANDATE_TICKS := 201600 ## about half a year, wiki Mandate
+const MANDATE_COUNTER_TICKS := 10 ## staged: timeout_counter +1 per 10 ticks
+const MANDATE_LIMIT_SAMPLES := [16819, 15944, 10948, 10098] ## genuine creations: export,export,export,production
+const MANDATE_LIMIT_MIN := 10098
+const MANDATE_LIMIT_MAX := 16819
+const MANDATE_MODE_EXPORT := 0
+const MANDATE_MODE_PRODUCTION := 1
 const COLD_CASE_AFTER := 403200
 const VERIFY := "VERIFY-219-01-F18-14-48-provenance"
 const SPEC_VERIFY := "VERIFY-42.20-14-48-causality"
-const GENUINE := {"cave_collapse_announcement_evidenced": true, "mandate_announcements_evidenced": true, "crime_witness_announcements_evidenced": true, "general_provenance_chain_exists": false, "attribution_decay_exists": false, "shared_credit_exists": false, "crime_fields_evidenced": true, "cold_cases_over_one_year_evidenced": true, "mandate_half_year_evidenced": true, "export_hauler_incrimination_evidenced": true, "syndrome_source_field_evidenced": false}
+const GENUINE := {"cave_collapse_announcement_evidenced": true, "mandate_announcements_evidenced": true, "crime_witness_announcements_evidenced": true, "general_provenance_chain_exists": false, "attribution_decay_exists": false, "shared_credit_exists": false, "crime_fields_evidenced": true, "cold_cases_over_one_year_evidenced": true, "mandate_half_year_evidenced": false, "mandate_timeout_limit_variable_evidenced": true, "mandate_mode_export0_production1_evidenced": true, "mandate_expiry_no_crime_staged": true, "export_trade_no_crime_staged": true, "export_hauler_incrimination_evidenced": true, "syndrome_source_field_evidenced": false}
 const CLASSES := ["delayed_collapse", "mandate_consequence", "poison_onset", "crime_consequence"]
 const INTERVENTIONS := ["repair", "countermand", "treatment", "hazard_removal", "new_order", "witness_presence"]
 const FORMS := ["causality_census", "causality_tuple", "chain_retention", "intervening_break", "pause_speed_survival", "attribution_decay", "hazard_labelling", "feedback_surface"]
@@ -58,7 +64,7 @@ const FORMS := ["causality_census", "causality_tuple", "chain_retention", "inter
 ## class, df-structures evidenced.
 const STORED_FIELDS := {
 	"delayed_collapse": [],
-	"mandate_consequence": ["noble", "item_type", "deadline"],
+	"mandate_consequence": ["unit", "mode", "item_type", "item_subtype", "mat_type", "mat_index", "amount_total", "amount_remaining", "timeout_counter", "timeout_limit", "punishment", "punish_multiple"],
 	"poison_onset": ["syndrome_type", "year", "year_time", "ticks", "wound_id", "symptoms"],
 	"crime_consequence": ["criminal", "accused", "victim", "event_year", "event_time", "discovered_year", "discovered_time", "incident_id", "site", "entity", "item_id", "witnesses"],
 }
@@ -95,7 +101,7 @@ static func attribution(effect_class: String, delay_ticks: int) -> String:
 		"crime_consequence":
 			return "cold_case" if delay_ticks > 403200 else "criminal_accused_record"
 		"mandate_consequence":
-			return "expiry_sentencing_by_skill"
+			return "expiry_ends_no_crime_staged"
 		"delayed_collapse":
 			return "no_agent_named"
 		"poison_onset":
@@ -114,7 +120,7 @@ static func intervention(intervention_form: String) -> String:
 			return "no_provenance_effect"
 	return "refused"
 static func provenance_after_pause_speed(attribution_before: String) -> String:
-	if attribution_before in ["criminal_accused_record", "cold_case", "expiry_sentencing_by_skill", "no_agent_named", "no_source_field", "unknown"]:
+	if attribution_before in ["criminal_accused_record", "cold_case", "expiry_ends_no_crime_staged", "no_agent_named", "no_source_field", "unknown"]:
 		return attribution_before
 	return "refused"
 ## Shared credit has no genuine
@@ -133,7 +139,7 @@ static func row(effect_class: String, form: String) -> Dictionary:
 		"causality_census":
 			behaviour = "four delayed-effect classes crossed with eight forms; genuine stores per-subsystem fields only, no general provenance chain exists in df-structures"
 		"causality_tuple":
-			behaviour = "stored fields per class as evidenced: crime criminal accused victim event discovered incident site entity item witnesses; mandate noble item deadline; syndrome type year year_time ticks wound symptoms; collapse none"
+			behaviour = "stored fields per class as evidenced: crime criminal accused victim event discovered incident site entity item witnesses; mandate unit mode item subtype material amount counter limit punishment punish_multiple; syndrome type year year_time ticks wound symptoms; collapse none"
 		"chain_retention":
 			behaviour = "no chain retained in genuine; retained length zero at every true length, interim four-link cutoff removed as invented"
 		"intervening_break":
@@ -141,7 +147,7 @@ static func row(effect_class: String, form: String) -> Dictionary:
 		"pause_speed_survival":
 			behaviour = "stored records persist across pause speed save and load as records; cold cases older than one year remain open and convictable"
 		"attribution_decay":
-			behaviour = "attribution does not decay in genuine; interim decay points removed, crime past one year is a cold case not explicit no-cause, mandate expiry sentences skill-appropriate dwarves, export haulers incriminated instant item carried off map"
+			behaviour = "attribution does not decay in genuine; interim decay points removed, crime past one year is a cold case not explicit no-cause, staged genuine mandate expiry ended with no crime (export and production, sheriff present); export sale at depot created no crime and merchants leaving without the item created none, so incrimination requires the banned item actually carried off map (carry-off scene still owed)"
 		"hazard_labelling":
 			behaviour = "hazards are the removed inventions: chain cutoff, decay, shared credit, collapse agent blame, invented poison source, witness breaks chain; each refused"
 		"feedback_surface":
