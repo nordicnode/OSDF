@@ -746,8 +746,9 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 	var clip_h: int = maxi(0, clip_y1 - clip_y0)
 
 	var cell: PackedInt32Array = _cell_buf
-	# Direct grid array writes: render() clear() already set _all_dirty, so
+	# Direct grid array writes: note_direct_writes() sets _all_dirty, so
 	# per-cell set_cell dirty marking is redundant work on the hot path.
+	grid.note_direct_writes()
 	var grid_glyphs := grid._glyphs
 	var grid_fgs := grid._fgs
 	var grid_bgs := grid._bgs

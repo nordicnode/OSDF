@@ -73,6 +73,14 @@ var _dirty_flags: PackedByteArray
 var _dirty_list: PackedInt32Array
 var _dirty_count: int = 0
 var _all_dirty: bool = true
+# Cells written since the last clear() (perf: clear() resets only these
+# instead of forcing a full-grid commit loop every refresh).
+var _touched_flags: PackedByteArray
+var _touched_list: PackedInt32Array
+var _touched_count: int = 0
+# Set when a renderer writes the cell arrays directly (fortress map), so
+# the next clear() cannot trust the touched list and does a full reset.
+var _direct_unknown: bool = false
 
 # Active flashing cell list (for O(flashing) phase toggles)
 var _flashing_cells: PackedInt32Array
@@ -298,6 +306,8 @@ func _rebuild_grid_size() -> void:
 
 	_dirty_flags.resize(total)
 	_dirty_list.resize(total)
+	_touched_flags.resize(total)
+	_touched_list.resize(total)
 	_flashing_cells.resize(total)
 	_flashing_flags.resize(total)
 
@@ -306,6 +316,9 @@ func _rebuild_grid_size() -> void:
 	_drawn_bgs.fill(-1)
 	_dirty_flags.fill(0)
 	_flashing_flags.fill(0)
+	_touched_flags.fill(0)
+	_touched_count = 0
+	_direct_unknown = false
 	_dirty_count = 0
 	_flashing_count = 0
 	flashing_cell_count = 0
@@ -358,18 +371,54 @@ func get_layout_metrics(arrangement: int = FortressLayoutTable.STARTING_ARRANGEM
 
 func clear(bg: int = CP437.BLACK) -> void:
 	_ttf_runs.clear()
-	_glyphs.fill(CP437.G_SPACE)
-	_fgs.fill(CP437.LIGHT_GREY)
-	_bgs.fill(bg & 15)
-	_flash_modes.fill(FLASH_NONE)
-	_alt_glyphs.fill(CP437.G_SPACE)
-	_alt_fgs.fill(CP437.LIGHT_GREY)
-	_alt_bgs.fill(bg & 15)
 	for k in range(_flashing_count):
 		_flashing_flags[_flashing_cells[k]] = 0
 	_flashing_count = 0
 	flashing_cell_count = 0
+	if _all_dirty or _direct_unknown or (bg & 15) != CP437.BLACK:
+		# Full reset: resize/palette path, direct-array writes since the
+		# last clear, or a non-black clear colour.
+		_glyphs.fill(CP437.G_SPACE)
+		_fgs.fill(CP437.LIGHT_GREY)
+		_bgs.fill(bg & 15)
+		_flash_modes.fill(FLASH_NONE)
+		_alt_glyphs.fill(CP437.G_SPACE)
+		_alt_fgs.fill(CP437.LIGHT_GREY)
+		_alt_bgs.fill(bg & 15)
+		_all_dirty = true
+	else:
+		# Fast path: only cells written since the last clear can differ
+		# from blank. Reset those and mark them dirty; commit() diffs
+		# against last-drawn state, so unchanged screens blit nothing
+		# and upload no texture.
+		for k in range(_touched_count):
+			var i: int = _touched_list[k]
+			_glyphs[i] = CP437.G_SPACE
+			_fgs[i] = CP437.LIGHT_GREY
+			_bgs[i] = CP437.BLACK
+			_flash_modes[i] = FLASH_NONE
+			_alt_glyphs[i] = CP437.G_SPACE
+			_alt_fgs[i] = CP437.LIGHT_GREY
+			_alt_bgs[i] = CP437.BLACK
+			_mark_dirty(i)
+	_direct_unknown = false
+	for k in range(_touched_count):
+		_touched_flags[_touched_list[k]] = 0
+	_touched_count = 0
+
+
+## Renderer is about to write the cell arrays directly, bypassing
+## set_cell(); the next clear() must do a full reset.
+func note_direct_writes() -> void:
+	_direct_unknown = true
 	_all_dirty = true
+
+
+func _touch(i: int) -> void:
+	if _touched_flags[i] == 0:
+		_touched_flags[i] = 1
+		_touched_list[_touched_count] = i
+		_touched_count += 1
 
 
 func _mark_dirty(i: int) -> void:
@@ -394,6 +443,7 @@ func set_cell(x: int, y: int, glyph: int, fg: int = CP437.LIGHT_GREY, bg: int = 
 	_fgs[i] = f
 	_bgs[i] = b
 	_flash_modes[i] = FLASH_NONE
+	_touch(i)
 	_mark_dirty(i)
 
 
@@ -430,6 +480,7 @@ func set_flashing_cell(
 		_flashing_cells[_flashing_count] = i
 		_flashing_count += 1
 		flashing_cell_count = _flashing_count
+	_touch(i)
 	_mark_dirty(i)
 
 
@@ -468,6 +519,7 @@ func fill_rect(x: int, y: int, w: int, h: int, glyph: int = CP437.G_SPACE, fg: i
 			_fgs[i] = f
 			_bgs[i] = b
 			_flash_modes[i] = FLASH_NONE
+			_touch(i)
 			_mark_dirty(i)
 
 

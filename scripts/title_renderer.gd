@@ -96,7 +96,8 @@ static func _load_intro() -> void:
 		_intro_total += int(fr["dur"])
 		_intro_cum.append(_intro_total)
 
-static func render_intro(grid: TerminalGrid, intro_elapsed: float, _intro_duration: float) -> void:
+## Returns true when a new movie frame was drawn (caller commits only then).
+static func render_intro(grid: TerminalGrid, intro_elapsed: float, _intro_duration: float) -> bool:
 	# Replay of captured real 0.47.05 intro: 335 unique 80x25 CP437
 	# cell frames with 50fps durations (intro-capture). The 80x25
 	# movie is CENTRED in the expanded grid at native cell size
@@ -105,7 +106,7 @@ static func render_intro(grid: TerminalGrid, intro_elapsed: float, _intro_durati
 	_load_intro()
 	if _intro_frames.is_empty():
 		grid.clear(CP437.BLACK)
-		return
+		return true
 	var tick: int = clampi(int(intro_elapsed * 50.0), 0, _intro_total - 1)
 	var idx: int = _intro_frames.size() - 1
 	for i in range(_intro_cum.size()):
@@ -116,7 +117,7 @@ static func render_intro(grid: TerminalGrid, intro_elapsed: float, _intro_durati
 	# only redraw when the movie frame (or grid geometry) changes, so
 	# a full expanded grid is not cleared/recommitted at vsync rate.
 	if idx == _intro_last_idx and grid.cols == _intro_last_cols and grid.rows == _intro_last_rows and Vector2i(grid.cell_w, grid.cell_h) == _intro_last_cell:
-		return
+		return false
 	_intro_last_idx = idx
 	_intro_last_cols = grid.cols
 	_intro_last_rows = grid.rows
@@ -133,6 +134,7 @@ static func render_intro(grid: TerminalGrid, intro_elapsed: float, _intro_durati
 				if ox + x < grid.cols and oy + y < grid.rows:
 					grid.set_cell(ox + x, oy + y, int(run[0]), int(run[1]), int(run[2]))
 				x += 1
+	return true
 
 static func _put_rich_centered(grid: TerminalGrid, y: int, segments: Array, bg: int = CP437.BLACK) -> void:
 	if y < 0 or y >= grid.rows:

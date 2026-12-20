@@ -199,7 +199,10 @@ func _ready() -> void:
 	world_store = WorldSaveStore.new()
 	_save_config = SaveLoadOwner.load_config()
 	world_store.save_config = _save_config
-	sim = Simulation.new(1337)
+	# Perf: do NOT create a Simulation at boot. It costs ~1.7s desktop
+	# (several seconds in web wasm) before the intro can start, and every
+	# fortress/arena/adventurer entry path creates or loads its own sim.
+	# sim stays null on intro/title screens; all title paths guard it.
 	renderer = FortressRenderer.new()
 	menu = MenuSystem.new()
 	menu.load_bindings_from_disk()
@@ -214,11 +217,7 @@ func _ready() -> void:
 	ui_state["muted"] = not InitConfig.is_music_enabled()
 	_sync_ui_from_menu()
 	terminal.grid_resized.connect(_on_terminal_resized)
-	sim.camera.menu_arrangement = FortressLayoutTable.STARTING_ARRANGEMENT_EMBARK
-	sim.camera.minimap_visible = bool(FortressLayoutTable.get_arrangement_spec(sim.camera.menu_arrangement)["minimap_present"])
-	_recompute_layout_from_scratch()
-	_sync_camera_to_world()
-	_last_ann_count = sim.total_announcements_added
+	_last_ann_count = 0
 	ui_state["unread_announcements"] = false
 	ReportsSystem.clear_ui_report_flags(ui_state)
 	ui_state["report_filter"] = "all"
@@ -694,8 +693,8 @@ func _refresh_screen() -> void:
 	_last_rendered_geom = Vector4i(terminal.cols, terminal.rows, terminal.cell_w, terminal.cell_h)
 
 	if app_screen == "intro":
-		TitleRenderer.render_intro(terminal, intro_elapsed, INTRO_DURATION)
-		terminal.commit()
+		if TitleRenderer.render_intro(terminal, intro_elapsed, INTRO_DURATION):
+			terminal.commit()
 		return
 	elif app_screen == "title":
 		TitleRenderer.render_title(terminal, get_title_entries(), title_sel_idx, title_status_msg, title_status_fg)
