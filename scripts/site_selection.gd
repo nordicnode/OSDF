@@ -206,6 +206,57 @@ static func surroundings_label(t: Dictionary) -> String:
 		["Sinister", "Haunted", "Terrifying"]]
 	return str(table[align][wild])
 
+## Readout colours (CP437 slots), censused 2026-12-20 from classic
+## embark captures (wiki Embark.jpg, osradar/halestrom/girder/
+## volcano PNGs; exact RGB in volcano/osradar). Evidenced:
+## clay RED(4), soil BROWN(6), aquifer BLUE(1, diluted-pixel
+## census vs clay), shallow metal(s) WHITE(15), deep metal(s)
+## LGRAY(7), flux LGRAY(7), Temperate LGREEN(10), Warm YELLOW(14),
+## Trees None LRED(12)/Sparse LGRAY(7), Vegetation None
+## LRED(12)/Moderate LGRAY(7)/Thick LGREEN(10), Wilderness
+## GREEN(2), Untamed Wilds YELLOW(14), Haunted LMAGENTA(13),
+## brook/stream LGRAY(7). Remaining values interim gradient
+## guesses (VERIFY): temperature extremes, Woodland/Heavily,
+## Scarce, good/evil surroundings other than Haunted.
+static func layer_colour(label: String) -> int:
+	if label.contains("aquifer"): return 1
+	if label.contains("Clay"): return 4
+	if label.contains("soil"): return 6
+	if label.begins_with("Shallow metal"): return 15
+	return 7  # Deep metal(s), Flux stone layer
+
+static func temperature_colour(label: String) -> int:
+	match label:
+		"Freezing": return 11
+		"Cold": return 3
+		"Warm": return 14
+		"Hot": return 12
+		"Scorching": return 4
+		_: return 10  # Temperate
+
+static func trees_colour(label: String) -> int:
+	match label:
+		"None": return 12
+		"Woodland": return 2
+		"Heavily Forested": return 10
+		_: return 7  # Sparse, Scarce
+
+static func vegetation_colour(label: String) -> int:
+	match label:
+		"None": return 12
+		"Thick": return 10
+		_: return 7  # Sparse, Moderate
+
+static func surroundings_colour(label: String) -> int:
+	match label:
+		"Wilderness": return 2
+		"Untamed Wilds": return 14
+		"Haunted": return 13
+		"Sinister": return 5
+		"Terrifying": return 12
+		"Mirthful", "Joyous Wilds": return 11
+		_: return 10  # Serene, Calm
+
 static func soil_label(soil: int) -> String:
 	return ["", "Little soil", "Some soil", "Deep soil",
 		"Very deep soil"][clampi(soil, 0, 4)]
@@ -214,7 +265,13 @@ static func soil_label(soil: int) -> String:
 static func readout(b: Dictionary, x: int, y: int) -> Dictionary:
 	var t := tile(b, x, y)
 	var g := geology(b, t)
+	# Genuine layer order (classic embark captures): clay, soil,
+	# aquifer, shallow metal(s), deep metal(s), flux.
 	var layers: Array[String] = []
+	if bool(g["clay"]):
+		layers.append("Shallow Clay" if bool(g["shallow_clay"]) else "Clay")
+	var sl := soil_label(int(g["soil"]))
+	if sl != "": layers.append(sl)
 	if int(g["aquifer"]) == 2: layers.append("Heavy aquifer")
 	elif int(g["aquifer"]) == 1: layers.append("Light aquifer")
 	if int(g["shallow_metals"]) >= 2: layers.append("Shallow metals")
@@ -222,10 +279,6 @@ static func readout(b: Dictionary, x: int, y: int) -> Dictionary:
 	if int(g["deep_metals"]) >= 2: layers.append("Deep metals")
 	elif int(g["deep_metals"]) == 1: layers.append("Deep metal")
 	if bool(g["flux"]): layers.append("Flux stone layer")
-	if bool(g["clay"]):
-		layers.append("Shallow Clay" if bool(g["shallow_clay"]) else "Clay")
-	var sl := soil_label(int(g["soil"]))
-	if sl != "": layers.append(sl)
 	return {"tile": t, "geology": g, "biome_label": biome_label(t),
 		"temperature_label": temperature_label(int(t["temperature"])),
 		"trees_label": trees_label(t),

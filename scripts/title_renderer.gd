@@ -2977,24 +2977,20 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			var sel_tile: Dictionary = lbs2[bidx2]["tile"]
 			var r: Dictionary = SiteSel.readout(bundle,
 				int(sel_tile["x"]), int(sel_tile["y"]))
-			var temp_col: int = CP437.LGREEN
-			match str(r["temperature_label"]):
-				"Freezing", "Cold": temp_col = CP437.LCYAN
-				"Warm", "Hot": temp_col = CP437.YELLOW
-				"Scorching": temp_col = CP437.LRED
-			var tree_col: int = CP437.LGREEN \
-				if str(r["trees_label"]) in ["Woodland", "Heavily Forested"] \
-				else CP437.BROWN
 			grid.put_text(info_x, 3, str(r["biome_label"]),
 				CP437.WHITE, CP437.BLACK, info_actual_w)
 			_put_key_label(grid, info_x, 4, "Temperature: ",
-				str(r["temperature_label"]), info_lim, CP437.LGRAY, temp_col)
+				str(r["temperature_label"]), info_lim, CP437.LGRAY,
+				SiteSel.temperature_colour(str(r["temperature_label"])))
 			_put_key_label(grid, info_x, 5, "Trees: ",
-				str(r["trees_label"]), info_lim, CP437.LGRAY, tree_col)
+				str(r["trees_label"]), info_lim, CP437.LGRAY,
+				SiteSel.trees_colour(str(r["trees_label"])))
 			_put_key_label(grid, info_x, 6, "Other Vegetation: ",
-				str(r["vegetation_label"]), info_lim, CP437.LGRAY, CP437.LGRAY)
+				str(r["vegetation_label"]), info_lim, CP437.LGRAY,
+				SiteSel.vegetation_colour(str(r["vegetation_label"])))
 			_put_key_label(grid, info_x, 7, "Surroundings: ",
-				str(r["surroundings_label"]), info_lim, CP437.LGRAY, CP437.LGRAY)
+				str(r["surroundings_label"]), info_lim, CP437.LGRAY,
+				SiteSel.surroundings_colour(str(r["surroundings_label"])))
 			if bool(r["river"]):
 				grid.put_text(info_x, 9, "Brook: %s" % str(state.get(
 					"brook_name", "")), CP437.LGRAY, CP437.BLACK,
@@ -3002,12 +2998,7 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			var ly2: int = 12
 			for layer in r["layers"]:
 				if ly2 >= rows - 4: break
-				var lcol: int = CP437.LGRAY
-				if "aquifer" in str(layer): lcol = CP437.LBLUE
-				elif "Clay" in str(layer): lcol = CP437.RED
-				elif "soil" in str(layer): lcol = CP437.BROWN
-				elif "metal" in str(layer): lcol = CP437.YELLOW
-				elif "Flux" in str(layer): lcol = CP437.WHITE
+				var lcol: int = SiteSel.layer_colour(str(layer))
 				grid.put_text(info_x, ly2, str(layer), lcol,
 					CP437.BLACK, info_actual_w)
 				ly2 += 1
