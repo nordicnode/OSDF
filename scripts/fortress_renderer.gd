@@ -1349,9 +1349,9 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 	var ww: int = w.width
 	var wh: int = w.width * w.height
 	var radius: int = 4
-	for base_z in range(maxi(0, z - 6), z - 1):
+	for base_z in range(maxi(0, z - 7), z - 1):
 		var blvl: int = z - base_z
-		if blvl < 2 or blvl > 6:
+		if blvl < 2 or blvl > 7:
 			continue
 		var zoff: int = base_z * wh
 		var sy0: int = maxi(0, rect.position.y - radius)
@@ -1455,9 +1455,9 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		var tree_table := _flora_tree_table
 		var ww: int = w.width
 		var wh: int = w.width * w.height
-		for base_z in range(maxi(0, z - 6), z - 1):
+		for base_z in range(maxi(0, z - 7), z - 1):
 			var blvl: int = z - base_z
-			if blvl < 2 or blvl > 6:
+			if blvl < 2 or blvl > 7:
 				continue
 			var zoff: int = base_z * wh
 			for dy in range(-radius, radius + 1):
@@ -1488,20 +1488,23 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var tx: int = x + int(best[1])
 	var ty: int = y + int(best[2])
 	var th: int = _tile_hash(tx, ty, 977) # per-tree identity hash
-	var tall: bool = (th % 3) != 0 # subset reach +6; rest top at +5
-	var top_lvl: int = 6 if tall else 5
+	# Staged genuine census 2026-12-20 (996 surface trees, DFHack):
+	# branch+twig tiles/tree +2 19.1, +3 13.7, +4 8.9, +5 6.7,
+	# +6 2.44, +7 0.17, +8 ~0. All trees body_height 10, dim 7x7.
+	var tall: bool = (th % 6) == 0 # ~1/6 reach +7 sparse; rest top +6
+	var top_lvl: int = 7 if tall else 6
 	if lvl > top_lvl:
 		return []
 	# Crown radius by level: broad +2/+3, narrowing to top cross.
-	var crown_r: float = [0.0, 0.0, 3.0, 3.0, 2.6, 2.0, 1.0][lvl]
+	var crown_r: float = [0.0, 0.0, 2.6, 2.2, 1.8, 1.6, 1.0, 0.5][lvl] # measured occupancy radii
 	var dist: float = sqrt(float(int(best[1]) * int(best[1]) + int(best[2]) * int(best[2])))
 	var h: int = _tile_hash(x, y, z * 7 + 41)
 	# Irregular outline: hash-eroded edge returns stipple, not black.
 	var edge_noise: float = float(h % 100) / 100.0 - 0.5
 	if dist > crown_r + edge_noise * 1.2:
 		return []
-	if lvl == 6 and dist > 1.01:
-		return [] # +6 sparse cross/bar tops only
+	if lvl == 7 and dist > 0.51:
+		return [] # +7 sparse tops only (0.17 tiles/tree measured)
 	# Interior notches: black gaps inside crown, stipple outside.
 	if dist > 0.5 and (h % 9) == 0:
 		return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
@@ -1510,7 +1513,7 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var fg: int = CP437.clamp_slot(int(fdata.get("fg", CP437.GREEN)))
 	if fg in [CP437.GREEN, CP437.LGREEN]:
 		fg = [CP437.GREEN, CP437.LGREEN, CP437.BROWN][th % 3]
-	if lvl == 6:
+	if lvl == 7:
 		return [CP437.G_MINUS if (h & 1) == 0 else CP437.G_MID_DOT, fg, CP437.BLACK]
 	if best_d == 0 and lvl <= 4:
 		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK] # trunk/branch core

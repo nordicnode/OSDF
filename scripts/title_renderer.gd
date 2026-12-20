@@ -180,13 +180,14 @@ static func _put_rich_centered(grid: TerminalGrid, y: int, segments: Array, bg: 
 		x += txt.length()
 
 
-## Audit #5: genuine subtitle randomises per launch. 24 launches of
-## expendable 0.47.05 sampled: first word Avarice/Cupidity/Gluttony/
-## Greed/Jealousy, second Diligence/Dynamism/Enterprise/Exertion/
-## Industry/Labor/Mettle/Resourcefulness/Toil. Pool completeness
-## PARTIAL (sampled, not transcribed); form exact.
-const SUBTITLE_FIRST: Array[String] = ["Avarice", "Cupidity", "Gluttony", "Greed", "Jealousy"]
-const SUBTITLE_SECOND: Array[String] = ["Determination", "Diligence", "Dynamism", "Enterprise", "Exertion", "Industry", "Labor", "Mettle", "Perseverance", "Resourcefulness", "Tenacity", "Toil"] # audit6 +Determination/Perseverance (48 launches); audit7 +Tenacity (72 launches)
+## Staged batch 2026-12-20: subtitle pools EXACT from genuine
+## 0.47.05 binary string table (contiguous): Greed Avarice Jealousy
+## Cupidity Gluttony / Industry Enterprise Resourcefulness
+## Determination Mettle Dynamism Toil Diligence Exertion Tenacity.
+## Labor/Perseverance do not occur in the binary at all; the
+## earlier sampled 5x12 pool was wrong and is removed.
+const SUBTITLE_FIRST: Array[String] = ["Greed", "Avarice", "Jealousy", "Cupidity", "Gluttony"]
+const SUBTITLE_SECOND: Array[String] = ["Industry", "Enterprise", "Resourcefulness", "Determination", "Mettle", "Dynamism", "Toil", "Diligence", "Exertion", "Tenacity"]
 static var _subtitle_cache: String = ""
 static func _subtitle() -> String:
 	if _subtitle_cache.is_empty():
@@ -1404,7 +1405,7 @@ static func render_about(grid: TerminalGrid) -> void:
 
 	_put_centered(grid, top_y, "Slaves to Armok:  God of Blood", CP437.LRED)
 	_put_centered(grid, top_y + 1, "Chapter II: Dwarf Fortress", CP437.WHITE)
-	_put_centered(grid, top_y + 3, "Histories of Avarice and Perseverance", CP437.LGRAY)
+	_put_centered(grid, top_y + 3, "Histories of Avarice and Industry", CP437.LGRAY)
 
 	var body_y: int = top_y + 5
 	_put_centered(grid, body_y, "Copyright (C) 2002-2021 by Tarn Adams", CP437.WHITE)

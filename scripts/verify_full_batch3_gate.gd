@@ -50,10 +50,10 @@ func _init() -> void:
 	for i in 5: cur = TabArrangements.next_arrangement(cur)
 	fails += ck.call(cur == 0, "tab cycle wrap")
 	fails += ck.call(TabArrangements.ARRANGEMENTS.size() == 5, "five arrangements")
-	# 10.4 subtitle pool sampled 5x12, form exact
+	# 10.4 subtitle pool exact 5x10 binary table, form exact
 	var tr = load("res://scripts/title_renderer.gd")
 	fails += ck.call(tr.SUBTITLE_FIRST.size() == 5, "subtitle first 5")
-	fails += ck.call(tr.SUBTITLE_SECOND.size() == 12, "subtitle second 12")
+	fails += ck.call(tr.SUBTITLE_SECOND.size() == 10, "subtitle second 10")
 	fails += ck.call("Tenacity" in tr.SUBTITLE_SECOND, "tenacity present")
 	var sim = Simulation.new(1337)
 	fails += ck.call(sim.world.width == sim.world.height, "default embark square")

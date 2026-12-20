@@ -22,7 +22,7 @@ func _init() -> void:
 func _run() -> void:
 	var fails: Array[String] = []
 	if TitleRenderer.SUBTITLE_FIRST.size() != 5: fails.append("subtitle first pool")
-	if TitleRenderer.SUBTITLE_SECOND.size() != 12: fails.append("subtitle second pool")
+	if TitleRenderer.SUBTITLE_SECOND.size() != 10: fails.append("subtitle second pool")
 	if not ("Tenacity" in TitleRenderer.SUBTITLE_SECOND): fails.append("tenacity")
 	var src := FileAccess.get_file_as_string("res://scripts/fortress_renderer.gd")
 	for needle in ["var lx: int = 1 # genuine *PAUSED* cols1-8",
