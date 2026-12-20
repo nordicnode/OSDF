@@ -18,6 +18,7 @@ const SaveLoadOwner = preload("res://scripts/save_load_world_folders.gd")
 const AutosaveOwner = preload("res://scripts/autosave_backup_compression.gd") # Prompt 20.1
 const MomentOwner = preload("res://scripts/save_load_screen_moment.gd") # Prompt 20.5
 const WorldGenOwner = preload("res://scripts/world_generation.gd") # Slice Step 2
+const SiteSelOwner = preload("res://scripts/site_selection.gd") # Slice Step 3
 const EmbarkLoadout = preload("res://scripts/embark_loadout.gd") # Slice Step 1 explicit preload
 
 @onready var terminal: TerminalGrid = $TerminalGrid
@@ -5194,6 +5195,25 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 				_refresh_screen()
 			return
 		if _is_enter(kc):
+			# Step 3: finder actually searches the whole world.
+			var wp: Dictionary = selected_world_record.get(
+				"worldgen_params", {})
+			var wsec: Dictionary = wp.get("world", {}) \
+				if wp.get("world") is Dictionary else {}
+			if SiteSelOwner.has_fields(wsec):
+				var res: Dictionary = SiteSelOwner.search(
+					SiteSelOwner.bundle(wsec), crits)
+				var best: Dictionary = res["best"]
+				if int(best["x"]) >= 0:
+					embark_site_state["reg_x"] = int(best["x"])
+					embark_site_state["reg_y"] = int(best["y"])
+					embark_site_state["biome_idx"] = 0
+					embark_site_state["finder_matches"] = res["matches"]
+					embark_site_state["finder_msg"] = \
+						"%d match(es)" % (res["matches"] as Array).size() \
+						if bool(res["perfect"]) else \
+						"Best candidate: %d/%d" % [int(best["score"]),
+						int(res["active"])]
 			embark_site_state["finder_open"] = false
 			audio.play_sfx("pass")
 			_refresh_screen()
@@ -5202,6 +5222,24 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 
 	if kc == KEY_ESCAPE:
 		app_screen = "title_mode_select"
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if kc == KEY_TAB:
+		embark_site_state["mode_idx"] = \
+			(int(embark_site_state.get("mode_idx", 0)) + 1) % 5
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if hk == "n":
+		embark_site_state["notes_open"] = \
+			not bool(embark_site_state.get("notes_open", false))
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
+	if kc >= KEY_F1 and kc <= KEY_F9:
+		embark_site_state["biome_idx"] = kc - KEY_F1
+		embark_site_state["mode_idx"] = 0
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
@@ -5222,8 +5260,18 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 
 	var pan_d: Vector2i = _get_pan_direction(kc)
 	if pan_d != Vector2i.ZERO:
-		embark_site_state["reg_x"] = clampi(int(embark_site_state.get("reg_x", 12)) + pan_d.x, 0, 15)
-		embark_site_state["reg_y"] = clampi(int(embark_site_state.get("reg_y", 8)) + pan_d.y, 0, 15)
+		var wp2: Dictionary = selected_world_record.get(
+			"worldgen_params", {})
+		var wsec2: Dictionary = wp2.get("world", {}) \
+			if wp2.get("world") is Dictionary else {}
+		var dims: Vector2i = SiteSelOwner.dims(wsec2)
+		var max_x: int = maxi(0, dims.x - 1) if dims.x > 0 else 15
+		var max_y: int = maxi(0, dims.y - 1) if dims.y > 0 else 15
+		embark_site_state["reg_x"] = clampi(
+			int(embark_site_state.get("reg_x", 12)) + pan_d.x, 0, max_x)
+		embark_site_state["reg_y"] = clampi(
+			int(embark_site_state.get("reg_y", 8)) + pan_d.y, 0, max_y)
+		embark_site_state["biome_idx"] = 0
 		_refresh_screen()
 		return
 
@@ -5232,13 +5280,13 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 			embark_site_state["loc_y"] = maxi(0, int(embark_site_state.get("loc_y", 9)) - 1)
 			_refresh_screen()
 		"m":
-			embark_site_state["loc_y"] = mini(12, int(embark_site_state.get("loc_y", 9)) + 1)
+			embark_site_state["loc_y"] = mini(16 - int(embark_site_state.get("loc_h", 4)), int(embark_site_state.get("loc_y", 9)) + 1)
 			_refresh_screen()
 		"h":
 			embark_site_state["loc_x"] = maxi(0, int(embark_site_state.get("loc_x", 3)) - 1)
 			_refresh_screen()
 		"k":
-			embark_site_state["loc_x"] = mini(12, int(embark_site_state.get("loc_x", 3)) + 1)
+			embark_site_state["loc_x"] = mini(16 - int(embark_site_state.get("loc_w", 4)), int(embark_site_state.get("loc_x", 3)) + 1)
 			_refresh_screen()
 		"U":
 			embark_site_state["loc_h"] = maxi(2, int(embark_site_state.get("loc_h", 4)) - 1)
@@ -5904,6 +5952,22 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 			params["primary_biome"] = field_biome
 		elif not world_section.is_empty():
 			params["primary_biome"] = WorldGenOwner.primary_biome(world_section)
+		# Step 3: chosen tile geology honoured into local map params.
+		if SiteSelOwner.has_fields(world_section):
+			var sb: Dictionary = SiteSelOwner.bundle(world_section)
+			var sread: Dictionary = SiteSelOwner.readout(sb,
+				int(embark_site_state.get("reg_x", 12)),
+				int(embark_site_state.get("reg_y", 8)))
+			var sgeo: Dictionary = sread["geology"]
+			params["soil_levels"] = clampi(int(sgeo["soil"]), 1, 4)
+			params["embark_geology"] = sgeo
+			params["embark_readout"] = {
+				"biome_label": str(sread["biome_label"]),
+				"temperature": str(sread["temperature_label"]),
+				"surroundings": str(sread["surroundings_label"]),
+				"river": bool(sread["river"])}
+			params["embark_site"]["biome_label"] = \
+				str(sread["biome_label"])
 		sim = Simulation.new(wseed, params)
 		sim.legends_entries.clear()
 		var raw_legs: Variant = rec.get("legends_entries", [])

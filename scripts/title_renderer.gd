@@ -2,6 +2,7 @@ class_name TitleRenderer
 extends RefCounted
 
 const FortressIntroOwner = preload("res://scripts/fortress_intro.gd")
+const SiteSel = preload("res://scripts/site_selection.gd") # Slice Step 3
 
 ## Pure, read-only Classic Dwarf Fortress 0.47.05 CP437 Renderer for:
 ##   - Intro Movie ([INTRO:YES] / [INTRO:NO])
@@ -2397,8 +2398,8 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 	var brook_names: Array[String] = ["Wnngdclnd th Tl Crck", "Olon Brook", "Bömbek Stream", "Rith Creek"]
 
 	var criteria: Array[Dictionary] = [
-		{"label": "X Dimension", "values": ["1", "2", "3", "4", "5", "6", "7", "8"], "idx": 3},
-		{"label": "Y Dimension", "values": ["1", "2", "3", "4", "5", "6", "7", "8"], "idx": 3},
+		{"label": "X Dimension", "values": ["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"], "idx": 2},
+		{"label": "Y Dimension", "values": ["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"], "idx": 2},
 		{"label": "Savagery", "values": ["N/A", "Low", "Medium", "High"], "idx": 0},
 		{"label": "Evil", "values": ["N/A", "Low", "Medium", "High"], "idx": 0},
 		{"label": "Elevation", "values": ["N/A", "Low", "Medium", "High"], "idx": 0},
@@ -2411,7 +2412,7 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		{"label": "River", "values": ["N/A", "Yes", "No"], "idx": 0},
 		{"label": "Shallow Metal", "values": ["N/A", "Yes", "No", "Multiple"], "idx": 0},
 		{"label": "Deep Metal", "values": ["N/A", "Yes", "No", "Multiple"], "idx": 0},
-		{"label": "Soil", "values": ["N/A", "Yes", "No"], "idx": 0},
+		{"label": "Soil", "values": ["N/A", "None", "<=Little", "<=Some", "<=Deep"], "idx": 0},
 		{"label": "Clay", "values": ["N/A", "Yes", "No"], "idx": 0},
 	]
 
@@ -2481,6 +2482,16 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		{"name": "cat, ♂", "qty": 0, "cost": 11},
 	]
 
+	var reg_x: int = 12
+	var reg_y: int = 8
+	var wparams: Dictionary = record.get("worldgen_params", {})
+	var wsection: Dictionary = wparams.get("world", {}) \
+		if wparams.get("world") is Dictionary else {}
+	if SiteSel.has_fields(wsection):
+		var cur: Vector2i = SiteSel.initial_cursor(
+			SiteSel.bundle(wsection))
+		reg_x = cur.x
+		reg_y = cur.y
 	var journey_site: String = str(record.get("fortress_name", ""))
 	if journey_site.is_empty():
 		journey_site = fort_site_names[h % fort_site_names.size()]
@@ -2492,13 +2503,18 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		"world_epithet": world_epithets[h % world_epithets.size()],
 		"region_name": region_names[(h / 3) % region_names.size()],
 		"brook_name": brook_names[(h / 5) % brook_names.size()],
-		"reg_x": 12,
-		"reg_y": 8,
+		"reg_x": reg_x,
+		"reg_y": reg_y,
 		"loc_x": 3,
 		"loc_y": 9,
 		"loc_w": 4,
 		"loc_h": 4,
 		"finder_open": false,
+		"mode_idx": 0,
+		"biome_idx": 0,
+		"notes_open": false,
+		"finder_matches": [],
+		"finder_msg": "",
 		"finder_idx": 0,
 		"criteria": criteria,
 		"prepare_choice": 0,
@@ -2518,6 +2534,117 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 	}
 
 
+# Slice Step 3: field-driven embark panes.
+static func _field_glyph(t: Dictionary) -> Array:
+	var e: int = int(t["elevation"])
+	match str(t["biome"]):
+		"ocean": return [CP437.G_WAVES, CP437.BLUE]
+		"glacier": return [CP437.G_SHADE_DARK, CP437.LCYAN]
+		"tundra": return [CP437.G_QUOTE, CP437.LGRAY]
+		"desert": return [CP437.G_WAVES, CP437.YELLOW]
+		"badlands": return [CP437.G_INTERSECT, CP437.BROWN]
+		"savanna": return [CP437.G_QUOTE, CP437.GREEN]
+		"dense_forest": return [CP437.G_CLUB, CP437.GREEN]
+		"swamp": return [CP437.G_INTERSECT, CP437.GREEN]
+		"mountain": return [CP437.G_CARET, CP437.WHITE]
+		"highland_ridge": return [CP437.G_TRI_UP, CP437.LGRAY]
+		_:
+			if e >= 260: return [CP437.G_TRI_UP, CP437.LGRAY]
+			return [CP437.G_INTERSECT, CP437.LGREEN]
+
+static func _render_field_pane(grid: TerminalGrid, ox: int, oy: int,
+		mw: int, mh: int, b: Dictionary, cx: int, cy: int,
+		whole_world: bool, matches: Array) -> void:
+	var dim_x: int = int(b["dim_x"]); var dim_y: int = int(b["dim_y"])
+	for my in range(mh):
+		for mx in range(mw):
+			var wx: int; var wy: int
+			if whole_world:
+				wx = mx * dim_x / maxi(1, mw)
+				wy = my * dim_y / maxi(1, mh)
+			else:
+				wx = cx + mx - mw / 2
+				wy = cy + my - mh / 2
+			if wx < 0 or wy < 0 or wx >= dim_x or wy >= dim_y:
+				grid.set_cell(ox + mx, oy + my, CP437.G_SPACE,
+					CP437.BLACK, CP437.BLACK)
+				continue
+			var g: Array = _field_glyph(SiteSel.tile(b, wx, wy))
+			grid.set_cell(ox + mx, oy + my, int(g[0]), int(g[1]),
+				CP437.BLACK)
+	# Finder matches: green X (genuine marking)
+	for m in matches:
+		var mv: Vector2i = m
+		var px: int; var py: int
+		if whole_world:
+			px = mv.x * mw / maxi(1, dim_x)
+			py = mv.y * mh / maxi(1, dim_y)
+		else:
+			px = mv.x - cx + mw / 2
+			py = mv.y - cy + mh / 2
+		if px >= 0 and py >= 0 and px < mw and py < mh:
+			grid.set_cell(ox + px, oy + py, CP437.G_X_UPPER,
+				CP437.LGREEN, CP437.BLACK)
+	# Cursor X
+	var cur_px: int = cx * mw / maxi(1, dim_x) if whole_world else mw / 2
+	var cur_py: int = cy * mh / maxi(1, dim_y) if whole_world else mh / 2
+	grid.set_cell(ox + clampi(cur_px, 0, mw - 1),
+		oy + clampi(cur_py, 0, mh - 1), CP437.G_X_UPPER,
+		CP437.YELLOW, CP437.BLACK)
+
+static func _render_local_field(grid: TerminalGrid, ox: int, oy: int,
+		mw: int, mh: int, b: Dictionary, reg_x: int, reg_y: int,
+		lx: int, ly: int, lw: int, lh: int, mode_idx: int,
+		sel_cells: Array) -> void:
+	var centre: Dictionary = SiteSel.tile(b, reg_x, reg_y)
+	for my in range(mh):
+		for mx in range(mw):
+			var cell_x: int = mx * 16 / maxi(1, mw)
+			var cell_y: int = my * 16 / maxi(1, mh)
+			var nx: int = reg_x; var ny: int = reg_y
+			if cell_x == 0: nx = reg_x - 1
+			elif cell_x == 15: nx = reg_x + 1
+			if cell_y == 0: ny = reg_y - 1
+			elif cell_y == 15: ny = reg_y + 1
+			var t: Dictionary = SiteSel.tile(b, nx, ny)
+			var in_box: bool = cell_x >= lx and cell_x < lx + lw \
+				and cell_y >= ly and cell_y < ly + lh
+			var glyph: int; var fg: int
+			if mode_idx == 3: # Relative Elevation (interim glyphs)
+				var rel: int = clampi((int(t["elevation"]) - 100) / 34, 0, 9)
+				glyph = 48 + rel
+				fg = CP437.LGREEN if in_box else CP437.GREEN
+			elif mode_idx == 4: # Cliff Indicator (interim glyphs)
+				var grad: int = absi(int(t["elevation"])
+					- int(centre["elevation"]))
+				glyph = CP437.G_CARET if grad >= 60 else \
+					(CP437.G_TRI_UP if grad >= 25 else CP437.G_INTERSECT)
+				fg = CP437.LRED if grad >= 60 else \
+					(CP437.YELLOW if grad >= 25 else CP437.GREEN)
+			else:
+				var g: Array = _field_glyph(t)
+				glyph = int(g[0]); fg = int(g[1])
+				# Per-cell variation so local pane is not a solid block
+				var hv: int = (mx * 374761393 + my * 668265263
+					+ reg_x * 97 + reg_y * 131) & 0x7FFFFFFF
+				hv = ((hv ^ (hv >> 13)) * 1274126177) & 0x7FFFFFFF
+				if not in_box and (hv % 4) != 0 \
+						and str(t["biome"]) not in ["ocean", "glacier"]:
+					fg = CP437.BLACK if (hv % 4) == 1 else CP437.GREEN
+				if in_box and fg == CP437.GREEN: fg = CP437.LGREEN
+			var bg: int = CP437.BLACK if in_box else CP437.BROWN
+			if str(t["biome"]) == "ocean": bg = CP437.BLACK
+			grid.set_cell(ox + mx, oy + my, glyph, fg, bg)
+	# Selected biome flashing Xs (static frame)
+	for c in sel_cells:
+		var cv: Vector2i = c
+		var px: int = cv.x * mw / 16
+		var py: int = cv.y * mh / 16
+		if px >= 0 and py >= 0 and px < mw and py < mh:
+			grid.set_cell(ox + px, oy + py, CP437.G_X_UPPER,
+				CP437.YELLOW, CP437.BLACK)
+
+
 static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Dictionary) -> void:
 	# Exact Classic DF 0.47.05 Embark Site Selection (75) & Site Finder (76)
 	grid.clear(CP437.BLACK)
@@ -2528,8 +2655,8 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 
 	var inner_w: int = maxi(1, cols - 2)
 	var info_w: int = clampi(int(round(float(inner_w) * 0.34)), 27, 36)
-	var map_w: int = clampi((inner_w - info_w - 3) / 3, 16, 22)
-	var map_h: int = clampi(rows - 9, 16, 26)
+	var map_w: int = clampi((inner_w - info_w - 3) / 3, 16, 60)
+	var map_h: int = clampi(rows - 9, 16, 60)
 	var local_x: int = 1
 	var region_x: int = local_x + map_w + 1
 	var world_x: int = region_x + map_w + 1
@@ -2539,12 +2666,21 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 
 	var finder_open: bool = bool(state.get("finder_open", false))
 	var wseed: int = int(state.get("seed", int(record.get("world_seed", 1337))))
-	var rx: int = clampi(int(state.get("reg_x", map_w * 3 / 4)), 0, map_w - 1)
-	var ry: int = clampi(int(state.get("reg_y", map_h / 2)), 0, map_h - 1)
-	var lx: int = clampi(int(state.get("loc_x", 3)), 0, maxi(0, map_w - 1))
-	var ly: int = clampi(int(state.get("loc_y", map_h / 2)), 0, maxi(0, map_h - 1))
-	var lw: int = clampi(int(state.get("loc_w", 4)), 1, maxi(1, map_w - lx))
-	var lh: int = clampi(int(state.get("loc_h", 4)), 1, maxi(1, map_h - ly))
+	var wparams: Dictionary = record.get("worldgen_params", {})
+	var wsection: Dictionary = wparams.get("world", {}) \
+		if wparams.get("world") is Dictionary else {}
+	var has_fields: bool = SiteSel.has_fields(wsection)
+	var bundle: Dictionary = SiteSel.bundle(wsection) if has_fields else {}
+	var dim_x: int = int(bundle.get("dim_x", 17))
+	var dim_y: int = int(bundle.get("dim_y", 17))
+	var rx: int = clampi(int(state.get("reg_x", dim_x / 2)), 0, dim_x - 1)
+	var ry: int = clampi(int(state.get("reg_y", dim_y / 2)), 0, dim_y - 1)
+	var lw: int = clampi(int(state.get("loc_w", 4)), 2, 16)
+	var lh: int = clampi(int(state.get("loc_h", 4)), 2, 16)
+	var lx: int = clampi(int(state.get("loc_x", 3)), 0, 16 - lw)
+	var ly: int = clampi(int(state.get("loc_y", 9)), 0, 16 - lh)
+	var mode_idx: int = clampi(int(state.get("mode_idx", 0)), 0, 4)
+	var matches: Array = state.get("finder_matches", [])
 
 	# Row 1: Column titles
 	grid.put_text(local_x, 1, "Local", CP437.WHITE, CP437.BLACK, map_w)
@@ -2552,13 +2688,31 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 	grid.put_text(world_x, 1, "World", CP437.WHITE, CP437.BLACK, map_w)
 	if finder_open:
 		grid.put_text(info_x, 1, "Find Desired Location", CP437.WHITE, CP437.BLACK, info_actual_w)
+	elif bool(state.get("notes_open", false)):
+		grid.put_text(info_x, 1, "Notes", CP437.WHITE, CP437.BLACK, info_actual_w)
+	elif mode_idx > 0:
+		grid.put_text(info_x, 1, SiteSel.MODE_TITLES[mode_idx], CP437.WHITE, CP437.BLACK, info_actual_w)
 	else:
 		grid.put_text(info_x, 1, str(state.get("site_name", "The Tin Hill")), CP437.WHITE, CP437.BLACK, info_actual_w)
 
-	# 3 Maps (y = 2 .. 2 + map_h - 1)
-	_render_embark_local_map(grid, local_x, 2, map_w, map_h, wseed + rx * 17 + ry * 31, lx, ly, lw, lh)
-	_render_classic_world_map(grid, region_x, 2, map_w, map_h, wseed, rx, ry, true, true)
-	_render_classic_world_map(grid, world_x, 2, map_w, map_h, wseed, rx, ry, false, true)
+	# 3 Maps (y = 2 .. 2 + map_h - 1), Step 3 field-driven
+	var sel_cells: Array = []
+	if has_fields:
+		var lbs: Array = SiteSel.local_biomes(bundle, rx, ry, lx, ly, lw, lh)
+		var bidx: int = clampi(int(state.get("biome_idx", 0)), 0,
+			maxi(0, lbs.size() - 1))
+		if lbs.size() > 1 and mode_idx == 0:
+			sel_cells = lbs[bidx]["cells"]
+		_render_local_field(grid, local_x, 2, map_w, map_h, bundle,
+			rx, ry, lx, ly, lw, lh, mode_idx, sel_cells)
+		_render_field_pane(grid, region_x, 2, map_w, map_h, bundle,
+			rx, ry, false, matches)
+		_render_field_pane(grid, world_x, 2, map_w, map_h, bundle,
+			rx, ry, true, matches)
+	else:
+		_render_embark_local_map(grid, local_x, 2, map_w, map_h, wseed + rx * 17 + ry * 31, lx, ly, lw, lh)
+		_render_classic_world_map(grid, region_x, 2, map_w, map_h, wseed, rx, ry, true, true)
+		_render_classic_world_map(grid, world_x, 2, map_w, map_h, wseed, rx, ry, false, true)
 
 	# Region & World names directly below maps
 	var below_y: int = 2 + map_h
@@ -2596,26 +2750,79 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			_put_key_label(grid, 1, rows - 2, "←→", ": Change Selection", f_mid - 1)
 			_put_key_label(grid, f_mid, rows - 2, "ESC", ": Done", cols - 1)
 	else:
-		# Reference 75-embark-site-selection.png
-		var b_idx: int = abs(wseed + rx * 7 + ry * 13) % 4
-		var biome_labels: Array[String] = ["Temperate Shrubland", "Temperate Broadleaf Forest", "Temperate Grassland", "Mountain"]
-		var temp_labels: Array[String] = ["Temperate", "Temperate", "Warm", "Cold"]
-		var temp_cols: Array[int] = [CP437.LGREEN, CP437.LGREEN, CP437.YELLOW, CP437.LCYAN]
-		var tree_labels: Array[String] = ["Woodland", "Heavily Forested", "Sparse", "Scarce"]
-		var tree_cols: Array[int] = [CP437.LGREEN, CP437.LGREEN, CP437.BROWN, CP437.BROWN]
-		var veg_labels: Array[String] = ["Moderate", "Thick", "Moderate", "Sparse"]
-		var surr_labels: Array[String] = ["Calm", "Wilderness", "Calm", "Untamed Wilds"]
-
-		grid.put_text(info_x, 4, biome_labels[b_idx], CP437.WHITE, CP437.BLACK, info_actual_w)
-		_put_key_label(grid, info_x, 5, "Temperature: ", temp_labels[b_idx], info_lim, CP437.LGRAY, temp_cols[b_idx])
-		_put_key_label(grid, info_x, 6, "Trees: ", tree_labels[b_idx], info_lim, CP437.LGRAY, tree_cols[b_idx])
-		_put_key_label(grid, info_x, 7, "Other Vegetation: ", veg_labels[b_idx], info_lim, CP437.LGRAY, CP437.LGRAY)
-		_put_key_label(grid, info_x, 8, "Surroundings: ", surr_labels[b_idx], info_lim, CP437.LGRAY, CP437.LGRAY)
-		grid.put_text(info_x, 10, "Brok: %s" % str(state.get("brook_name", "Wnngdclnd th Tl Crck")), CP437.LGRAY, CP437.BLACK, info_actual_w)
-		if 14 < rows - 4:
-			grid.put_text(info_x, 14, "Clay", CP437.RED, CP437.BLACK, info_actual_w)
-		if 15 < rows - 4:
-			grid.put_text(info_x, 15, "Little soil", CP437.BROWN, CP437.BLACK, info_actual_w)
+		# Reference 75; Step 3 readout from actual tile fields.
+		if bool(state.get("notes_open", false)):
+			grid.put_text(info_x, 3, "Site: %d, %d" % [rx, ry],
+				CP437.LGRAY, CP437.BLACK, info_actual_w)
+			grid.put_text(info_x, 4, "Embark: %dx%d" % [lw, lh],
+				CP437.LGRAY, CP437.BLACK, info_actual_w)
+			var note: String = str(state.get("site_note", ""))
+			grid.put_text(info_x, 6, note if note != "" else "(no notes)",
+				CP437.WHITE, CP437.BLACK, info_actual_w)
+		elif mode_idx == 1:
+			# Neighbors: civs arrive Step 4; origin only for now.
+			grid.put_text(info_x, 3, "Dwarves", CP437.WHITE,
+				CP437.BLACK, info_actual_w)
+		elif mode_idx == 2:
+			grid.put_text(info_x, 3, str(state.get("civ_name",
+				"The Mountainhomes")), CP437.WHITE, CP437.BLACK,
+				info_actual_w)
+			grid.put_text(info_x, 5, "+/-: Cycle civilization",
+				CP437.LGRAY, CP437.BLACK, info_actual_w)
+		elif mode_idx == 3 or mode_idx == 4:
+			if has_fields:
+				var ct: Dictionary = SiteSel.tile(bundle, rx, ry)
+				grid.put_text(info_x, 3, "Elevation: %d" % int(ct["elevation"]),
+					CP437.LGRAY, CP437.BLACK, info_actual_w)
+		elif has_fields:
+			var lbs2: Array = SiteSel.local_biomes(bundle, rx, ry,
+				lx, ly, lw, lh)
+			var bidx2: int = clampi(int(state.get("biome_idx", 0)), 0,
+				maxi(0, lbs2.size() - 1))
+			var sel_tile: Dictionary = lbs2[bidx2]["tile"]
+			var r: Dictionary = SiteSel.readout(bundle,
+				int(sel_tile["x"]), int(sel_tile["y"]))
+			var temp_col: int = CP437.LGREEN
+			match str(r["temperature_label"]):
+				"Freezing", "Cold": temp_col = CP437.LCYAN
+				"Warm", "Hot": temp_col = CP437.YELLOW
+				"Scorching": temp_col = CP437.LRED
+			var tree_col: int = CP437.LGREEN \
+				if str(r["trees_label"]) in ["Woodland", "Heavily Forested"] \
+				else CP437.BROWN
+			grid.put_text(info_x, 4, str(r["biome_label"]),
+				CP437.WHITE, CP437.BLACK, info_actual_w)
+			_put_key_label(grid, info_x, 5, "Temperature: ",
+				str(r["temperature_label"]), info_lim, CP437.LGRAY, temp_col)
+			_put_key_label(grid, info_x, 6, "Trees: ",
+				str(r["trees_label"]), info_lim, CP437.LGRAY, tree_col)
+			_put_key_label(grid, info_x, 7, "Other Vegetation: ",
+				str(r["vegetation_label"]), info_lim, CP437.LGRAY, CP437.LGRAY)
+			_put_key_label(grid, info_x, 8, "Surroundings: ",
+				str(r["surroundings_label"]), info_lim, CP437.LGRAY, CP437.LGRAY)
+			if bool(r["river"]):
+				grid.put_text(info_x, 10, "Brook: %s" % str(state.get(
+					"brook_name", "")), CP437.LGRAY, CP437.BLACK,
+					info_actual_w)
+			var ly2: int = 12
+			for layer in r["layers"]:
+				if ly2 >= rows - 4: break
+				var lcol: int = CP437.LGRAY
+				if "aquifer" in str(layer): lcol = CP437.LBLUE
+				elif "Clay" in str(layer): lcol = CP437.RED
+				elif "soil" in str(layer): lcol = CP437.BROWN
+				elif "metal" in str(layer): lcol = CP437.YELLOW
+				elif "Flux" in str(layer): lcol = CP437.WHITE
+				grid.put_text(info_x, ly2, str(layer), lcol,
+					CP437.BLACK, info_actual_w)
+				ly2 += 1
+			var fmsg: String = str(state.get("finder_msg", ""))
+			if fmsg != "" and rows - 5 > ly2:
+				grid.put_text(info_x, rows - 5, fmsg, CP437.LGREEN,
+					CP437.BLACK, info_actual_w)
+		else:
+			grid.put_text(info_x, 4, "Temperate Grassland",
+				CP437.WHITE, CP437.BLACK, info_actual_w)
 
 		# 3-row Embark Site Selection footer
 		if rows >= 6:
