@@ -114,6 +114,12 @@ var _preview_palette: Array[Color] = []
 
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		# Web canvas is 1280x600 (2x classic). Default zoom keeps the
+		# grid ~90 cols so text is readable at any DPR without wheel
+		# scrolling first, while leaving genuine wheel zoom room both
+		# ways (in to the 80-col floor, out to smaller cells).
+		zoom_steps = -70
 	CP437.init_palette()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var init_font_path: String = InitConfig.resolve_font_path(InitConfig.get_windowed_font())

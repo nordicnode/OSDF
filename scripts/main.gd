@@ -189,7 +189,9 @@ var ui_state: Dictionary = {
 
 func _ready() -> void:
 	InitConfig.init_config()
-	if InitConfig.is_windowed():
+	if InitConfig.is_windowed() and not OS.has_feature("web"):
+		# Web: canvas size is fixed by the shell (1280x600); resizing
+		# the window here would shrink it back to 640x300.
 		DisplayServer.window_set_size(InitConfig.launch_window_size())
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, not InitConfig.is_resizable())
 	CP437.init_palette()
@@ -340,7 +342,10 @@ func get_title_entries() -> Array[Dictionary]:
 	out.append({"id": "advanced_world", "label": "Design New World with Advanced Parameters", "available": true, "reason": ""})
 	out.append({"id": "arena", "label": "Object Testing Arena", "available": true, "reason": ""})
 	out.append({"id": "about", "label": "About DF", "available": true, "reason": ""})
-	out.append({"id": "quit", "label": "Quit", "available": true, "reason": ""})
+	if not OS.has_feature("web"):
+		# Quit crashes the wasm build (nothing to quit to in a tab);
+		# hide it on web only. Desktop title is genuine, unchanged.
+		out.append({"id": "quit", "label": "Quit", "available": true, "reason": ""})
 	return out
 
 
@@ -4939,7 +4944,8 @@ func _handle_title_key(kc: int, hk: String) -> void:
 				audio.play_sfx("select")
 				_refresh_screen()
 			"quit":
-				get_tree().quit()
+				if not OS.has_feature("web"):
+					get_tree().quit()
 
 
 func _handle_world_list_key(kc: int, hk: String) -> void:

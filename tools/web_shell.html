@@ -28,7 +28,7 @@ body {
 	display: block;
 	width: min(100vw, 213.333vh);
 	height: auto;
-	aspect-ratio: 640 / 300;
+	aspect-ratio: 1280 / 600;
 	image-rendering: pixelated;
 }
 
@@ -103,10 +103,13 @@ body {
 		$GODOT_HEAD_INCLUDE
 	</head>
 	<body>
-		<!-- OSDF perf: fixed 640x300 internal canvas (classic 80x25 grid),
-		     CSS-upscaled pixelated. Full-window canvas made grid/texture
-		     upload ~4x larger and froze the intro on some GPUs. -->
-		<canvas id="canvas" width="640" height="300">
+		<!-- OSDF: fixed 1280x600 internal canvas (2x classic), CSS-scaled
+		     pixelated to fill the container at any devicePixelRatio.
+		     Full-window canvas made grid/texture upload ~4x larger and
+		     froze the intro; 640x300 left no room for wheel zoom-in
+		     (grid already at the 80-col minimum) and rendered tiny/
+		     uneven on HiDPI. Default web zoom keeps ~90 cols readable. -->
+		<canvas id="canvas" width="1280" height="600">
 			Your browser does not support the canvas tag.
 		</canvas>
 
