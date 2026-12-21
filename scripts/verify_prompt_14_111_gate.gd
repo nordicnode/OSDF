@@ -1,0 +1,82 @@
+extends SceneTree
+## Prompt 14.111 gate PASS PARTIAL VERIFY-284-01-F18-14-111-petition
+const Owner = preload("res://scripts/scheduler_reciprocity_petition_forms.gd")
+func _init() -> void:
+	var fails: Array = []
+	if Owner.GENUINE["petition_subject_evidenced"] or Owner.GENUINE["petitioner_evidenced"] or Owner.GENUINE["petition_beneficiary_evidenced"] or Owner.GENUINE["petition_trigger_evidenced"] or Owner.GENUINE["petition_scope_evidenced"] or Owner.GENUINE["grant_rule_evidenced"] or Owner.GENUINE["petition_duration_evidenced"] or Owner.GENUINE["petition_display_rule_evidenced"] or Owner.GENUINE["petition_recording_evidenced"]: fails.append("unevidenced")
+	if not Owner.GENUINE["petitions_bind_evidenced"] or not Owner.GENUINE["manager_order_binds_evidenced"] or not Owner.GENUINE["auction_heap_cap_evidenced"]: fails.append("genuine pins")
+	var n := 0
+	for s in Owner.SURFACES:
+		for form in Owner.FORMS:
+			var row: Dictionary = Owner.row(s, form)
+			n += 1
+			if not row["ok"] or row["classic"]: fails.append("row " + s + " " + form)
+			for fld in ["petition_census", "petition_tuple", "petition_rule", "grant_withdrawal_boundary", "hazard_labelling", "petition_surface", "persistence", "unknown_surface", "behaviour"]:
+				if not row.has(fld) or String(row[fld]) == "": fails.append("tuple " + s + " " + form + " " + fld)
+	if n != 30: fails.append("row census")
+	var c: Dictionary = Owner.census()
+	if c["combinations"] != 45 or c["reachable"] != 43 or c["impossible"] != 2: fails.append("census")
+	if Owner.reachable("seasonal_schedule_rows", "grant_rule"): fails.append("impossible 1")
+	if Owner.reachable("hauling_task_priority_rows", "petition_beneficiary"): fails.append("impossible 2")
+	if not Owner.reachable("manager_order_rows", "petition_scope"): fails.append("reachable")
+	if Owner.reachable("lottery", "petition_scope") or Owner.reachable("hauling_task_priority_rows", "sideways"): fails.append("unknown reachable")
+	if Owner.request_case(true, true, true, true, true, true) != "petitioned_rowed_petitioner_beneficiary_trigger_scope_grant_stated_never_proposed_or_unpetitioned": fails.append("request")
+	if Owner.request_case(false, true, true, true, true, true) != "petition_refused_no_rowed_petitioner_nothing_requested_stated": fails.append("unrowed petitioner")
+	if Owner.request_case(true, false, true, true, true, true) != "petition_refused_no_rowed_beneficiary_nothing_requested_stated": fails.append("unrowed beneficiary")
+	if Owner.request_case(true, true, false, true, true, true) != "petition_refused_no_rowed_trigger_nothing_requested_stated": fails.append("unrowed trigger")
+	if Owner.request_case(true, true, true, false, true, true) != "petition_refused_no_rowed_scope_nothing_requested_stated": fails.append("unrowed scope")
+	if Owner.request_case(true, true, true, true, false, true) != "refused_beyond_rowed_scope_stated_never_petitioned_or_no_petition": fails.append("beyond scope")
+	if Owner.request_case(true, true, true, true, true, false) != "petition_refused_no_rowed_grant_rule_nothing_requested_stated": fails.append("unrowed grant")
+	if Owner.present("proposed", true, "petitioned") != "petitioned_rowed_duration_stated_never_merely_proposed": fails.append("petitioned")
+	if Owner.present("proposed", true, "conditional") != "conditional_rowed_duration_stated_never_petitioned_or_void": fails.append("conditional")
+	if Owner.present("proposed", true, "suspended") != "suspended_rowed_duration_stated_never_granted_or_petitioned": fails.append("suspended")
+	if Owner.present("proposed", true, "granted") != "granted_rowed_duration_stated_never_expired_or_no_petition": fails.append("granted")
+	if Owner.present("proposed", true, "expired") != "expired_rowed_duration_stated_never_void_or_no_petition": fails.append("expired")
+	if Owner.present("proposed", true, "void") != "void_rowed_duration_stated_never_conditional_or_no_petition": fails.append("void")
+	if Owner.present("proposed", true, "withdrawn") != "withdrawn_rowed_duration_stated_never_petitioned_or_no_petition": fails.append("withdrawn")
+	if Owner.present("proposed", true, "") != "proposed_rowed_duration_stated_never_petitioned_or_unpetitioned": fails.append("proposed")
+	if Owner.present("proposed", false, "petitioned") != "presentation_refused_no_rowed_duration_case_held_proposed_stated_never_petitioned": fails.append("present unrowed")
+	if Owner.present("unpetitioned", true, "petitioned") != "presentation_refused_state_unpetitioned_stated_never_petitioned": fails.append("present unpetitioned")
+	if Owner.present("sideways", true, "petitioned") != "refused": fails.append("present refused")
+	if Owner.suspend("petitioned", true) != "suspended_rowed_rule_stated_never_granted_void_or_no_petition": fails.append("suspend")
+	if Owner.suspend("petitioned", false) != "suspension_refused_no_rowed_rule_case_held_stated_never_suspended": fails.append("suspend unrowed")
+	if Owner.suspend("granted", true) != "suspension_refused_state_granted_stated_never_suspended": fails.append("suspend granted")
+	if Owner.grant("petitioned", true, true) != "granted_rowed_grant_met_stated_never_unpetitioned_or_no_petition": fails.append("grant")
+	if Owner.grant("petitioned", true, false) != "standing_rowed_grant_unmet_stated_never_granted": fails.append("standing grant")
+	if Owner.grant("petitioned", false, true) != "grant_refused_no_rowed_grant_rule_case_held_stated_never_granted": fails.append("grant unrowed")
+	if Owner.grant("expired", true, true) != "grant_refused_state_expired_stated_never_granted": fails.append("grant expired")
+	if Owner.expire("suspended", true, true) != "expired_rowed_duration_elapsed_stated_never_void_or_no_petition": fails.append("expire")
+	if Owner.expire("suspended", true, false) != "standing_rowed_duration_unelapsed_stated_never_expired": fails.append("standing expire")
+	if Owner.expire("suspended", false, true) != "expiry_refused_no_rowed_duration_case_held_stated_never_expired": fails.append("expire unrowed")
+	if Owner.expire("void", true, true) != "expiry_refused_state_void_stated_never_expired": fails.append("expire void")
+	if Owner.void_case("suspended", true) != "void_rowed_rule_stated_never_conditional_expired_or_no_petition": fails.append("void case")
+	if Owner.void_case("suspended", false) != "void_refused_no_rowed_rule_case_held_stated_never_void": fails.append("void unrowed")
+	if Owner.void_case("granted", true) != "void_refused_state_granted_stated_never_void": fails.append("void granted")
+	if Owner.withdraw("conditional", true) != "withdrawn_rowed_rule_stated_never_suspended_void_or_no_petition": fails.append("withdraw")
+	if Owner.withdraw("conditional", false) != "withdrawal_refused_no_rowed_rule_case_held_stated_never_withdrawn": fails.append("withdraw unrowed")
+	if Owner.withdraw("suspended", true) != "withdrawal_refused_state_suspended_stated_never_withdrawn": fails.append("withdraw suspended")
+	for ev in ["no_subject", "no_petitioner", "no_beneficiary", "no_trigger", "no_scope", "no_grant_rule", "no_duration", "no_display_rule", "no_petition"]:
+		if Owner.boundary(ev) == "refused" or Owner.boundary(ev) == "": fails.append("boundary " + ev)
+	if Owner.boundary("sideways") != "refused": fails.append("boundary refused")
+	var vs := ["unpetitioned", "proposed", "petitioned", "conditional", "suspended", "granted", "expired", "void", "withdrawn", "no_petition"]
+	for v in vs:
+		if Owner.variant_state(v) == "refused" or Owner.variant_state(v) == "": fails.append("variant " + v)
+	for i in 9:
+		if Owner.variant_state(vs[i]) == Owner.variant_state(vs[i + 1]): fails.append("distinct " + str(i))
+	if Owner.variant_state("sideways") != "refused": fails.append("variant refused")
+	for s in Owner.SURFACES:
+		if Owner.state_after_reload(s) != s: fails.append("reload " + s)
+	if Owner.state_after_reload("lottery") != "refused": fails.append("unknown reload")
+	if Owner.row("lottery", "petition_census")["ok"]: fails.append("unknown surface")
+	if Owner.row("hauling_task_priority_rows", "petition")["ok"]: fails.append("unknown form")
+	for h in Owner.HAZARDS:
+		if not String(Owner.HAZARDS[h]).begins_with("repaired"): fails.append("hazard " + h)
+	if not Owner.assess(false, false, false, false, false, false, false, false)["flags"].is_empty(): fails.append("clean")
+	for i in 8:
+		var arr := [false, false, false, false, false, false, false, false]
+		arr[i] = true
+		if Owner.assess(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6], arr[7])["flags"].is_empty(): fails.append("hazard flagged " + str(i))
+	if fails.is_empty(): print("verify_prompt_14_111_gate PASS PARTIAL census combinations 45 reachable 43 VERIFY-284-01-F18-14-111-petition"); quit(0)
+	else:
+		for x in fails: printerr("FAIL ", x)
+		quit(1)
