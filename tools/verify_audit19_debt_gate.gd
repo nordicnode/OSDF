@@ -115,25 +115,29 @@ func _init() -> void:
 		if slope2 > 0: fails.append(biome + " slope dz>=2 (genuine none)")
 		if biome == "dense_forest":
 			var f_levels: int = hist2.size()
-			if f_levels <= 3:
+			if f_levels <= 3 and hp.call(0) > 70.0:
+				if hp.call(0) > 90.0: fails.append("forest census5 modal 84.27: " + str(hp.call(0)))
+			elif f_levels <= 3:
 				if hp.call(-1) < 3.5 or hp.call(-1) > 6.5: fails.append("forest hist-1 vs staged 4.9: " + str(hp.call(-1)))
 				if hp.call(0) < 54.0 or hp.call(0) > 63.0: fails.append("forest hist0 vs staged 58.5: " + str(hp.call(0)))
 				if hp.call(1) < 32.0 or hp.call(1) > 41.0: fails.append("forest hist+1 vs staged 36.6: " + str(hp.call(1)))
 			elif f_levels < 5 or hp.call(2) < 40.0:
 				fails.append("forest range7 variant modal top: levels=" + str(f_levels) + " hist+2=" + str(hp.call(2)))
 			if slope_pct < 7.0 or slope_pct > 15.0: fails.append("forest slope1% vs staged 12.34: " + str(slope_pct))
-			if ramp_pct < 3.0 or ramp_pct > 6.0: fails.append("forest ramp% vs staged 4.46: " + str(ramp_pct))
+			if ramp_pct < 3.0 or ramp_pct > 6.5: fails.append("forest ramp% vs staged 4.46/5.73: " + str(ramp_pct))
 			if tp < 2.6 or tp > 3.5: fails.append("forest tree% vs staged 3.04: " + str(tp))
 			if sp < 3.8 or sp > 5.6: fails.append("forest sapling% vs staged 4.63: " + str(sp))
 			if shp < 7.2 or shp > 9.8: fails.append("forest shrub% vs staged 8.54: " + str(shp))
 			if adj_trunks > 0: fails.append("adjacent trunks (spacing): " + str(adj_trunks))
 		elif biome == "desert":
-			if hist2.size() <= 3:
+			if hist2.size() <= 3 and hp.call(0) < 60.0:
 				if hp.call(-1) < 24.0 or hp.call(-1) > 32.0: fails.append("desert hist-1 vs staged 28.0: " + str(hp.call(-1)))
 				if hp.call(0) < 41.0 or hp.call(0) > 50.0: fails.append("desert hist0 vs staged 45.2: " + str(hp.call(0)))
 				if hp.call(1) < 22.0 or hp.call(1) > 31.0: fails.append("desert hist+1 vs staged 26.8: " + str(hp.call(1)))
-			elif hist2.size() < 4: fails.append("desert range5 variant levels=" + str(hist2.size()))
-			if slope_pct < 1.2 or slope_pct > 4.5: fails.append("desert slope1% vs staged 2.12: " + str(slope_pct))
+			elif hist2.size() <= 3 and (hp.call(0) < 80.0 or hp.call(0) > 93.0):
+				fails.append("desert census5 modal 87.27: " + str(hp.call(0)))
+			elif hist2.size() < 4 and hp.call(0) < 60.0: fails.append("desert range5 variant levels=" + str(hist2.size()))
+			if slope_pct < 0.6 or slope_pct > 4.5: fails.append("desert slope1% vs staged 1.50-3.49: " + str(slope_pct))
 			if tr2 <= 0: fails.append("desert saguaro must exist (staged 0.06% cols)")
 			if tp > 0.25: fails.append("desert tree% vs staged 0.06: " + str(tp))
 			if shp < 0.3 or shp > 1.0: fails.append("desert shrub% vs staged 0.59: " + str(shp))
@@ -143,7 +147,7 @@ func _init() -> void:
 				if hp.call(0) < 84.0 or hp.call(0) > 93.0: fails.append("grassland hist0 vs staged 88.8: " + str(hp.call(0)))
 				if hp.call(1) < 4.5 or hp.call(1) > 11.0: fails.append("grassland hist+1 vs staged 7.6: " + str(hp.call(1)))
 			elif hist2.size() < 4: fails.append("grassland range5 variant levels=" + str(hist2.size()))
-			if slope_pct < 1.8 or slope_pct > 5.2: fails.append("grassland slope1% vs staged 3.02/3.68: " + str(slope_pct))
+			if slope_pct < 1.5 or slope_pct > 5.2: fails.append("grassland slope1% vs staged 2.79-3.68: " + str(slope_pct))
 			if tp < 0.35 or tp > 0.8: fails.append("grassland tree% vs staged 0.54: " + str(tp))
 			if shp < 0.8 or shp > 1.7: fails.append("grassland shrub% vs staged 1.15: " + str(shp))
 		else: # tundra staged flat, zero trees

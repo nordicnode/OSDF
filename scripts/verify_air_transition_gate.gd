@@ -5,7 +5,7 @@ extends SceneTree
 ## +1 twig59 29.35 branch172 26.78 trunkO 6.80 brownbox 5.22;
 ## +2 59 30.59/172 28.70/O 6.44/dot249 3.95/box ~7.1; +6
 ## 59 26.09/172 13.03/249 14.86. Audit19d lobe crowns +
-## branch-box network + sapling twigs. PARTIAL, one site.
+## branch-box network + sapling twigs. PARTIAL; census4/5 forest +2 27.41/19.94, bands cover 3-site spread 18.02-27.41.
 func _init() -> void:
 	CP437.init_palette(); InitConfig.init_config()
 	var fails := 0
@@ -21,7 +21,7 @@ func _init() -> void:
 	for y0 in w.height:
 		for x0 in w.width:
 			var gz: int = w.surface_z
-			for z0 in range(w.depth - 1, w.surface_z - 2, -1):
+			for z0 in range(w.depth - 1, w.surface_z - 6, -1):
 				var i0: int = w.idx(x0, y0, z0)
 				if w.shape[i0] == SimWorld.SHAPE_FLOOR or w.shape[i0] == SimWorld.SHAPE_RAMP:
 					gz = z0; break

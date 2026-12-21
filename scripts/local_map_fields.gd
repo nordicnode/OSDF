@@ -77,10 +77,10 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 			elev_lo = mini(elev_lo, int(nt["elevation"]))
 			elev_hi = maxi(elev_hi, int(nt["elevation"]))
 	var elev_grad: int = elev_hi - elev_lo
-	var relief_range: int = clampi(2 + elev_grad / 7, 1, 7)
+	var relief_range: int = clampi(2 + elev_grad / 7, 1, 8)
 	if biome in ["tundra", "glacier"] and elev_grad < 14:
 		relief_range = 1
-	var relief_pstdev: float = clampf(0.22 + float(elev_grad) / 38.0, 0.0, 1.25)
+	var relief_pstdev: float = clampf(0.22 + float(elev_grad) / 30.0, 0.0, 1.85)
 	# River fact from geology; brook = small/high/dry watercourse.
 	var river_kind: String = "none"
 	if bool(g["river"]):

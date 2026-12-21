@@ -1814,21 +1814,21 @@ func generate(rng: SeededRng) -> Dictionary:
 		# biome deterministically from the world seed, so the
 		# distribution across sites matches census, not one
 		# fixed profile. PARTIAL: gradient mapping interim,
-		# two staged sites per biome is not a distribution.
+		# three staged sites per biome is not a distribution.
 		var site_range: int = int(local_map.get("relief_range", 0))
 		var site_pstdev: float = float(local_map.get("relief_pstdev", 0.0))
 		if site_range <= 0:
 			var variants: Array = [3, 3]
 			var pstdevs: Array = [0.4, 0.8]
 			match primary_b_id:
-				BIOME_DENSE_FOREST: variants = [3, 7]; pstdevs = [0.56, 1.16]
-				BIOME_SAVANNA: variants = [4, 3]; pstdevs = [0.74, 0.24]
-				BIOME_BADLANDS: variants = [4, 4]; pstdevs = [0.74, 0.74]
-				BIOME_DESERT: variants = [4, 5]; pstdevs = [0.74, 1.05]
-				_: variants = [3, 5]; pstdevs = [0.33, 0.86]
-			var vi: int = _hash2d(world_seed, primary_b_id, 7919) % 2
+				BIOME_DENSE_FOREST: variants = [3, 7, 3]; pstdevs = [0.56, 1.16, 0.39]
+				BIOME_SAVANNA: variants = [4, 3, 8]; pstdevs = [0.74, 0.24, 1.80]
+				BIOME_BADLANDS: variants = [4, 4, 4]; pstdevs = [0.74, 0.74, 0.74]
+				BIOME_DESERT: variants = [4, 5, 4]; pstdevs = [0.74, 1.05, 0.34]
+				_: variants = [3, 5, 4]; pstdevs = [0.33, 0.86, 0.51]
+			var vi: int = _hash2d(world_seed, primary_b_id, 7919) % 3
 			site_range = int(variants[vi]); site_pstdev = float(pstdevs[vi])
-		site_range = clampi(site_range, 1, 7)
+		site_range = clampi(site_range, 1, 8)
 		if site_pstdev <= 0.0: site_pstdev = 0.25 + 0.14 * float(site_range)
 		var prof: Array
 		match primary_b_id:
@@ -1851,11 +1851,22 @@ func generate(rng: SeededRng) -> Dictionary:
 			match primary_b_id:
 				BIOME_DENSE_FOREST:
 					prof[2] = [[-4, 0.01], [-3, 0.49], [-2, 1.74], [-1, 10.61], [0, 16.37], [1, 18.85], [2, 51.93]]
+				BIOME_SAVANNA:
+					# census5 savanna 8-level valley, pstdev 1.80
+					prof[2] = [[-5, 0.90], [-4, 24.80], [-3, 5.84], [-2, 8.37], [-1, 23.34], [0, 27.31], [1, 6.77], [2, 2.68]]
 				BIOME_DESERT:
 					prof[2] = [[-2, 12.61], [-1, 14.37], [0, 27.04], [1, 45.97]]
 				_:
 					prof[2] = [[-2, 2.40], [-1, 25.10], [0, 31.21], [1, 41.28]]
 			prof[3] = 0.0
+		elif site_range <= 4 and not local_map.has("relief_range") and _hash2d(world_seed, primary_b_id, 7919) % 3 == 2:
+			# census5 third sites: forest 3lvl modal 84.27,
+			# grassland 4lvl modal 69.36, desert 4lvl modal 87.27.
+			match primary_b_id:
+				BIOME_DENSE_FOREST: prof[2] = [[-1, 9.98], [0, 84.27], [1, 5.75]]; prof[3] = 0.0
+				BIOME_DESERT: prof[2] = [[-1, 1.68], [0, 87.27], [1, 11.05]]
+				BIOME_SAVANNA: pass
+				_: prof[2] = [[-1, 0.91], [0, 69.36], [1, 28.31], [2, 1.42]]; prof[3] = 0.0
 		elif site_range <= 2 and primary_b_id == BIOME_SAVANNA:
 			prof[2] = [[-1, 6.0], [0, 94.0]] # census4 savanna near-flat
 		elif site_range == 3 and primary_b_id == BIOME_SAVANNA:
@@ -2003,7 +2014,7 @@ func generate(rng: SeededRng) -> Dictionary:
 	# share 3.5-5.6% cols vs slope pairs 2.1-12.3%: broad-facet
 	# biomes ramp nearly every contour, forest depression edges
 	# mostly pool/wall faces (MurkyPoolRamp 984 of 1643 ramps).
-	var ramp_pct_broad: int = 65 if primary_b_id == BIOME_DENSE_FOREST else 100
+	var ramp_pct_broad: int = 45 if primary_b_id == BIOME_DENSE_FOREST else 100
 	var ramp_pct_dep: int = 35 if primary_b_id == BIOME_DENSE_FOREST else 80
 	for ry in range(height):
 		for rx in range(width):
