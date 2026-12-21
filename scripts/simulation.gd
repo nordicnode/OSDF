@@ -40,6 +40,7 @@ const R11Owner = preload("res://scripts/r11_pinned_constants.gd") # Discharge ba
 const R12Owner = preload("res://scripts/r12_pinned_constants.gd") # Discharge batch 19 R12
 const R13Owner = preload("res://scripts/r13_pinned_constants.gd") # Discharge batch 20 R13
 const R14Owner = preload("res://scripts/r14_pinned_constants.gd") # Discharge batch 21 R14
+const R15Owner = preload("res://scripts/r15_pinned_constants.gd") # Discharge batch 22 R15
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1282,6 +1283,16 @@ func is_heavy_aquifer(drainage: int) -> bool:
 	return R14Owner.is_heavy_aquifer(drainage) # drainage % 20 == 7
 func vanilla_undead_expire() -> bool:
 	return R14Owner.vanilla_undead_expire() # never; starvingdead is a mod
+func coffin_cost(material: String) -> int:
+	return R15Owner.coffin_cost(material) # 1 log/stone, 3 metal bars
+func ghost_can_rise(months_since_death: float) -> bool:
+	return R15Owner.ghost_can_rise(months_since_death) # starting 3 months after death
+func hearing_radius_model() -> bool:
+	return R15Owner.hearing_radius_model() # UNKNOWN, do not build
+func citizenship_petitioner(kind: String) -> bool:
+	return R15Owner.citizenship_petitioner(kind) # mercenaries/slayers/hunters never
+func designation_priority_wins(a: int, b: int) -> bool:
+	return R15Owner.designation_priority_wins(a, b) # strict 1-7 precedence
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
