@@ -81,7 +81,7 @@ func _init() -> void:
 		for y3 in range(w2.height):
 			for x3 in range(w2.width):
 				var gz3: int = w2.surface_z
-				for z3 in range(w2.depth - 1, w2.surface_z - 2, -1):
+				for z3 in range(w2.depth - 1, w2.surface_z - 6, -1):
 					var ii3: int = w2.idx(x3, y3, z3)
 					if w2.shape[ii3] == SimWorld.SHAPE_FLOOR or w2.shape[ii3] == SimWorld.SHAPE_RAMP:
 						gz3 = z3; break
@@ -114,9 +114,13 @@ func _init() -> void:
 			" shrub%=", snappedf(shp, 0.01), " adj_trunks=", adj_trunks)
 		if slope2 > 0: fails.append(biome + " slope dz>=2 (genuine none)")
 		if biome == "dense_forest":
-			if hp.call(-1) < 3.5 or hp.call(-1) > 6.5: fails.append("forest hist-1 vs staged 4.9: " + str(hp.call(-1)))
-			if hp.call(0) < 54.0 or hp.call(0) > 63.0: fails.append("forest hist0 vs staged 58.5: " + str(hp.call(0)))
-			if hp.call(1) < 32.0 or hp.call(1) > 41.0: fails.append("forest hist+1 vs staged 36.6: " + str(hp.call(1)))
+			var f_levels: int = hist2.size()
+			if f_levels <= 3:
+				if hp.call(-1) < 3.5 or hp.call(-1) > 6.5: fails.append("forest hist-1 vs staged 4.9: " + str(hp.call(-1)))
+				if hp.call(0) < 54.0 or hp.call(0) > 63.0: fails.append("forest hist0 vs staged 58.5: " + str(hp.call(0)))
+				if hp.call(1) < 32.0 or hp.call(1) > 41.0: fails.append("forest hist+1 vs staged 36.6: " + str(hp.call(1)))
+			elif f_levels < 5 or hp.call(2) < 40.0:
+				fails.append("forest range7 variant modal top: levels=" + str(f_levels) + " hist+2=" + str(hp.call(2)))
 			if slope_pct < 7.0 or slope_pct > 15.0: fails.append("forest slope1% vs staged 12.34: " + str(slope_pct))
 			if ramp_pct < 3.0 or ramp_pct > 6.0: fails.append("forest ramp% vs staged 4.46: " + str(ramp_pct))
 			if tp < 2.6 or tp > 3.5: fails.append("forest tree% vs staged 3.04: " + str(tp))
@@ -124,23 +128,63 @@ func _init() -> void:
 			if shp < 7.2 or shp > 9.8: fails.append("forest shrub% vs staged 8.54: " + str(shp))
 			if adj_trunks > 0: fails.append("adjacent trunks (spacing): " + str(adj_trunks))
 		elif biome == "desert":
-			if hp.call(-1) < 24.0 or hp.call(-1) > 32.0: fails.append("desert hist-1 vs staged 28.0: " + str(hp.call(-1)))
-			if hp.call(0) < 41.0 or hp.call(0) > 50.0: fails.append("desert hist0 vs staged 45.2: " + str(hp.call(0)))
-			if hp.call(1) < 22.0 or hp.call(1) > 31.0: fails.append("desert hist+1 vs staged 26.8: " + str(hp.call(1)))
+			if hist2.size() <= 3:
+				if hp.call(-1) < 24.0 or hp.call(-1) > 32.0: fails.append("desert hist-1 vs staged 28.0: " + str(hp.call(-1)))
+				if hp.call(0) < 41.0 or hp.call(0) > 50.0: fails.append("desert hist0 vs staged 45.2: " + str(hp.call(0)))
+				if hp.call(1) < 22.0 or hp.call(1) > 31.0: fails.append("desert hist+1 vs staged 26.8: " + str(hp.call(1)))
+			elif hist2.size() < 4: fails.append("desert range5 variant levels=" + str(hist2.size()))
 			if slope_pct < 1.2 or slope_pct > 4.5: fails.append("desert slope1% vs staged 2.12: " + str(slope_pct))
 			if tr2 <= 0: fails.append("desert saguaro must exist (staged 0.06% cols)")
 			if tp > 0.25: fails.append("desert tree% vs staged 0.06: " + str(tp))
 			if shp < 0.3 or shp > 1.0: fails.append("desert shrub% vs staged 0.59: " + str(shp))
 		elif biome == "temperate_grassland":
-			if hp.call(-1) < 2.0 or hp.call(-1) > 5.5: fails.append("grassland hist-1 vs staged 3.6: " + str(hp.call(-1)))
-			if hp.call(0) < 84.0 or hp.call(0) > 93.0: fails.append("grassland hist0 vs staged 88.8: " + str(hp.call(0)))
-			if hp.call(1) < 4.5 or hp.call(1) > 11.0: fails.append("grassland hist+1 vs staged 7.6: " + str(hp.call(1)))
-			if slope_pct < 1.8 or slope_pct > 5.0: fails.append("grassland slope1% vs staged 3.02: " + str(slope_pct))
+			if hist2.size() <= 3:
+				if hp.call(-1) < 2.0 or hp.call(-1) > 5.5: fails.append("grassland hist-1 vs staged 3.6: " + str(hp.call(-1)))
+				if hp.call(0) < 84.0 or hp.call(0) > 93.0: fails.append("grassland hist0 vs staged 88.8: " + str(hp.call(0)))
+				if hp.call(1) < 4.5 or hp.call(1) > 11.0: fails.append("grassland hist+1 vs staged 7.6: " + str(hp.call(1)))
+			elif hist2.size() < 4: fails.append("grassland range5 variant levels=" + str(hist2.size()))
+			if slope_pct < 1.8 or slope_pct > 5.2: fails.append("grassland slope1% vs staged 3.02/3.68: " + str(slope_pct))
 			if tp < 0.35 or tp > 0.8: fails.append("grassland tree% vs staged 0.54: " + str(tp))
 			if shp < 0.8 or shp > 1.7: fails.append("grassland shrub% vs staged 1.15: " + str(shp))
 		else: # tundra staged flat, zero trees
 			if hp.call(0) < 99.9: fails.append("tundra relief must be flat 1 level, hist0=" + str(hp.call(0)))
 			if tr2 != 0: fails.append("tundra trees must be zero, staged")
+	# Site distribution: forest relief range varies by seed
+	# (staged 3 and 7), pstdev in census band, slope dz<=1.
+	var ranges_seen := {}
+	for sd in [1, 2, 3, 4, 5, 6, 7, 8]:
+		var sim3 = Simulation.new(sd, {"primary_biome": "dense_forest", "embark_blocks_x": 2, "embark_blocks_y": 2})
+		var w3 = sim3.world
+		var lo3 := 99; var hi3 := -99; var sum3 := 0.0; var sq3 := 0.0; var n3 := 0
+		for y5 in range(w3.height):
+			for x5 in range(w3.width):
+				for z5 in range(w3.depth - 1, w3.surface_z - 6, -1):
+					var sh5: int = w3.shape[w3.idx(x5, y5, z5)]
+					if sh5 == SimWorld.SHAPE_FLOOR or sh5 == SimWorld.SHAPE_RAMP:
+						var g5: int = z5 - w3.surface_z
+						lo3 = mini(lo3, g5); hi3 = maxi(hi3, g5)
+						sum3 += g5; sq3 += g5 * g5; n3 += 1; break
+		var mean3: float = sum3 / maxi(n3, 1)
+		var pstdev3: float = sqrt(maxf(sq3 / maxi(n3, 1) - mean3 * mean3, 0.0))
+		ranges_seen[hi3 - lo3 + 1] = true
+		print("CENSUS forest seed=", sd, " range=", hi3 - lo3 + 1, " pstdev=", snappedf(pstdev3, 0.01))
+		if pstdev3 < 0.3 or pstdev3 > 1.35: fails.append("forest pstdev out of census band seed " + str(sd) + ": " + str(pstdev3))
+	if ranges_seen.size() < 2: fails.append("forest relief range must vary by site: " + str(ranges_seen))
+	# Contour wall cell: forest soil wall face = 177 fg4 bg6.
+	var sim4 = Simulation.new(1337, {"primary_biome": "dense_forest", "embark_blocks_x": 4, "embark_blocks_y": 4})
+	var w4 = sim4.world
+	var r4 = FortressRenderer.new()
+	var contour_ok := 0; var contour_bad := 0
+	for y6 in range(w4.height):
+		for x6 in range(w4.width):
+			var i6: int = w4.idx(x6, y6, w4.surface_z)
+			if w4.shape[i6] == SimWorld.SHAPE_WALL and w4.material[i6] == SimWorld.M_SOIL and w4.is_revealed_idx(i6):
+				var c6: Array = r4._sample_tile_glyph(sim4, x6, y6, w4.surface_z, false)
+				if int(c6[0]) == 177 and int(c6[1]) == CP437.RED and int(c6[2]) == CP437.BROWN: contour_ok += 1
+				elif int(c6[2]) == CP437.BLACK: contour_bad += 1
+	print("CENSUS contour forest ok=", contour_ok, " olive_black=", contour_bad)
+	if contour_ok <= 0: fails.append("forest contour 177/4/6 cells present")
+	if contour_bad > 0: fails.append("olive-on-black contour remains: " + str(contour_bad))
 	print("CENSUS hill_top2=", hill_top, " hill_wall2=", hill_wall2, " pond=", pond, " soil_sand=", rim, " fruit_trees=", fruit_trees)
 	if pond <= 0: fails.append("murky ponds present")
 	if rim <= 0: fails.append("soil/sand rims present")

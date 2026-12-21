@@ -26,6 +26,7 @@ const GENUINE: Dictionary = {
 	"depth_tokens_evidenced": true,
 	"temp_scale_evidenced": false,
 	"hill_fraction_evidenced": false,
+	"relief_range_evidenced": false,
 	"vein_counts_evidenced": false,
 	"fauna_pools_evidenced": false,
 }
@@ -63,6 +64,23 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 	var sav: int = int(t["savagery"])
 	var alignment: String = "good" if evil_f < 33 else \
 		("evil" if evil_f > 66 else "neutral")
+	# Site-specific relief (audit19 census4): genuine range/pstdev
+	# is site-specific (forest 3->7 levels, grassland 3->5, desert
+	# 4->5, savanna 4->3), not biome-fixed. Interim mapping from
+	# the 3x3 elevation-field gradient around the embark tile:
+	# flat neighbourhood -> few levels, steep -> up to 7.
+	var elev_lo: int = elev
+	var elev_hi: int = elev
+	for oy in range(-1, 2):
+		for ox in range(-1, 2):
+			var nt: Dictionary = SiteSel.tile(b, reg_x + ox, reg_y + oy)
+			elev_lo = mini(elev_lo, int(nt["elevation"]))
+			elev_hi = maxi(elev_hi, int(nt["elevation"]))
+	var elev_grad: int = elev_hi - elev_lo
+	var relief_range: int = clampi(2 + elev_grad / 7, 1, 7)
+	if biome in ["tundra", "glacier"] and elev_grad < 14:
+		relief_range = 1
+	var relief_pstdev: float = clampf(0.22 + float(elev_grad) / 38.0, 0.0, 1.25)
 	# River fact from geology; brook = small/high/dry watercourse.
 	var river_kind: String = "none"
 	if bool(g["river"]):
@@ -88,6 +106,9 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 		"river_kind": river_kind,
 		# Interim: elevation 100 (sea level) flat -> 300+ mostly hill.
 		"hill_fraction": clampf(float(elev - 130) / 220.0, 0.0, 0.85),
+		"elevation_gradient": elev_grad,
+		"relief_range": relief_range,
+		"relief_pstdev": relief_pstdev,
 		# Interim: rain scales flora; trees label caps it.
 		"flora_scale": _flora_scale(rain, str(r["trees_label"])),
 		"ponds": rain >= 55 and drain <= 45 and river_kind == "none",

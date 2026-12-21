@@ -1544,7 +1544,7 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		# exceeds a strict 7x7 crown at staged density (stipple
 		# +2 18.0% at tree 3.04%); body-tile dim census conflicts,
 		# PARTIAL -- player-visible coverage wins.
-		lobe_r = 2 if lobe_h < 8 else (4 if lobe_h >= (50 if lvl == 2 else 80) else 3)
+		lobe_r = 2 if lobe_h < 8 else (4 if lobe_h >= (35 if lvl == 2 else 80) else 3)
 	elif lvl == 5:
 		lobe_r = 2 if lobe_h < 10 else (4 if lobe_h >= 90 else 3)
 	else:
@@ -2025,6 +2025,21 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 				# Natural rock/soil wall: single-tile face bordering revealed open/floor space
 				# in full material colour; buried rock stays plain dimmed rock.
 				glyph = _natural_wall_face_glyph(open_mask, m, diag_open, z < w.surface_z)
+				if borders_open and z >= w.surface_z - 1 and (m == SimWorld.M_SOIL or m == SimWorld.M_CLAY or m == SimWorld.M_SANDSTONE or m == SimWorld.M_YELLOW_SAND or m == SimWorld.M_RED_SAND or m == SimWorld.M_WHITE_SAND):
+					# Genuine soil/sand wall contour cells (census4
+					# rendered grids): forest 177 fg4 bg6, grassland
+					# 176 fg4 bg7, savanna 177 fg14 bg6, desert sand
+					# 176 fg12 bg4. The old olive-on-black shade was
+					# the thin/olive contour band vs genuine orange.
+					match w.biome_id[i]:
+						SimWorld.BIOME_DENSE_FOREST:
+							glyph = CP437.G_SHADE_MED; fg = CP437.RED; bg = CP437.BROWN
+						SimWorld.BIOME_SAVANNA:
+							glyph = CP437.G_SHADE_MED; fg = CP437.YELLOW; bg = CP437.BROWN
+						SimWorld.BIOME_DESERT, SimWorld.BIOME_BADLANDS:
+							glyph = CP437.G_SHADE_LIGHT; fg = CP437.LIGHT_RED; bg = CP437.RED
+						_:
+							glyph = CP437.G_SHADE_LIGHT; fg = CP437.RED; bg = CP437.LGRAY
 				if not borders_open:
 					fg = CP437.DGRAY if (fg == CP437.LGRAY or fg == CP437.WHITE) else _unlit_dark_pair(fg)
 		SimWorld.SHAPE_FORTIFICATION:

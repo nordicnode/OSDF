@@ -30,7 +30,7 @@ func _init() -> void:
 		for y in w.height:
 			for x in w.width:
 				var gz: int = w.surface_z
-				for z in range(w.depth - 1, w.surface_z - 2, -1):
+				for z in range(w.depth - 1, w.surface_z - 6, -1):
 					var i: int = w.idx(x, y, z)
 					if w.shape[i] == SimWorld.SHAPE_FLOOR or w.shape[i] == SimWorld.SHAPE_RAMP:
 						gz = z; break

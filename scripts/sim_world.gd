@@ -1804,13 +1804,62 @@ func generate(rng: SeededRng) -> Dictionary:
 	relief_dep.resize(width * height)
 	if not relief_flat:
 		# [broad_scale, dep_scale, shares...] shares = [lvl, pct]
+		# Site-specific relief (census4): range/pstdev vary per
+		# site, not biome (forest 3/0.56 -> 7/1.16, grassland
+		# 3/0.33 -> 5/0.86, desert 4/0.74 -> 5/1.05, savanna
+		# 4/0.74 -> 3/0.24) while slope-pair share stays in a
+		# narrow per-biome band. World-field sites take range/
+		# pstdev from the elevation gradient (local_map_fields);
+		# legacy sites draw one of the two staged variants per
+		# biome deterministically from the world seed, so the
+		# distribution across sites matches census, not one
+		# fixed profile. PARTIAL: gradient mapping interim,
+		# two staged sites per biome is not a distribution.
+		var site_range: int = int(local_map.get("relief_range", 0))
+		var site_pstdev: float = float(local_map.get("relief_pstdev", 0.0))
+		if site_range <= 0:
+			var variants: Array = [3, 3]
+			var pstdevs: Array = [0.4, 0.8]
+			match primary_b_id:
+				BIOME_DENSE_FOREST: variants = [3, 7]; pstdevs = [0.56, 1.16]
+				BIOME_SAVANNA: variants = [4, 3]; pstdevs = [0.74, 0.24]
+				BIOME_BADLANDS: variants = [4, 4]; pstdevs = [0.74, 0.74]
+				BIOME_DESERT: variants = [4, 5]; pstdevs = [0.74, 1.05]
+				_: variants = [3, 5]; pstdevs = [0.33, 0.86]
+			var vi: int = _hash2d(world_seed, primary_b_id, 7919) % 2
+			site_range = int(variants[vi]); site_pstdev = float(pstdevs[vi])
+		site_range = clampi(site_range, 1, 7)
+		if site_pstdev <= 0.0: site_pstdev = 0.25 + 0.14 * float(site_range)
 		var prof: Array
 		match primary_b_id:
-			BIOME_DENSE_FOREST: prof = [36, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
+			BIOME_DENSE_FOREST: prof = [24, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
 			BIOME_SAVANNA: prof = [32, 0, [[-1, 1.3], [0, 71.5], [1, 13.5], [2, 13.7]], 0.0]
 			BIOME_BADLANDS: prof = [32, 0, [[-1, 22.8], [0, 42.2], [1, 30.8], [2, 4.2]], 0.0]
 			BIOME_DESERT: prof = [56, 0, [[-1, 28.0], [0, 45.2], [1, 26.8]], 0.0]
-			_: prof = [48, 6, [[0, 92.4], [1, 7.6]], 3.6, 41] # grassland staged
+			_: prof = [64, 10, [[0, 92.4], [1, 7.6]], 3.6, 41] # grassland staged
+		if site_range >= 5:
+			# Broad multi-level relief: levels -(range-3)..+2,
+			# shares from a discretized bell with the site
+			# pstdev, mode near the top (census4 forest modal
+			# level 51.9% at range top, tail below). No fine
+			# depression carve at this range.
+			# Exact census4 second-site shares, modal level at
+			# +2 (forest 7 levels 0.01/0.49/1.74/10.61/16.37/
+			# 18.85/51.93; grassland 5 levels modal-top 41.28;
+			# desert 5 levels modal-top 45.97). Tail levels are
+			# a handful of tiles in genuine too.
+			match primary_b_id:
+				BIOME_DENSE_FOREST:
+					prof[2] = [[-4, 0.01], [-3, 0.49], [-2, 1.74], [-1, 10.61], [0, 16.37], [1, 18.85], [2, 51.93]]
+				BIOME_DESERT:
+					prof[2] = [[-2, 12.61], [-1, 14.37], [0, 27.04], [1, 45.97]]
+				_:
+					prof[2] = [[-2, 2.40], [-1, 25.10], [0, 31.21], [1, 41.28]]
+			prof[3] = 0.0
+		elif site_range <= 2 and primary_b_id == BIOME_SAVANNA:
+			prof[2] = [[-1, 6.0], [0, 94.0]] # census4 savanna near-flat
+		elif site_range == 3 and primary_b_id == BIOME_SAVANNA:
+			prof[2] = [[-1, 6.0], [0, 88.0], [1, 6.0]]
 		var broad_scale: int = int(prof[0])
 		var dep_scale: int = int(prof[1])
 		var shares: Array = prof[2]
@@ -1823,8 +1872,12 @@ func generate(rng: SeededRng) -> Dictionary:
 		for fy in range(height):
 			for fx in range(width):
 				var fk: int = fy * width + fx
+				# Broad-facet biomes (grassland/desert staged slope
+				# 3.0-3.7/2.1-3.5) take no fine component; forest
+				# undulation (slope 11.4-12.3) keeps it.
+				var detail_w: int = 0 if primary_b_id in [BIOME_DESERT] or prof[1] == 10 else 1
 				field[fk] = _smooth_noise(fx, fy, broad_scale, noise_salt + 701) * 2 \
-					+ _smooth_noise(fx, fy, maxi(8, broad_scale / 2), noise_salt + 733)
+					+ detail_w * _smooth_noise(fx, fy, maxi(8, broad_scale / 2), noise_salt + 733)
 				var fi2: int = surf_off + fk
 				if absi(fx - camp_x) + absi(fy - camp_y) <= 13 \
 						or biome_id[fi2] == BIOME_RIVERBANK \
@@ -1930,8 +1983,8 @@ func generate(rng: SeededRng) -> Dictionary:
 				fluid_type[ti] = s_ft; fluid_depth[ti] = s_fd
 				tile_flags[ti] = tile_flags[ti] | FLAG_REVEALED
 				if s_cont != null: tile_contaminants[ti] = s_cont
-			else: # hh == -1
-				var ti2: int = idx(hx, hy, surface_z - 1)
+			else: # hh < 0 (depression / multi-level low ground)
+				var ti2: int = idx(hx, hy, surface_z + hh)
 				shape[ti2] = SHAPE_FLOOR; material[ti2] = s_mat
 				# Genuine forest low ground: no plants (pool patches).
 				flora[ti2] = FLORA_NONE if relief_dep[hk] != 0 else s_flora
@@ -1939,17 +1992,19 @@ func generate(rng: SeededRng) -> Dictionary:
 				fluid_type[ti2] = s_ft; fluid_depth[ti2] = s_fd
 				tile_flags[ti2] = tile_flags[ti2] | FLAG_REVEALED
 				if s_cont != null: tile_contaminants[ti2] = s_cont
-				shape[si] = SHAPE_OPEN_SPACE; material[si] = M_AIR
-				flora[si] = FLORA_NONE; fluid_type[si] = F_NONE; fluid_depth[si] = 0
-				biome_id[si] = BIOME_SKY; region_id[si] = 1
-				tile_contaminants.erase(si)
-				tile_flags[si] = tile_flags[si] | FLAG_REVEALED
+				for lvl3 in range(hh + 1, 1):
+					var oi: int = idx(hx, hy, surface_z + lvl3)
+					shape[oi] = SHAPE_OPEN_SPACE; material[oi] = M_AIR
+					flora[oi] = FLORA_NONE; fluid_type[oi] = F_NONE; fluid_depth[oi] = 0
+					biome_id[oi] = BIOME_SKY; region_id[oi] = 1
+					tile_contaminants.erase(oi)
+					tile_flags[oi] = tile_flags[oi] | FLAG_REVEALED
 	# Ramps: lower contour tiles facing higher ground. Genuine ramp
 	# share 3.5-5.6% cols vs slope pairs 2.1-12.3%: broad-facet
 	# biomes ramp nearly every contour, forest depression edges
 	# mostly pool/wall faces (MurkyPoolRamp 984 of 1643 ramps).
-	var ramp_pct_broad: int = 100
-	var ramp_pct_dep: int = 50 if primary_b_id == BIOME_DENSE_FOREST else 80
+	var ramp_pct_broad: int = 65 if primary_b_id == BIOME_DENSE_FOREST else 100
+	var ramp_pct_dep: int = 35 if primary_b_id == BIOME_DENSE_FOREST else 80
 	for ry in range(height):
 		for rx in range(width):
 			var rk: int = ry * width + rx
@@ -1971,7 +2026,7 @@ func generate(rng: SeededRng) -> Dictionary:
 		for x in range(width):
 			var hk2: int = y * width + x
 			var gz: int = surface_z + relief_h[hk2]
-			for zz in range(surface_z - 1, gz + 1):
+			for zz in range(mini(surface_z - 1, gz), gz + 1):
 				var ii2: int = idx(x, y, zz)
 				if shape[ii2] != SHAPE_WALL:
 					tile_flags[ii2] = tile_flags[ii2] | FLAG_REVEALED
