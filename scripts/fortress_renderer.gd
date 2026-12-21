@@ -1513,7 +1513,7 @@ static func _crown_occ(tx: int, ty: int, dx: int, dy: int, lvl: int) -> int:
 	var sector: int = (signi(dx) + 1) * 3 + (signi(dy) + 1)
 	var lobe_h: int = SimWorld._hash2d(tx * 8 + sector, ty, 9101 + lvl / 2) % 100
 	# Sector radius: P(radius 3) by lvl, then radius 2, else 1.
-	var r3_pct: int = [0, 92, 88, 92, 86, 70, 45, 0, 0][lvl]
+	var r3_pct: int = [0, 96, 95, 96, 93, 82, 58, 0, 0][lvl]
 	var r2_pct: int = [0, 100, 100, 100, 100, 98, 90, 55, 20][lvl]
 	var lobe_r: int = 3 if lobe_h < r3_pct else (2 if lobe_h < r2_pct else 1)
 	if cheb > lobe_r:
@@ -1524,7 +1524,7 @@ static func _crown_occ(tx: int, ty: int, dx: int, dy: int, lvl: int) -> int:
 	match cheb:
 		1: occ = [0, 99, 99, 99, 98, 95, 86, 55, 25][lvl]
 		2: occ = [0, 97, 96, 97, 95, 90, 72, 30, 0][lvl]
-		3: occ = [0, 88, 82, 90, 82, 66, 42, 0, 0][lvl]
+		3: occ = [0, 94, 92, 95, 90, 76, 52, 0, 0][lvl]
 	if adx == ady:
 		occ = occ * (30 if cheb == 3 else 82) / 100
 	return occ
@@ -4188,15 +4188,15 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 	var floor_total: int = tree_n + grass_n + sand_n + snow_n + moss_n + soil_n + stone_floor_n + ramp_n
 	if wall_n > 0 and wall_n >= floor_total:
 		if wall_mat == SimWorld.M_SOIL or wall_mat == SimWorld.M_CLAY or wall_mat == SimWorld.M_SANDSTONE:
-			return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
+			return [CP437.G_PLUS, CP437.RED if (wy0 % 2 == 0) else CP437.BROWN, CP437.BLACK]
 		return [CP437.G_SHADE_MED, CP437.LGRAY, CP437.DGRAY]
 	if ramp_n > 0 and ramp_n >= floor_total - ramp_n:
-		return [CP437.G_SHADE_MED, CP437.LGREEN, CP437.BROWN]
+		return [CP437.G_PLUS, CP437.BROWN, CP437.BLACK]
 	if tree_n > 0 and (tree_n >= 2 or tree_n * 2 >= grass_n):
 		# At-level canopy: dense green/brown stipple (audit20
 		# bright-green cells in the elevation field), not spade
 		# glyphs sparse on black.
-		return [CP437.G_SHADE_MED, CP437.LGREEN if (bh % 3) == 0 else CP437.GREEN, CP437.BROWN]
+		return [CP437.G_PLUS, CP437.BROWN if (wy0 % 2 == 0) else CP437.GREEN, CP437.BLACK]
 	if snow_n > 0 and snow_n >= grass_n + soil_n:
 		return [CP437.G_SHADE_MED, CP437.WHITE, CP437.LGRAY]
 	if sand_n > 0 and sand_n >= grass_n + soil_n:
@@ -4207,9 +4207,9 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		# At-level grass: dense green/brown elevation stipple.
 		# The old sparse ./, point-sample dots are main-map
 		# glyphs; on the minimap they left revealed land black.
-		return [CP437.G_SHADE_MED, CP437.LGREEN if (shrub_n > 0 and (bh % 4) == 0) else CP437.GREEN, CP437.BROWN]
+		return [CP437.G_PLUS, CP437.BROWN if (wy0 % 2 == 0) else CP437.GREEN, CP437.BLACK]
 	if soil_n > 0:
-		return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
+		return [CP437.G_PLUS, CP437.RED if (wy0 % 2 == 0) else CP437.BROWN, CP437.BLACK]
 	if stone_floor_n > 0:
 		return [CP437.G_SHADE_MED, CP437.LGRAY, CP437.DGRAY]
 	# Exact DF 0.47.05 Air View minimap rule:
@@ -4220,10 +4220,10 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		# Audit20 compare-34/35/36: +1..+3 is the red/brown
 		# elevation checker (bright-red on brown) across the
 		# whole embark, rooms inset compare-25 the same cell.
-		return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
+		return [CP437.G_PLUS, CP437.RED if (wy0 % 2 == 0) else CP437.BROWN, CP437.BLACK]
 	if air_canopy_n > 0 and z <= w.surface_z + 5:
 		# audit6/audit20 genuine +4/+5 minimap: dense green stipple
-		return [CP437.G_SHADE_MED, CP437.LGREEN if (bh % 2) == 0 else CP437.GREEN, CP437.GREEN]
+		return [CP437.G_PLUS, CP437.BROWN if (wy0 % 2 == 0) else CP437.GREEN, CP437.BLACK]
 	if air_canopy_n > 0:
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if open_air_deep_n > 0 and (z >= w.surface_z + 2 or (open_below_1_solid == 0 and open_below_1_water == 0 and open_below_1_tree == 0)):
@@ -4232,7 +4232,7 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		# (compare-39), reached when canopy/deep-air above
 		# surface+5. PARTIAL: depth band edges unpinned.
 		if z <= w.surface_z + 3:
-			return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
+			return [CP437.G_PLUS, CP437.RED if (wy0 % 2 == 0) else CP437.BROWN, CP437.BLACK]
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if open_below_1_water > 0:
 		return [CP437.G_WAVES, CP437.LIGHT_BLUE, CP437.BLUE]
@@ -4241,7 +4241,7 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		# whole embark at air+1): red/brown elevation checker,
 		# not a sparse green dot on black (audit20 compare-02
 		# left strip, compare-25/34 full field).
-		return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
+		return [CP437.G_PLUS, CP437.RED if (wy0 % 2 == 0) else CP437.BROWN, CP437.BLACK]
 	if open_air_deep_n > 0:
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]

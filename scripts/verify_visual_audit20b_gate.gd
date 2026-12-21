@@ -51,13 +51,13 @@ func _init() -> void:
 				total += 1
 				if info[2] == CP437.BLACK and info[0] in [CP437.G_DOT, CP437.G_COMMA, CP437.G_MID_DOT, CP437.G_SPADE, CP437.G_CLUB]:
 					sparse += 1
-				if info[0] == CP437.G_SHADE_MED or info[0] == CP437.G_WAVES or info[2] == CP437.LGRAY:
+				if info[0] == CP437.G_PLUS or info[0] == CP437.G_SHADE_MED or info[0] == CP437.G_WAVES or info[2] == CP437.LGRAY:
 					dense += 1
 				if info[0] == CP437.G_SPACE and info[2] == CP437.LGRAY:
 					grey += 1
 					if w.is_revealed_idx(w.idx(wx, wy, z)):
 						grey_revealed += 1
-				if info[0] == CP437.G_SHADE_MED and info[1] == CP437.LIGHT_RED and info[2] == CP437.BROWN:
+				if info[0] == CP437.G_PLUS and info[1] in [CP437.RED, CP437.BROWN] and info[2] == CP437.BLACK:
 					elev += 1
 		print("minimap z", zoff, " dense ", dense, "/", total, " sparse ", sparse, " grey ", grey, " grey_revealed ", grey_revealed, " elev_red_brown ", elev)
 		if sparse != 0 or grey_revealed != 0:
