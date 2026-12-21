@@ -5570,6 +5570,9 @@ func _render_civ_nav_grid(grid: TerminalGrid, start_x: int, row_top: int, right_
 
 const SiteSelMap = preload("res://scripts/site_selection.gd")
 const WorldHistMap = preload("res://scripts/world_history.gd")
+const WorldGenMap = preload("res://scripts/world_generation.gd")
+static var _seeded_world_section: Dictionary = {}
+static var _seeded_world_seed: int = -1
 static var _world_map_cache_key: String = ""
 static var _world_map_bundle: Dictionary = {}
 static var _world_map_sites: Array = []
@@ -5587,19 +5590,17 @@ func _render_ascii_world_map(grid: TerminalGrid, sim: Simulation, ox: int, oy: i
 	if sim != null and sim.worldgen_params.get("world") is Dictionary:
 		section = sim.worldgen_params["world"]
 	if not SiteSelMap.has_fields(section):
-		# No world record (seeded scene): honest ocean/land fallback
-		# in genuine colours, no invented civ colours.
-		for my in range(mh):
-			for mx in range(mw):
-				var h1: int = _tile_hash(mx, my, 11)
-				var glyph: int = CP437.G_WAVES
-				var fg: int = CP437.LCYAN
-				if mx > mw / 3:
-					glyph = CP437.G_CLUB if (h1 % 5) == 0 else CP437.G_INTERSECT
-					fg = CP437.LGREEN if (h1 & 1) == 0 else CP437.GREEN
-				grid.set_cell(ox + mx, oy + my, glyph, fg, CP437.BLACK)
-		grid.set_cell(ox + mw / 2, oy + mh / 2, CP437.G_X_UPPER, CP437.YELLOW, CP437.BLACK)
-		return
+		# Audit19 fix: no world record (seeded scene) must not render
+		# an invented straight ocean/land split. Generate the real
+		# Step 2 fields for this seed (medium 65x65, cached) and fall
+		# through to the genuine field/site rendering below.
+		var seed_val: int = sim.world_seed if sim != null else 1337
+		if _seeded_world_seed != seed_val or _seeded_world_section.is_empty():
+			_seeded_world_seed = seed_val
+			var gen_state: Dictionary = WorldGenMap.generate(
+				WorldGenMap.basic_params({"size_idx": 2}), seed_val)
+			_seeded_world_section = WorldGenMap.record_section(gen_state)
+		section = _seeded_world_section
 	var key: String = "%s:%d" % [str(section.get("seed", 0)), mw]
 	if key != _world_map_cache_key:
 		_world_map_cache_key = key
