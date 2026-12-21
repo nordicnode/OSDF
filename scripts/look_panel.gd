@@ -1,15 +1,18 @@
 class_name LookPanel
 extends RefCounted
 ## Prompt 15.2 sole owner: loo[k] panel strings/browsing/flags.
-## EXACT DF evidence overrides spec lead: ref 25-look-around.png shows NO
-## header and NO Creatures/Objects/Buildings/Map tiles section rows; lines
-## are entries in order (selected blue, e.g. "Dense meadow-grass", then
-## "Apple leaves"), Inside/Light/Above Ground row, ESC: Done +-*/: Scroll.
+## Audit22 genuine fortress look (look-precision-identity): header
+## "s: Search", entries in order, selected bright natural colour,
+## env row, contextual footer (creature Enter/F, item f/d/m), then
+## ESC: Done +-*/: Scroll. Ref25 no-header/blue form is not fortress.
 ## interface.txt: D_LOOK k, D_LOOK_FORBID f, D_LOOK_DUMP d, D_LOOK_MELT m,
 ## D_LOOK_HIDE h, D_LOOK_FOLLOW F, SECONDSCROLL_UP -, DOWN +, PAGEUP /,
 ## PAGEDOWN *. Spec section-header lead struck in report, not shipped.
 const ORDER := ["creature","item","building","fluid","terrain","contaminant","designation"]
 const FLAGS := {"f":"forbidden","d":"dump","m":"melt","h":"hide"}
+const HEADER := "s: Search"
+const CREATURE_FOOTER := "Enter: View  F: Follow"
+const ITEM_FOOTER := "f: Forbid  d: Dump  m: Melt"
 const FOOTER := "ESC: Done"
 const SCROLL_FOOTER := "+-*/: Scroll"
 static func browse(sel: int, key: String, count: int) -> int:
@@ -52,6 +55,7 @@ static func tile_line(material: String, shape: String, fluid: String, contaminan
 static func validate() -> Array:
 	var e: Array = []
 	if FLAGS.size() != 4: e.append("flags")
+	if HEADER != "s: Search" or CREATURE_FOOTER != "Enter: View  F: Follow" or ITEM_FOOTER != "f: Forbid  d: Dump  m: Melt": e.append("audit22 strings")
 	if browse(0,"-",5) != 4 or browse(4,"+",5) != 0: e.append("wrap")
 	if browse(0,"+",5) != 1 or browse(1,"-",5) != 0: e.append("direction")
 	return e

@@ -4566,6 +4566,7 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 	var cz: int = clampi(cur_z, 0, w.depth - 1)
 	var show_flow_amounts: bool = bool(ui.get("show_flow_amounts", false))
 
+	var sel_kind: String = ""
 	var info: Dictionary = describe_tile_for_look(sim, cx, cy, cz, show_flow_amounts)
 	if not bool(info.get("valid", false)):
 		y = _put_wrapped_text(grid, rx, y, safe_w, content_max_y, "Out of bounds", CP437.RED, CP437.BLACK)
@@ -4584,47 +4585,56 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 			var cname: String = str(ci["name"])
 			if not str(ci.get("profession", "")).is_empty():
 				cname += ", " + str(ci["profession"]) # staged: "Urvad Kivishardes, Miner"
-			look_lines.append([cname, int(ci.get("list_color", CP437.WHITE))])
+			# audit22 genuine: citizen rows LGRAY unselected / WHITE selected,
+			# profession colour does not tint the look list.
+			var c_fg: int = CP437.LGRAY if str(ci.get("species", "")) == "dwarf" else int(ci.get("list_color", CP437.LGRAY))
+			look_lines.append([cname, c_fg, "creature"])
 		var bids: Array = info.get("building_labels", [])
 		for blbl in bids:
-			look_lines.append([str(blbl), CP437.LIGHT_CYAN])
+			look_lines.append([str(blbl), CP437.LIGHT_CYAN, "building"])
 		var items_list: Array = info.get("items_info", [])
 		for it_v in items_list:
 			var it_entry: Dictionary = it_v
-			look_lines.append([str(it_entry["label"]), CP437.WHITE])
+			look_lines.append([str(it_entry["label"]), CP437.BROWN, "item"]) # audit22 genuine: items olive/brown, selected bright yellow
 		if not str(info.get("vapor_label", "")).is_empty():
-			look_lines.append([str(info["vapor_label"]), CP437.LIGHT_CYAN])
+			look_lines.append([str(info["vapor_label"]), CP437.LIGHT_CYAN, "vapor"])
 		var ft: int = int(rec["fluid_type"])
 		var fd: int = int(rec["fluid_depth"])
 		if ft != SimWorld.F_NONE and fd > 0:
-			var fl_col: int = CP437.LIGHT_CYAN if ft == SimWorld.F_BROOK else (CP437.LIGHT_BLUE if ft == SimWorld.F_WATER else CP437.LIGHT_RED)
-			look_lines.append(["%s %d/7" % [str(rec["fluid_name"]), fd], fl_col])
+			var fl_col: int = CP437.RED if ft == SimWorld.F_MAGMA else CP437.BLUE # audit22 genuine Water [3/7] dark blue
+			look_lines.append(["%s [%d/7]" % [str(rec["fluid_name"]), fd], fl_col, "fluid"])
 		# Primary tile surface / ground description (natural color; selected line highlighted in LBLUE below)
 		var ground_fg: int = int(info.get("ground_fg", CP437.GREEN))
 		if ground_fg == CP437.BLACK:
 			ground_fg = CP437.LGRAY
-		if not (str(info["headline"]) == "Grass" and (int(rec["flora"]) != SimWorld.FLORA_NONE or not look_lines.is_empty())):
-			look_lines.append([str(info["headline"]), ground_fg])
+		# audit22 genuine: fluid row replaces the floor headline (Water [3/7]
+		# is the last row, no Yellow Sand Floor under it).
+		if int(rec["fluid_depth"]) <= 0 and not (str(info["headline"]) == "Grass" and (int(rec["flora"]) != SimWorld.FLORA_NONE or not look_lines.is_empty())):
+			look_lines.append([str(info["headline"]), ground_fg, "terrain"])
 		if int(rec["flora"]) != SimWorld.FLORA_NONE:
 			var fl_data: Dictionary = GlyphTable.get_flora(int(rec["flora"]))
-			look_lines.append([str(rec["flora_name"]), int(fl_data.get("fg", CP437.GREEN))])
+			look_lines.append([str(rec["flora_name"]), int(fl_data.get("fg", CP437.GREEN)), "flora"])
 		for clbl in info.get("contaminant_labels", []):
-			look_lines.append([str(clbl), CP437.BROWN])
+			look_lines.append([str(clbl), CP437.BROWN, "contaminant"])
 		var desig_str: String = str(rec["designation_names"])
 		if desig_str != "None":
-			look_lines.append(["Desig: %s (P%d)" % [desig_str, int(rec["designation_priority"])], CP437.YELLOW])
+			look_lines.append(["Desig: %s (P%d)" % [desig_str, int(rec["designation_priority"])], CP437.YELLOW, "designation"])
 		var look_note: Dictionary = info.get("note", {})
 		if not look_note.is_empty():
-			look_lines.append(["Note: %s" % str(look_note["name"]), CP437.YELLOW])
+			look_lines.append(["Note: %s" % str(look_note["name"]), CP437.YELLOW, "note"])
 
 		# Render lines exact ref25: indent rx+1, start ry+1, selected BLUE
 		y = ry + LookPanelGeometry.ENTRY_TOP_OFFSET
 		var look_sel: int = clampi(int(ui.get("list_index", 0)), 0, maxi(0, look_lines.size() - 1))
+		if look_sel < look_lines.size() and look_lines[look_sel].size() > 2:
+			sel_kind = str(look_lines[look_sel][2])
+		# audit22 genuine header: red s, white ": Search", entries below it.
+		_put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, ry, right_lim, "s", "Search", CP437.WHITE, CP437.LRED)
 		for li in range(look_lines.size()):
 			if y >= content_max_y:
 				break
 			var entry_l: Array = look_lines[li]
-			var line_fg: int = LookPanelGeometry.SELECTED_FG if li == look_sel else int(entry_l[1])
+			var line_fg: int = LookPanelGeometry.brighten(int(entry_l[1])) if li == look_sel else int(entry_l[1]) # audit22: selected = bright natural colour
 			grid.put_text(rx + LookPanelGeometry.ENTRY_INDENT, y, LookPanelGeometry.truncate_row(str(entry_l[0]), safe_w), line_fg, CP437.BLACK, maxi(0, safe_w - LookPanelGeometry.ENTRY_INDENT)); y += 1
 
 		# Classic bottom environment flags row: Inside/Outside, Light/Dark, Above Ground/Subterranean
@@ -4647,6 +4657,19 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 			if ex < right_lim:
 				grid.put_text(ex, env_y, abv_lbl, abv_fg, CP437.BLACK, maxi(0, right_lim - ex))
 
+	# audit22 genuine contextual row above ESC: creature Enter/F,
+	# item f/d/m (Melt grey PARTIAL: meltability not yet in items_info).
+	if foot_y - 1 > env_y and foot_y - 1 < max_y:
+		var cy2: int = foot_y - 1
+		if sel_kind == "creature":
+			var ex2: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, cy2, right_lim, "Enter", "View", CP437.WHITE)
+			var fx2: int = maxi(ex2 + 3, rx + clampi(int(round(float(rw) * 0.45)), 12, 16))
+			if fx2 < right_lim:
+				_put_key_label(grid, fx2, cy2, right_lim, "F", "Follow", CP437.WHITE)
+		elif sel_kind == "item":
+			var ix: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, cy2, right_lim, "f", "Forbid", CP437.WHITE)
+			ix = _put_key_label(grid, ix + 2, cy2, right_lim, "d", "Dump", CP437.WHITE)
+			_put_key_label(grid, ix + 2, cy2, right_lim, "m", "Melt", CP437.DGRAY)
 	# Bottom footer: ESC: Done   +-*/: Scroll
 	if foot_y >= ry and foot_y < max_y:
 		var fx: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, foot_y, right_lim, "ESC", "Done", CP437.WHITE)

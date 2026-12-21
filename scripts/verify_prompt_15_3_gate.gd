@@ -1,12 +1,13 @@
 extends SceneTree
-## Prompt 15.3 gate PARTIAL: exact geometry ref25, selected BLUE,
+## Prompt 15.3 gate PARTIAL: audit22 genuine geometry, s: Search header,
+## selected bright natural colour,
 ## footer/env rows, truncation/scroll interim, register 7 rows.
 func _init() -> void:
 	var fails := 0
 	var lines: Array[String] = []
 	var G = load("res://scripts/look_panel_geometry.gd")
 	if not G.validate().is_empty(): fails += 1; lines.append("validate "+str(G.validate()))
-	if G.ENTRY_INDENT != 1 or G.SELECTED_FG != CP437.LBLUE or G.CURSOR_GLYPH != "X" or G.CURSOR_FG != CP437.YELLOW:
+	if G.ENTRY_INDENT != 1 or G.HEADER != "s: Search" or G.brighten(CP437.BROWN) != CP437.YELLOW or G.CURSOR_GLYPH != "X" or G.CURSOR_FG != CP437.YELLOW:
 		fails += 1; lines.append("constants")
 	# 80x25 exact rows: menu_top=1 entries 2, env 19, footer 22
 	if 1 + G.ENTRY_TOP_OFFSET != 2 or 25 - G.ENV_FROM_BOTTOM != 19 or 25 - G.FOOTER_FROM_BOTTOM != 22:
@@ -19,7 +20,8 @@ func _init() -> void:
 	if ents.is_empty(): fails += 1; lines.append("no entries bare tile")
 	# renderer source exactness census
 	var src: String = FileAccess.get_file_as_string("res://scripts/fortress_renderer.gd")
-	if not src.contains("LookPanelGeometry.SELECTED_FG"): fails += 1; lines.append("renderer selected")
+	if not src.contains("LookPanelGeometry.brighten"): fails += 1; lines.append("renderer selected")
+	if not src.contains("[%d/7]"): fails += 1; lines.append("renderer fluid brackets")
 	if src.contains("Creatures\\n") and src.contains("_render_look"): pass
 	for tok in ["(none)\", CP437.DARK_GREY"]:
 		if src.contains(tok): fails += 1; lines.append("none form ships")
