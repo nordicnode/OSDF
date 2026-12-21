@@ -2162,6 +2162,9 @@ static func render_adventurer(grid: TerminalGrid, renderer: FortressRenderer, ad
 	var cy: int = map_y0 + map_h / 2
 
 	# 1) Adventure map filling left ~2/3 with generous LOS oval (hall + live surrounding world)
+	# Starting hall exists only at spawn z; other levels sample real tiles
+	# (Mikey live 2026-12-20: building appeared at every z-level).
+	var on_hall_z: bool = az == adv_sim.world.surface_z
 	var dx_off: int = ax - start_x
 	var dy_off: int = ay - start_y
 	var room_cx: int = cx - dx_off
@@ -2181,7 +2184,7 @@ static func render_adventurer(grid: TerminalGrid, renderer: FortressRenderer, ad
 
 			var rx_rel: int = gx - room_cx
 			var ry_rel: int = gy - room_cy
-			if abs(rx_rel) <= 6 and abs(ry_rel) <= 5:
+			if on_hall_z and abs(rx_rel) <= 6 and abs(ry_rel) <= 5:
 				var is_wall: bool = (abs(rx_rel) == 6 or abs(ry_rel) == 5 or (abs(rx_rel) == 5 and abs(ry_rel) == 4))
 				if is_wall:
 					if (rx_rel == -6 and ry_rel == 0) or (rx_rel == 6 and ry_rel == 0) or (rx_rel == 0 and ry_rel == 5):
@@ -2215,6 +2218,8 @@ static func render_adventurer(grid: TerminalGrid, renderer: FortressRenderer, ad
 		[0, 3, CP437.G_SMILE_BLACK, CP437.BROWN, CP437.BLACK],
 	]
 	for hf in hall_features:
+		if not on_hall_z:
+			break
 		var fx: int = room_cx + int(hf[0])
 		var fy: int = room_cy + int(hf[1])
 		if fx >= map_x0 and fx < map_x0 + map_w and fy >= map_y0 and fy < map_y0 + map_h:
