@@ -1976,15 +1976,18 @@ func _handle_key(ev: InputEventKey) -> void:
 					_run_menu_action(str(b_entries[bi]["action"]))
 			return
 	elif sid == "look":
-		# Prompt 15.2 exact: +-*/ browse, Enter detail, f/d/m/h item flags.
+		# Prompt 15.1/15.2: +-*/ browse/page, Enter detail, f/d/m/h flags, F follow.
 		var _lp = preload("res://scripts/look_panel.gd")
 		var _lm = preload("res://scripts/look_mode.gd")
+		var _la = preload("res://scripts/look_action_keys.gd")
 		var _ents: Array = _lm.entries(sim, renderer, int(ui_state.get("cursor_x", sim.world.camp_x)), int(ui_state.get("cursor_y", sim.world.camp_y)), sim.camera.z)
 		var _sel: int = clampi(int(menu.top().get("list_index", 0)), 0, maxi(0, _ents.size() - 1))
 		if hk in ["+", "-", "*", "/"]:
-			menu.top()["list_index"] = _lp.browse(_sel, hk, _ents.size()); _refresh_screen(); return
-		if hk in ["f", "d", "m", "h"] and not _ents.is_empty():
+			menu.top()["list_index"] = _la.page_move(_sel, hk, _ents.size(), terminal.rows if terminal != null else 25); _refresh_screen(); return
+		if hk in ["f", "d", "m", "h"] and not _ents.is_empty() and _la.action_allowed(hk, str(_ents[_sel].get("kind", "")), str(_ents[_sel].get("label", "")) == "Unexplored", false):
 			_lp.toggle_flag(sim, _ents[_sel], hk); _refresh_screen(); return
+		if hk == "F" and not _ents.is_empty() and _la.action_allowed(hk, str(_ents[_sel].get("kind", "")), false, false):
+			_follow_unit_at_cursor(); _refresh_screen(); return
 		if (kc == KEY_ENTER or kc == KEY_KP_ENTER) and not _ents.is_empty():
 			var _t: Dictionary = _lm.detail_target(_ents[_sel])
 			if bool(_t.get("open", false)) and str(_t.get("kind","")) == "creature":
