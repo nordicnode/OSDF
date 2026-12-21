@@ -8,6 +8,7 @@ const UnitListRowStringsOwner = preload("res://scripts/unit_list_row_strings.gd"
 const UnitListScaleOwner = preload("res://scripts/unit_list_scale.gd")
 const ListSharedKeysOwner = preload("res://scripts/list_shared_keys.gd")
 const LookPanelGeometry = preload("res://scripts/look_panel_geometry.gd")
+const EntityPositions = preload("res://scripts/entity_positions.gd")
 
 ## Pure, read-only classic Dwarf Fortress 0.47.05 CP437 renderer.
 ## Reads directly from the single authoritative 3D SimWorld tile record + UI state
@@ -7076,13 +7077,9 @@ func _render_nobles_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 	var fort_name: String = sim.fortress_name if sim != null else "Fortress"
 	_draw_top_title(grid, "The Nobles and Administrators of %s" % fort_name)
 
-	# Collect fortress citizens for default Expedition Leader / Manager display
-	var citizens: Array[Dictionary] = []
-	if sim != null:
-		for c in sim.creatures:
-			if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress":
-				citizens.append(c)
-
+	# Holders come from live entity positions/assignments
+	# (entity_positions.gd); vacant offices read VACANT, as
+	# genuine embark shows manager/bookkeeper/etc. unfilled.
 	var positions: Array[String] = [
 		"expedition leader",
 		"militia commander",
@@ -7092,6 +7089,11 @@ func _render_nobles_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 		"chief medical dwarf",
 		"broker",
 		"bookkeeper",
+	]
+	var position_codes: Array[String] = [
+		"EXPEDITION_LEADER", "MILITIA_COMMANDER", "SHERIFF",
+		"HAMMERER", "MANAGER", "CHIEF_MEDICAL_DWARF",
+		"BROKER", "BOOKKEEPER",
 	]
 
 	var frame: Dictionary = _get_active_menu_frame(ui)
@@ -7110,11 +7112,16 @@ func _render_nobles_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 		var is_sel: bool = (i == sel)
 		var holder_name: String = ""
 		var has_require: bool = false
-		if i == 0 and not citizens.is_empty():
-			holder_name = "%s, %s" % [CreatureTable.format_creature_name(citizens[0]), role]
-		elif i == 4 and citizens.size() >= 2:
-			holder_name = "%s, %s" % [CreatureTable.format_creature_name(citizens[1]), role]
-			has_require = true
+		if sim != null:
+			var holder: Dictionary = sim.position_holder(position_codes[i])
+			if not holder.is_empty():
+				holder_name = "%s, %s" % [CreatureTable.format_creature_name(holder), role]
+				var pos: Dictionary = EntityPositions.position_by_code(
+					sim.entity_positions_state, "group", position_codes[i])
+				has_require = int(pos.get("required_bedroom", 0)) > 0 \
+					or int(pos.get("required_dining", 0)) > 0 \
+					or int(pos.get("required_office", 0)) > 0 \
+					or int(pos.get("required_tomb", 0)) > 0
 
 		var is_filled: bool = not holder_name.is_empty()
 		if is_sel:
@@ -7722,7 +7729,8 @@ func _render_status_stocks(grid: TerminalGrid, sim: Simulation, ui: Dictionary) 
 	_draw_top_title(grid, "The Wealth of %s" % fort_name)
 	const Furn19 = preload("res://scripts/stocks_food_furniture.gd")
 	const Shell19 = preload("res://scripts/status_stocks_shell.gd")
-	var prec19: int = clampi(int(ui.get("bookkeeper_level", 1)) - 1, 0, 4)
+	var prec19: int = clampi(int(ui.get("bookkeeper_level",
+		sim.bookkeeper_current_precision() if sim != null else 1)) - 1, 0, 4)
 	var items19: Array = sim.items if sim != null else []
 	var sel: int = clampi(int(ui.get("status_sub_list_idx", 0)), 0, 90)
 	var mode19: String = str(ui.get("status_stocks_mode", "grouped"))

@@ -46,6 +46,7 @@ const R17Owner = preload("res://scripts/r17_pinned_constants.gd") # Discharge ba
 const R18Owner = preload("res://scripts/r18_pinned_constants.gd") # Discharge batch 25 R18
 const R19Owner = preload("res://scripts/r19_pinned_constants.gd") # Discharge batch 26 R19
 const R20Owner = preload("res://scripts/r20_pinned_constants.gd") # Discharge batch 27 R20
+const EntityPositionsOwner = preload("res://scripts/entity_positions.gd") # nobles/assignments, genuine staged 2026-12-21
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -244,6 +245,7 @@ var adventure_combat_feed: Array[Dictionary] = []
 var announcement_routing_overrides: Dictionary = {}
 var mandates: Array[Dictionary] = []
 var next_mandate_id: int = 1
+var entity_positions_state: Dictionary = {} # group/civ positions+assignments, entity_positions.gd
 var crimes: Array[Dictionary] = [] # Prompt 14.48 genuine crime records, no decay
 var next_crime_id: int = 1
 var petitions: Array[Dictionary] = []
@@ -611,6 +613,19 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			spawn_creature(species, disp, "Animal", "fortress", "livestock",
 				Vector3i(ax, ay, sz),
 				{"tame": true, "state": "Grazing", "nickname": "", "young": young})
+
+	# Entity positions/assignments: genuine embark fills exactly
+	# one group assignment (expedition leader); monarch is the
+	# offsite civ incumbent. See entity_positions.gd.
+	var leader_cid := -1
+	for c in creatures:
+		if bool(c.get("expedition_leader", false)):
+			leader_cid = int(c["id"])
+			c["noble"] = true
+			c["noble_title"] = "Expedition Leader"
+			break
+	entity_positions_state = EntityPositionsOwner.make_state(
+		leader_cid, "King Thob Hammerdeep")
 
 	sync_legends()
 
@@ -4328,6 +4343,7 @@ func step_tick() -> void:
 	_step_4_update_fluids()
 	_step_5_update_temperature()
 	_step_6_update_events()
+	_step_entity_positions()
 	_in_tick_phase = false
 	_step_7_commit_tick_announcements()
 	evaluate_report_degradation(tick)
@@ -7413,6 +7429,136 @@ func set_unit_military_status(cid: int, make_soldier: bool, military_profession:
 		)
 
 
+## --- Entity positions/assignments (entity_positions.gd) ---
+## Live nobles/administrators state: genuine group/civ position
+## tables, assignments filled at embark (expedition leader) and
+## by appointment, population gates, precedence title sync,
+## vacancy on death, bookkeeper records precision.
+func _ensure_entity_positions() -> void:
+	if entity_positions_state.is_empty():
+		var leader_cid := -1
+		for c in creatures:
+			if bool(c.get("expedition_leader", false)):
+				leader_cid = int(c["id"])
+				break
+		entity_positions_state = EntityPositionsOwner.make_state(
+			leader_cid, "King Thob Hammerdeep")
+
+
+func citizen_population() -> int:
+	var n := 0
+	for c in creatures:
+		if str(c.get("species", "")) == "dwarf" \
+				and str(c.get("faction", "")) in ["fortress", "citizen"] \
+				and bool(c.get("alive", true)) and not bool(c.get("child", false)):
+			n += 1
+	return n
+
+
+func position_holder(code: String, scope: String = "group") -> Dictionary:
+	_ensure_entity_positions()
+	var asg := EntityPositionsOwner.assignment_for_code(
+		entity_positions_state, scope, code)
+	if asg.is_empty():
+		return {}
+	var cid: int = int(asg.get("creature_id", -1))
+	if cid > 0:
+		return get_creature_by_id(cid)
+	return {}
+
+
+func _sync_position_title(cid: int) -> void:
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty():
+		return
+	var best := EntityPositionsOwner.highest_position_held(
+		entity_positions_state, cid)
+	if best.is_empty():
+		if not bool(c.get("monarch", false)):
+			c["noble"] = false
+			c["noble_title"] = ""
+	else:
+		c["noble"] = true
+		c["noble_title"] = str(best.get("name", "")).capitalize()
+
+
+## Appoint a citizen to a group position by code (MANAGER,
+## BOOKKEEPER, BROKER, ...). Enforces genuine population gates.
+func appoint_position(code: String, cid: int, force: bool = false) -> Dictionary:
+	_ensure_entity_positions()
+	var c: Dictionary = get_creature_by_id(cid)
+	if c.is_empty() or not bool(c.get("alive", true)):
+		return {"ok": false, "reason": "unknown_creature"}
+	var res: Dictionary = EntityPositionsOwner.appoint(
+		entity_positions_state, code, cid, citizen_population(), force)
+	if bool(res.get("ok", false)):
+		_sync_position_title(cid)
+		var displaced: int = int(res.get("displaced_creature_id", -1))
+		if displaced > 0:
+			_sync_position_title(displaced)
+	return res
+
+
+func vacate_position(code: String) -> Dictionary:
+	_ensure_entity_positions()
+	var res: Dictionary = EntityPositionsOwner.vacate(
+		entity_positions_state, code)
+	if bool(res.get("ok", false)):
+		var displaced: int = int(res.get("displaced_creature_id", -1))
+		if displaced > 0:
+			_sync_position_title(displaced)
+	return res
+
+
+func bookkeeper_desired_precision() -> int:
+	_ensure_entity_positions()
+	return int(entity_positions_state.get("bookkeeper", {}).get(
+		"desired_precision", EntityPositionsOwner.PRECISION_MIN))
+
+
+func bookkeeper_current_precision() -> int:
+	_ensure_entity_positions()
+	return int(entity_positions_state.get("bookkeeper", {}).get(
+		"current_precision", EntityPositionsOwner.PRECISION_MIN))
+
+
+func set_bookkeeper_desired_precision(level: int) -> int:
+	_ensure_entity_positions()
+	var bk: Dictionary = entity_positions_state["bookkeeper"]
+	bk["desired_precision"] = clampi(level,
+		EntityPositionsOwner.PRECISION_MIN,
+		EntityPositionsOwner.PRECISION_MAX)
+	return int(bk["desired_precision"])
+
+
+## Per-tick positions upkeep: dead/departed holders vacate their
+## assignments; an appointed bookkeeper raises current records
+## precision toward desired (rate interim, VERIFY -- genuine
+## office/UpdateStockpileRecords job flow not simulated yet).
+func _step_entity_positions() -> void:
+	_ensure_entity_positions()
+	var grp: Dictionary = entity_positions_state.get("group", {})
+	for a in grp.get("assignments", []):
+		var cid: int = int(a.get("creature_id", -1))
+		if cid > 0:
+			var c: Dictionary = get_creature_by_id(cid)
+			if c.is_empty() or not bool(c.get("alive", true)):
+				EntityPositionsOwner.vacate_creature(
+					entity_positions_state, cid)
+	var bk: Dictionary = entity_positions_state.get("bookkeeper", {})
+	var desired: int = int(bk.get("desired_precision", 1))
+	var current: int = int(bk.get("current_precision", 1))
+	if current < desired and not position_holder("BOOKKEEPER").is_empty():
+		var work: int = int(bk.get("precision_work_ticks", 0)) + 1
+		if work >= EntityPositionsOwner.PRECISION_TICKS_PER_LEVEL:
+			bk["current_precision"] = current + 1
+			work = 0
+		bk["precision_work_ticks"] = work
+	elif current > desired:
+		bk["current_precision"] = desired
+		bk["precision_work_ticks"] = 0
+
+
 ## Real simulation events: Elections, Succession, Barony Elevation, Petitions, and Rumours.
 func trigger_mayor_election(cid: int, opts: Dictionary = {}) -> Dictionary:
 	var c: Dictionary = get_creature_by_id(cid)
@@ -7432,6 +7578,14 @@ func trigger_mayor_election(cid: int, opts: Dictionary = {}) -> Dictionary:
 			el["noble_title"] = ""
 	c["noble"] = true
 	c["noble_title"] = "Mayor"
+	# Live assignment: mayor office replaces expedition leader.
+	appoint_position("MAYOR", cid, true)
+	var leader_holder: Dictionary = position_holder("EXPEDITION_LEADER")
+	if not leader_holder.is_empty():
+		vacate_position("EXPEDITION_LEADER")
+		_sync_position_title(int(leader_holder["id"]))
+	c["noble"] = true
+	c["noble_title"] = "Mayor"
 	var cname: String = str(c["name"])
 	var rec: Dictionary = emit_catalogue_announcement("MAYOR_ELECTED", {"name": cname, "Profession": old_prof}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(cid, cname, "creature")])
 	if not rec.is_empty():
@@ -7449,6 +7603,32 @@ func trigger_position_succession(cid: int, position_title: String = "Baron") -> 
 	var old_prof: String = AnnouncementCatalogue.resolve_unit_profession(c)
 	c["noble"] = true
 	c["noble_title"] = position_title
+	# Live assignment write: group office by name, else civ
+	# land-holder office (baron/count/duke) assignment record.
+	_ensure_entity_positions()
+	var code: String = position_title.strip_edges().to_upper().replace(" ", "_")
+	if not EntityPositionsOwner.position_by_code(
+			entity_positions_state, "group", code).is_empty():
+		appoint_position(code, cid, true)
+	elif not EntityPositionsOwner.position_by_code(
+			entity_positions_state, "civ", code).is_empty():
+		var civ: Dictionary = entity_positions_state["civ"]
+		var pos: Dictionary = EntityPositionsOwner.position_by_code(
+			entity_positions_state, "civ", code)
+		var found := false
+		for a in civ.get("assignments", []):
+			if int(a.get("position_id", -1)) == int(pos["id"]):
+				a["creature_id"] = cid
+				a["histfig_name"] = str(c["name"])
+				found = true
+		if not found:
+			(civ["assignments"] as Array).append({
+				"id": int(civ.get("next_assignment_id", 0)),
+				"position_id": int(pos["id"]), "creature_id": cid,
+				"histfig_name": str(c["name"]), "squad_id": -1})
+			civ["next_assignment_id"] = int(civ.get("next_assignment_id", 0)) + 1
+	c["noble"] = true
+	c["noble_title"] = position_title
 	var cname: String = str(c["name"])
 	return emit_catalogue_announcement("FORT_POSITION_SUCCESSION", {"name": cname, "Profession": old_prof, "position": position_title}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(cid, cname, "creature")])
 
@@ -7461,6 +7641,13 @@ func trigger_monarch_succession(cid: int, civ_name: String = "the Mountainhomes"
 	c["noble"] = true
 	c["monarch"] = true
 	c["noble_title"] = "Monarch"
+	# Live civ MONARCH assignment now held by this creature.
+	_ensure_entity_positions()
+	var masg: Dictionary = EntityPositionsOwner.assignment_for_code(
+		entity_positions_state, "civ", "MONARCH")
+	if not masg.is_empty():
+		masg["creature_id"] = cid
+		masg["histfig_name"] = str(c["name"])
 	var cname: String = str(c["name"])
 	return emit_catalogue_announcement("MONARCH_SUCCESSION", {"name": cname, "Profession": old_prof, "civ": civ_name}, Vector3i(int(c["x"]), int(c["y"]), int(c["z"])), [_make_entity_ref(cid, cname, "creature")])
 
@@ -9019,6 +9206,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"announcement_routing_overrides": announcement_routing_overrides.duplicate(true),
 		"mandates": mandates.duplicate(true),
 		"next_mandate_id": next_mandate_id,
+		"entity_positions_state": entity_positions_state.duplicate(true),
 		"petitions": petitions.duplicate(true),
 		"next_petition_id": next_petition_id,
 		"siege_active": siege_active,
@@ -9232,6 +9420,10 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for sp in data["stockpile_defs"]:
 			if sp is Dictionary:
 				sim.stockpile_defs.append((sp as Dictionary).duplicate(true))
+	if data.get("entity_positions_state") is Dictionary \
+			and not (data["entity_positions_state"] as Dictionary).is_empty():
+		sim.entity_positions_state = (
+			data["entity_positions_state"] as Dictionary).duplicate(true)
 	if data.get("zones") is Array:
 		sim.zones.clear()
 		for z in data["zones"]:

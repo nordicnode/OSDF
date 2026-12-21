@@ -8,6 +8,7 @@ extends RefCounted
 ## equivalent OSDF surface are BLOCKED with the exact reason.
 ## Mapping research: scenarios/osdf-mapping-{a,b,c}.md.
 var runner = null
+const EntityPositions = preload("res://scripts/entity_positions.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -35,6 +36,9 @@ func run_case(id: String, sim, advance: int) -> void:
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
 		"manager-orders": _manager(sim, advance)
+		"nobles-positions": _nobles_positions(sim, advance)
+		"bookkeeper-records": _bookkeeper_records(sim, advance)
+		"monarch-succession": _monarch_succession(sim, advance)
 		"justice-crime": _justice(sim, advance)
 		"prison-chains": _prison(sim, advance)
 		"fortress-wealth-stats": _wealth(sim, advance)
@@ -169,14 +173,11 @@ const CENSUS := {
 }
 
 const BLOCKED := {
-	"bookkeeper-records": "no positions/assignments system or stock records precision in OSDF yet (precedence pinned R19 only)",
 	"ethics-values-civilisations": "no world-history entity store (civs/ethics/values) in OSDF yet",
 	"guild-professions-census": "no profession enum table (136 genuine) or guild entity store in OSDF yet",
 	"holdings-tribute-barony": "no holdings/tribute entity store in OSDF yet (barony announcement live only)",
 	"interrogation-villain-intrigue": "no histfig/intrigue entity store in OSDF yet (crime records live only)",
 	"job-labor-types-census": "no job_type/unit_labor/job_skill enum tables (241/84/138 genuine) in OSDF yet",
-	"monarch-succession": "no positions/succession entity store in OSDF yet (announcements live only)",
-	"nobles-positions": "no positions/assignments system in OSDF yet (precedence pinned R19 only)",
 	"offsite-raids-missions": "no offsite mission/squad-departure simulation in OSDF yet",
 	"standing-orders-flags": "no standing-orders record in OSDF yet",
 	"stockpile-links-take-from": "no stockpile pile records or take-from links in OSDF yet",
@@ -582,6 +583,137 @@ func _manager(sim, advance: int) -> void:
 	runner.shot("04-advanced")
 	runner.check("work-order-created", sim.work_orders.size() > before, "orders=%d" % sim.work_orders.size())
 	runner.note("condition evaluation/denominator unproven — PARTIAL")
+
+func _dwarf_citizens(sim) -> Array:
+	var out: Array = []
+	for c in _citizens(sim):
+		if str(c.get("species", "")) == "dwarf":
+			out.append(c)
+	return out
+
+func _nobles_positions(sim, advance: int) -> void:
+	# Genuine: group own=13 assignments=12 filled base=1 (leader),
+	# appoint cit[2] MANAGER, filled=2 after advance, citizens 7.
+	var cs := _dwarf_citizens(sim)
+	runner.focus = _camp(sim)
+	runner.eq("citizens-base", cs.size(), 7)
+	var st: Dictionary = sim.entity_positions_state
+	var grp: Dictionary = st.get("group", {})
+	runner.eq("group-positions-own", (grp.get("positions", []) as Array).size(), 13)
+	runner.eq("group-assignments", (grp.get("assignments", []) as Array).size(), 12)
+	runner.eq("filled-base-one-leader", EntityPositions.filled_count(st, "group"), 1)
+	runner.eq("positions-requiring-rooms",
+		EntityPositions.positions_requiring_rooms(st, "group"), 6)
+	var mgr_pos: Dictionary = EntityPositions.position_by_code(st, "group", "MANAGER")
+	runner.eq("manager-precedence", int(mgr_pos.get("precedence", -1)), 160)
+	runner.eq("manager-office-required", int(mgr_pos.get("required_office", -1)), 1)
+	var mayor_pos: Dictionary = EntityPositions.position_by_code(st, "group", "MAYOR")
+	runner.eq("mayor-requires-population", int(mayor_pos.get("requires_population", -1)), 50)
+	# Population gate is live: mayor cannot be filled at pop 7.
+	var gated: Dictionary = sim.appoint_position("MAYOR", int(cs[1]["id"]))
+	runner.check("mayor-population-gate", not bool(gated.get("ok", true)),
+		"reason=%s" % str(gated.get("reason", "")))
+	var appointee: Dictionary = cs[2]
+	var res: Dictionary = sim.appoint_position("MANAGER", int(appointee["id"]))
+	runner.check("manager-appointed", bool(res.get("ok", false)),
+		"assignment_id=%d" % int(res.get("assignment_id", -1)))
+	runner.focus = Vector3i(int(appointee["x"]), int(appointee["y"]), int(appointee["z"]))
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var asg: Dictionary = EntityPositions.assignment_for_code(st, "group", "MANAGER")
+	runner.check("appointment-persists",
+		int(asg.get("creature_id", -1)) == int(appointee["id"])
+		and int(asg.get("position_id", -1)) == 10,
+		"creature_id=%d position_id=%d" % [int(asg.get("creature_id", -1)),
+			int(asg.get("position_id", -1))])
+	runner.eq("filled-after-appointment", EntityPositions.filled_count(st, "group"), 2)
+	runner.check("appointee-alive-citizen",
+		not sim.position_holder("MANAGER").is_empty())
+	runner.ge("citizens-held", _dwarf_citizens(sim).size(), 7)
+	runner.note("appointment via sim API not nobles-screen UI; responsibilities/room satisfaction not simulated — PARTIAL")
+
+func _bookkeeper_records(sim, advance: int) -> void:
+	# Genuine: BOOKKEEPER id=13 precedence 180 office 1, assignment
+	# vacant, appoint cit[3], persists; items census >=100 proxy.
+	var cs := _dwarf_citizens(sim)
+	runner.focus = _camp(sim)
+	runner.eq("citizens-base", cs.size(), 7)
+	var st: Dictionary = sim.entity_positions_state
+	var pos: Dictionary = EntityPositions.position_by_code(st, "group", "BOOKKEEPER")
+	runner.check("bookkeeper-position-found", not pos.is_empty())
+	runner.eq("bookkeeper-id", int(pos.get("id", -1)), 13)
+	runner.eq("bookkeeper-precedence", int(pos.get("precedence", -1)), 180)
+	runner.check("bookkeeper-office-required", int(pos.get("required_office", 0)) >= 1,
+		"required_office=%d" % int(pos.get("required_office", 0)))
+	var asg0: Dictionary = EntityPositions.assignment_for_code(st, "group", "BOOKKEEPER")
+	runner.eq("bookkeeper-assignment-vacant", int(asg0.get("creature_id", 0)), -1)
+	runner.ge("items-census", sim.items.size(), 1)
+	runner.note("genuine items=1285 value=1614707; OSDF embark item scale differs — PARTIAL")
+	var appointee: Dictionary = cs[3]
+	var res: Dictionary = sim.appoint_position("BOOKKEEPER", int(appointee["id"]))
+	runner.check("bookkeeper-appointed", bool(res.get("ok", false)))
+	# Records precision: desired raised, current follows while
+	# the office is filled (rate interim VERIFY, office job not
+	# simulated -- genuine generated no record job without office).
+	sim.set_bookkeeper_desired_precision(3)
+	runner.eq("desired-precision-set", sim.bookkeeper_desired_precision(), 3)
+	runner.focus = Vector3i(int(appointee["x"]), int(appointee["y"]), int(appointee["z"]))
+	runner.shot("02-setup")
+	runner.advance(maxi(advance, 1300))
+	runner.shot("04-advanced")
+	var asg: Dictionary = EntityPositions.assignment_for_code(st, "group", "BOOKKEEPER")
+	runner.check("appointment-persists",
+		int(asg.get("creature_id", -1)) == int(appointee["id"])
+		and int(asg.get("position_id", -1)) == 13,
+		"creature_id=%d position_id=%d" % [int(asg.get("creature_id", -1)),
+			int(asg.get("position_id", -1))])
+	runner.check("precision-raised-toward-desired",
+		sim.bookkeeper_current_precision() >= 2,
+		"current=%d desired=%d" % [sim.bookkeeper_current_precision(),
+			sim.bookkeeper_desired_precision()])
+	runner.check("bookkeeper-alive-citizen",
+		not sim.position_holder("BOOKKEEPER").is_empty())
+	runner.ge("citizens-held", _dwarf_citizens(sim).size(), 7)
+	runner.note("RECORD_KEEPING skill 77 / UpdateStockpileRecords job 198 pinned; office room + records job not simulated — PARTIAL")
+
+func _monarch_succession(sim, advance: int) -> void:
+	# Genuine: civ positions precedence order MONARCH 1 mandate 5,
+	# >=5 civ positions, monarch assignment filled by offsite
+	# incumbent, regalia staged, incumbent unchanged after advance.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	var st: Dictionary = sim.entity_positions_state
+	var civ: Dictionary = st.get("civ", {})
+	runner.ge("civ-positions", (civ.get("positions", []) as Array).size(), 5)
+	var ordered: Array = EntityPositions.positions_by_precedence(st, "civ")
+	runner.eq("monarch-top-precedence", str(ordered[0].get("code", "")), "MONARCH")
+	runner.eq("monarch-precedence", int(ordered[0].get("precedence", -1)), 1)
+	runner.check("monarch-mandate-max", int(ordered[0].get("mandate_max", 0)) >= 1,
+		"mandate_max=%d" % int(ordered[0].get("mandate_max", 0)))
+	var asg: Dictionary = EntityPositions.assignment_for_code(st, "civ", "MONARCH")
+	runner.check("monarch-assignment-filled",
+		str(asg.get("histfig_name", "")) != "",
+		"incumbent=%s" % str(asg.get("histfig_name", "")))
+	var incumbent: String = str(asg.get("histfig_name", ""))
+	var heir: Dictionary = cs[1]
+	runner.check("heir-candidate-citizen", not heir.is_empty())
+	var helm: Dictionary = sim.spawn_item("helm", "steel helm", 1,
+		int(heir["x"]), int(heir["y"]), int(heir["z"]))
+	var sword: Dictionary = sim.spawn_item("short_sword", "steel short sword", 1,
+		int(heir["x"]), int(heir["y"]), int(heir["z"]))
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var asg2: Dictionary = EntityPositions.assignment_for_code(st, "civ", "MONARCH")
+	runner.eq("incumbent-unchanged", str(asg2.get("histfig_name", "")), incumbent)
+	runner.check("regalia-survives",
+		not sim.get_item_by_id(int(helm["id"])).is_empty()
+		and not sim.get_item_by_id(int(sword["id"])).is_empty())
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.note("genuine civ assignments=29 filled=25; OSDF models monarch assignment only, succession choice not staged — PARTIAL")
 
 func _justice(sim, advance: int) -> void:
 	runner.focus = _camp(sim)
