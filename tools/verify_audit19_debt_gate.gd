@@ -141,7 +141,7 @@ func _init() -> void:
 			if slope_pct < 1.4 or slope_pct > 4.0: fails.append("desert slope1% vs staged 1.50-3.49: " + str(slope_pct))
 			if tr2 <= 0: fails.append("desert saguaro must exist (staged 0.06% cols)")
 			if tp > 0.25: fails.append("desert tree% vs staged 0.06: " + str(tp))
-			if shp < 0.3 or shp > 1.0: fails.append("desert shrub% vs staged 0.59: " + str(shp))
+			if shp < 0.35 or shp > 0.85: fails.append("desert shrub% vs staged 0.59: " + str(shp)) # audit19h scale fix
 			var dgrass: float = 100.0 * grass2 / cols2
 			if dgrass < 24.0 or dgrass > 38.0: fails.append("desert Hot grass% vs staged 31.2-31.5: " + str(dgrass))
 		elif biome == "temperate_grassland":
@@ -219,10 +219,10 @@ func _init() -> void:
 			" shrub%=", snappedf(100.0 * dsh / dcols, 0.01), " tree%=", snappedf(100.0 * dtr / dcols, 0.01))
 		if pair[1] == "warm":
 			if 100.0 * dgr / dcols < 9.0 or 100.0 * dgr / dcols > 15.0: fails.append("desert Warm grass% vs staged 11.79: " + str(100.0 * dgr / dcols))
-			if 100.0 * dsh / dcols > 0.45: fails.append("desert Warm shrub% vs staged 0.25: " + str(100.0 * dsh / dcols))
+			if 100.0 * dsh / dcols < 0.1 or 100.0 * dsh / dcols > 0.45: fails.append("desert Warm shrub% vs staged 0.25: " + str(100.0 * dsh / dcols))
 		else:
 			if 100.0 * dgr / dcols < 27.0 or 100.0 * dgr / dcols > 36.0: fails.append("desert Hot grass% vs staged ~31: " + str(100.0 * dgr / dcols))
-			if 100.0 * dsh / dcols < 0.45 or 100.0 * dsh / dcols > 0.95: fails.append("desert Hot shrub% vs staged ~0.6: " + str(100.0 * dsh / dcols))
+			if 100.0 * dsh / dcols < 0.35 or 100.0 * dsh / dcols > 0.8: fails.append("desert Hot shrub% vs staged ~0.6: " + str(100.0 * dsh / dcols))
 	# Modal view black plateau interior share (genuine census2
 	# forest modal cell 32/0/1/0 = 30.35% cols; lower ground
 	# beside it dots, contour band separate).
@@ -256,6 +256,42 @@ func _init() -> void:
 	var lm_src: String = FileAccess.get_file_as_string("res://scripts/local_map_fields.gd")
 	if not lm_src.contains('rect_x * 2246822519'):
 		fails.append("rect position not in relief draw seed")
+	# World-field relief honoured: drawn range/pstdev must
+	# reach generated terrain (audit19h; template shares used
+	# to ignore both). Desert range7/pstdev1.10, forest
+	# range5/pstdev0.89 via local_map.
+	for rp in [[11, 7, 1.10, "desert"], [9, 5, 0.89, "forest"]]:
+		var rparams := {"embark_blocks_x": 4, "embark_blocks_y": 4,
+			"world_seed": 1337, "primary_biome": str(rp[3]),
+			"local_map": {"primary_biome_id": int(rp[0]),
+				"secondary_biome_id": 12 if int(rp[0]) == 11 else 1,
+				"temp_c": 20.0, "river_kind": "none", "flora_scale": 1.0,
+				"hill_fraction": 0.2, "alignment": "neutral",
+				"relief_range": int(rp[1]), "relief_pstdev": float(rp[2])}}
+		var rw = SimWorld.new(rparams); rw.generate(SeededRng.new(1337, 1))
+		var rlo := 99; var rhi := -99; var rsum := 0.0; var rsq := 0.0; var rn := 0
+		for ry10 in range(rw.height):
+			for rx10 in range(rw.width):
+				for rz10 in range(rw.depth - 1, rw.surface_z - 10, -1):
+					var rsh: int = rw.shape[rw.idx(rx10, ry10, rz10)]
+					if rsh == SimWorld.SHAPE_FLOOR or rsh == SimWorld.SHAPE_RAMP:
+						var rg: int = rz10 - rw.surface_z
+						rlo = mini(rlo, rg); rhi = maxi(rhi, rg)
+						rsum += rg; rsq += rg * rg; rn += 1; break
+		var rmean: float = rsum / maxi(rn, 1)
+		var rpst: float = sqrt(maxf(rsq / maxi(rn, 1) - rmean * rmean, 0.0))
+		print("CENSUS relief honoured ", rp[3], " range=", rhi - rlo + 1,
+			" want=", rp[1], " pstdev=", snappedf(rpst, 0.01), " want=", rp[2])
+		if rhi - rlo + 1 < int(rp[1]) - 1:
+			fails.append("relief range not honoured " + str(rp[3]) + ": " + str(rhi - rlo + 1))
+		if absf(rpst - float(rp[2])) > 0.3:
+			fails.append("relief pstdev not honoured " + str(rp[3]) + ": " + str(rpst))
+	# Camp/river forced modal shrunk to wagon+channel.
+	var sw_src: String = FileAccess.get_file_as_string("res://scripts/sim_world.gd")
+	if sw_src.contains("absi(fx - camp_x) + absi(fy - camp_y) <= 13"):
+		fails.append("camp forced-modal radius 13 remains")
+	if not sw_src.contains("absi(fx - camp_x) + absi(fy - camp_y) <= 5"):
+		fails.append("camp forced-modal radius 5 missing")
 	print("CENSUS hill_top2=", hill_top, " hill_wall2=", hill_wall2, " pond=", pond, " soil_sand=", rim, " fruit_trees=", fruit_trees)
 	if pond <= 0: fails.append("murky ponds present")
 	if rim <= 0: fails.append("soil/sand rims present")

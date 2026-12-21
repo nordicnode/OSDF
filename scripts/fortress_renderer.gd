@@ -1564,11 +1564,15 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var occ: int = 0
 	# Lvl3 thins vs lvl2 (genuine stipple rises +2 -> +3);
 	# equal occupancy inverted the curve.
-	if cheb == 0: occ = [0,99,99,99,97,92,86,78,45][lvl]
+	# Audit19h curve shape: genuine stipple rises +2.9/+4.3/
+	# +7.6 (+2->+3->+4->+5, census2 18.0/20.9/25.2/32.8);
+	# ours rose +4.7/+2.7/+3.7 (20.1/24.8/27.5/31.2), so
+	# lvl3 occupancy up, lvl5 down.
+	if cheb == 0: occ = [0,99,99,99,98,88,85,78,45][lvl]
 	elif adx == 0 or ady == 0:
-		occ = [0,99,99,97,95,94,88,76,40][lvl] if cheb == 1 else ([0,99,99,95,93,90,80,64,26][lvl] if cheb == 2 else [0,99,99,94,92,90,74,58,20][lvl])
+		occ = [0,99,99,99,96,90,87,76,40][lvl] if cheb == 1 else ([0,99,99,98,94,86,79,64,26][lvl] if cheb == 2 else [0,99,99,97,93,86,73,58,20][lvl])
 	else:
-		occ = [0,98,98,96,94,92,82,68,30][lvl] if cheb == 1 else ([0,98,98,94,91,86,70,54,18][lvl] if cheb == 2 else [0,98,98,93,90,84,62,46,16][lvl])
+		occ = [0,98,98,98,95,88,81,68,30][lvl] if cheb == 1 else ([0,98,98,97,92,82,69,54,18][lvl] if cheb == 2 else [0,98,98,96,91,80,61,46,16][lvl])
 	var h: int = SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100
 	if h >= occ:
 		return [] # gap shows stipple/below, never black notch

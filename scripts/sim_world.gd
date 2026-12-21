@@ -1580,8 +1580,8 @@ func generate(rng: SeededRng) -> Dictionary:
 	# 0.59/0.62%, trees ~same). temp_c here: field59 -> 18.4C,
 	# field87 -> 36.6C, legacy desert base 34C (Hot-like).
 	var desert_temp_c: float = float(local_map.get("temp_c", 34.0))
-	var desert_grass_pct: float = clampf(14.6 + (desert_temp_c - 18.0) * 1.34, 9.5, 40.0) # measured/formula ~0.80 (secondary/camp/relief), targets Warm 11.79 Hot ~31
-	var desert_shrub_scale: float = clampf(0.65 + (desert_temp_c - 18.0) * 0.05, 0.5, 1.6) # Warm shrub 0.25 Hot ~0.6 staged
+	var desert_grass_pct: float = clampf(13.4 + (desert_temp_c - 18.0) * 1.24, 9.0, 36.0) # pooled staged Warm grass 11.53 Hot 29.84 (audit19h n=5); legacy was 34.45
+	var desert_shrub_scale: float = clampf(0.65 + (desert_temp_c - 18.0) * 0.028, 0.5, 1.15) # Warm shrub 0.24 Hot 0.72->~0.5, legacy 0.84->~0.58 vs staged 0.59 (audit19h; 0.05 slope overshot)
 	# Pre-fill sky layers as revealed open air
 	var base_sky_temp: int = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 15))) - 4
 	for sz in range(z_sky_min, depth):
@@ -1846,7 +1846,7 @@ func generate(rng: SeededRng) -> Dictionary:
 		if site_pstdev <= 0.0: site_pstdev = 0.25 + 0.14 * float(site_range)
 		var prof: Array
 		match primary_b_id:
-			BIOME_DENSE_FOREST: prof = [18, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
+			BIOME_DENSE_FOREST: prof = [16, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
 			BIOME_SAVANNA: prof = [28, 0, [[-1, 1.3], [0, 71.5], [1, 13.5], [2, 13.7]], 0.0]
 			BIOME_BADLANDS: prof = [28, 0, [[-1, 22.8], [0, 42.2], [1, 30.8], [2, 4.2]], 0.0]
 			BIOME_DESERT: prof = [28, 0, [[-1, 28.0], [0, 45.2], [1, 26.8]], 0.0]
@@ -1892,6 +1892,61 @@ func generate(rng: SeededRng) -> Dictionary:
 			prof[2] = [[-1, 6.0], [0, 94.0]] # census4 savanna near-flat
 		elif site_range == 3 and primary_b_id == BIOME_SAVANNA:
 			prof[2] = [[-1, 6.0], [0, 88.0], [1, 6.0]]
+		if local_map.has("relief_range") and site_range >= 3:
+			# World-field sites: template shares ignored the
+			# drawn range/pstdev (desert range7 got 4-level
+			# shares, forest range5 got 7-level). Resample
+			# template CDF to exactly site_range levels, modal
+			# anchored 0, then power-blend shares to hit the
+			# drawn pstdev (audit19h). Legacy census variants
+			# keep exact staged shares untouched.
+			var tmpl: Array = prof[2].duplicate()
+			tmpl.sort_custom(func(a9: Array, b9: Array) -> bool: return int(a9[0]) < int(b9[0]))
+			var cdf: Array[float] = []
+			var run9: float = 0.0
+			for sh9 in tmpl:
+				run9 += float(sh9[1]); cdf.append(run9)
+			# CDF F(u): u = level fraction, piecewise linear
+			# through ((j+1)/n, cdf_j); new share i =
+			# F((i+1)/range) - F(i/range).
+			var cdf_at := func(u9: float) -> float:
+				if u9 <= 0.0: return 0.0
+				if u9 >= 1.0: return cdf[cdf.size() - 1]
+				var pos9: float = u9 * float(tmpl.size())
+				var j9: int = mini(int(pos9), tmpl.size() - 1)
+				var f_lo: float = 0.0 if j9 == 0 else cdf[j9 - 1]
+				return lerpf(f_lo, cdf[j9], pos9 - float(j9))
+			var raw_shares: Array[float] = []
+			for li9 in range(site_range):
+				var acc9: float = cdf_at.call(float(li9 + 1) / float(site_range)) \
+					- cdf_at.call(float(li9) / float(site_range))
+				raw_shares.append(maxf(acc9, 0.02))
+			var modal_i: int = 0
+			for li9 in range(site_range):
+				if raw_shares[li9] > raw_shares[modal_i]: modal_i = li9
+			var best_p: float = 1.0; var best_err: float = 1e9
+			for pi9 in range(55):
+				var pw: float = 0.3 + 0.05 * float(pi9)
+				var tot9: float = 0.0; var mean9: float = 0.0
+				for li9 in range(site_range):
+					var w9: float = pow(raw_shares[li9], pw); tot9 += w9
+					mean9 += w9 * float(li9 - modal_i)
+				mean9 /= tot9
+				var var9: float = 0.0
+				for li9 in range(site_range):
+					var w9: float = pow(raw_shares[li9], pw) / tot9
+					var d9: float = float(li9 - modal_i) - mean9
+					var9 += w9 * d9 * d9
+				var err9: float = absf(sqrt(var9) - site_pstdev)
+				if err9 < best_err: best_err = err9; best_p = pw
+			var tot10: float = 0.0
+			for li9 in range(site_range): tot10 += pow(raw_shares[li9], best_p)
+			var new_shares: Array = []
+			for li9 in range(site_range):
+				new_shares.append([li9 - modal_i,
+					100.0 * pow(raw_shares[li9], best_p) / tot10])
+			prof[2] = new_shares
+			prof[3] = 0.0
 		var broad_scale: int = int(prof[0])
 		var dep_scale: int = int(prof[1])
 		var shares: Array = prof[2]
@@ -1911,9 +1966,15 @@ func generate(rng: SeededRng) -> Dictionary:
 				field[fk] = _smooth_noise(fx, fy, broad_scale, noise_salt + 701) * 2 \
 					+ detail_w * _smooth_noise(fx, fy, maxi(8, broad_scale / 2), noise_salt + 733)
 				var fi2: int = surf_off + fk
-				if absi(fx - camp_x) + absi(fy - camp_y) <= 13 \
-						or biome_id[fi2] == BIOME_RIVERBANK \
-						or (fluid_type[fi2] != F_NONE and fluid_depth[fi2] > 0):
+				# Forced modal only wagon clearing (r5) + river
+				# channel itself. Camp r13 + all riverbank/pond
+				# columns flattened ~3% of map into an artificial
+				# modal plateau and anchored dz projection
+				# (audit19h camp/river modal debt); genuine
+				# terrain is not flattened around wagon/river.
+				if absi(fx - camp_x) + absi(fy - camp_y) <= 5 \
+						or (biome_id[fi2] == BIOME_RIVERBANK \
+						and fluid_type[fi2] != F_NONE and fluid_depth[fi2] > 0):
 					forced[fk] = 1
 		var order: Array = []
 		order.resize(width * height)

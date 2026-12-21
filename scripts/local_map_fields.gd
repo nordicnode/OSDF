@@ -101,12 +101,15 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 	for pair in [[1, 1], [3, 2], [8, 3], [17, 4], [20, 5], [21, 6], [24, 7], [26, 8]]:
 		if draw < int(pair[0]):
 			relief_range = int(pair[1]); break
-	if bool(g["river"]):
-		relief_range = mini(relief_range + 2, 8)
+	# No river bump from the readout line alone: staged sites
+	# all had a watercourse readout, flat ones included; the
+	# named watercourse need not cross the rect (audit19
+	# gradient-relief). River-in-rect bump only once rect
+	# crossing is actually known.
 	if biome in ["tundra", "glacier"]:
 		relief_range = 1 # staged tundra flat single level
-	var pstdev_by_range: Dictionary = {1: 0.0, 2: 0.12, 3: 0.31, 4: 0.54,
-		5: 0.89, 6: 1.25, 7: 1.10, 8: 1.83}
+	var pstdev_by_range: Dictionary = {1: 0.0, 2: 0.216, 3: 0.383, 4: 0.602,
+		5: 0.892, 6: 1.245, 7: 1.124, 8: 1.825} # pooled n=41 audit19h
 	var relief_pstdev: float = float(pstdev_by_range.get(relief_range, 0.65))
 	# River fact from geology; brook = small/high/dry watercourse.
 	var river_kind: String = "none"
@@ -136,6 +139,7 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 		"elevation_gradient": elev_grad,
 		"relief_range": relief_range,
 		"relief_pstdev": relief_pstdev,
+		"relief_rd_rect_pstdev": maxf((float(relief_range) - 2.0) / 2.56, 0.0),
 		"rect_x": rect_x, "rect_y": rect_y,
 		"rect_w": rect_w, "rect_h": rect_h,
 		# Interim: rain scales flora; trees label caps it.

@@ -71,7 +71,7 @@ func _init() -> void:
 			fails += 1; print("FAIL comp ", ck, " ", v, " not in ", comp_bands[ck])
 	# Bands centred on staged genuine per-column values above.
 	# Bands cover 3-site genuine spread (+2 18.02-27.41).
-	var bands := {2: [14.0, 26.0], 3: [16.0, 28.0], 4: [19.0, 31.0], 5: [24.0, 40.0], 6: [36.0, 53.0]} # audit19g blvl1+sapling radius2: 20.1/24.8/27.5/31.2/43.4
+	var bands := {2: [15.0, 25.0], 3: [18.0, 27.0], 4: [21.0, 30.0], 5: [28.0, 39.0], 6: [38.0, 51.0]} # audit19h pooled genuine 19.18/22.11/26.13/33.80/44.78; OSDF 19.8/23.4/26.7/33.5/44.2
 	for lvl in bands:
 		var lo: float = bands[lvl][0]
 		var hi: float = bands[lvl][1]
