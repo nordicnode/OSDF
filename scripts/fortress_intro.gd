@@ -77,8 +77,9 @@ static func paragraphs(civ_name: String, predator_plural: String,
 ## inter-word spacing stretches so lines fill the frame width).
 ## Last line of each paragraph stays left-aligned natural spacing.
 static func wrap_justified(text: String, width: int, justify_width: int = -1) -> Array[String]:
-	# Genuine capture: wraps at cols-8, justifies to cols-4
-	# (200-col capture breaks match wrap 192, lines fill 196).
+	# Genuine capture: wraps at cols-10, justifies to cols-4
+	# (200-col g08 breaks: para1 "glory of", para2 "winter"
+	# => wrap exactly 190; justified lines fill 196).
 	if justify_width < 0:
 		justify_width = width
 	var out: Array[String] = []

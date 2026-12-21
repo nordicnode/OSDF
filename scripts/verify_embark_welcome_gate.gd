@@ -24,14 +24,17 @@ func _init() -> void:
 	if paras[1].find("ere the hyenas get hungry.") < 0: fails.append("predator interpolation")
 	if not paras[1].ends_with("Nishthosbut, \"Tradedrilled\". Strike the earth!"): fails.append("para2 fort interpolation + strike")
 	# Justified wrap at genuine 200-col width (body width 198).
-	var lines := Owner.body_lines("Tosid Tishis", "hyenas", "Nishthosbut", "Tradedrilled", 192, 196)
+	var lines := Owner.body_lines("Tosid Tishis", "hyenas", "Nishthosbut", "Tradedrilled", 190, 196)
 	if lines.size() != 5: fails.append("genuine 200x75 body is 5 lines, got %d" % lines.size())
 	for i in [0, 2, 3]:
 		if lines.size() > i and lines[i].length() != 196: fails.append("justified line %d fills width" % i)
+	if lines.size() > 0 and not lines[0].ends_with("glory of"): fails.append("para1 break glory of exact g08")
 	if lines.size() > 1 and not lines[1].ends_with("all of Tosid Tishis."): fails.append("para1 last line matches capture")
+	if lines.size() > 2 and not lines[2].ends_with("before winter"): fails.append("para2 break winter exact g08")
+	if lines.size() > 3 and not lines[3].begins_with("entombs"): fails.append("para2 line2 entombs exact g08")
 	if lines.size() == 5 and not lines[4].ends_with("earth!"): fails.append("last line matches capture")
 	# 80x25 wrap: every line within 78, text preserved.
-	var small := Owner.body_lines("Tosid Tishis", "hyenas", "Nishthosbut", "Tradedrilled", 72, 76)
+	var small := Owner.body_lines("Tosid Tishis", "hyenas", "Nishthosbut", "Tradedrilled", 70, 76)
 	for l in small:
 		if l.length() > 76: fails.append("80-col line overflow")
 	var joined := " ".join(small)

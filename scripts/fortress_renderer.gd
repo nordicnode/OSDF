@@ -863,7 +863,9 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 	var tile_flags := w.tile_flags
 	var world_w: int = w.width
 	_evict_dirty_caches(w)
-	var tile_key: Array = [show_flow_amounts, sim.acceptance_scene_active, sim.varied_ground_tiles]
+	# Season bucket: growth prints are tick-dependent (audit19
+	# autumn canopy never appeared; cache froze spring colours).
+	var tile_key: Array = [show_flow_amounts, sim.acceptance_scene_active, sim.varied_ground_tiles, int(sim.tick / 10000)]
 	if tile_key != _tile_cache_key:
 		_tile_cache_key = tile_key
 		_tile_cache.clear()
@@ -1853,11 +1855,13 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 			else:
 				g_fl = [79, 111, 9, 248][gv]
 				fg_fl = CP437.LGRAY
-		# Sapling seasonal print colour (host SAPLING in raws).
-		if str(fdata.get("kind", "")) == "sapling":
+		# Sapling/shrub seasonal print (fruit '%' prio3 in raws).
+		if str(fdata.get("kind", "")) == "sapling" or str(fdata.get("kind", "")) == "shrub":
 			var sp_tp: Dictionary = GlyphTable.tree_print(fl, sim.tick)
 			if int(sp_tp.get("fg", -1)) >= 0:
 				fg_fl = int(sp_tp["fg"])
+			if int(sp_tp.get("glyph", -1)) >= 0:
+				g_fl = int(sp_tp["glyph"])
 		if not lit and not GlyphTable.is_flora_fungi(fl):
 			fg_fl = _unlit_dark_pair(fg_fl)
 		_write_cell(out, g_fl, fg_fl, bg, flash_mode, g_fl, fg_fl, bg)

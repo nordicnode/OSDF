@@ -1591,7 +1591,7 @@ func generate(rng: SeededRng) -> Dictionary:
 			river_x = clampi(river_x + rng.next_int(-1, 1), river_min_x, river_max_x)
 		var row_off: int = surf_off + y * width
 		var sky1_row: int = sky1_off + y * width
-		var hill_edge: int = hill_base_x + (_smooth_noise(0, y, 16, noise_salt + 701) / 14) - 3
+		var hill_edge: int = hill_base_x + ((_smooth_noise(0, y, 16, noise_salt + 701) - 50) / 4)
 		if hill_base_x >= width: hill_edge = width + 4
 
 		for x in range(width):
@@ -1655,9 +1655,13 @@ func generate(rng: SeededRng) -> Dictionary:
 				temperature[i_surf] = PathCostTemperature.celsius_to_urist(
 					float(local_map.get("temp_c", float(bdef.get("base_temp", 15)))))
 				tile_flags[i_surf] = tile_flags[i_surf] | FLAG_REVEALED
-				# Step 7: murky ponds on wet, poorly drained sites.
-				if bool(local_map.get("ponds", false)) and not is_border \
-						and _smooth_noise(x, y, 14, noise_salt + 907) >= 78:
+				# Murky ponds: wet poorly-drained profile sites, and
+				# legacy temperate/forest/savanna embarks (audit19:
+				# genuine surface has pond clusters w/ soil rims;
+				# flat pondless grass was the green-census root).
+				var pond_ok: bool = bool(local_map.get("ponds", false)) or (local_map.is_empty() and primary_b_id in [1, 9, 10])
+				if pond_ok and not is_border and abs(x - camp_x) + abs(y - camp_y) > 9 \
+						and _smooth_noise(x, y, 9, noise_salt + 907) >= 86:
 					fluid_type[i_surf] = F_WATER
 					fluid_depth[i_surf] = 3
 
@@ -1797,6 +1801,67 @@ func generate(rng: SeededRng) -> Dictionary:
 							sloped = true
 			if sloped:
 				shape[i_slope] = SHAPE_RAMP
+
+	# Audit19 relief: hillside rises in contour bands to +4, not a
+	# single +1 shelf (genuine embark relief spans several z; the
+	# flat shelf made air +2 uniform teal 50.7% vs genuine 18.35%
+	# and surface uniformly green). Height grows with depth into
+	# the hill plus smooth noise; top is grass floor, contour edge
+	# tiles are ramps, intermediate levels solid stone wall.
+	var hill_h: Dictionary = {}
+	for hy in range(height):
+		var hedge: int = hill_base_x + ((_smooth_noise(0, hy, 16, noise_salt + 701) - 50) / 4)
+		if hill_base_x >= width: hedge = width + 4
+		for hx in range(width):
+			if hx < hedge: continue
+			var depth_in: int = hx - hedge
+			var hh: int = 1 + clampi(depth_in / 9 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 50) / 34, 0, 3)
+			hill_h[hy * width + hx] = hh
+	for hy in range(height):
+		for hx in range(width):
+			var hh2: int = int(hill_h.get(hy * width + hx, 0))
+			if hh2 < 2: continue
+			for lvl in range(1, hh2 + 1):
+				var hz: int = surface_z + lvl
+				if hz >= depth: break
+				var hi: int = idx(hx, hy, hz)
+				biome_id[hi] = BIOME_GLACIER if is_tundra_embark else (BIOME_BADLANDS if is_desert_embark else BIOME_HIGHLAND_RIDGE)
+				region_id[hi] = 8
+				temperature[hi] = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 10)))
+				if lvl < hh2:
+					shape[hi] = SHAPE_WALL
+					material[hi] = M_SANDSTONE if is_desert_embark else M_SLATE
+				else:
+					var contour: bool = false
+					for od in [[1,0],[-1,0],[0,1],[0,-1]]:
+						var nx2: int = hx + od[0]
+						var ny2: int = hy + od[1]
+						var nh: int = 0
+						if nx2 >= 0 and nx2 < width and ny2 >= 0 and ny2 < height:
+							nh = int(hill_h.get(ny2 * width + nx2, 0))
+						if nh < hh2: contour = true
+					shape[hi] = SHAPE_RAMP if contour else SHAPE_FLOOR
+					material[hi] = M_YELLOW_SAND if is_desert_embark else M_GRASS
+					tile_flags[hi] = tile_flags[hi] | FLAG_REVEALED
+				if lvl == 1:
+					# +1 is now solid wall under higher ground, not floor
+					shape[hi] = SHAPE_WALL
+					material[hi] = M_SANDSTONE if is_desert_embark else M_SLATE
+	# Pond rims: dry tiles beside pond water are soil/sand, not grass
+	# (genuine pond rim census brown/yellow band).
+	for py in range(height):
+		for px in range(width):
+			var pi: int = surf_off + py * width + px
+			if shape[pi] != SHAPE_FLOOR or fluid_type[pi] != F_NONE or material[pi] != M_GRASS: continue
+			for od2 in [[1,0],[-1,0],[0,1],[0,-1]]:
+				var qx: int = px + od2[0]
+				var qy: int = py + od2[1]
+				if qx < 0 or qx >= width or qy < 0 or qy >= height: continue
+				var qi: int = surf_off + qy * width + qx
+				if fluid_type[qi] == F_WATER and biome_id[qi] != BIOME_RIVERBANK:
+					material[pi] = M_YELLOW_SAND if (_hash2d(px, py, noise_salt + 929) % 100) < 40 else M_SOIL
+					flora[pi] = FLORA_NONE
+					break
 
 	# Reveal the visible cliff face of the surface hillside (wall tiles exposed to sky or
 	# 8-connected adjacent to any open/floor/ramp surface tile). Interior hillside rock

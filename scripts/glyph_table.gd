@@ -154,7 +154,17 @@ const FLORA_TABLE: Dictionary = {
 	27: {"id": 27, "key": "sliver_barb", "name": "Sliver Barb", "kind": "shrub", "glyph": CP437.G_QUOTE, "fg": CP437.GREEN, "passable": true},
 	28: {"id": 28, "key": "eyeball_grass", "name": "Eyeball Grass", "kind": "grass", "glyph": CP437.G_O_UPPER, "fg": CP437.LGRAY, "passable": true},
 	29: {"id": 29, "key": "wormy_tendrils", "name": "Wormy Tendrils", "kind": "grass", "glyph": 242, "fg": CP437.MAGENTA, "passable": true},
+	# Fruit/nut+berry species (plant_new_trees/plant_garden raws):
+	# audit19 genuine canopy red/purple/yellow = flower/fruit prints.
 	30: {"id": 30, "key": "glumprong_sapling", "name": "Glumprong Sapling", "kind": "sapling", "glyph": CP437.G_TAU, "fg": CP437.GREEN, "passable": true},
+	31: {"id": 31, "key": "plum_tree", "name": "Plum Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.GREEN, "passable": false},
+	32: {"id": 32, "key": "apple_tree", "name": "Apple Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.GREEN, "passable": false},
+	33: {"id": 33, "key": "cherry_tree", "name": "Cherry Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.GREEN, "passable": false},
+	34: {"id": 34, "key": "pear_tree", "name": "Pear Tree", "kind": "tree", "glyph": CP437.G_CLUB, "fg": CP437.GREEN, "passable": false},
+	35: {"id": 35, "key": "hazel_tree", "name": "Hazel Tree", "kind": "tree", "glyph": CP437.G_SPADE, "fg": CP437.GREEN, "passable": false},
+	36: {"id": 36, "key": "walnut_tree", "name": "Walnut Tree", "kind": "tree", "glyph": CP437.G_SPADE, "fg": CP437.GREEN, "passable": false},
+	37: {"id": 37, "key": "raspberry_bush", "name": "Raspberry Bush", "kind": "shrub", "glyph": CP437.G_QUOTE, "fg": CP437.GREEN, "passable": true},
+	38: {"id": 38, "key": "blackberry_bush", "name": "Blackberry Bush", "kind": "shrub", "glyph": CP437.G_QUOTE, "fg": CP437.GREEN, "passable": true},
 }
 
 
@@ -201,6 +211,25 @@ static func tree_print(flora_id: int, year_tick: int) -> Dictionary:
 				return {"glyph": 37, "fg": CP437.WHITE}
 			return {"glyph": -1, "fg": CP437.WHITE}
 		9: # cedar evergreen
+			return {"glyph": -1, "fg": CP437.GREEN}
+		31, 32, 33, 34, 35, 36: # fruit/nut raws growth prints
+			if yt >= 120000 and yt <= 200000: # fruit '%' prio3
+				var fruit_fg: int = CP437.MAGENTA if flora_id == 31 else (CP437.LGREEN if flora_id == 34 else (CP437.BROWN if flora_id >= 35 else CP437.LIGHT_RED))
+				return {"glyph": 37, "fg": fruit_fg}
+			if yt >= 60000 and yt <= 119999 and flora_id <= 34: # flowers prio2
+				return {"glyph": 5, "fg": CP437.MAGENTA if flora_id == 32 else CP437.WHITE}
+			if yt <= 209999:
+				return {"glyph": -1, "fg": CP437.GREEN}
+			if yt <= 239999:
+				return {"glyph": -1, "fg": CP437.YELLOW}
+			if yt <= 269999:
+				return {"glyph": -1, "fg": CP437.LIGHT_RED}
+			if yt <= 300000:
+				return {"glyph": -1, "fg": CP437.RED}
+			return {"glyph": -1, "fg": -1}
+		2, 37, 38: # strawberry/raspberry/blackberry fruit '%' prio3
+			if yt >= 120000 and yt <= 200000:
+				return {"glyph": 37, "fg": CP437.BLACK if flora_id == 38 else CP437.LIGHT_RED}
 			return {"glyph": -1, "fg": CP437.GREEN}
 		_:
 			var row: Dictionary = FLORA_TABLE.get(flora_id, {})

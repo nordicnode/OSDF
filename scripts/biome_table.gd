@@ -63,8 +63,8 @@ const BIOMES: Dictionary = {
 		"tree_pct_dense": 2, "tree_pct_mid": 1, "tree_pct_open": 1, # audit6: trunk/olive still ~2x genuine
 		"shrub_pct_dense": 3, "shrub_pct_mid": 2, "shrub_pct_open": 1,
 		"sapling_pct_dense": 1, "sapling_pct_mid": 0, "sapling_pct_open": 0, # audit5: sapling cells 0.85% vs genuine rare
-		"tree_species": [1, 1, 1, 6, 7, 9, 8],
-		"shrub_species": [2, 2, 25],
+		"tree_species": [1, 1, 6, 7, 9, 8, 31, 32, 33, 35],
+		"shrub_species": [2, 25, 37, 38],
 		"sapling_species": 5,
 		"base_temp": 15,
 		"snow_pct": 0,
@@ -127,8 +127,8 @@ const BIOMES: Dictionary = {
 		"tree_pct_dense": 48, "tree_pct_mid": 30, "tree_pct_open": 5,
 		"shrub_pct_dense": 8, "shrub_pct_mid": 6, "shrub_pct_open": 2,
 		"sapling_pct_dense": 6, "sapling_pct_mid": 4, "sapling_pct_open": 1,
-		"tree_species": [1, 1, 6, 6, 7, 7, 8, 9, 9, 11, 12],
-		"shrub_species": [2, 2, 25],
+		"tree_species": [1, 1, 6, 6, 7, 8, 9, 31, 32, 33, 34, 35, 36],
+		"shrub_species": [2, 25, 37, 38],
 		"sapling_species": 5,
 		"base_temp": 13,
 		"snow_pct": 0,

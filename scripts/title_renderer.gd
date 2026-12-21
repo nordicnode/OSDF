@@ -1447,7 +1447,7 @@ static func render_fortress_intro(grid: TerminalGrid, civ_name: String,
 	FortressRenderer._draw_top_title(grid, FortressIntroOwner.TITLE, 0, grid.cols)
 	var width: int = maxi(1, grid.cols - 4)
 	var lines := FortressIntroOwner.body_lines(civ_name, predator_plural,
-		fort_native, fort_translated, maxi(1, grid.cols - 8), width)
+		fort_native, fort_translated, maxi(1, grid.cols - 10), width)
 	for i in range(lines.size()):
 		var y: int = 2 + i
 		if y >= grid.rows - 1:
