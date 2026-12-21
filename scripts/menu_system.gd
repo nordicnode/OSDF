@@ -137,7 +137,7 @@ const SCREEN_META: Dictionary = {
 	"options": {"fullscreen": true, "cursor": false, "has_list": true, "title": "Options"},
 	"options_keybindings": {"fullscreen": true, "cursor": false, "has_list": true, "title": "Key Bindings"},
 	"options_abandon_confirm": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Abandon the Fortress to Ruin"},
-	"options_retire_confirm": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Retire the Fortress"},
+	"options_retire_confirm": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Retire the Fortress (for the time being)"},
 	"options_export_image": {"fullscreen": false, "cursor": true, "has_list": false, "title": "Export Local Image"},
 	"movies": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Movies"},
 	"depot_access": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Depot Access"},
@@ -715,10 +715,10 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry("S", "Save and Continue Playing", "options_save_and_continue", has_fort, "No active fortress", "No active fortress to save."))
 			entries.append(_entry("s", "Save and Return to Title", "options_save_and_title", has_fort, "No active fortress", "No active fortress to save."))
 			if bool(ui.get("siege", false)) or bool(ui.get("invasion", false)):
-				entries.append(_entry("x", "Succumb to the Invasion", "options_open_abandon", has_fort))
+				entries.append(_entry("x", "Succumb to Invasion", "options_open_abandon", has_fort))
 			else:
 				entries.append(_entry("a", "Abandon the Fortress to Ruin", "options_open_abandon", has_fort, "No active fortress", "Unavailable: no active fortress to abandon."))
-				entries.append(_entry("r", "Retire the Fortress", "options_open_retire", has_fort, "No active fortress", "Unavailable: no active fortress to retire."))
+				entries.append(_entry("r", "Retire the Fortress (for the time being)", "options_open_retire", has_fort, "No active fortress", "Unavailable: no active fortress to retire."))
 			entries.append(_entry("k", "Key Bindings", "options_open_keybindings"))
 			entries.append(_entry("e", "Export Local Image", "options_open_export_image", has_fort, "No active fortress", "Unavailable: no active fortress map to export."))
 			entries.append(_entry("m", "Music: %s" % ("ON" if music_on else "OFF"), "options_toggle_music"))

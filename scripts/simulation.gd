@@ -36,6 +36,7 @@ const R7Owner = preload("res://scripts/r7_pinned_constants.gd") # Discharge batc
 const R8Owner = preload("res://scripts/r8_pinned_constants.gd") # Discharge batch 15 R8
 const R9Owner = preload("res://scripts/r9_pinned_constants.gd") # Discharge batch 16 R9
 const R10Owner = preload("res://scripts/r10_pinned_constants.gd") # Discharge batch 17 R10
+const R11Owner = preload("res://scripts/r11_pinned_constants.gd") # Discharge batch 18 R11
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1236,6 +1237,14 @@ func container_capacity(kind: String) -> int:
 	return R10Owner.container_capacity(kind) # universal 60000 quantum
 func fluid_cart_can_fill(depth: int, speed: int) -> bool:
 	return R10Owner.fluid_cart_can_fill(depth, speed) # >=6/7, <=10000, 833 units
+func embark_points_left(steel_anvil: bool) -> int:
+	return R11Owner.embark_points_left(steel_anvil) # Pts 400 iron / 200 steel
+func construction_labour(kind: String) -> String:
+	return R11Owner.construction_labour(kind) # skill-free since 0.40.20
+func bridge_materials(tiles: int) -> int:
+	return R11Owner.bridge_materials(tiles) # floor(tiles/4)+1, cap 10x10
+func esc_rows(siege: bool) -> Array[String]:
+	return R11Owner.esc_rows(siege) # retire (for the time being) before abandon
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:

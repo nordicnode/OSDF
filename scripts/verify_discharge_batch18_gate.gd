@@ -1,0 +1,33 @@
+extends SceneTree
+## Discharge batch 18 gate PASS PARTIAL: R11 pinned corrections.
+const R = preload("res://scripts/r11_pinned_constants.gd")
+const T = preload("res://scripts/title_esc_intro.gd")
+func _init() -> void:
+	var fails: Array = []
+	if R.WORLDGEN_PRESETS != 10 or R.WORLDGEN_TOKENS_PER_PRESET != 87 or R.POCKET_EROSION != 10: fails.append("worldgen census")
+	if R.LARGE_ISLAND_SUBREGION_MAX != 3500 or not R.only_large_region_culls("LARGE REGION") or R.only_large_region_culls("LARGE ISLAND"): fails.append("culling")
+	if R.MINERAL_DEFAULT != 2500 or R.MINERAL_LABELS[50000] != "Everywhere" or R.low_scarcity_rejects(): fails.append("mineral")
+	if R.rejection_threshold_known() or R.basic_civ_table_verified() or R.show_embark_tunnel_implemented(): fails.append("unknowns honest")
+	if R.embark_points_left(false) != 400 or R.embark_points_left(true) != 200: fails.append("embark pts")
+	if R.EMBARK_PRICES["pick"] != 44 or R.EMBARK_PRICES["axe"] != 68 or R.EMBARK_PRICES["wheelbarrow"] != 50 or R.EMBARK_PRICES["thread"] != 12: fails.append("ledger prices")
+	if [R.skill_rank_cost(1), R.skill_rank_cost(2), R.skill_rank_cost(3), R.skill_rank_cost(4), R.skill_rank_cost(5)] != [5, 6, 7, 8, 9]: fails.append("rank costs")
+	if R.SKILL_RANK_CAP_PER_DWARF != 10 or R.SKILL_PROFICIENT_CUMULATIVE != 35 or R.attributes_bought(): fails.append("skills")
+	if R.prepare_starts_with_dogs_cats() or R.FREE_PULLERS != 2 or R.embark_xp_per_rank_known(): fails.append("animals/xp")
+	if R.BUILD_BINDS != 98 or R.construction_labour("wall") != "Wall/Floor construction" or R.construction_labour("road") != "Road building" or R.construction_labour("removal") != "Construction removal": fails.append("construction labour")
+	if R.bridge_materials(1) != 1 or R.bridge_materials(4) != 2 or R.bridge_materials(100) != 26 or R.BRIDGE_MAX != 10 or R.LINKAGE_TICKS != 100: fails.append("bridge")
+	if R.construction_engravable() or R.support_diagonal() or not R.deconstruction_lossless(): fails.append("constructions terrain")
+	if R.ARCHITECT_TYPES != 10 or R.ARCHITECT_XP != 30: fails.append("architect")
+	if R.designation_priority_default() != 4 or R.restricted_is_ban() or R.standing_order_defaults_known(): fails.append("designations")
+	if R.manager_validation_travel(19) or not R.manager_validation_travel(20): fails.append("manager travel")
+	if not R.work_order_quantity_perpetual(0) or R.manager_job_cap_exists(): fails.append("work orders")
+	if R.esc_rows(false) != R.ESC_ROWS or R.esc_rows(false)[5] != "Retire the Fortress (for the time being)": fails.append("esc rows")
+	if R.esc_rows(true).size() != 6 or R.esc_rows(true)[5] != "Succumb to Invasion": fails.append("esc siege")
+	if T.esc_rows(false) != R.esc_rows(false) or T.esc_rows(true) != R.esc_rows(true): fails.append("esc owner live")
+	if not R.unretire_skips_prepare() or R.WORLD_ADVANCE_TICKS != 16800 or not R.legends_blocked_while_active(): fails.append("retire")
+	if R.SAVE_COMPAT_FLOOR != "0.40.03" or not R.compressed_saves_default(): fails.append("saves")
+	var sim := FileAccess.get_file_as_string("res://scripts/simulation.gd")
+	if "R11Owner.embark_points_left" not in sim or "R11Owner.construction_labour" not in sim or "R11Owner.bridge_materials" not in sim or "R11Owner.esc_rows" not in sim: fails.append("live wiring")
+	if fails.is_empty(): print("verify_discharge_batch18_gate PASS PARTIAL worldgen embark buildings designations retire"); quit(0)
+	else:
+		for x in fails: printerr("FAIL ", x)
+		quit(1)

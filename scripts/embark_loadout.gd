@@ -44,7 +44,7 @@ const GENUINE := {
 }
 
 # Default goods: name, qty, unit cost. Sum qty*cost = 1104 aggregate
-# pinned; wheelbarrow/stepladder/bucket/splint/crutch unit costs interim
+# pinned; unit costs exact per R11 ledger (wheelbarrow/stepladder 50, bucket/splint/crutch 10)
 # split of the pinned aggregate (VERIFY-209).
 const DEFAULT_ITEMS: Array = [
 	["copper picks", 2, 44],
