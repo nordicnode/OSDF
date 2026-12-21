@@ -37,6 +37,7 @@ const R8Owner = preload("res://scripts/r8_pinned_constants.gd") # Discharge batc
 const R9Owner = preload("res://scripts/r9_pinned_constants.gd") # Discharge batch 16 R9
 const R10Owner = preload("res://scripts/r10_pinned_constants.gd") # Discharge batch 17 R10
 const R11Owner = preload("res://scripts/r11_pinned_constants.gd") # Discharge batch 18 R11
+const R12Owner = preload("res://scripts/r12_pinned_constants.gd") # Discharge batch 19 R12
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1249,6 +1250,16 @@ func bridge_materials(tiles: int) -> int:
 	return R11Owner.bridge_materials(tiles) # floor(tiles/4)+1, cap 10x10
 func esc_rows(siege: bool) -> Array[String]:
 	return R11Owner.esc_rows(siege) # retire (for the time being) before abandon
+func fort_plot_allowed(kind: String) -> bool:
+	return R12Owner.fort_plot_allowed(kind) # artifact heists only in 0.47.05
+func adventure_agreement_allowed(kind: String) -> bool:
+	return R12Owner.adventure_agreement_allowed(kind) # commander agreements, no quest board
+func engraving_value(material_value: int, quality: int) -> int:
+	return R12Owner.engraving_value(material_value, quality) # 10 x material x quality
+func swim_band(depth: int) -> String:
+	return R12Owner.swim_band(depth) # 1-3 wade / 4-6 train-refuse / 7 drowns
+func is_full_moon(month_idx: int, day: int) -> bool:
+	return R12Owner.is_full_moon(month_idx, day) # 13 fixed dates, 10 Sandstone
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
