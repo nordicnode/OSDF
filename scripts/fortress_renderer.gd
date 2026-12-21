@@ -89,6 +89,9 @@ var _branch_field_z: int = -1
 var _branch_field_rect := Rect2i(0, 0, 0, 0)
 var _branch_best_d := PackedByteArray()
 var _branch_h := PackedByteArray()
+var _branch_dx := PackedInt32Array()
+var _branch_dy := PackedInt32Array()
+var _branch_flora := PackedInt32Array()
 var _field_flora_revision: int = -1
 var _canopy_field_cam := Vector2i(-99999, -99999)
 var _branch_field_cam := Vector2i(-99999, -99999)
@@ -1350,7 +1353,7 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 	var tree_table := _flora_tree_table
 	var ww: int = w.width
 	var wh: int = w.width * w.height
-	var radius: int = 3 # genuine dim 7x7 max radius 3 (isolated-tree census)
+	var radius: int = 4 # genuine dim 7x7 max radius 3 (isolated-tree census)
 	for base_z in range(maxi(0, z - 8), z - 1):
 		var blvl: int = z - base_z
 		if blvl < 2 or blvl > 8:
@@ -1364,8 +1367,11 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 			var row: int = zoff + ty * ww
 			for tx in range(sx0, sx1):
 				var fl: int = flora_arr[row + tx]
-				if fl == SimWorld.FLORA_NONE or (fl < tree_table.size() and tree_table[fl] == 0) \
-						or (fl >= tree_table.size() and not GlyphTable.is_flora_tree(fl)):
+				var is_sap: bool = fl == SimWorld.FLORA_SAPLING or fl == SimWorld.FLORA_GLUMPRONG_SAPLING
+				if is_sap and blvl > 2:
+					continue # sapling twigs only reach +1/+2
+				if not is_sap and (fl == SimWorld.FLORA_NONE or (fl < tree_table.size() and tree_table[fl] == 0) \
+						or (fl >= tree_table.size() and not GlyphTable.is_flora_tree(fl))):
 					continue
 				var cy0: int = maxi(rect.position.y, ty - radius)
 				var cy1: int = mini(rect.position.y + rect.size.y, ty + radius + 1)
@@ -1378,6 +1384,8 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 					for cx in range(cx0, cx1):
 						var dx: int = tx - cx
 						var d: int = maxi(absi(dx), ady)
+						if is_sap and d > 1: continue
+						if is_sap: d += 4 # tree canopy always wins over sapling twigs
 						var fi: int = frow + (cx - rect.position.x)
 						if d < _canopy_best_d[fi] or (d == _canopy_best_d[fi] and blvl < _canopy_lvl[fi]):
 							_canopy_best_d[fi] = d
@@ -1402,6 +1410,9 @@ func _build_branch_field(sim: Simulation, z: int) -> void:
 	_branch_best_d.fill(99)
 	_branch_h = PackedByteArray()
 	_branch_h.resize(n)
+	_branch_dx = PackedInt32Array(); _branch_dx.resize(n)
+	_branch_dy = PackedInt32Array(); _branch_dy.resize(n)
+	_branch_flora = PackedInt32Array(); _branch_flora.resize(n)
 	var bz: int = z - 1
 	if bz < 0:
 		return
@@ -1409,7 +1420,7 @@ func _build_branch_field(sim: Simulation, z: int) -> void:
 	var below_table := _flora_tree_below_table
 	var ww: int = w.width
 	var zoff: int = bz * ww * w.height
-	var radius: int = 3
+	var radius: int = 4
 	var sy0: int = maxi(0, rect.position.y - radius)
 	var sy1: int = mini(w.height, rect.position.y + rect.size.y + radius)
 	var sx0: int = maxi(0, rect.position.x - radius)
@@ -1418,7 +1429,8 @@ func _build_branch_field(sim: Simulation, z: int) -> void:
 		var row: int = zoff + ty * ww
 		for tx in range(sx0, sx1):
 			var fl: int = flora_arr[row + tx]
-			if fl <= 0 or fl >= below_table.size() or below_table[fl] == 0:
+			var is_sap3: bool = fl == SimWorld.FLORA_SAPLING or fl == SimWorld.FLORA_GLUMPRONG_SAPLING
+			if not is_sap3 and (fl <= 0 or fl >= below_table.size() or below_table[fl] == 0):
 				continue
 			var cy0: int = maxi(rect.position.y, ty - radius)
 			var cy1: int = mini(rect.position.y + rect.size.y, ty + radius + 1)
@@ -1431,15 +1443,18 @@ func _build_branch_field(sim: Simulation, z: int) -> void:
 				for cx in range(cx0, cx1):
 					var dx: int = tx - cx
 					var d: int = maxi(absi(dx), ady)
+					if is_sap3 and d > 1: continue
+					if is_sap3: d += 4
 					var fi: int = frow + (cx - rect.position.x)
 					if d < _branch_best_d[fi]:
 						_branch_best_d[fi] = d
 						_branch_h[fi] = 1 if absi(dx) >= ady else 0
+						_branch_dx[fi] = dx; _branch_dy[fi] = dy; _branch_flora[fi] = fl
 
 
 func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var w: SimWorld = sim.world
-	var radius: int = 3 # genuine dim 7x7
+	var radius: int = 4 # genuine dim 7x7
 	var best: Array = []
 	var best_d: int = 99
 	var lvl: int = 0
@@ -1472,10 +1487,16 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 					if tx < 0 or tx >= ww:
 						continue
 					var fl: int = flora_arr[row + tx]
-					if fl == SimWorld.FLORA_NONE or (fl < tree_table.size() and tree_table[fl] == 0) \
-							or (fl >= tree_table.size() and not GlyphTable.is_flora_tree(fl)):
+					var is_sap2: bool = fl == SimWorld.FLORA_SAPLING or fl == SimWorld.FLORA_GLUMPRONG_SAPLING
+					if is_sap2 and blvl > 2:
+						continue
+					if not is_sap2 and (fl == SimWorld.FLORA_NONE or (fl < tree_table.size() and tree_table[fl] == 0) \
+							or (fl >= tree_table.size() and not GlyphTable.is_flora_tree(fl))):
 						continue
 					var d: int = maxi(absi(dx), absi(dy))
+					if is_sap2 and d > 1:
+						continue
+					if is_sap2: d += 4
 					if d < best_d or (d == best_d and blvl < lvl):
 						best_d = d
 						lvl = blvl
@@ -1493,41 +1514,95 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	# Stored per-plant height/top (follow-up 2), not hash archetype.
 	var ps: Dictionary = w.get_plant_state(tx, ty, z - lvl)
 	var top_lvl: int = int(ps.get("top_lvl", 3))
+	if int(best[0]) == SimWorld.FLORA_SAPLING or int(best[0]) == SimWorld.FLORA_GLUMPRONG_SAPLING:
+		# Sapling twigs: radius 1, sparse 59/172 (genuine sapling
+		# 4.63% cols contributes +1/+2 coverage; PARTIAL shape).
+		var s_cheb: int = maxi(absi(int(best[1])), absi(int(best[2])))
+		var s_occ: int = 90 if s_cheb == 0 else 75
+		if SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100 >= s_occ:
+			return []
+		var s_g: int = 172 if SimWorld._hash2d(x, y, z * 13 + 7) % 100 < 45 else CP437.G_SEMICOLON
+		return [s_g, CP437.GREEN, CP437.BLACK]
 	if lvl > top_lvl:
 		return []
 	var adx: int = absi(int(best[1])); var ady: int = absi(int(best[2]))
 	var cheb: int = maxi(adx, ady)
-	# Plus-shaped occupancy: cardinal > diagonal, radius max 3.
-	# Thresholds calibrated to any/tree above per level.
-	# Rendered genuine canopy (audit19b staged broadleaf forest,
-	# tree 3.04% cols): per-column stipple +2 18.02% +3 20.92%
-	# +4 25.18% +5 32.82% +6 44.36%; twig 59 + branch 172 still
-	# dominate at +6. Crowns stay near-full radius 3 through +4
-	# and broad at +5/+6 -- thinning earlier was the +3/+4 debt.
-	var occ: int = 0
-	if cheb == 0: occ = [0,0,99,99,98,90,82,75,40][lvl]
-	elif adx == 0 or ady == 0:
-		occ = [0,0,99,99,97,86,76,65,30][lvl] if cheb == 1 else ([0,0,99,98,95,80,64,50,18][lvl] if cheb == 2 else [0,0,96,95,92,70,50,38,10][lvl])
+	# Audit19d irregular crowns: per-tree sector lobes. Each of 8
+	# direction sectors gets its own radius (2 or 3, thinning with
+	# level) from the tree's own hash, so crowns are lobed blobs,
+	# not the old near-full 7x7 squares with per-tile speckle.
+	# Genuine rendered composition (audit19b forest, per-column):
+	# +2 twig59 30.6 branch172 28.7 trunkO 6.44 dot249 3.95 brown
+	# box179/196/127/205/187/188 ~7.1; +4 59 31.5/172 29.2/249
+	# 8.5/O 1.8/box ~3.2; +6 59 26.1/172 13.0/249 14.9/O 0.7.
+	# The old mix had no 249 leaf dots and no brown box network.
+	var sector: int = (signi(int(best[1])) + 1) * 3 + (signi(int(best[2])) + 1)
+	var lobe_h: int = SimWorld._hash2d(tx * 8 + sector, ty, 9101 + lvl / 2) % 100
+	var lobe_r: int = 3
+	if lvl <= 4:
+		# Radius-4 lobes: rendered coverage/tree in genuine
+		# exceeds a strict 7x7 crown at staged density (stipple
+		# +2 18.0% at tree 3.04%); body-tile dim census conflicts,
+		# PARTIAL -- player-visible coverage wins.
+		lobe_r = 2 if lobe_h < 8 else (4 if lobe_h >= (50 if lvl == 2 else 80) else 3)
+	elif lvl == 5:
+		lobe_r = 2 if lobe_h < 10 else (4 if lobe_h >= 90 else 3)
 	else:
-		occ = [0,0,98,97,95,82,68,55,20][lvl] if cheb == 1 else ([0,0,97,96,92,74,54,40,12][lvl] if cheb == 2 else [0,0,88,86,80,56,36,22,6][lvl])
-	var h: int = _tile_hash(x, y, z * 7 + 41) % 100
+		lobe_r = 2 if lobe_h < 25 else 3
+	if cheb > lobe_r:
+		return []
+	# Occupancy gaps keyed to (tree, offset) so a crown's holes are
+	# vertically coherent, not independent speckle per level.
+	var occ: int = 0
+	if cheb == 0: occ = [0,0,99,99,98,92,86,78,45][lvl]
+	elif adx == 0 or ady == 0:
+		occ = [0,0,99,99,98,94,88,76,40][lvl] if cheb == 1 else ([0,0,99,98,97,90,80,64,26][lvl] if cheb == 2 else [0,0,99,98,97,90,74,58,20][lvl])
+	else:
+		occ = [0,0,98,98,97,92,82,68,30][lvl] if cheb == 1 else ([0,0,98,97,95,86,70,54,18][lvl] if cheb == 2 else [0,0,98,97,95,84,62,46,16][lvl])
+	var h: int = SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100
 	if h >= occ:
 		return [] # gap shows stipple/below, never black notch
-	var roll: int = _tile_hash(x, y, z * 13 + 7) % 100
-	var trunk_pct: int = [0,0,8,6,2,1,0,0,0][lvl] # genuine O 6.44% cols at +2, 0.72% at +6
-	if cheb == 0 and lvl <= 5:
-		trunk_pct = maxi(trunk_pct, 40)
-	if roll < trunk_pct:
+	var roll: int = SimWorld._hash2d(x, y, z * 13 + 7) % 100
+	# Composition shares of canopy cells by level [O, box, dot249,
+	# branch172, twig59 remainder], from genuine census above.
+	var comp: Array = [0,0,0,0]
+	match lvl:
+		2: comp = [8, 9, 5, 37]
+		3: comp = [8, 5, 8, 39]
+		4: comp = [2, 4, 11, 39]
+		5: comp = [1, 3, 18, 33]
+		6: comp = [1, 2, 27, 23]
+		_: comp = [0, 1, 30, 18]
+	if cheb == 0 and lvl <= 4:
+		comp[0] = maxi(int(comp[0]), 45) # trunk column mostly O
+	if roll < int(comp[0]):
 		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
-	# Species/season growth print (shipped raws): glyph override
-	# and/or fg; bare deciduous winter fg -1 = branch default brown.
+	roll -= int(comp[0])
+	if roll < int(comp[1]):
+		# Brown branch-box network: glyph follows branch direction
+		# from trunk (196 horizontal, 179 vertical, corners diag,
+		# 127 house at trunk junction, genuine +2 127 fg6 2.41%).
+		var bg2: int = 127
+		if cheb > 1:
+			if ady == 0: bg2 = CP437.G_BOX_H
+			elif adx == 0: bg2 = CP437.G_BOX_V
+			elif int(best[1]) > 0 and int(best[2]) > 0: bg2 = CP437.G_BOX_TL
+			elif int(best[1]) < 0 and int(best[2]) > 0: bg2 = CP437.G_BOX_TR
+			elif int(best[1]) > 0 and int(best[2]) < 0: bg2 = CP437.G_BOX_BL
+			else: bg2 = CP437.G_BOX_BR
+		return [bg2, CP437.BROWN, CP437.BLACK]
+	roll -= int(comp[1])
+	# Species/season growth print (shipped raws) overrides leaf
+	# glyph/fg; bare deciduous winter fg -1 = branch default brown.
 	var tp: Dictionary = GlyphTable.tree_print(int(best[0]), sim.tick)
 	var pfg: int = int(tp.get("fg", CP437.GREEN))
 	if pfg < 0:
 		pfg = CP437.BROWN
 	var pg: int = int(tp.get("glyph", -1))
-	var branch_pct: int = [0,0,48,48,46,40,32,24,16][lvl] # genuine branch172 ~ twig59 share +2..+4
-	if roll < trunk_pct + (100 - trunk_pct) * branch_pct / 100:
+	if roll < int(comp[2]):
+		return [pg if pg >= 0 else 249, pfg, CP437.BLACK]
+	roll -= int(comp[2])
+	if roll < int(comp[3]):
 		return [pg if pg >= 0 else 172, pfg, CP437.BLACK]
 	return [pg if pg >= 0 else CP437.G_SEMICOLON, pfg, CP437.BLACK]
 
@@ -1619,6 +1694,19 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 					if not canopy.is_empty():
 						_write_cell(out, int(canopy[0]), int(canopy[1]), int(canopy[2]), TerminalGrid.FLASH_NONE, int(canopy[0]), int(canopy[1]), int(canopy[2]))
 						return
+				# Audit19d: ground exactly two below (depression
+				# column at ground+1) renders as ground dot, never
+				# stipple -- genuine +1 stipple is 0% in all 8
+				# staged biomes. Stipple starts at ground+2.
+				if z >= 2 and z <= w.surface_z:
+					var gz2_i: int = w.idx(x, y, z - 2)
+					var gz2_sh: int = w.shape[gz2_i]
+					if gz2_sh == SimWorld.SHAPE_FLOOR or gz2_sh == SimWorld.SHAPE_RAMP or gz2_sh == SimWorld.SHAPE_WALL:
+						_sample_tile_glyph_into(_below_buf, sim, x, y, z - 2, show_flow_amounts, false)
+						if _below_buf[0] != CP437.G_SPACE:
+							var gtg: int = _below_buf[0] if gz2_sh == SimWorld.SHAPE_WALL else (CP437.G_TRI_DOWN if gz2_sh == SimWorld.SHAPE_RAMP else CP437.G_MID_DOT)
+							_write_cell(out, gtg, CP437.clamp_slot(_below_buf[1]), CP437.BLACK, TerminalGrid.FLASH_NONE, gtg, CP437.clamp_slot(_below_buf[1]), CP437.BLACK)
+							return
 				_write_cell(out, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK, TerminalGrid.FLASH_NONE, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK)
 				return
 
@@ -1677,6 +1765,85 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 						_write_cell(out, big, ifg_b, CP437.BLACK, TerminalGrid.FLASH_NONE, big, ifg_b, CP437.BLACK)
 						return
 
+			# 2f) Tree twig/branch network one level above ground.
+			# Audit19d: runs BEFORE flora-below -- genuine +1 tile is
+			# twig/branch tiletype even over shrubs/saplings below;
+			# flora-dot first capped twig+branch at 44% vs genuine 56%.
+			if not sim.acceptance_scene_active and below_sh == SimWorld.SHAPE_FLOOR:
+				var branch_d: int = 99
+				var branch_dx: int = 0
+				var branch_dy: int = 0
+				var branch_fl: int = 0
+				if _branch_field_z != z or (_branch_field_cam != Vector2i(sim.camera.x, sim.camera.y) and not _branch_field_rect.has_point(Vector2i(x, y))):
+					_build_branch_field(sim, z)
+				if _branch_field_rect.has_point(Vector2i(x, y)):
+					var bfi: int = (y - _branch_field_rect.position.y) * _branch_field_rect.size.x + (x - _branch_field_rect.position.x)
+					branch_d = _branch_best_d[bfi]
+					branch_dx = _branch_dx[bfi]; branch_dy = _branch_dy[bfi]; branch_fl = _branch_flora[bfi]
+				else:
+					_ensure_flora_tables()
+					var flora_b := w.flora
+					var below_table := _flora_tree_below_table
+					var bz_off: int = bz * w.width * w.height
+					for bdy in range(-4, 5):
+						var ty2: int = y + bdy
+						if ty2 < 0 or ty2 >= w.height:
+							continue
+						var brow: int = bz_off + ty2 * w.width
+						for bdx in range(-4, 5):
+							var tx2: int = x + bdx
+							if tx2 < 0 or tx2 >= w.width:
+								continue
+							var bfl: int = flora_b[brow + tx2]
+							var is_sap4: bool = bfl == SimWorld.FLORA_SAPLING or bfl == SimWorld.FLORA_GLUMPRONG_SAPLING
+							if is_sap4 or (bfl > 0 and bfl < below_table.size() and below_table[bfl] != 0):
+								var bd: int = maxi(absi(bdx), absi(bdy))
+								if is_sap4 and bd > 1: continue
+								if is_sap4: bd += 4
+								if bd < branch_d:
+									branch_d = bd; branch_dx = bdx; branch_dy = bdy; branch_fl = bfl
+				var branch_is_sap: bool = branch_fl == SimWorld.FLORA_SAPLING or branch_fl == SimWorld.FLORA_GLUMPRONG_SAPLING
+				if branch_is_sap: branch_d -= 4
+				if branch_d <= 4:
+					# Audit19d +1 composition vs staged genuine forest
+					# per-column: twig59 fg2 29.35, branch172 fg2
+					# 26.78, trunk O fg6 6.80, brown box179/196 5.22,
+					# ground dot ~18. Old pass was mostly brown O.
+					# Sector lobes as _air_canopy for irregular outline.
+					var btx: int = x + branch_dx
+					var bty: int = y + branch_dy
+					var bsector: int = (signi(branch_dx) + 1) * 3 + (signi(branch_dy) + 1)
+					var blobe_h: int = SimWorld._hash2d(btx * 8 + bsector, bty, 9101) % 100
+					var blobe: int = 2 if blobe_h < 8 else (4 if blobe_h >= 70 else 3)
+					var bocc: int = [100, 99, 98, 92, 72][branch_d]
+					var bh: int = SimWorld._hash2d(btx * 16 + branch_dx + 8, bty * 16 + branch_dy + 8, 9203) % 100
+					if branch_d <= blobe and bh < bocc:
+						var broll: int = SimWorld._hash2d(x, y, z * 13 + 7) % 100
+						var bo_pct: int = 0 if branch_is_sap else (45 if branch_d == 0 else 7)
+						if broll < bo_pct:
+							_write_cell(out, CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK, TerminalGrid.FLASH_NONE, CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK)
+							return
+						broll -= bo_pct
+						if not branch_is_sap and broll < 8:
+							var bbg: int = 127
+							if branch_d > 1:
+								if branch_dy == 0: bbg = CP437.G_BOX_H
+								elif branch_dx == 0: bbg = CP437.G_BOX_V
+								elif branch_dx > 0 and branch_dy > 0: bbg = CP437.G_BOX_TL
+								elif branch_dx < 0 and branch_dy > 0: bbg = CP437.G_BOX_TR
+								elif branch_dx > 0 and branch_dy < 0: bbg = CP437.G_BOX_BL
+								else: bbg = CP437.G_BOX_BR
+							_write_cell(out, bbg, CP437.BROWN, CP437.BLACK, TerminalGrid.FLASH_NONE, bbg, CP437.BROWN, CP437.BLACK)
+							return
+						broll -= 8
+						var btp: Dictionary = GlyphTable.tree_print(branch_fl, sim.tick)
+						var bpfg: int = int(btp.get("fg", CP437.GREEN))
+						if bpfg < 0: bpfg = CP437.BROWN
+						var bpg: int = int(btp.get("glyph", -1))
+						var bglyph: int = (bpg if bpg >= 0 else 172) if broll < 40 else (bpg if bpg >= 0 else CP437.G_SEMICOLON)
+						_write_cell(out, bglyph, bpfg, CP437.BLACK, TerminalGrid.FLASH_NONE, bglyph, bpfg, CP437.BLACK)
+						return
+				
 			# 2f) Flora 1 level below: trees show olive canopy (CP437.BROWN) among sparse normal-colour dots on BLACK (03-air-plus1-z149.png)
 			var below_fl: int = w.flora[below_i]
 			if below_sh == SimWorld.SHAPE_FLOOR and below_fl != SimWorld.FLORA_NONE:
@@ -1700,53 +1867,6 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 				_write_cell(out, sg, sfg_b, CP437.BLACK, TerminalGrid.FLASH_NONE, sg, sfg_b, CP437.BLACK)
 				return
 
-			# 2h) Olive tree branches one level above ground, spread radius
-			# ~3 from the trunk (genuine +1 branch networks, refs 03-04):
-			# adjacency-only branches made +1 read as bare dots, so +2
-			# stipple arrived in one jump (user report 2026-12-19).
-			if not sim.acceptance_scene_active and below_sh == SimWorld.SHAPE_FLOOR:
-				var branch_d: int = 99
-				var branch_h: bool = false
-				if _branch_field_z != z or (_branch_field_cam != Vector2i(sim.camera.x, sim.camera.y) and not _branch_field_rect.has_point(Vector2i(x, y))):
-					_build_branch_field(sim, z)
-				if _branch_field_rect.has_point(Vector2i(x, y)):
-					var bfi: int = (y - _branch_field_rect.position.y) * _branch_field_rect.size.x + (x - _branch_field_rect.position.x)
-					branch_d = _branch_best_d[bfi]
-					branch_h = _branch_h[bfi] != 0
-				else:
-					_ensure_flora_tables()
-					var flora_b := w.flora
-					var below_table := _flora_tree_below_table
-					var bz_off: int = bz * w.width * w.height
-					for bdy in range(-3, 4):
-						var ty2: int = y + bdy
-						if ty2 < 0 or ty2 >= w.height:
-							continue
-						var brow: int = bz_off + ty2 * w.width
-						for bdx in range(-3, 4):
-							var tx2: int = x + bdx
-							if tx2 < 0 or tx2 >= w.width:
-								continue
-							var bfl: int = flora_b[brow + tx2]
-							if bfl > 0 and bfl < below_table.size() and below_table[bfl] != 0:
-								var bd: int = maxi(absi(bdx), absi(bdy))
-								if bd < branch_d:
-									branch_d = bd
-									branch_h = absi(bdx) >= absi(bdy)
-				if branch_d <= 2:
-					# Genuine +1 census: trunk 4.59/tree plus-shape,
-					# branch+twig only 0.67. O fg6, rare 172/; fg2.
-					var ch: int = _tile_hash(x, y, z + 19) % 100
-					var occ1: int = 100 if branch_d == 0 else (82 if branch_d == 1 else 25)
-					if ch < occ1:
-						var cg: int = CP437.G_O_UPPER
-						var cfg1: int = CP437.BROWN
-						if branch_d > 0 and ch >= 88:
-							cg = 172 if ch < 94 else CP437.G_SEMICOLON
-							cfg1 = CP437.GREEN
-						_write_cell(out, cg, cfg1, CP437.BLACK, TerminalGrid.FLASH_NONE, cg, cfg1, CP437.BLACK)
-						return
-				
 			# 2i) Terrain / Wall 1 level below: walls keep wall glyph, ground floors show as normal-colour dots (·) on BLACK
 			_sample_tile_glyph_into(_below_buf, sim, x, y, bz, show_flow_amounts, false)
 			if _below_buf[0] != CP437.G_SPACE:

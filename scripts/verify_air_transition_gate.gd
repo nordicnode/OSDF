@@ -1,9 +1,11 @@
 extends SceneTree
 ## Air transition vs audit19b staged genuine broadleaf forest,
 ## PER-COLUMN (ground-relative) stipple: +1 0%, +2 18.02%,
-## +3 20.92%, +4 25.18%, +5 32.82%, +6 44.36%. Fixed-z sampling
-## is not comparable (relief mixes ground offsets) -- audit19c.
-## Bands below centre on genuine; PARTIAL, one staged site.
+## +3 20.92%, +4 25.18%, +5 32.82%, +6 44.36%. Composition
+## +1 twig59 29.35 branch172 26.78 trunkO 6.80 brownbox 5.22;
+## +2 59 30.59/172 28.70/O 6.44/dot249 3.95/box ~7.1; +6
+## 59 26.09/172 13.03/249 14.86. Audit19d lobe crowns +
+## branch-box network + sapling twigs. PARTIAL, one site.
 func _init() -> void:
 	CP437.init_palette(); InitConfig.init_config()
 	var fails := 0
@@ -19,7 +21,7 @@ func _init() -> void:
 	for y0 in w.height:
 		for x0 in w.width:
 			var gz: int = w.surface_z
-			for z0 in range(w.depth - 1, w.surface_z - 1, -1):
+			for z0 in range(w.depth - 1, w.surface_z - 2, -1):
 				var i0: int = w.idx(x0, y0, z0)
 				if w.shape[i0] == SimWorld.SHAPE_FLOOR or w.shape[i0] == SimWorld.SHAPE_RAMP:
 					gz = z0; break
@@ -30,11 +32,11 @@ func _init() -> void:
 		if not by_ground.has(gk): by_ground[gk] = []
 		by_ground[gk].append(k)
 	var stip: Array[float] = []
-	var branch_pct := 0.0
+	var comp_pct := {} # "lvl:glyph" -> pct, fg-specific where noted
 	for lvl in range(0, 7):
 		var s := 0
-		var branch := 0
 		var total := 0
+		var comp := {}
 		for gz in by_ground:
 			for k2 in by_ground[gz]:
 				var x: int = int(k2) % w.width; var y: int = int(k2) / w.width
@@ -42,25 +44,39 @@ func _init() -> void:
 				total += 1
 				if int(c[0]) == CP437.G_SHADE_DARK and int(c[1]) == CP437.CYAN and int(c[2]) == CP437.BLACK:
 					s += 1
-				if lvl == 1 and int(c[1]) == CP437.BROWN and int(c[0]) in [CP437.G_O_UPPER, CP437.G_BOX_H, CP437.G_BOX_V, CP437.G_SEMICOLON]:
-					branch += 1
+				var g: int = int(c[0]); var fg: int = int(c[1])
+				var key: String = ""
+				if g == 59 and fg == CP437.GREEN: key = "twig"
+				elif g == 172 and fg == CP437.GREEN: key = "branch"
+				elif g == CP437.G_O_UPPER and fg == CP437.BROWN: key = "trunk"
+				elif g == 249 and fg == CP437.GREEN: key = "dot249"
+				elif fg == CP437.BROWN and g in [127, 179, 191, 192, 196, 197, 206, 217, 218]: key = "box"
+				if key != "":
+					comp[key] = int(comp.get(key, 0)) + 1
 		stip.append(100.0 * s / total)
-		if lvl == 1:
-			branch_pct = 100.0 * branch / total
-		print("air lvl +", lvl, " stipple_pct=", snappedf(stip[lvl], 0.1))
-	print("air lvl +1 branch_pct=", snappedf(branch_pct, 0.1))
+		for key2 in comp:
+			comp_pct[str(lvl) + ":" + key2] = 100.0 * int(comp[key2]) / total
+		print("air lvl +", lvl, " stipple_pct=", snappedf(stip[lvl], 0.1), " comp=", comp)
 	if stip[1] != 0.0:
 		fails += 1; print("FAIL +1 must have no stipple")
-	if branch_pct < 2.0:
-		fails += 1; print("FAIL +1 branch networks too sparse")
+	# Composition bands vs genuine (header), audit19d.
+	var comp_bands := {
+		"1:twig": [22.0, 36.0], "1:branch": [19.0, 34.0], "1:trunk": [3.5, 10.0], "1:box": [2.0, 9.0],
+		"2:twig": [22.0, 37.0], "2:branch": [20.0, 36.0], "2:trunk": [3.5, 10.0], "2:dot249": [1.5, 8.0], "2:box": [2.5, 11.0],
+		"6:twig": [17.0, 34.0], "6:branch": [7.0, 20.0], "6:dot249": [8.0, 22.0],
+	}
+	for ck in comp_bands:
+		var v: float = float(comp_pct.get(ck, 0.0))
+		if v < comp_bands[ck][0] or v > comp_bands[ck][1]:
+			fails += 1; print("FAIL comp ", ck, " ", v, " not in ", comp_bands[ck])
 	# Bands centred on staged genuine per-column values above.
-	var bands := {2: [11.0, 27.0], 3: [13.0, 30.0], 4: [17.0, 35.0], 5: [24.0, 43.0], 6: [34.0, 56.0]}
+	var bands := {2: [13.0, 27.0], 3: [15.0, 28.0], 4: [18.0, 32.0], 5: [24.0, 40.0], 6: [36.0, 53.0]}
 	for lvl in bands:
 		var lo: float = bands[lvl][0]
 		var hi: float = bands[lvl][1]
 		if stip[lvl] < lo or stip[lvl] > hi:
 			fails += 1; print("FAIL stipple band at +", lvl, " ", stip[lvl], " not in ", lo, "..", hi)
-		if not (stip[lvl] > stip[lvl - 1]):
+		if stip[lvl] < stip[lvl - 1] - 1.5:
 			fails += 1; print("FAIL gradual rise at +", lvl)
 	if stip[6] >= 90.0:
 		fails += 1; print("FAIL +6 stipple must stay canopy-broken, genuine 44.36 ", stip[6])

@@ -60,9 +60,9 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [5, 10],
 		"shrub_density_band": [1, 4],
 		"sapling_density_band": [1, 3],
-		"tree_pct_dense": 1, "tree_pct_mid": 1, "tree_pct_open": 0, # staged grassland tree 0.54% cols (census3)
-		"shrub_pct_dense": 2, "shrub_pct_mid": 1, "shrub_pct_open": 1, # staged shrub 1.15%
-		"sapling_pct_dense": 1, "sapling_pct_mid": 0, "sapling_pct_open": 0, # staged sapling 0.17%
+		"tree_pct_dense": 0.8, "tree_pct_mid": 0.8, "tree_pct_open": 0, # staged grassland tree 0.54% cols (census3); fractional pct, permille roll
+		"shrub_pct_dense": 1.7, "shrub_pct_mid": 0.9, "shrub_pct_open": 0.9, # staged shrub 1.15%
+		"sapling_pct_dense": 0.6, "sapling_pct_mid": 0, "sapling_pct_open": 0, # staged sapling 0.17%
 		"tree_species": [1, 6, 7, 9, 31, 32, 33, 35], # near-equal shares staged; willow brook-only
 		"shrub_species": [2, 25, 37, 38],
 		"sapling_species": 5,
@@ -124,9 +124,9 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [22, 35],
 		"shrub_density_band": [4, 10],
 		"sapling_density_band": [3, 7],
-		"tree_pct_dense": 4, "tree_pct_mid": 4, "tree_pct_open": 4, # staged broadleaf tree 3.04% cols; flatter grove gradient (cluster voids doubled stipple)
+		"tree_pct_dense": 4.1, "tree_pct_mid": 4.1, "tree_pct_open": 4.1, # staged broadleaf tree 3.04% cols (was 3.69 census, coverage/tree low); flatter grove gradient
 		"shrub_pct_dense": 12, "shrub_pct_mid": 10, "shrub_pct_open": 8, # staged shrub 8.54% broadleaf, 7.50% conifer
-		"sapling_pct_dense": 7, "sapling_pct_mid": 6, "sapling_pct_open": 5, # staged sapling 4.63%
+		"sapling_pct_dense": 6.3, "sapling_pct_mid": 5.4, "sapling_pct_open": 4.5, # staged sapling 4.63%
 		"tree_species": [1, 6, 7, 9, 31, 32, 33, 34, 35, 36], # near-equal shares staged
 		"shrub_species": [2, 25, 37, 38],
 		"sapling_species": 5,
@@ -142,7 +142,7 @@ const BIOMES: Dictionary = {
 		"sapling_density_band": [0, 2],
 		"tree_pct_dense": 2, "tree_pct_mid": 1, "tree_pct_open": 0, # staged savanna tree 0.43% cols
 		"shrub_pct_dense": 5, "shrub_pct_mid": 3, "shrub_pct_open": 2, # staged shrub 2.92%
-		"sapling_pct_dense": 0, "sapling_pct_mid": 0, "sapling_pct_open": 0, # staged sapling 0.08%
+		"sapling_pct_dense": 0.15, "sapling_pct_mid": 0.05, "sapling_pct_open": 0, # staged sapling 0.08%
 		"tree_species": [1, 6, 8, 9],
 		"shrub_species": [2, 25],
 		"sapling_species": 5,
@@ -156,8 +156,8 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [0, 1],
 		"shrub_density_band": [0, 1],
 		"sapling_density_band": [0, 0],
-		"tree_pct_dense": 0, "tree_pct_mid": 0, "tree_pct_open": 0, # staged desert saguaro 0.06% (integer pct floor; PARTIAL)
-		"shrub_pct_dense": 2, "shrub_pct_mid": 1, "shrub_pct_open": 0, # staged shrub 0.59%
+		"tree_pct_dense": 0.08, "tree_pct_mid": 0.04, "tree_pct_open": 0.015, # staged desert saguaro 0.06% cols (fractional pct fixes integer floor)
+		"shrub_pct_dense": 1.3, "shrub_pct_mid": 0.65, "shrub_pct_open": 0, # staged shrub 0.59%
 		"sapling_pct_dense": 0, "sapling_pct_mid": 0, "sapling_pct_open": 0,
 		"tree_species": [10], # Saguaro (⌠) only
 		"shrub_species": [2],
@@ -189,7 +189,7 @@ const BIOMES: Dictionary = {
 		"shrub_density_band": [0, 2],
 		"sapling_density_band": [0, 1],
 		"tree_pct_dense": 0, "tree_pct_mid": 0, "tree_pct_open": 0, # staged tundra zero trees/saplings (census3)
-		"shrub_pct_dense": 2, "shrub_pct_mid": 1, "shrub_pct_open": 0, # staged shrub 0.59%
+		"shrub_pct_dense": 1.3, "shrub_pct_mid": 0.7, "shrub_pct_open": 0, # staged shrub 0.59%
 		"sapling_pct_dense": 0, "sapling_pct_mid": 0, "sapling_pct_open": 0,
 		"tree_species": [7, 7, 9], # Hardy Pine (↑) & Cedar (↨)
 		"shrub_species": [2],

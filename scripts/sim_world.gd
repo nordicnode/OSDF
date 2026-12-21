@@ -1568,13 +1568,11 @@ func generate(rng: SeededRng) -> Dictionary:
 	# Step 7: river only where finder/readout reported one; hill
 	# extent from elevation field. Legacy (no profile) unchanged.
 	var river_kind: String = str(local_map.get("river_kind", "river"))
-	var hill_base_x: int = mini(width - 8, width - maxi(12, width / 5))
-	if is_tundra_embark and local_map.is_empty():
-		hill_base_x = width # staged tundra: single flat ground level (census3)
-	if not local_map.is_empty():
-		var hf: float = float(local_map.get("hill_fraction", 0.2))
-		hill_base_x = width if hf <= 0.01 else \
-			clampi(width - int(float(width) * hf), 8, width - 4)
+	# Audit19d: broad undulating heightfield (below), no east hill.
+	# Flat only for staged tundra / profile hill_fraction ~0.
+	var relief_flat: bool = is_tundra_embark and local_map.is_empty()
+	if not local_map.is_empty() and float(local_map.get("hill_fraction", 0.2)) <= 0.01:
+		relief_flat = true
 
 	# Pre-fill sky layers as revealed open air
 	var base_sky_temp: int = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 15))) - 4
@@ -1591,15 +1589,10 @@ func generate(rng: SeededRng) -> Dictionary:
 			temperature[isky] = sky_temp
 
 	var surf_off: int = surface_z * wh
-	var sky1_off: int = z_sky_min * wh
 	for y in range(height):
 		if y > 0 and rng.next_chance(38):
 			river_x = clampi(river_x + rng.next_int(-1, 1), river_min_x, river_max_x)
 		var row_off: int = surf_off + y * width
-		var sky1_row: int = sky1_off + y * width
-		var hill_edge: int = hill_base_x + ((_smooth_noise(0, y, 16, noise_salt + 701) - 50) / 4)
-		if hill_base_x >= width: hill_edge = width + 4
-
 		for x in range(width):
 			var i_surf: int = row_off + x
 			var is_border: bool = (x == 0 or x == width - 1 or y == 0 or y == height - 1)
@@ -1621,30 +1614,6 @@ func generate(rng: SeededRng) -> Dictionary:
 				temperature[i_surf] = PathCostTemperature.celsius_to_urist(16.0 if is_desert_embark else (2.0 if is_tundra_embark else 12.0))
 				biome_id[i_surf] = BIOME_RIVERBANK
 				region_id[i_surf] = 7
-				tile_flags[i_surf] = tile_flags[i_surf] | FLAG_REVEALED
-			elif x >= hill_edge:
-				shape[i_surf] = SHAPE_WALL
-				material[i_surf] = M_SANDSTONE if is_desert_embark else (M_SLATE if is_tundra_embark else (M_SANDSTONE if ((y / 6) % 2 == 0) else M_SLATE))
-				biome_id[i_surf] = BIOME_GLACIER if is_tundra_embark else (BIOME_BADLANDS if is_desert_embark else BIOME_HIGHLAND_RIDGE)
-				region_id[i_surf] = 8
-				temperature[i_surf] = PathCostTemperature.celsius_to_urist(float(BiomeTable.get_biome(biome_id[i_surf]).get("base_temp", 10)))
-				var i_sky1: int = sky1_row + x
-				shape[i_sky1] = SHAPE_FLOOR
-				material[i_sky1] = M_SANDSTONE if is_desert_embark else (M_SLATE if is_tundra_embark else M_GRASS)
-				biome_id[i_sky1] = biome_id[i_surf]
-				region_id[i_sky1] = 8
-				if is_tundra_embark:
-					add_contaminant(x, y, z_sky_min, "snow", 2, CP437.WHITE)
-			elif x == hill_edge - 1:
-				shape[i_surf] = SHAPE_RAMP
-				# Slope material is the ground cover, not bare rock: real DF
-				# hillside ramps are grass (sand in desert), coloured like the
-				# ground they slope through (minimap-capture real-200x75-z0/z-1
-				# ▲▼ census: greens/olive/red grass colours, never stone grey).
-				material[i_surf] = M_YELLOW_SAND if is_desert_embark else M_GRASS
-				biome_id[i_surf] = BIOME_HIGHLAND_RIDGE
-				region_id[i_surf] = 8
-				temperature[i_surf] = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 15)))
 				tile_flags[i_surf] = tile_flags[i_surf] | FLAG_REVEALED
 			else:
 				shape[i_surf] = SHAPE_FLOOR
@@ -1732,21 +1701,35 @@ func generate(rng: SeededRng) -> Dictionary:
 				var dist_camp: int = abs(x - camp_x) + abs(y - camp_y)
 				if dist_camp > 7 and not is_border:
 					var grove: int = _smooth_noise(x, y, 10, noise_salt + 311)
-					var veg: int = _hash2d(x, y, noise_salt + 307) % 100
-					var t_pct: int = int(bdef["tree_pct_dense"]) if grove >= 58 else (int(bdef["tree_pct_mid"]) if grove >= 42 else int(bdef["tree_pct_open"]))
-					var sap_pct: int = int(bdef["sapling_pct_dense"]) if grove >= 58 else (int(bdef["sapling_pct_mid"]) if grove >= 42 else int(bdef["sapling_pct_open"]))
-					var sh_pct: int = int(bdef["shrub_pct_dense"]) if grove >= 58 else (int(bdef["shrub_pct_mid"]) if grove >= 42 else int(bdef["shrub_pct_open"]))
+					# Permille roll: fractional pcts (desert saguaro
+					# staged 0.06% cols was below integer-pct floor).
+					var veg: int = _hash2d(x, y, noise_salt + 307) % 1000
+					var t_pct: float = float(bdef["tree_pct_dense"]) if grove >= 58 else (float(bdef["tree_pct_mid"]) if grove >= 42 else float(bdef["tree_pct_open"]))
+					var sap_pct: float = float(bdef["sapling_pct_dense"]) if grove >= 58 else (float(bdef["sapling_pct_mid"]) if grove >= 42 else float(bdef["sapling_pct_open"]))
+					var sh_pct: float = float(bdef["shrub_pct_dense"]) if grove >= 58 else (float(bdef["shrub_pct_mid"]) if grove >= 42 else float(bdef["shrub_pct_open"]))
 					# Step 7: rainfall/trees field scales flora.
 					if not local_map.is_empty():
 						var fs: float = float(local_map.get("flora_scale", 1.0))
-						t_pct = int(round(float(t_pct) * fs))
-						sap_pct = int(round(float(sap_pct) * fs))
-						sh_pct = int(round(float(sh_pct) * fs))
+						t_pct *= fs; sap_pct *= fs; sh_pct *= fs
+					t_pct *= 10.0; sap_pct *= 10.0; sh_pct *= 10.0
 					var tree_list: Array = bdef.get("tree_species", [])
 					var shrub_list: Array = bdef.get("shrub_species", [])
 					var sap_id: int = int(bdef.get("sapling_species", 0))
 
-					if t_pct > 0 and not tree_list.is_empty() and veg < t_pct:
+					# Tree spacing: no two trunks adjacent (genuine
+					# coverage/tree implies anti-clustered spacing;
+					# clustered Poisson crowns wasted overlap and
+					# stipple stayed 31.6% vs genuine 18.0%).
+					var tree_near: bool = false
+					if t_pct > 0.0 and float(veg) < t_pct:
+						for oy9 in range(-1, 2):
+							for ox9 in range(-1, 2):
+								if ox9 == 0 and oy9 == 0: continue
+								var nx9: int = x + ox9; var ny9: int = y + oy9
+								if nx9 < 0 or nx9 >= width or ny9 < 0 or ny9 >= height: continue
+								if GlyphTable.is_flora_tree(flora[surf_off + ny9 * width + nx9]):
+									tree_near = true
+					if t_pct > 0.0 and not tree_near and not tree_list.is_empty() and float(veg) < t_pct:
 						if not is_desert_embark and not is_tundra_embark and abs(x - river_x) <= 4 and (_hash2d(x, y, noise_salt + 431) % 100) < 55:
 							flora[i_surf] = FLORA_WILLOW
 						else:
@@ -1762,11 +1745,11 @@ func generate(rng: SeededRng) -> Dictionary:
 								flora[i_surf] = FLORA_GLUMPRONG
 							elif align7 == "good" and ah < 25:
 								flora[i_surf] = FLORA_FEATHER_TREE
-					elif sap_pct > 0 and sap_id > 0 and veg < t_pct + sap_pct:
+					elif sap_pct > 0.0 and sap_id > 0 and float(veg) < t_pct + sap_pct:
 						flora[i_surf] = sap_id
 						if str(local_map.get("alignment", "")) == "evil":
 							flora[i_surf] = FLORA_GLUMPRONG_SAPLING
-					elif sh_pct > 0 and not shrub_list.is_empty() and veg < t_pct + sap_pct + sh_pct:
+					elif sh_pct > 0.0 and not shrub_list.is_empty() and float(veg) < t_pct + sap_pct + sh_pct:
 						var sh_pick: int = _hash2d(x, y, noise_salt + 433) % shrub_list.size()
 						flora[i_surf] = int(shrub_list[sh_pick])
 						if str(local_map.get("alignment", "")) == "evil" \
@@ -1784,133 +1767,6 @@ func generate(rng: SeededRng) -> Dictionary:
 						elif eh < 32:
 							flora[i_surf] = FLORA_WORMY_TENDRILS
 
-	# Every sloped tile displays its slope (real DF: continuous ▲ band along
-	# the whole hillside contour, ▼ seen from the level above). The per-row
-	# hill_edge ramp above covers the straight run; this pass catches contour
-	# jogs where the edge shifts between rows: any dry surface floor tile
-	# 8-adjacent to a hillside wall (floor on top) is a ramp, preserving its
-	# ground material/flora. No sparse sampling.
-	for y in range(height):
-		for x in range(width):
-			var i_slope: int = surf_off + y * width + x
-			if shape[i_slope] != SHAPE_FLOOR or fluid_type[i_slope] != F_NONE:
-				continue
-			var sloped: bool = false
-			for oy in range(-1, 2):
-				for ox in range(-1, 2):
-					if ox == 0 and oy == 0:
-						continue
-					var nx: int = x + ox
-					var ny: int = y + oy
-					if nx >= 0 and nx < width and ny >= 0 and ny < height:
-						if shape[surf_off + ny * width + nx] == SHAPE_WALL and shape[sky1_off + ny * width + nx] == SHAPE_FLOOR:
-							sloped = true
-			if sloped:
-				shape[i_slope] = SHAPE_RAMP
-
-	# Audit19 relief: hillside rises in contour bands to +3 max, not a
-	# single +1 shelf (genuine embark relief spans several z; the
-	# flat shelf made air +2 uniform teal 50.7% vs genuine 18.35%
-	# and surface uniformly green). Height grows with depth into
-	# the hill plus smooth noise; top is grass floor, contour edge
-	# tiles are ramps, intermediate levels solid stone wall.
-	# Relief span is biome-dependent (audit19b staged): forest and
-	# conifer 3 ground levels; savanna and badlands 4 levels, modal
-	# level dominant, neighbour dz only 0/+-1, no cliffs.
-	var relief_extra_max: int = 2 if primary_b_id in [BIOME_SAVANNA, BIOME_BADLANDS, BIOME_DESERT] else 1
-	var hill_h: Dictionary = {}
-	for hy in range(height):
-		var hedge: int = hill_base_x + ((_smooth_noise(0, hy, 16, noise_salt + 701) - 50) / 4)
-		if hill_base_x >= width: hedge = width + 4
-		for hx in range(width):
-			if hx < hedge: continue
-			var depth_in: int = hx - hedge
-			var hh: int
-			if relief_extra_max >= 2:
-				# 4 levels total; top level a small share (staged
-				# savanna top 13.8%, badlands top 4.3%).
-				hh = 1 + clampi(depth_in / 14 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 58) / 14, 0, 2)
-			else:
-				# 3 levels total, mostly one step (staged forest).
-				hh = 1 + clampi(depth_in / 30 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 72) / 24, 0, 1)
-			hill_h[hy * width + hx] = hh
-	# Genuine neighbour slope dz is only 0/+-1 (no cliffs, audit19b):
-	# clamp spikes to one above their lowest neighbour.
-	for _pass in range(3):
-		for sy in range(height):
-			for sx in range(width):
-				var shh: int = int(hill_h.get(sy * width + sx, 0))
-				if shh < 2: continue
-				var lowest: int = shh
-				for od3 in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-					var nx3: int = sx + od3[0]; var ny3: int = sy + od3[1]
-					var nh3: int = 0
-					if nx3 >= 0 and nx3 < width and ny3 >= 0 and ny3 < height:
-						nh3 = int(hill_h.get(ny3 * width + nx3, 0))
-					lowest = mini(lowest, nh3)
-				if shh > lowest + 1:
-					hill_h[sy * width + sx] = lowest + 1
-	for hy in range(height):
-		for hx in range(width):
-			var hh2: int = int(hill_h.get(hy * width + hx, 0))
-			if hh2 < 2: continue
-			for lvl in range(1, hh2 + 1):
-				var hz: int = surface_z + lvl
-				if hz >= depth: break
-				var hi: int = idx(hx, hy, hz)
-				biome_id[hi] = BIOME_GLACIER if is_tundra_embark else (BIOME_BADLANDS if is_desert_embark else BIOME_HIGHLAND_RIDGE)
-				region_id[hi] = 8
-				temperature[hi] = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 10)))
-				if lvl < hh2:
-					shape[hi] = SHAPE_WALL
-					material[hi] = M_SANDSTONE if is_desert_embark else M_SLATE
-				else:
-					var contour: bool = false
-					for od in [[1,0],[-1,0],[0,1],[0,-1]]:
-						var nx2: int = hx + od[0]
-						var ny2: int = hy + od[1]
-						var nh: int = 0
-						if nx2 >= 0 and nx2 < width and ny2 >= 0 and ny2 < height:
-							nh = int(hill_h.get(ny2 * width + nx2, 0))
-						if nh < hh2: contour = true
-					shape[hi] = SHAPE_RAMP if contour else SHAPE_FLOOR
-					material[hi] = M_YELLOW_SAND if is_desert_embark else M_GRASS
-					tile_flags[hi] = tile_flags[hi] | FLAG_REVEALED
-				if lvl == 1:
-					# +1 is now solid wall under higher ground, not floor
-					shape[hi] = SHAPE_WALL
-					material[hi] = M_SANDSTONE if is_desert_embark else M_SLATE
-	# Hilltop flora: genuine plants track ground level (audit19b
-	# forest trees on both ground levels; bare hilltops were the
-	# +3/+4 stipple root cause -- canopy could not cover the hill).
-	# Same biome densities as flat ground; badlands/desert zero via
-	# table pcts; sand tops stay bare.
-	for hy2 in range(height):
-		for hx2 in range(width):
-			var hh3: int = int(hill_h.get(hy2 * width + hx2, 0))
-			if hh3 < 1: continue
-			var top_z: int = surface_z + hh3
-			if top_z >= depth: continue
-			var ti: int = idx(hx2, hy2, top_z)
-			if shape[ti] != SHAPE_FLOOR or material[ti] != M_GRASS: continue
-			if hx2 == 0 or hx2 == width - 1 or hy2 == 0 or hy2 == height - 1: continue
-			var hdef: Dictionary = BiomeTable.get_biome(BIOME_BADLANDS if is_desert_embark else primary_b_id)
-			var grove2: int = _smooth_noise(hx2, hy2, 10, noise_salt + 311)
-			var veg2: int = _hash2d(hx2, hy2, noise_salt + 307) % 100
-			var t2: int = int(hdef["tree_pct_dense"]) if grove2 >= 58 else (int(hdef["tree_pct_mid"]) if grove2 >= 42 else int(hdef["tree_pct_open"]))
-			var sap2: int = int(hdef["sapling_pct_dense"]) if grove2 >= 58 else (int(hdef["sapling_pct_mid"]) if grove2 >= 42 else int(hdef["sapling_pct_open"]))
-			var sh2: int = int(hdef["shrub_pct_dense"]) if grove2 >= 58 else (int(hdef["shrub_pct_mid"]) if grove2 >= 42 else int(hdef["shrub_pct_open"]))
-			if not local_map.is_empty():
-				var fs2: float = float(local_map.get("flora_scale", 1.0))
-				t2 = int(round(float(t2) * fs2)); sap2 = int(round(float(sap2) * fs2)); sh2 = int(round(float(sh2) * fs2))
-			var tlist2: Array = hdef.get("tree_species", [])
-			var slist2: Array = hdef.get("shrub_species", [])
-			if t2 > 0 and not tlist2.is_empty() and veg2 < t2:
-				flora[ti] = int(tlist2[_hash2d(hx2, hy2, noise_salt + 419) % tlist2.size()])
-			elif sap2 > 0 and int(hdef.get("sapling_species", 0)) > 0 and veg2 < t2 + sap2:
-				flora[ti] = int(hdef["sapling_species"])
-			elif sh2 > 0 and not slist2.is_empty() and veg2 < t2 + sap2 + sh2:
-				flora[ti] = int(slist2[_hash2d(hx2, hy2, noise_salt + 433) % slist2.size()])
 	# Pond rims: dry tiles beside pond water are soil/sand, not grass
 	# (genuine pond rim census brown/yellow band).
 	for py in range(height):
@@ -1927,33 +1783,208 @@ func generate(rng: SeededRng) -> Dictionary:
 					flora[pi] = FLORA_NONE
 					break
 
-	# Reveal the visible cliff face of the surface hillside (wall tiles exposed to sky or
-	# 8-connected adjacent to any open/floor/ramp surface tile). Interior hillside rock
-	# beneath z_sky_min grass stays unrevealed until dug into.
+	# Audit19d broad undulating relief. Staged genuine ground-z
+	# histograms (modal level = surface_z here) and slope-pair %:
+	# forest -1/0/+1 4.9/58.5/36.6 slope 12.34 (low level is 831
+	# small pool/depression patches, high level one broad mass);
+	# grassland 3.6/88.8/7.6 slope 3.02; savanna -1..+2
+	# 1.3/71.5/13.5/13.8 slope 3.12; badlands 22.8/42.2/30.8/4.3
+	# slope 3.04; desert 28.0/45.2/26.8 slope 2.12; tundra flat.
+	# The old flat-west/east-hill shape (79.6/18.1/2.3, slope 0.87)
+	# was the named debt. Broad value-noise field rank-assigned to
+	# the staged shares; forest/grassland low level carved as
+	# small depression patches instead. Neighbour dz only 0/+-1:
+	# rank bands of a continuous field can jump 2 at a point, so
+	# spikes are clamped to one above their lowest neighbour.
+	# PARTIAL: one staged site per biome (census4 pending), field
+	# shape interim, camp/river forced modal.
+	var relief_h := PackedInt32Array()
+	relief_h.resize(width * height)
+	var relief_dep := PackedByteArray()
+	relief_dep.resize(width * height)
+	if not relief_flat:
+		# [broad_scale, dep_scale, shares...] shares = [lvl, pct]
+		var prof: Array
+		match primary_b_id:
+			BIOME_DENSE_FOREST: prof = [36, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
+			BIOME_SAVANNA: prof = [32, 0, [[-1, 1.3], [0, 71.5], [1, 13.5], [2, 13.7]], 0.0]
+			BIOME_BADLANDS: prof = [32, 0, [[-1, 22.8], [0, 42.2], [1, 30.8], [2, 4.2]], 0.0]
+			BIOME_DESERT: prof = [56, 0, [[-1, 28.0], [0, 45.2], [1, 26.8]], 0.0]
+			_: prof = [48, 6, [[0, 92.4], [1, 7.6]], 3.6, 41] # grassland staged
+		var broad_scale: int = int(prof[0])
+		var dep_scale: int = int(prof[1])
+		var shares: Array = prof[2]
+		var dep_pct: float = float(prof[3])
+		var dep_hash_amp: int = int(prof[4]) if prof.size() > 4 else 201
+		var field := PackedInt32Array()
+		field.resize(width * height)
+		var forced := PackedByteArray()
+		forced.resize(width * height)
+		for fy in range(height):
+			for fx in range(width):
+				var fk: int = fy * width + fx
+				field[fk] = _smooth_noise(fx, fy, broad_scale, noise_salt + 701) * 2 \
+					+ _smooth_noise(fx, fy, maxi(8, broad_scale / 2), noise_salt + 733)
+				var fi2: int = surf_off + fk
+				if absi(fx - camp_x) + absi(fy - camp_y) <= 13 \
+						or biome_id[fi2] == BIOME_RIVERBANK \
+						or (fluid_type[fi2] != F_NONE and fluid_depth[fi2] > 0):
+					forced[fk] = 1
+		var order: Array = []
+		order.resize(width * height)
+		for oi in range(width * height): order[oi] = oi
+		order.sort_custom(func(a2: int, b2: int) -> bool: return field[a2] < field[b2])
+		var free_n: int = 0
+		for fk2 in range(width * height):
+			if forced[fk2] == 0: free_n += 1
+		# Non-modal levels get their staged share of all columns;
+		# modal takes the remaining free columns (forced camp/river
+		# columns are modal, a small known inflation, PARTIAL).
+		var acc: int = 0
+		var nonmodal: int = 0
+		for sh in shares:
+			if int(sh[0]) != 0:
+				nonmodal += int(round(float(sh[1]) / 100.0 * float(width * height)))
+		for sh in shares:
+			var want: int = int(round(float(sh[1]) / 100.0 * float(width * height))) \
+				if int(sh[0]) != 0 else maxi(free_n - nonmodal, 0)
+			var got: int = 0
+			while acc < order.size() and got < want:
+				var ok2: int = int(order[acc]); acc += 1
+				if forced[ok2] != 0: continue
+				relief_h[ok2] = int(sh[0]); got += 1
+		# Depression patches: lowest dep-noise modal columns -> -1.
+		if dep_pct > 0.0 and dep_scale > 0:
+			var dep_field := PackedInt32Array()
+			dep_field.resize(width * height)
+			for dy2 in range(height):
+				for dx2 in range(width):
+					# Genuine forest low patches: 831 patches, avg
+					# 2.2 tiles -- fine grain, not broad blobs.
+					dep_field[dy2 * width + dx2] = _smooth_noise(dx2, dy2, dep_scale, noise_salt + 757) * 2 \
+						+ (_hash2d(dx2, dy2, noise_salt + 761) % dep_hash_amp)
+			var dorder: Array = []
+			dorder.resize(width * height)
+			for oi2 in range(width * height): dorder[oi2] = oi2
+			dorder.sort_custom(func(a3: int, b3: int) -> bool: return dep_field[a3] < dep_field[b3])
+			var dep_want: int = int(round(dep_pct / 100.0 * float(width * height)))
+			var dep_got: int = 0
+			for ok3 in dorder:
+				if dep_got >= dep_want: break
+				if forced[int(ok3)] != 0 or relief_h[int(ok3)] != 0: continue
+				relief_h[int(ok3)] = -1; relief_dep[int(ok3)] = 1; dep_got += 1
+		# Clamp dz>=2 spikes (genuine neighbour dz only 0/+-1).
+		for _pass in range(4):
+			var changed: bool = false
+			for cy2 in range(height):
+				for cx2 in range(width):
+					var ck: int = cy2 * width + cx2
+					var lo: int = relief_h[ck]
+					var hi: int = relief_h[ck]
+					for od4 in [[1,0],[-1,0],[0,1],[0,-1]]:
+						var nx4: int = cx2 + od4[0]; var ny4: int = cy2 + od4[1]
+						if nx4 < 0 or nx4 >= width or ny4 < 0 or ny4 >= height: continue
+						lo = mini(lo, relief_h[ny4 * width + nx4])
+						hi = maxi(hi, relief_h[ny4 * width + nx4])
+					if relief_h[ck] > lo + 1:
+						relief_h[ck] = lo + 1; changed = true
+					elif relief_h[ck] < hi - 1:
+						relief_h[ck] = hi - 1; changed = true
+			if not changed: break
+	# Apply heightfield: move each column's surface tile to
+	# surface_z+h, fill beneath with wall, carve -1 depressions.
+	for hy in range(height):
+		for hx in range(width):
+			var hk: int = hy * width + hx
+			var hh: int = relief_h[hk]
+			if hh == 0: continue
+			var si: int = surf_off + hk
+			if shape[si] == SHAPE_WALL: continue
+			var s_shape: int = shape[si]; var s_mat: int = material[si]
+			var s_flora: int = flora[si]; var s_biome: int = biome_id[si]
+			var s_region: int = region_id[si]; var s_temp: int = temperature[si]
+			var s_ft: int = fluid_type[si]; var s_fd: int = fluid_depth[si]
+			var s_cont = tile_contaminants.get(si, null)
+			if hh > 0:
+				for lvl in range(0, hh):
+					var wi: int = idx(hx, hy, surface_z + lvl)
+					shape[wi] = SHAPE_WALL
+					# Genuine relief wall is soil (SoilWall census),
+					# orange contour faces; interior unrevealed black.
+					material[wi] = M_SANDSTONE if is_desert_embark else M_SOIL
+					flora[wi] = FLORA_NONE; fluid_type[wi] = F_NONE; fluid_depth[wi] = 0
+					biome_id[wi] = s_biome; region_id[wi] = s_region
+					tile_contaminants.erase(wi)
+					var exposed_w: bool = false
+					for odw in [[1,0],[-1,0],[0,1],[0,-1]]:
+						var nxw: int = hx + odw[0]; var nyw: int = hy + odw[1]
+						if nxw < 0 or nxw >= width or nyw < 0 or nyw >= height: continue
+						if relief_h[nyw * width + nxw] <= lvl: exposed_w = true
+					if exposed_w:
+						tile_flags[wi] = tile_flags[wi] | FLAG_REVEALED
+					else:
+						tile_flags[wi] = tile_flags[wi] & ~FLAG_REVEALED
+				var ti: int = idx(hx, hy, surface_z + hh)
+				shape[ti] = s_shape; material[ti] = s_mat; flora[ti] = s_flora
+				biome_id[ti] = s_biome; region_id[ti] = s_region; temperature[ti] = s_temp
+				fluid_type[ti] = s_ft; fluid_depth[ti] = s_fd
+				tile_flags[ti] = tile_flags[ti] | FLAG_REVEALED
+				if s_cont != null: tile_contaminants[ti] = s_cont
+			else: # hh == -1
+				var ti2: int = idx(hx, hy, surface_z - 1)
+				shape[ti2] = SHAPE_FLOOR; material[ti2] = s_mat
+				# Genuine forest low ground: no plants (pool patches).
+				flora[ti2] = FLORA_NONE if relief_dep[hk] != 0 else s_flora
+				biome_id[ti2] = s_biome; region_id[ti2] = s_region; temperature[ti2] = s_temp
+				fluid_type[ti2] = s_ft; fluid_depth[ti2] = s_fd
+				tile_flags[ti2] = tile_flags[ti2] | FLAG_REVEALED
+				if s_cont != null: tile_contaminants[ti2] = s_cont
+				shape[si] = SHAPE_OPEN_SPACE; material[si] = M_AIR
+				flora[si] = FLORA_NONE; fluid_type[si] = F_NONE; fluid_depth[si] = 0
+				biome_id[si] = BIOME_SKY; region_id[si] = 1
+				tile_contaminants.erase(si)
+				tile_flags[si] = tile_flags[si] | FLAG_REVEALED
+	# Ramps: lower contour tiles facing higher ground. Genuine ramp
+	# share 3.5-5.6% cols vs slope pairs 2.1-12.3%: broad-facet
+	# biomes ramp nearly every contour, forest depression edges
+	# mostly pool/wall faces (MurkyPoolRamp 984 of 1643 ramps).
+	var ramp_pct_broad: int = 100
+	var ramp_pct_dep: int = 50 if primary_b_id == BIOME_DENSE_FOREST else 80
+	for ry in range(height):
+		for rx in range(width):
+			var rk: int = ry * width + rx
+			var rh: int = relief_h[rk]
+			var higher: bool = false
+			for od5 in [[1,0],[-1,0],[0,1],[0,-1]]:
+				var nx5: int = rx + od5[0]; var ny5: int = ry + od5[1]
+				if nx5 < 0 or nx5 >= width or ny5 < 0 or ny5 >= height: continue
+				if relief_h[ny5 * width + nx5] == rh + 1: higher = true
+			if not higher: continue
+			var gi: int = idx(rx, ry, surface_z + rh)
+			if shape[gi] != SHAPE_FLOOR or fluid_type[gi] != F_NONE: continue
+			var rp: int = ramp_pct_dep if relief_dep[rk] != 0 else ramp_pct_broad
+			if (_hash2d(rx, ry, noise_salt + 787) % 100) < rp:
+				shape[gi] = SHAPE_RAMP
+	# Reveal ground tiles and exposed wall faces at every relief
+	# level; interior rock stays unrevealed until dug into.
 	for y in range(height):
-		var row_off: int = surf_off + y * width
-		var sky1_row: int = sky1_off + y * width
 		for x in range(width):
-			var i_surf: int = row_off + x
-			if shape[i_surf] != SHAPE_WALL:
-				tile_flags[i_surf] = tile_flags[i_surf] | FLAG_REVEALED
-			else:
-				var exposed: bool = (shape[sky1_row + x] == SHAPE_OPEN_SPACE)
-				if not exposed:
-					for oy in range(-1, 2):
-						for ox in range(-1, 2):
-							if ox == 0 and oy == 0:
-								continue
-							var nx: int = x + ox
-							var ny: int = y + oy
-							if nx >= 0 and nx < width and ny >= 0 and ny < height:
-								if shape[surf_off + ny * width + nx] != SHAPE_WALL:
-									exposed = true
-									break
-						if exposed:
-							break
-				if exposed:
-					tile_flags[i_surf] = tile_flags[i_surf] | FLAG_REVEALED
+			var hk2: int = y * width + x
+			var gz: int = surface_z + relief_h[hk2]
+			for zz in range(surface_z - 1, gz + 1):
+				var ii2: int = idx(x, y, zz)
+				if shape[ii2] != SHAPE_WALL:
+					tile_flags[ii2] = tile_flags[ii2] | FLAG_REVEALED
+				else:
+					var exposed: bool = zz == gz
+					if not exposed:
+						for od6 in [[1,0],[-1,0],[0,1],[0,-1]]:
+							var nx6: int = x + od6[0]; var ny6: int = y + od6[1]
+							if nx6 < 0 or nx6 >= width or ny6 < 0 or ny6 >= height: continue
+							if relief_h[ny6 * width + nx6] < zz - surface_z:
+								exposed = true; break
+					if exposed:
+						tile_flags[ii2] = tile_flags[ii2] | FLAG_REVEALED
 
 	# 7) Natural embark clearing around wagon (camp_x, camp_y - 2) on surface_z
 	# Keeps biome-coherent natural ground with no artificial structures, stockpiles, or staged glyph clusters.

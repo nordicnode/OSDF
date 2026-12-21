@@ -8685,8 +8685,8 @@ func _step_biome_plant_growth() -> void:
 				world.set_flora(gx, gy, sz, chosen)
 		elif cur_fl == SimWorld.FLORA_NONE:
 			var sap_id: int = int(bdef.get("sapling_species", 0))
-			var sap_chance: int = int(bdef.get("sapling_pct_mid", 0))
-			if sap_id > 0 and sap_chance > 0 and rng_events.next_chance(sap_chance):
+			var sap_chance: float = float(bdef.get("sapling_pct_mid", 0.0))
+			if sap_id > 0 and sap_chance > 0.0 and float(rng_events.next_int(0, 999)) < sap_chance * 10.0:
 				world.set_flora(gx, gy, sz, sap_id)
 
 
