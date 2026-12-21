@@ -45,6 +45,7 @@ const R16Owner = preload("res://scripts/r16_pinned_constants.gd") # Discharge ba
 const R17Owner = preload("res://scripts/r17_pinned_constants.gd") # Discharge batch 24 R17
 const R18Owner = preload("res://scripts/r18_pinned_constants.gd") # Discharge batch 25 R18
 const R19Owner = preload("res://scripts/r19_pinned_constants.gd") # Discharge batch 26 R19
+const R20Owner = preload("res://scripts/r20_pinned_constants.gd") # Discharge batch 27 R20
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1339,6 +1340,20 @@ func temple_petition_gate(members: int) -> bool:
 	return R19Owner.temple_petition(members) # 10 members
 func werebeast_infects(contact: String) -> bool:
 	return R19Owner.werebeast_infects(contact) # tearing bite only
+func human_caravan_contact(exported_wealth: int) -> bool:
+	return R20Owner.human_contact(exported_wealth) # trade trigger only, >=500
+func depot_hauls_adult(has_hauling_labour: bool) -> bool:
+	return R20Owner.depot_hauls_adult(has_hauling_labour) # all adults regardless
+func mood_announcement_pauses(token: String) -> bool:
+	return R20Owner.mood_announcement_pauses(token) # shipped pause+recentre
+func artifact_tradable() -> bool:
+	return R20Owner.artifact_tradable() # DF2014, key L
+func scholar_breakthrough_chance(cycles: int) -> int:
+	return R20Owner.breakthrough_chance_percent(cycles) # Bay 12 cycle algorithm
+func scholar_discovery_dice(credit: int, difficulty: int) -> int:
+	return R20Owner.discovery_dice(credit, difficulty) # cap 10, any 50 discovers
+func adventure_site_founding() -> bool:
+	return R20Owner.adventure_site_founding() # functional 0.47.05
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
