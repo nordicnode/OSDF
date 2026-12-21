@@ -1,0 +1,30 @@
+extends SceneTree
+## Discharge batch 17 gate PASS PARTIAL: R10 pinned corrections.
+const R = preload("res://scripts/r10_pinned_constants.gd")
+func _init() -> void:
+	var fails: Array = []
+	if R.CART_SIZE != 40000 or R.CART_CAPACITY != 500000 or R.PUSH_SPEED != 20000: fails.append("cart")
+	if R.ROLLER_SPEED != [10000, 50000] or R.FRICTION_TRACK != 10 or R.FRICTION_FLOOR != 200: fails.append("physics")
+	if R.RAMP_DELTA != 4900 or R.CORNER_DELTA != -1000 or R.TRACK_STOP_FRICTION != [10, 50, 500, 10000, 50000]: fails.append("track")
+	if R.load_affects_acceleration() or R.track_direction_matters_free() or R.cart_announcements_exist(): fails.append("cart refuted")
+	if not R.fluid_cart_can_fill(6, 10000) or R.fluid_cart_can_fill(5, 0) or R.fluid_cart_can_fill(7, 10001) or R.FLUID_CART_UNITS != 833: fails.append("fluid cart")
+	if R.WORKSHOP_COUNT != 24 or R.FURNACE_COUNT != 7 or R.guildhall_is_workshop(): fails.append("catalogue")
+	if R.footprint("Siege Workshop") != [5, 5] or R.footprint("Quern") != [1, 1] or R.footprint("Mason") != [3, 3]: fails.append("footprint")
+	if R.architect_needed("b-w") or not R.architect_needed("b-e"): fails.append("architect")
+	if not R.queue_can_add(9) or R.queue_can_add(10): fails.append("queue max")
+	if R.clutter_multiplier(89999) != 1 or R.clutter_multiplier(90000) != 2 or R.clutter_multiplier(120000) != 3 or R.clutter_multiplier(330000) != 10 or R.clutter_multiplier(999999) != 10: fails.append("clutter")
+	if R.magma_building_operable(3) or not R.magma_building_operable(4): fails.append("magma building")
+	if R.CREATURE_CENSUS != 767 or R.VERMIN_SPECIES != 114 or R.bare_vermin_token_exists(): fails.append("vermin census")
+	if R.FISHITEM_SPECIES != 39 or R.VERMIN_FISH_SPECIES != 29 or R.hunts_vermin_carrier() != "cat": fails.append("fishery")
+	if R.pearls_implemented() or R.fish_renewability_known(): fails.append("unknowns honest")
+	if R.show_flow_amounts_default() or R.AQUIFER_MATERIALS != 19: fails.append("fluids shipped")
+	if R.pump_power_draw(true) != 10 or R.pump_power_draw(false) != 10 or R.PUMP_RUN_ON_TICKS != 49: fails.append("pump")
+	if R.well_draw_uses_per_seventh() != 10 or R.well_operable(2) or not R.well_operable(3) or R.evaporation_rate_known(): fails.append("well")
+	if R.container_capacity("bin") != 60000 or R.container_capacity("backpack") != 30000 or R.container_capacity("quiver") != 12000 or R.container_capacity("flask") != 1800 or R.container_capacity("wheelbarrow") != 100000: fails.append("capacities")
+	if R.pedestal_is_v50() or not R.artifact_tradeable() or R.artifact_dump_designatable(): fails.append("items")
+	var sim := FileAccess.get_file_as_string("res://scripts/simulation.gd")
+	if "R10Owner.queue_can_add" not in sim or "R10Owner.clutter_multiplier" not in sim or "R10Owner.container_capacity" not in sim or "R10Owner.fluid_cart_can_fill" not in sim: fails.append("live wiring")
+	if fails.is_empty(): print("verify_discharge_batch17_gate PASS PARTIAL minecarts workshops vermin fluids items"); quit(0)
+	else:
+		for x in fails: printerr("FAIL ", x)
+		quit(1)

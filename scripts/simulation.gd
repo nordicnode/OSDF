@@ -35,6 +35,7 @@ const R6Owner = preload("res://scripts/r6_pinned_constants.gd") # Discharge batc
 const R7Owner = preload("res://scripts/r7_pinned_constants.gd") # Discharge batch 14 R7
 const R8Owner = preload("res://scripts/r8_pinned_constants.gd") # Discharge batch 15 R8
 const R9Owner = preload("res://scripts/r9_pinned_constants.gd") # Discharge batch 16 R9
+const R10Owner = preload("res://scripts/r10_pinned_constants.gd") # Discharge batch 17 R10
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1227,6 +1228,14 @@ func beast_trigger_magnitudes(kind: String) -> Array:
 	return R9Owner.trigger_magnitudes(kind) # conjunction UNKNOWN, never asserted
 func personality_census() -> Array[int]:
 	return [R9Owner.FACET_COUNT, R9Owner.VALUE_COUNT, R9Owner.DREAM_TYPES]
+func workshop_queue_can_add(size: int) -> bool:
+	return R10Owner.queue_can_add(size) # max 10, repeat re-queues bottom
+func workshop_clutter_multiplier(units: int) -> int:
+	return R10Owner.clutter_multiplier(units) # 90k=(CLT)2x .. 330k=10x
+func container_capacity(kind: String) -> int:
+	return R10Owner.container_capacity(kind) # universal 60000 quantum
+func fluid_cart_can_fill(depth: int, speed: int) -> bool:
+	return R10Owner.fluid_cart_can_fill(depth, speed) # >=6/7, <=10000, 833 units
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
