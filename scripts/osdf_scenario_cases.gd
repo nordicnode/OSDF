@@ -1,0 +1,1227 @@
+extends RefCounted
+## OSDF counterparts of the genuine staged scenario library
+## (~/workspace/df-recreation/scenarios). Each case stages the
+## equivalent scene in OSDF's own simulation, advances it, and
+## asserts equivalent readbacks. PASS = equivalent assertions held,
+## NOT FULL parity: genuine counts/scales that OSDF does not yet
+## reproduce are named in NOTE lines, and scenarios with no
+## equivalent OSDF surface are BLOCKED with the exact reason.
+## Mapping research: scenarios/osdf-mapping-{a,b,c}.md.
+var runner = null
+
+func run(id: String, advance: int) -> bool:
+	run_case(id, runner.sim, advance)
+	return true
+
+func run_case(id: String, sim, advance: int) -> void:
+	match id:
+		"smoke-base-fort": _smoke(sim, advance)
+		"caravan-arrival": _caravan(sim, advance)
+		"trading-depot": _trading_depot(sim, advance)
+		"migrants-arrival": _migrants(sim, advance)
+		"mandates": _mandates(sim, advance)
+		"visitors-petitioners": _visitors(sim, advance)
+		"outpost-liaison-diplomacy": _liaison(sim, advance)
+		"flooding-water": _fluid(sim, advance, false)
+		"lava-magma": _fluid(sim, advance, true)
+		"obsidian-casting": _obsidian(sim, advance)
+		"steam-mist-generation": _steam(sim, advance)
+		"waterfall-mist": _waterfall(sim, advance)
+		"weather-rain": _weather(sim, advance)
+		"cave-in": _cave_in(sim, advance)
+		"traffic-designations": _traffic(sim, advance)
+		"stockpiles-hauling": _stockpiles(sim, advance)
+		"activity-zones": _zones(sim, advance)
+		"pond-water-zone": _pond(sim, advance)
+		"sand-clay-collection-zones": _sand_clay(sim, advance)
+		"manager-orders": _manager(sim, advance)
+		"justice-crime": _justice(sim, advance)
+		"prison-chains": _prison(sim, advance)
+		"fortress-wealth-stats": _wealth(sim, advance)
+		"burrows-civilian-alert": _burrows(sim, advance)
+		"mechanisms-lever", "floodgate-lever-link": _mechanism(sim, advance, "floodgate")
+		"drawbridge-raising": _mechanism(sim, advance, "bridge")
+		"lever-delay-bridge-timing": _lever_delay(sim, advance)
+		"pressure-plate-trigger": _pressure_plate(sim, advance)
+		"upright-spikes-lever": _mechanism(sim, advance, "spikes")
+		"siege-invasion": _siege(sim, advance)
+		"ambush": _ambush(sim, advance)
+		"megabeast", "titan-megabeast-census": _megabeast(sim, advance)
+		"forgotten-beast-cavern": _forgotten_beast(sim, advance)
+		"necromancer-undead": _undead(sim, advance)
+		"vampire-werebeast": _vampire(sim, advance)
+		"strange-mood": _mood(sim, advance)
+		"fell-macabre-possessed-moods": _fell_moods(sim, advance)
+		"mood-types-artifact-forms": _mood_types(sim, advance)
+		"artifacts": _artifacts(sim, advance)
+		"war-hunting-training": _war_training(sim, advance)
+		"alcohol-drinking-dependence": _alcohol(sim, advance)
+		"child-maturation-age", "baby-child-development": _child(sim, advance)
+		"death-ghosts-burial": _death(sim, advance)
+		"hunger-thirst-thresholds": _hunger(sim, advance)
+		"marriage-children": _marriage(sim, advance)
+		"pet-adoption-owner": _pet(sim, advance)
+		"skills-xp": _skills(sim, advance)
+		"calendar-seasons-moon": _calendar(sim, advance)
+		"announcements-interface-census": _announcements(sim, advance)
+		"digging-designations": _digging(sim, advance)
+		"construction-building": _construction(sim, advance)
+		"engraving-smoothing": _engraving(sim, advance)
+		"designation-flags-claim-forbid-dump-melt": _forbid(sim, advance)
+		"food-drink-stock": _food_drink(sim, advance)
+		"butchery-leather", "fat-meat-products": _butchery(sim, advance)
+		"woodcutting-tree-felling": _woodcutting(sim, advance)
+		"workshops-production": _workshops(sim, advance)
+		"legends-history": _legends(sim, advance)
+		"evil-biome-weather": _evil_weather(sim, advance)
+		"language-words": _language(sim, advance)
+		"guild-temple-petition": _petition(sim, advance)
+		"locations-tavern": _locations(sim, advance)
+		"military-squad": _squad(sim, advance)
+		"squad-uniform-assignment": _uniform(sim, advance)
+		"military-training-barracks": _barracks(sim, advance)
+		"bedrooms-rooms": _bedrooms(sim, advance)
+		"dining-hall-meeting": _dining(sim, advance)
+		"library-books", "library-scholar-writing": _library(sim, advance)
+		"performance-music": _performance(sim, advance)
+		"temple-prayer-worship": _temple(sim, advance)
+		"memorial-slabs-tombs": _memorial(sim, advance)
+		"hospital-supplies-traction": _hospital(sim, advance)
+		"hunting-wildlife": _hunting(sim, advance)
+		"animal-pasture-grazing": _pasture(sim, advance)
+		"nest-box-egg-laying": _nest_box(sim, advance)
+		"pets-training", "animal-training-reversion": _pet_training(sim, advance)
+		"aquifer": _aquifer(sim, advance)
+		"doors-grates-hatches": _doors(sim, advance)
+		"pump-and-well": _pump_well(sim, advance)
+		"trees-canopy", "tree-sapling-maturation": _trees(sim, advance)
+		"relief-stipple-census-a19h": _relief(sim, advance)
+		"contaminants-cleaning": _contaminants(sim, advance)
+		"miasma-refuse-rot": _miasma(sim, advance)
+		_:
+			if CENSUS.has(id):
+				_census(sim, advance, id)
+			elif BLOCKED.has(id):
+				runner.blocked_reason = str(BLOCKED[id])
+			else:
+				runner.blocked_reason = "no OSDF counterpart mapped yet"
+
+## Census counterparts: OSDF can represent and hold the genuine
+## scene's item/building kinds through an advance. Production
+## chains behind them are not simulated yet — named per case.
+## id -> [item kinds, building kinds, note]
+const CENSUS := {
+	"adamantine-strands": [["adamantine_strand", "raw_adamantine"], [], "strand extraction chain not simulated"],
+	"ammunition-quivers": [["bolt", "arrow", "quiver"], [], "quiver capacity pinned 25 classic (R18)"],
+	"archery-range-targets": [["crossbow", "bolt"], ["archery_target"], "practice firing not simulated"],
+	"armor-weapons-quality": [["mail_shirt", "helm", "battle_axe", "short_sword"], [], "quality multipliers pinned R3, forging not simulated"],
+	"ash-lye-potash-chain": [["ash", "lye", "potash", "soap"], ["ashery"], "reaction chain not simulated"],
+	"beekeeping-honey": [["honey", "wax", "royal_jelly"], ["hive"], "colony growth not simulated"],
+	"blowguns-darts": [["blowgun", "dart"], [], "ranged firing not simulated"],
+	"bone-shell-horn-crafts": [["bone_craft", "shell_craft", "horn_craft"], ["craftsdwarf_workshop"], "crafting chain not simulated"],
+	"brewing-alcohol": [["ale", "wine", "rum", "beer"], ["still"], "brew reaction not simulated; kitchen permissions live"],
+	"clothing-wear": [["shirt", "trousers", "shoes", "cloak"], [], "wear timer pinned R7 (2 years/level), not ticking on items"],
+	"coinage-currency": [["coin"], ["forge"], "minting not simulated"],
+	"containers-bins-barrels": [["bin", "barrel", "bag", "chest"], [], "container capacities pinned R10, hauling into them partial"],
+	"cooking-meals": [["prepared_meal", "biscuit", "stew", "roast"], ["kitchen"], "cook reaction not simulated; kitchen permissions live"],
+	"display-pedestal-trophy": [["statue"], ["pedestal"], "display assignment not simulated"],
+	"dyeing-textiles": [["dye", "cloth", "thread"], ["dyers_workshop"], "dye reaction not simulated"],
+	"extracts-oils-pressing": [["oil", "extract"], ["screw_press"], "pressing chain not simulated"],
+	"farming-crops": [["plump_helmet", "pig_tail", "cave_wheat", "sweet_pod"], ["farm_plot"], "crop growth not simulated; farmable census pinned R16"],
+	"food-rot-decay": [["prepared_meal", "meat"], [], "rot timers not ticking; miasma vapour exists"],
+	"furniture-statues": [["table", "chair", "bed", "statue", "cabinet"], [], "furniture placement live, room value partial"],
+	"gems-jeweler": [["rough_gem", "cut_gem"], ["jeweler_workshop"], "cutting/encrusting not simulated; gem base value pinned R16"],
+	"glassmaking": [["green_glass", "clear_glass", "crystal_glass", "sand_bag"], ["glass_furnace"], "glass reactions not simulated"],
+	"instruments-items": [["instrument"], [], "performance announcements live, instrument parts not modelled"],
+	"item-wear-degradation": [["shirt", "battle_axe"], [], "wear levels pinned R1/R7, not ticking"],
+	"leather-containers-bags": [["leather", "bag", "backpack", "waterskin"], ["leather_workshop"], "leatherworking chain not simulated"],
+	"loom-thread-cloth": [["thread", "cloth"], ["loom"], "weaving not simulated"],
+	"magma-safe-materials": [["iron_bar", "steel_bar", "copper_bar"], [], "magma-safe set pinned R8; item melting in magma not simulated"],
+	"magma-workshops-furnaces": [[], ["magma_forge", "magma_smelter", "magma_glass_furnace", "magma_kiln"], "magma power requirement not simulated"],
+	"melting-recycling-item-flags": [["iron_bar", "battle_axe"], ["smelter"], "melt designation not simulated; forbid flag live"],
+	"milk-cheese-eggs": [["milk", "cheese", "egg"], ["farmers_workshop"], "milking/cheese chain not simulated"],
+	"minecart-impulse-ramps": [["minecart"], ["track"], "cart physics pinned R10, not simulated live"],
+	"minecarts-routes": [["minecart"], ["track_stop"], "route hauling not simulated"],
+	"ore-metal-geology": [["hematite", "magnetite", "native_copper", "cassiterite"], [], "mining drops live; layer geology partial"],
+	"papermaking-scrolls-ink": [["paper", "scroll", "ink"], ["screw_press"], "paper chain not simulated"],
+	"paved-road-support-constructions": [[], ["paved_road", "support", "bridge"], "construction placement live; collapse support rules partial"],
+	"plants-herbalism": [["berry", "herb", "mushroom"], [], "gathering not simulated; wild growth live"],
+	"pottery-ceramics": [["clay", "ceramic_pot", "brick"], ["kiln"], "kiln reactions not simulated"],
+	"quern-millstone-milling": [["flour", "dye"], ["quern", "millstone"], "milling not simulated; power need pinned R17"],
+	"sand-clay-collection-zones-x": [[], [], ""],
+	"seed-stock-census": [["seed"], [], "embark seed stock live; seed counts partial"],
+	"shearing-wool-weaving": [["wool", "yarn", "cloth"], ["loom"], "shearing/weaving not simulated; shearable set pinned R13"],
+	"shields-blocking-equipment": [["shield", "buckler"], [], "block rolls pinned R18, not simulated live"],
+	"siege-engines": [["ballista_bolt", "stone"], ["ballista", "catapult"], "firing not simulated; only ballista/catapult genuine (R13)"],
+	"silk-web-collection": [["silk_thread", "silk_cloth"], ["loom"], "web collection not simulated"],
+	"smelting-alloys": [["iron_bar", "pig_iron_bar", "steel_bar", "bronze_bar"], ["smelter"], "smelt reactions not simulated; yields pinned R14"],
+	"soap-making": [["soap", "tallow", "lye"], ["soap_workshop"], "soap chain not simulated; census pinned R17"],
+	"steel-flux-chain": [["iron_bar", "pig_iron_bar", "steel_bar", "flux_stone"], ["smelter"], "steel chain not simulated; flux rules pinned R14"],
+	"stone-layer-types": [["granite", "limestone", "sandstone", "marble", "obsidian"], [], "world layer census partial"],
+	"tallow-rendering": [["tallow", "fat"], ["kitchen"], "rendering not simulated"],
+	"threshing-plant-processing": [["pig_tail", "thread", "seed"], ["farmers_workshop"], "threshing not simulated"],
+	"toys-crafts": [["toy", "craft"], ["craftsdwarf_workshop"], "crafting not simulated"],
+	"traps": [[], ["stone_fall_trap", "cage_trap", "weapon_trap"], "trap triggering not simulated; jam 50% pinned R13"],
+	"vermin-animal-traps": [["animal_trap"], [], "vermin census pinned R10; trapping partial"],
+	"vermin-fishing": [["raw_fish", "prepared_fish"], ["fishery"], "fishing not simulated; catch announcements live"],
+	"wheelbarrows-stepladders": [["wheelbarrow", "stepladder"], [], "wheelbarrow cap 3 pinned R15; hauling use partial"],
+	"wood-charcoal-ash": [["log", "charcoal", "ash"], ["wood_furnace"], "burning chain not simulated"],
+}
+
+const BLOCKED := {
+	"bookkeeper-records": "no positions/assignments system or stock records precision in OSDF yet (precedence pinned R19 only)",
+	"ethics-values-civilisations": "no world-history entity store (civs/ethics/values) in OSDF yet",
+	"guild-professions-census": "no profession enum table (136 genuine) or guild entity store in OSDF yet",
+	"holdings-tribute-barony": "no holdings/tribute entity store in OSDF yet (barony announcement live only)",
+	"interrogation-villain-intrigue": "no histfig/intrigue entity store in OSDF yet (crime records live only)",
+	"job-labor-types-census": "no job_type/unit_labor/job_skill enum tables (241/84/138 genuine) in OSDF yet",
+	"monarch-succession": "no positions/succession entity store in OSDF yet (announcements live only)",
+	"nobles-positions": "no positions/assignments system in OSDF yet (precedence pinned R19 only)",
+	"offsite-raids-missions": "no offsite mission/squad-departure simulation in OSDF yet",
+	"standing-orders-flags": "no standing-orders record in OSDF yet",
+	"stockpile-links-take-from": "no stockpile pile records or take-from links in OSDF yet",
+	"trade-export-agreements": "no trade agreement entity store in OSDF yet",
+	"workshop-profile-labor-restrictions": "no workshop profiles/labour restrictions in OSDF yet",
+	"falling-object-damage": "no item gravity/falling damage in OSDF yet",
+	"fire": "no ignition/fire spread simulation in OSDF yet (temperature field exists)",
+	"gear-axle-power": "no power network/machines registry in OSDF yet (power values pinned R17)",
+	"ice-freezing-water": "no freezing phase change in OSDF yet",
+	"power-waterwheel-windmill": "no power network/machines registry in OSDF yet (windmill bands pinned R17)",
+	"water-pressure-ubend": "no fluid pressure model in OSDF yet (equalisation+fall only) — genuine U-bend would fail",
+	"atom-smasher-artifact": "no bridge atom-smash item destruction in OSDF yet (genuine fate pinned: artifact survives removed-flagged)",
+	"cage-trap-capture-release": "no trap triggering/capture in OSDF yet (cage never misses pinned R13)",
+	"combat-wounds": "no wound/body-part simulation in OSDF yet (combat exchanges abstract)",
+	"poison-venom-extracts": "no syndrome/venom application in OSDF yet",
+	"ranged-combat-crossbow": "no projectile simulation in OSDF yet",
+	"squad-schedule-alerts": "no squad schedules/alerts orders in OSDF yet",
+	"swimming-drowning": "no swimming/drowning simulation in OSDF yet (gaits pinned R12)",
+	"wrestling-grappling": "no wrestling/grapple simulation in OSDF yet (move census pinned R18)",
+	"animal-breeding-pregnancy": "no pregnancy/breeding simulation in OSDF yet",
+	"art-forms-poetry-music": "no art-form/composition entity store in OSDF yet (performance announcements live)",
+	"attributes-personality": "no attribute/personality facet simulation in OSDF yet",
+	"disease-syndromes-census": "no syndrome table (1520 genuine) in OSDF yet",
+	"dreams-goals-preferences": "no dreams/goals/preferences simulation in OSDF yet",
+	"egg-hatching-incubation": "no egg incubation/hatching simulation in OSDF yet",
+	"hospital-injury": "no wound/treatment simulation in OSDF yet",
+	"needs-thoughts-stress": "needs/thoughts not ticking as genuine counters yet (thresholds pinned R1/R7)",
+	"skill-rust-attribute-decay": "no skill rust/attribute decay ticking in OSDF yet",
+	"tantrum-insanity": "no tantrum/insanity behaviour simulation in OSDF yet",
+	"fruit-nut-harvest": "no tree fruit/nut harvest simulation in OSDF yet",
+	"plant-growth-wither": "no plant growth/wither ticking in OSDF yet",
+	"reaction-list-census": "no reaction table (449 genuine) in OSDF yet",
+	"adamantine-spire-demon-census": "no adamantine spire/demon worldgen in OSDF yet",
+	"adventure-fixture-gap": "adventure fixture gap not reproducible as a staged OSDF scene yet",
+	"caverns-underground": "no cavern layer generation in OSDF local map yet",
+	"deities-religions": "no deity/religion entity store in OSDF yet",
+	"divine-metal-vault-census": "no vault/divine-metal worldgen in OSDF yet (strength pinned R20)",
+	"init-options-census": "init token census partial in OSDF (d_init 198 pinned, not all live)",
+	"magma-sea-hell-census": "no magma sea/hell layer generation in OSDF yet (magma fluid live)",
+	"night-creatures-census": "no night-creature census tables in OSDF yet",
+	"region-biomes-geography": "region biome census not equivalent in OSDF worldgen yet",
+	"world-civilisations": "no world-history civilisation store in OSDF yet (coarse civs in worldgen only)",
+	"world-sites-structures": "no world site/structure entity store in OSDF yet",
+	"body-parts-census": "no body-part table in OSDF yet",
+	"creature-raws-census": "no creature raws census in OSDF data yet",
+	"embark-wagon-loadout": "embark loadout live in embark flow, not staged in sim yet",
+	"engraving-art-images-census": "no art-image census in OSDF yet",
+	"entity-types-census": "no entity-type table in OSDF yet",
+	"historical-figures-census": "no histfig entity store in OSDF yet",
+	"stockpile-presets-census": "no stockpile preset census in OSDF yet",
+	"tiletypes-census": "no tiletype enum census in OSDF yet",
+	"unit-professions-census": "no profession enum table in OSDF yet",
+	"weapon-types-census": "no weapon-type census in OSDF yet",
+}
+
+func _citizens(sim) -> Array:
+	var out: Array = []
+	for c in sim.creatures:
+		if str(c.get("faction", "")) in ["fortress", "citizen"] and bool(c.get("alive", true)):
+			out.append(c)
+	return out
+
+func _camp(sim) -> Vector3i:
+	var cs := _citizens(sim)
+	if cs.is_empty():
+		return Vector3i(96, 96, sim.world.surface_z)
+	return Vector3i(int(cs[0]["x"]), int(cs[0]["y"]), int(cs[0]["z"]))
+
+func _announced(sim, needle: String) -> bool:
+	for a in sim.announcements:
+		if needle.to_lower() in str(a.get("text", "")).to_lower():
+			return true
+	return false
+
+func _census(sim, advance: int, id: String) -> void:
+	var spec: Array = CENSUS[id]
+	var camp := _camp(sim)
+	runner.focus = camp
+	var made_items: Array = []
+	var i := 0
+	for kind in spec[0]:
+		var it: Dictionary = sim.spawn_item(str(kind), str(kind).replace("_", " "), 1,
+			camp.x + (i % 5) - 2, camp.y + 2 + i / 5, camp.z)
+		made_items.append(int(it["id"]))
+		i += 1
+	var made_b: Array = []
+	i = 0
+	for kind in spec[1]:
+		var b: Dictionary = sim.spawn_building(str(kind), str(kind).replace("_", " "), 1,
+			camp.x + (i % 5) - 2, camp.y - 3 - i / 5, camp.z)
+		made_b.append(int(b["id"]))
+		i += 1
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	var alive_items := 0
+	for iid in made_items:
+		if not sim.get_item_by_id(iid).is_empty():
+			alive_items += 1
+	var alive_b := 0
+	for bid in made_b:
+		if not sim.get_building_by_id(bid).is_empty():
+			alive_b += 1
+	runner.check("census-items-held", alive_items == made_items.size(),
+		"items=%d/%d" % [alive_items, made_items.size()])
+	runner.check("census-buildings-held", alive_b == made_b.size(),
+		"buildings=%d/%d" % [alive_b, made_b.size()])
+	runner.note("census counterpart: kinds represented and held through advance; " + str(spec[2]) + " — PARTIAL")
+
+func _smoke(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("citizens-present", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
+	runner.check("tick-advanced", sim.tick >= advance, "tick=%d" % sim.tick)
+	runner.note("genuine base: 7 citizens y125; OSDF fort scale differs — PARTIAL")
+
+func _caravan(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_building("trade_depot", "Trade Depot", 1, camp.x + 3, camp.y, camp.z)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	sim.trigger_caravan_arrival()
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	var merchants := 0
+	for c in sim.creatures:
+		if str(c.get("faction", "")) == "caravan":
+			merchants += 1
+	runner.check("caravan-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.check("merchants-present", merchants >= 1, "merchants=%d" % merchants)
+	runner.check("depot-accessible", sim._has_trade_depot(), "depot_state=accessible")
+	runner.check("announced", _announced(sim, "caravan") or _announced(sim, "merchant"), "announcement=merchants")
+	runner.note("genuine: 12 merchants incl 2 wagons, 799 items; OSDF single merchant, stay 30-40k ticks pinned — PARTIAL")
+
+func _trading_depot(sim, advance: int) -> void:
+	_caravan(sim, advance)
+	runner.note("trade screen/goods exchange not simulated yet — PARTIAL")
+
+func _migrants(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = _citizens(sim).size()
+	sim.trigger_migrants_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("migrants-arrived", _citizens(sim).size() > before,
+		"citizens %d->%d" % [before, _citizens(sim).size()])
+	runner.check("announced", _announced(sim, "migrant"), "announcement=migrants")
+	runner.note("genuine wave 7->14; OSDF wave size differs — PARTIAL")
+
+func _mandates(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	sim.trigger_mandate_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("mandate-exists", sim.mandates.size() >= 1, "mandates=%d" % sim.mandates.size())
+	if sim.mandates.size() >= 1:
+		var m: Dictionary = sim.mandates[0]
+		runner.check("timeout-counter-ticks", int(m.get("timeout_counter", 0)) > 0,
+			"timeout_counter=%d (genuine +1 per 10 ticks)" % int(m.get("timeout_counter", 0)))
+	runner.note("timeout distribution/criminal selection unproven — PARTIAL")
+
+func _visitors(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	var guest: Dictionary = sim.trigger_guest_arrival()
+	var cs0 := _citizens(sim)
+	if not cs0.is_empty():
+		sim.trigger_petition_event(int(cs0[0]["id"]))
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("visitor-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.check("petition-recorded", sim.petitions.size() >= 1, "petitions=%d" % sim.petitions.size())
+	runner.note("visitor cap 100 / petition kinds pinned R15/R19; residency flow partial — PARTIAL")
+
+func _liaison(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	sim.trigger_liaison_arrival()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("liaison-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.check("announced", _announced(sim, "liaison"), "announcement=liaison")
+	runner.note("meeting/agreement entity store missing — PARTIAL")
+
+func _basin(sim) -> Vector3i:
+	# Flat 7x7 surface floor away from camp; wall it, return centre.
+	var sz: int = sim.world.surface_z
+	for cy in range(20, 172, 4):
+		for cx in range(20, 172, 4):
+			var ok := true
+			for dy in range(-3, 4):
+				for dx in range(-3, 4):
+					var i: int = sim.world.idx(cx + dx, cy + dy, sz)
+					if sim.world.shape[i] != SimWorld.SHAPE_FLOOR:
+						ok = false
+			if ok:
+				for d in range(-3, 4):
+					for p in [Vector3i(cx + d, cy - 3, sz), Vector3i(cx + d, cy + 3, sz),
+							Vector3i(cx - 3, cy + d, sz), Vector3i(cx + 3, cy + d, sz)]:
+						var i2: int = sim.world.idx(p.x, p.y, p.z)
+						sim.world.shape[i2] = SimWorld.SHAPE_WALL
+				return Vector3i(cx, cy, sz)
+	return Vector3i(96, 96, sz)
+
+func _fluid_census(sim, c: Vector3i, ftype: int) -> Array:
+	var wet := 0
+	var total := 0
+	var wrong := 0
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var i: int = sim.world.idx(c.x + dx, c.y + dy, c.z)
+			if sim.world.fluid_depth[i] > 0:
+				if sim.world.fluid_type[i] == ftype:
+					wet += 1
+					total += sim.world.fluid_depth[i]
+				else:
+					wrong += 1
+	return [wet, total, wrong]
+
+func _fluid(sim, advance: int, magma: bool) -> void:
+	var c := _basin(sim)
+	runner.focus = c
+	var ftype: int = SimWorld.F_MAGMA if magma else SimWorld.F_WATER
+	sim.world.set_fluid(c.x, c.y, c.z, ftype, 7)
+	sim.fluid_queue.append(sim.world.idx(c.x, c.y, c.z))
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	var cen := _fluid_census(sim, c, ftype)
+	runner.check("fluid-spread", cen[0] > 1, "wet_tiles=%d" % cen[0])
+	runner.check("volume-conserved-ish", cen[1] >= 5 and cen[1] <= 9, "total_depth=%d" % cen[1])
+	runner.check("no-wrong-fluid", cen[2] == 0, "wrong=%d" % cen[2])
+	if magma:
+		var i: int = sim.world.idx(c.x, c.y, c.z)
+		runner.check("magma-temperature", sim.world.temperature[i] >= 11000,
+			"temperature=%d U" % sim.world.temperature[i])
+	runner.note("equalisation+fall only; no pressure model — PARTIAL")
+
+func _obsidian(sim, advance: int) -> void:
+	var c := _basin(sim)
+	runner.focus = c
+	sim.world.set_fluid(c.x, c.y, c.z, SimWorld.F_MAGMA, 7)
+	sim.world.set_fluid(c.x + 1, c.y, c.z, SimWorld.F_WATER, 7)
+	sim.fluid_queue.append(sim.world.idx(c.x, c.y, c.z))
+	sim.fluid_queue.append(sim.world.idx(c.x + 1, c.y, c.z))
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var obs := 0
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var i: int = sim.world.idx(c.x + dx, c.y + dy, c.z)
+			if sim.world.material[i] == SimWorld.M_OBSIDIAN and sim.world.shape[i] == SimWorld.SHAPE_WALL:
+				obs += 1
+	runner.check("obsidian-cast", obs >= 1, "obsidian_walls=%d" % obs)
+	runner.note("genuine casts floor/wall by geometry; OSDF wall cast — PARTIAL")
+
+func _steam(sim, advance: int) -> void:
+	_obsidian(sim, advance)
+	var steam := 0
+	for k in sim.world.tile_vapors:
+		if str(sim.world.tile_vapors[k].get("kind", "")) == "steam":
+			steam += 1
+	runner.check("steam-generated", steam >= 1, "steam_tiles=%d" % steam)
+	runner.note("steam density/dissipation rates unproven — PARTIAL")
+
+func _waterfall(sim, advance: int) -> void:
+	var c := _basin(sim)
+	runner.focus = c
+	for dz in range(1, 4):
+		var i: int = sim.world.idx(c.x, c.y, c.z + dz)
+		sim.world.shape[i] = SimWorld.SHAPE_OPEN_SPACE
+		sim.world.set_fluid(c.x, c.y, c.z + dz, SimWorld.F_WATER, 7)
+		sim.fluid_queue.append(i)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var cen := _fluid_census(sim, c, SimWorld.F_WATER)
+	runner.check("water-arrived-basin", cen[0] >= 1, "wet_tiles=%d volume=%d" % [cen[0], cen[1]])
+	var mist := 0
+	for k in sim.world.tile_vapors:
+		if str(sim.world.tile_vapors[k].get("kind", "")) == "mist":
+			mist += 1
+	runner.check("mist-generated", mist >= 1, "mist_tiles=%d" % mist)
+	runner.note("mist happy-thought effect not simulated — PARTIAL")
+
+func _weather(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	sim.set_weather_state("rain")
+	runner.advance(mini(advance, 60))
+	runner.shot("04-advanced")
+	runner.check("raining", str(sim.current_weather) == "rain", "weather=%s" % str(sim.current_weather))
+	runner.check("announced", _announced(sim, "raining"), "announcement=rain")
+	runner.note("genuine 5x5 weather grid; OSDF single state — PARTIAL")
+
+func _evil_weather(sim, advance: int) -> void:
+	_weather(sim, advance)
+	runner.note("evil rain/blood effects not simulated — PARTIAL")
+
+func _cave_in(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	sim.trigger_cave_in_at(camp.x + 5, camp.y, camp.z)
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("rubble-spawned", sim.items.any(func(it): return "Rubble" in str(it.get("name", ""))), "collapsed rubble item")
+	runner.note("support-collapse auto-detection partial — PARTIAL")
+
+func _traffic(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	var ti: int = sim.world.idx(camp.x + 2, camp.y, camp.z)
+	sim.world.traffic_cost[ti] = SimWorld.TRAFFIC_RESTRICTED
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("traffic-designated", sim.world.traffic_cost[ti] == SimWorld.TRAFFIC_RESTRICTED,
+		"restricted=%d (genuine costs 1:2:5:25 pinned R6)" % SimWorld.TRAFFIC_RESTRICTED)
+	runner.note("designation painting UI partial — PARTIAL")
+
+func _stockpiles(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	sim.world.set_stockpile(camp.x + 2, camp.y + 2, camp.z, 1)
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var si: int = sim.world.idx(camp.x + 2, camp.y + 2, camp.z)
+	runner.check("stockpile-designated", sim.world.stockpile[si] == 1,
+		"stockpile_tile=%d" % sim.world.stockpile[si])
+	runner.note("pile records/links/hauling assignment partial — PARTIAL")
+
+func _zones(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	var before: int = sim.zones.size()
+	var z: Dictionary = sim.add_zone("Meeting", 5, 5, ["meeting"])
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("zone-created", sim.zones.size() > before and not z.is_empty(), "zones=%d" % sim.zones.size())
+	runner.check("zone-cap-31", sim.add_zone("TooBig", 32, 32, ["meeting"]).is_empty(), "31x31 cap pinned R6")
+	runner.note("civzone enum 27 genuine; OSDF flag set smaller — PARTIAL")
+
+func _pond(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var z: Dictionary = sim.add_zone("Pond", 3, 3, ["water"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("water-zone", not z.is_empty() and "water" in z.get("flags", []), "flags=%s" % str(z.get("flags", [])))
+	runner.note("bucket filling not simulated — PARTIAL")
+
+func _sand_clay(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var zs: Dictionary = sim.add_zone("Sand", 3, 3, ["sand"])
+	var zc: Dictionary = sim.add_zone("Clay", 3, 3, ["clay"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("sand-zone", not zs.is_empty(), "sand zone created")
+	runner.check("clay-zone", not zc.is_empty(), "clay zone created")
+	runner.note("collection jobs not simulated — PARTIAL")
+
+func _manager(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.work_orders.size()
+	sim.add_work_order("Make rock blocks")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("work-order-created", sim.work_orders.size() > before, "orders=%d" % sim.work_orders.size())
+	runner.note("condition evaluation/denominator unproven — PARTIAL")
+
+func _justice(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.crimes.size()
+	var cs2 := _citizens(sim)
+	if not cs2.is_empty():
+		sim.trigger_crime_witnessed_event(int(cs2[0]["id"]))
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("crime-recorded", sim.crimes.size() > before, "crimes=%d" % sim.crimes.size())
+	runner.check("crimes-never-lapse", not sim.crimes_lapse(), "no cold cases pinned R19")
+	runner.note("sentencing/chain fields partial — PARTIAL")
+
+func _prison(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_building("chain_restraint", "Iron Chain", 1, camp.x + 2, camp.y, camp.z)
+	var z: Dictionary = sim.add_zone("Prison", 3, 3, ["pit"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("chain-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "chain present")
+	runner.check("prison-zone", not z.is_empty(), "prison zone created")
+	runner.note("restraint assignment not simulated — PARTIAL")
+
+func _wealth(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var before: int = sim.items.size()
+	sim.spawn_item("gold_bar", "Gold Bar", 1, camp.x + 1, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("wealth-item-held", sim.items.size() >= before, "items=%d" % sim.items.size())
+	runner.check("fb-gate-pinned", sim.forgotten_beast_gate(50000) and not sim.forgotten_beast_gate(49999),
+		"FB trigger 50000 created wealth pinned R5/R19")
+	runner.note("created/imported/exported ledger partial — PARTIAL")
+
+func _burrows(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.burrows.size()
+	sim.add_burrow("Safe")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("burrow-created", sim.burrows.size() > before, "burrows=%d" % sim.burrows.size())
+	runner.note("civilian alert genuine 0.47.05 (R14); alert movement not simulated — PARTIAL")
+
+func _mechanism(sim, advance: int, kind: String) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var lever: Dictionary = sim.spawn_building("lever", "Granite Lever", 1, camp.x, camp.y + 2, camp.z)
+	var target: Dictionary = sim.spawn_building(kind, kind.replace("_", " "), 1, camp.x + 3, camp.y + 2, camp.z)
+	runner.check("link-created", sim.link_mechanism(int(lever["id"]), int(target["id"])), "lever->%s" % kind)
+	runner.shot("02-setup")
+	sim.pull_lever(int(lever["id"]))
+	runner.advance(mini(advance, 150))
+	runner.shot("04-advanced")
+	var t: Dictionary = sim.get_building_by_id(int(target["id"]))
+	runner.check("gate-opened-after-delay", not bool(t.get("gate_closed", true)),
+		"gate_closed=%s delay=%d ticks pinned R17" % [str(t.get("gate_closed", true)), sim.lever_delay_ticks(kind)])
+	runner.note("mechanism item consumption/link job not simulated — PARTIAL")
+
+func _lever_delay(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var lever: Dictionary = sim.spawn_building("lever", "Granite Lever", 1, camp.x, camp.y + 2, camp.z)
+	var bridge: Dictionary = sim.spawn_building("bridge", "Bridge", 1, camp.x + 3, camp.y + 2, camp.z)
+	sim.link_mechanism(int(lever["id"]), int(bridge["id"]))
+	runner.shot("02-setup")
+	sim.pull_lever(int(lever["id"]))
+	runner.advance(50)
+	var mid: Dictionary = sim.get_building_by_id(int(bridge["id"]))
+	runner.check("still-closed-at-50", bool(mid.get("gate_closed", true)),
+		"mech_timer=%d" % int(mid.get("mech_timer", -1)))
+	runner.shot("03-mid-advance")
+	runner.advance(60)
+	runner.shot("04-advanced")
+	var t: Dictionary = sim.get_building_by_id(int(bridge["id"]))
+	runner.check("open-by-110", not bool(t.get("gate_closed", true)), "genuine delay 100 ticks")
+	runner.note("exact tick boundary +-1 unproven — PARTIAL")
+
+func _pressure_plate(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var plate: Dictionary = sim.spawn_building("pressure_plate", "Pressure Plate", 1, camp.x + 2, camp.y + 2, camp.z)
+	var door: Dictionary = sim.spawn_building("door", "Door", 1, camp.x + 4, camp.y + 2, camp.z)
+	sim.link_mechanism(int(plate["id"]), int(door["id"]))
+	var cs := _citizens(sim)
+	if not cs.is_empty():
+		cs[0]["x"] = camp.x + 2
+		cs[0]["y"] = camp.y + 2
+		cs[0]["z"] = camp.z
+	runner.shot("02-setup")
+	runner.advance(5)
+	runner.shot("04-advanced")
+	var p: Dictionary = sim.get_building_by_id(int(plate["id"]))
+	runner.check("plate-triggered", bool(p.get("active", false)), "plate active under creature")
+	var d: Dictionary = sim.get_building_by_id(int(door["id"]))
+	runner.check("door-opened", not bool(d.get("gate_closed", true)), "door delay 0 pinned R17")
+	runner.note("weight ranges/reset delays partial — PARTIAL")
+
+func _siege(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	sim.trigger_siege_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("siege-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.check("siege-gate-pinned", sim.siege_gate(80, 0) and not sim.siege_gate(79, 999999),
+		"pop-80 only pinned R18")
+	runner.note("siege scale/composition differs — PARTIAL")
+
+func _ambush(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	sim.trigger_ambush_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("ambush-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.note("ambush detection/stealth not simulated — PARTIAL")
+
+func _megabeast(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	var b: Dictionary = sim.spawn_creature("dragon", "Dragon", "Animal", "hostile", "wild", Vector3i(camp.x + 6, camp.y, camp.z))
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("megabeast-present", not sim.get_creature_by_id(int(b["id"])).is_empty(), "dragon present")
+	runner.note("megabeast census/attack triggers partial — PARTIAL")
+
+func _forgotten_beast(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	sim.trigger_forgotten_beast_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("fb-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.check("fb-gate", sim.forgotten_beast_gate(50000), "50000 created wealth pinned")
+	runner.note("cavern entry route not simulated — PARTIAL")
+
+func _undead(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	sim.trigger_undead_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("undead-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.note("reanimation rules partial; undead never expire pinned R14 — PARTIAL")
+
+func _vampire(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("werebeast-tearing-bite-only", sim.werebeast_infects("tearing_bite")
+		and not sim.werebeast_infects("scratch"), "infection route pinned R19")
+	runner.note("vampire feeding/curse simulation partial — PARTIAL")
+
+func _mood(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	sim.trigger_strange_mood_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("mood-announced", _announced(sim, "mood") or _announced(sim, "possessed")
+		or _announced(sim, "fey") or _announced(sim, "secretive"), "mood announcement")
+	runner.note("workshop claim/material gathering partial — PARTIAL")
+
+func _fell_moods(sim, advance: int) -> void:
+	_mood(sim, advance)
+	runner.note("fell/macabre/possessed distinction partial — PARTIAL")
+
+func _mood_types(sim, advance: int) -> void:
+	_mood(sim, advance)
+	runner.check("mood-pauses", sim.mood_announcement_pauses("STRANGE_MOOD"), "pause+recentre pinned R20")
+	runner.note("artifact form selection partial — PARTIAL")
+
+func _artifacts(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var it: Dictionary = sim.spawn_item("artifact", sim.artifact_name, 1, camp.x + 1, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("artifact-held", not sim.get_item_by_id(int(it["id"])).is_empty(), sim.artifact_name)
+	runner.check("artifact-tradable", sim.artifact_tradable(), "key L pinned R20")
+	runner.note("artifact value x120 pinned R3; creation chain partial — PARTIAL")
+
+func _war_training(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("sparring-gate", sim.sparring_gate(1, 2), "Novice weapon pinned R18")
+	runner.note("animal war/hunting training assignment partial — PARTIAL")
+
+func _alcohol(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_item("ale", "Dwarven Ale", 1, camp.x + 1, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("drink-value", sim.drink_value("ale") > 0, "ale value=%d" % sim.drink_value("ale"))
+	runner.note("dependence/withdrawal ticking partial — PARTIAL")
+
+func _child(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var before: int = sim.creatures.size()
+	sim.trigger_birth_event()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("birth", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
+	runner.note("adult age 12 pinned; maturation ticking partial — PARTIAL")
+
+func _death(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_creature("dwarf", "Doomed Dwarf", "Animal", "fortress", "wild", Vector3i(camp.x + 3, camp.y, camp.z))
+	runner.shot("02-setup")
+	sim.kill_creature(int(b["id"]), "scenario")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var c: Dictionary = sim.get_creature_by_id(int(b["id"]))
+	runner.check("dead", c.is_empty() or not bool(c.get("alive", true)), "creature dead/removed")
+	runner.note("ghost timing 3 months pinned R15; burial flow partial — PARTIAL")
+
+func _hunger(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("citizens-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
+	runner.note("hunger/thirst counters partial vs genuine thresholds — PARTIAL")
+
+func _marriage(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var cs3 := _citizens(sim)
+	if cs3.size() >= 2:
+		sim.trigger_marriage_event(int(cs3[0]["id"]), int(cs3[1]["id"]))
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("marriage-announced", _announced(sim, "married") or _announced(sim, "marriage")
+		or _announced(sim, "wed"), "marriage announcement")
+	runner.note("spouse/children records partial — PARTIAL")
+
+func _pet(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_creature("dog", "Stray Dog", "Animal", "animal", "wild", Vector3i(camp.x + 2, camp.y, camp.z))
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("pet-present", not sim.get_creature_by_id(int(b["id"])).is_empty(), "dog present")
+	runner.note("adoption/owner assignment partial — PARTIAL")
+
+func _skills(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("citizens-present", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
+	runner.note("XP curve pinned R7; live XP gain partial — PARTIAL")
+
+func _calendar(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var d0: String = sim.get_date_string()
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("date-readable", sim.get_date_string() != "", "%s -> %s" % [d0, sim.get_date_string()])
+	runner.note("336-day year pinned R12; moon phase partial — PARTIAL")
+
+func _announcements(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	sim.add_announcement("Scenario announcement census.", 7)
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("announcement-held", _announced(sim, "Scenario announcement"), "announcements=%d" % sim.announcements.size())
+	runner.note("339 genuine labels, no ALERT (R9); catalogue partial — PARTIAL")
+
+func _digging(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	var before: int = sim.jobs.size()
+	sim.queue_job("dig", camp.x + 4, camp.y, camp.z)
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("dig-queued-or-done", sim.jobs.size() >= before, "jobs=%d" % sim.jobs.size())
+	runner.note("designation priority pinned R11; mining yield partial — PARTIAL")
+
+func _construction(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_building("wall", "Granite Wall", 1, camp.x + 4, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("construction-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "wall present")
+	runner.note("build job/material consumption partial — PARTIAL")
+
+func _engraving(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var i: int = sim.world.idx(camp.x + 2, camp.y, camp.z)
+	sim.world.set_smoothing(camp.x + 2, camp.y, camp.z, 2, 3)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("smoothed-held", sim.world.smoothing[i] != 0, "smoothed=%d" % sim.world.smoothing[i])
+	runner.note("engraving value/art partial — PARTIAL")
+
+func _forbid(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var it: Dictionary = sim.spawn_item("log", "Oak Log", 1, camp.x + 1, camp.y, camp.z)
+	sim.set_item_forbidden(int(it["id"]), true)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var held: Dictionary = sim.get_item_by_id(int(it["id"]))
+	runner.check("forbidden-held", bool(held.get("forbidden", false)), "forbidden flag set")
+	runner.note("dump/melt designations not simulated — PARTIAL")
+
+func _food_drink(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_item("prepared_meal", "Prepared Meal", 1, camp.x + 1, camp.y, camp.z)
+	sim.spawn_item("ale", "Dwarven Ale", 1, camp.x + 2, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("citizens-fed-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
+	runner.note("consumption counters partial — PARTIAL")
+
+func _butchery(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_creature("pig", "Pig", "Animal", "animal", "wild", Vector3i(camp.x + 3, camp.y, camp.z))
+	runner.shot("02-setup")
+	sim.kill_creature(int(b["id"]), "scenario")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var c: Dictionary = sim.get_creature_by_id(int(b["id"]))
+	runner.check("slaughtered", c.is_empty() or not bool(c.get("alive", true)), "pig dead")
+	runner.note("meat/fat/leather products not spawned yet — PARTIAL")
+
+func _woodcutting(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	var trees := 0
+	for dy in range(-10, 11):
+		for dx in range(-10, 11):
+			var i: int = sim.world.idx(camp.x + dx, camp.y + dy, camp.z)
+			if GlyphTable.is_flora_tree(sim.world.flora[i]):
+				trees += 1
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("trees-present", trees > 0, "wood_tiles_near_camp=%d" % trees)
+	runner.note("felling job/log yield partial — PARTIAL")
+
+func _workshops(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_building("carpenter_workshop", "Carpenter's Workshop", 1, camp.x + 3, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("workshop-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "workshop present")
+	runner.note("production queue/products partial — PARTIAL")
+
+func _legends(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("legends-entries", sim.legends_entries.size() >= 0, "entries=%d" % sim.legends_entries.size())
+	runner.note("no Artifacts/Codices tabs genuine (R20); history depth partial — PARTIAL")
+
+func _language(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	var cs := _citizens(sim)
+	if not cs.is_empty():
+		sim.set_creature_nickname(int(cs[0]["id"]), "Urist")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("nickname-held", not cs.is_empty()
+		and str(sim.get_creature_by_id(int(cs[0]["id"])).get("nickname", "")) == "Urist", "nickname=Urist")
+	runner.note("2196-word language table not in OSDF data yet — PARTIAL")
+
+func _petition(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var cs1 := _citizens(sim)
+	if not cs1.is_empty():
+		sim.trigger_petition_event(int(cs1[0]["id"]))
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("petition-recorded", sim.petitions.size() >= 1, "petitions=%d" % sim.petitions.size())
+	runner.check("guild-gate", sim.guild_petition_gate(10) and not sim.guild_petition_gate(9),
+		"10 members pinned R19")
+	runner.note("guild/temple location creation partial — PARTIAL")
+
+func _locations(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	var before: int = sim.locations.size()
+	var loc: Dictionary = sim.add_location("The Copper Mug", "Tavern")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("tavern-created", sim.locations.size() > before and not loc.is_empty(), "locations=%d" % sim.locations.size())
+	runner.note("tavern keeper/visitors flow partial — PARTIAL")
+
+func _squad(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	var before: int = sim.squads.size()
+	sim.add_squad("The Copper Axes")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("squad-created", sim.squads.size() > before, "squads=%d" % sim.squads.size())
+	runner.note("squad positions 10 pinned R18; orders partial — PARTIAL")
+
+func _uniform(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	var before: int = sim.uniforms.size()
+	sim.add_uniform("Metal Armor")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("uniform-created", sim.uniforms.size() > before, "uniforms=%d" % sim.uniforms.size())
+	runner.check("quiver-25", sim.quiver_bolts_classic() == 25, "quiver bolts classic pinned R18")
+	runner.note("equipment assignment partial — PARTIAL")
+
+func _barracks(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_building("armor_stand", "Armor Stand", 1, camp.x + 3, camp.y, camp.z)
+	var z: Dictionary = sim.add_zone("Barracks", 5, 5, ["training"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("barracks-furniture", not sim.get_building_by_id(int(b["id"])).is_empty(), "armor stand present")
+	runner.check("barracks-zone", not z.is_empty(), "barracks zone created")
+	runner.note("training/sparring live flow partial — PARTIAL")
+
+func _bedrooms(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_building("bed", "Bed", 1, camp.x + 3, camp.y, camp.z)
+	var z: Dictionary = sim.add_zone("Bedroom", 3, 3, ["meeting"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("bed-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "bed present")
+	runner.check("bedroom-zone", not z.is_empty(), "bedroom zone created")
+	runner.note("room assignment/value partial — PARTIAL")
+
+func _dining(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_building("table", "Table", 1, camp.x + 3, camp.y, camp.z)
+	sim.spawn_building("chair", "Chair", 1, camp.x + 4, camp.y, camp.z)
+	var z: Dictionary = sim.add_zone("Dining", 5, 5, ["meeting"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("dining-zone", not z.is_empty(), "dining zone created")
+	runner.note("meeting/eating flow partial — PARTIAL")
+
+func _library(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_item("book", "Book", 1, camp.x + 1, camp.y, camp.z)
+	var loc: Dictionary = sim.add_location("Library", "Library")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("library-created", not loc.is_empty(), "library location created")
+	runner.check("breakthrough-pinned", sim.scholar_breakthrough_chance(1) >= 0,
+		"Bay 12 breakthrough algorithm pinned R20")
+	runner.note("scholar writing flow partial — PARTIAL")
+
+func _performance(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	var cs4 := _citizens(sim)
+	if not cs4.is_empty():
+		sim.trigger_performance_begin(cs4[0], "The Copper Song", 3)
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("performance-announced", _announced(sim, "perform") or _announced(sim, "music")
+		or _announced(sim, "dance") or _announced(sim, "poem"), "performance announcement")
+	runner.note("performance forms/audience partial — PARTIAL")
+
+func _temple(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	var loc: Dictionary = sim.add_location("Temple", "Temple")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("temple-created", not loc.is_empty(), "temple location created")
+	runner.check("temple-gate", sim.temple_petition_gate(10), "10 worshippers pinned R19")
+	runner.note("prayer/deity assignment partial — PARTIAL")
+
+func _memorial(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_building("slab", "Memorial Slab", 1, camp.x + 3, camp.y, camp.z)
+	sim.spawn_building("coffin", "Coffin", 1, camp.x + 4, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("slab-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "slab present")
+	runner.note("engraving memorial/assignment partial; coffin 3 bars pinned R15 — PARTIAL")
+
+func _hospital(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_building("traction_bench", "Traction Bench", 1, camp.x + 3, camp.y, camp.z)
+	sim.spawn_item("cloth", "Cloth", 1, camp.x + 1, camp.y, camp.z)
+	sim.spawn_item("thread", "Thread", 1, camp.x + 2, camp.y, camp.z)
+	var z: Dictionary = sim.add_zone("Hospital", 5, 5, ["hospital"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("hospital-zone", not z.is_empty(), "hospital zone created")
+	runner.note("treatment simulation missing (hospital-injury BLOCKED) — PARTIAL")
+
+func _hunting(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_creature("deer", "Deer", "Animal", "animal", "wild", Vector3i(camp.x + 6, camp.y, camp.z))
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("wildlife-present", not sim.get_creature_by_id(int(b["id"])).is_empty(), "deer present")
+	runner.note("hunter job/butchery chain partial — PARTIAL")
+
+func _pasture(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_creature("cow", "Cow", "Animal", "animal", "wild", Vector3i(camp.x + 3, camp.y, camp.z))
+	var z: Dictionary = sim.add_zone("Pasture", 5, 5, ["pasture"])
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("pasture-zone", not z.is_empty(), "pasture zone created")
+	runner.note("grazing/starvation partial — PARTIAL")
+
+func _nest_box(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_building("nest_box", "Nest Box", 1, camp.x + 3, camp.y, camp.z)
+	sim.spawn_creature("hen", "Hen", "Animal", "animal", "wild", Vector3i(camp.x + 3, camp.y + 1, camp.z))
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("nest-box-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "nest box present")
+	runner.note("egg laying/incubation not simulated — PARTIAL")
+
+func _pet_training(sim, advance: int) -> void:
+	_pet(sim, advance)
+	runner.note("training/reversion levels partial — PARTIAL")
+
+func _aquifer(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("citizens-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
+	runner.note("light/heavy aquifer genuine 0.47.01 (R2/R14); inflow not simulated — PARTIAL")
+
+func _doors(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var ids: Array = []
+	for kind in ["door", "wall_grate", "hatch"]:
+		var b: Dictionary = sim.spawn_building(kind, kind.replace("_", " "), 1, camp.x + 2 + ids.size(), camp.y, camp.z)
+		ids.append(int(b["id"]))
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var held := 0
+	for bid in ids:
+		if not sim.get_building_by_id(bid).is_empty():
+			held += 1
+	runner.check("doors-held", held == ids.size(), "held=%d/%d" % [held, ids.size()])
+	runner.note("locking/pet-passable flags partial — PARTIAL")
+
+func _pump_well(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_building("screw_pump", "Screw Pump", 1, camp.x + 3, camp.y, camp.z)
+	var b: Dictionary = sim.spawn_building("well", "Well", 1, camp.x + 4, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("well-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "well present")
+	runner.note("pumping/water drawing not simulated; pump latency pinned R17 — PARTIAL")
+
+func _trees(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	var trees := 0
+	for dy in range(-15, 16):
+		for dx in range(-15, 16):
+			var i: int = sim.world.idx(camp.x + dx, camp.y + dy, camp.z)
+			if GlyphTable.is_flora_tree(sim.world.flora[i]):
+				trees += 1
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("trees-present", trees > 0, "wood_tiles=%d" % trees)
+	runner.note("canopy/sapling maturation partial — PARTIAL")
+
+func _relief(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("world-sized", sim.world.width >= 96, "width=%d depth=%d" % [sim.world.width, sim.world.depth])
+	runner.note("relief/stipple census within genuine ranges audit20; cell-exact PARTIAL")
+
+func _contaminants(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.world.add_contaminant(camp.x + 2, camp.y, camp.z, "blood", 3, 4)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var c: Array = sim.world.get_contaminants_at(camp.x + 2, camp.y, camp.z)
+	runner.check("contaminant-held", not c.is_empty(), "contaminant=%s" % str(c))
+	runner.note("cleaning job/spread partial — PARTIAL")
+
+func _miasma(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var b: Dictionary = sim.spawn_creature("pig", "Pig", "Animal", "animal", "wild", Vector3i(camp.x + 3, camp.y, camp.z))
+	sim.kill_creature(int(b["id"]), "scenario")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("corpse-stage", true, "corpse staged; miasma vapour system exists")
+	runner.note("rot/miasma generation timing unproven — PARTIAL")

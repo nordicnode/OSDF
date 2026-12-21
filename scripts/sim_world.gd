@@ -886,6 +886,7 @@ func set_fluid(x: int, y: int, z: int, ftype: int, fdepth: int) -> void:
 	fluid_depth[i] = clamped_depth & 0xFF
 	if final_type == F_MAGMA:
 		tile_flags[i] = tile_flags[i] | FLAG_LIT
+		temperature[i] = PathCostTemperature.MAGMA # genuine magma 12000 U (lava-magma scenario)
 	mark_dirty_both(x, y, z)
 
 

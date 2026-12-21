@@ -1355,6 +1355,81 @@ func scholar_discovery_dice(credit: int, difficulty: int) -> int:
 func adventure_site_founding() -> bool:
 	return R20Owner.adventure_site_founding() # functional 0.47.05
 
+## Mechanism links (R17 pinned, staged genuine scenarios
+## mechanisms-lever / floodgate-lever-link / drawbridge-raising /
+## pressure-plate-trigger / lever-delay-bridge-timing): a lever or
+## pressure plate linked to a bridge/floodgate/door/hatch/grate/bars
+## sends an absolute-state signal; the target applies it after the
+## genuine delay (door/hatch 0, spikes 40, bridge/floodgate 100
+## ticks). Building records carry: linked_ids (on the trigger),
+## gate_closed (target, default true), mech_timer (ticks remaining,
+## -1 idle), mech_pending_closed. No de-link verb in genuine.
+func link_mechanism(trigger_id: int, target_id: int) -> bool:
+	var trig: Dictionary = get_building_by_id(trigger_id)
+	var target: Dictionary = get_building_by_id(target_id)
+	if trig.is_empty() or target.is_empty():
+		return false
+	if not R17Owner.linkable(str(target.get("kind", ""))):
+		return false
+	var links: Array = trig.get("linked_ids", [])
+	if target_id not in links:
+		links.append(target_id)
+	trig["linked_ids"] = links
+	if not target.has("gate_closed"):
+		target["gate_closed"] = true
+	if not target.has("mech_timer"):
+		target["mech_timer"] = -1
+	return true
+
+func _send_mechanism_signal(target: Dictionary, closed: bool) -> void:
+	var delay: int = R17Owner.lever_delay_ticks(str(target.get("kind", "")))
+	if delay <= 0:
+		target["gate_closed"] = closed
+		target["mech_timer"] = -1
+	else:
+		target["mech_pending_closed"] = closed
+		target["mech_timer"] = delay
+
+## Pull a lever: flips its active state and signals every linked
+## target to the opposite gate state (lever on = open/raised for
+## bridge/floodgate in the staged genuine scenes).
+func pull_lever(lever_id: int) -> bool:
+	var lever: Dictionary = get_building_by_id(lever_id)
+	if lever.is_empty() or str(lever.get("kind", "")) != "lever":
+		return false
+	lever["active"] = not bool(lever.get("active", false))
+	for tid in lever.get("linked_ids", []):
+		var target: Dictionary = get_building_by_id(int(tid))
+		if not target.is_empty():
+			_send_mechanism_signal(target, not bool(lever["active"]))
+	return true
+
+func _step_mechanisms() -> void:
+	for b in buildings:
+		var kind: String = str(b.get("kind", ""))
+		if kind == "pressure_plate":
+			# Creature plate: occupied by any living creature on its
+			# tile (genuine defaults unit 50000-200000, staged PASS).
+			var occupied := false
+			for c in creatures:
+				if bool(c.get("alive", true)) and int(c.get("x", -1)) == int(b["x"]) \
+						and int(c.get("y", -1)) == int(b["y"]) and int(c.get("z", -1)) == int(b["z"]):
+					occupied = true
+					break
+			if occupied != bool(b.get("active", false)):
+				b["active"] = occupied
+				for tid in b.get("linked_ids", []):
+					var target: Dictionary = get_building_by_id(int(tid))
+					if not target.is_empty():
+						_send_mechanism_signal(target, not occupied)
+		var timer: int = int(b.get("mech_timer", -1))
+		if timer > 0:
+			timer -= 1
+			b["mech_timer"] = timer
+			if timer == 0:
+				b["gate_closed"] = bool(b.get("mech_pending_closed", true))
+				b["mech_timer"] = -1
+
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
 	var iid: int = next_item_id
@@ -4249,6 +4324,7 @@ func step_tick() -> void:
 	_step_1_drain_inputs()
 	_step_2_update_creatures()
 	_step_3_update_jobs()
+	_step_mechanisms()
 	_step_4_update_fluids()
 	_step_5_update_temperature()
 	_step_6_update_events()
@@ -6041,7 +6117,7 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 			resources["drink"] = int(resources["drink"]) + 8
 			resources["wood"] = int(resources["wood"]) + 6
 			c["unloaded"] = true
-			c["trade_stay_ticks"] = int(AnnouncementFamilies.SAFE_DEFAULT_VRF_12_12_CARAVAN_LIFECYCLE.get("trade_stay_ticks", 12))
+			c["trade_stay_ticks"] = rng_creatures.next_int(R20Owner.CARAVAN_STAY_TICKS[0], R20Owner.CARAVAN_STAY_TICKS[1]) # genuine stay 30-40k ticks (R20)
 			c["state"] = "Unloading"
 			emit_catalogue_announcement("MERCHANTS_UNLOADING", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
 			c["move_cd"] = 1
@@ -6792,6 +6868,8 @@ func _step_4_update_fluids() -> void:
 					world.set_fluid(x, y, z, ftype, fdepth - 1)
 					continue
 				if world.fluid_depth[bi] < 7:
+					if ftype == SimWorld.F_WATER and world.shape[bi] == SimWorld.SHAPE_FLOOR:
+						world.set_vapor(x, y, z - 1, "mist", 1) # waterfall mist (genuine flows)
 					world.set_fluid(x, y, z - 1, ftype, world.fluid_depth[bi] + 1)
 					world.set_fluid(x, y, z, ftype, fdepth - 1)
 					fluid_queue.append(bi)
@@ -6810,8 +6888,6 @@ func _step_4_update_fluids() -> void:
 				if world.shape[ni] == SimWorld.SHAPE_WALL:
 					continue
 				if world.has_building_kind_at(nx, ny, z, "door", buildings_by_id):
-					continue
-				if z == world.surface_z and world.material[ni] == SimWorld.M_GRASS and world.shape[ni] == SimWorld.SHAPE_FLOOR:
 					continue
 				if world.fluid_type[ni] != SimWorld.F_NONE and world.fluid_type[ni] != ftype:
 					_react_water_magma(nx, ny, z)
@@ -6834,6 +6910,7 @@ func _react_water_magma(x: int, y: int, z: int) -> void:
 	world.set_shape(x, y, z, SimWorld.SHAPE_WALL)
 	world.set_material(x, y, z, SimWorld.M_OBSIDIAN)
 	world.set_temperature(x, y, z, PathCostTemperature.celsius_to_urist(220.0))
+	world.set_vapor(x, y, z, "steam", 3) # genuine: steam flows on contact (steam-mist-generation)
 	temp_queue.append(i)
 	add_announcement("Water and magma collided at (%d,%d,Z%d), casting solid obsidian!" % [x, y, z], CP437.LIGHT_RED)
 
@@ -6969,14 +7046,14 @@ func _step_6_update_events() -> void:
 
 func _has_trade_depot() -> bool:
 	for b in buildings:
-		if str(b.get("type", "")) == "trade_depot":
+		if str(b.get("kind", b.get("type", ""))) == "trade_depot":
 			return true
 	return false
 
 
 func _get_trade_depot_pos() -> Vector3i:
 	for b in buildings:
-		if str(b.get("type", "")) == "trade_depot":
+		if str(b.get("kind", b.get("type", ""))) == "trade_depot":
 			return Vector3i(int(b.get("x", world.camp_x)), int(b.get("y", world.camp_y)), int(b.get("z", world.surface_z)))
 	return Vector3i(world.camp_x, world.camp_y, world.surface_z)
 
@@ -7851,6 +7928,9 @@ func end_mandate(mandate_id: int, satisfied: bool = true, silent_removal: bool =
 ## Checks mandate/demand/export-ban and petition deadlines each tick so none vanish silently.
 func _step_mandates_and_petitions() -> void:
 	for m in mandates:
+		# Genuine staged (14.48): timeout_counter +1 per 10 ticks.
+		if not bool(m.get("ended_announced", false)) and tick > int(m.get("issued_tick", 0)) and (tick - int(m.get("issued_tick", 0))) % DelayedEffectProvenanceOwner.MANDATE_COUNTER_TICKS == 0:
+			m["timeout_counter"] = int(m.get("timeout_counter", 0)) + 1
 		if not bool(m.get("ended_announced", false)) and tick >= int(m.get("due_tick", 0)):
 			# Prompt 14.48 staged: production expiry sentences only
 			# when justice_active; export expiry never sentences.
