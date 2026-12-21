@@ -2043,19 +2043,26 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 				glyph = _natural_wall_face_glyph(open_mask, m, diag_open, z < w.surface_z)
 				if borders_open and z >= w.surface_z - 1 and (m == SimWorld.M_SOIL or m == SimWorld.M_CLAY or m == SimWorld.M_SANDSTONE or m == SimWorld.M_YELLOW_SAND or m == SimWorld.M_RED_SAND or m == SimWorld.M_WHITE_SAND):
 					# Genuine soil/sand wall contour cells (census4
-					# rendered grids): forest 177 fg4 bg6, grassland
-					# 176 fg4 bg7, savanna 177 fg14 bg6, desert sand
-					# 176 fg12 bg4. The old olive-on-black shade was
-					# the thin/olive contour band vs genuine orange.
+					# rendered grids): forest 177 fg4 bg6, savanna
+					# 177 fg14 bg6, desert sand 176 fg12 bg4.
+					# Audit20 compare-02: generic M_SOIL is loam, so
+					# its contour is the orange-brown 177 checker
+					# (bright-red on brown, genuine pixel family
+					# ~171,84,0 at half scale) in every biome.
+					# Keying the default branch to biome gave all
+					# non-forest/savanna/desert soil the grey silt
+					# cell 176 fg4 bg7 -- the pale pink/grey band
+					# vs genuine orange-brown. Soil colour keys to
+					# material, not biome; savanna/desert sand
+					# cells above stay as censused. PARTIAL: exact
+					# per-soil-type cells unpinned (one M_SOIL).
 					match w.biome_id[i]:
-						SimWorld.BIOME_DENSE_FOREST:
-							glyph = CP437.G_SHADE_MED; fg = CP437.RED; bg = CP437.BROWN
 						SimWorld.BIOME_SAVANNA:
 							glyph = CP437.G_SHADE_MED; fg = CP437.YELLOW; bg = CP437.BROWN
 						SimWorld.BIOME_DESERT, SimWorld.BIOME_BADLANDS:
 							glyph = CP437.G_SHADE_LIGHT; fg = CP437.LIGHT_RED; bg = CP437.RED
 						_:
-							glyph = CP437.G_SHADE_LIGHT; fg = CP437.RED; bg = CP437.LGRAY
+							glyph = CP437.G_SHADE_MED; fg = CP437.LIGHT_RED; bg = CP437.BROWN
 				if not borders_open:
 					fg = CP437.DGRAY if (fg == CP437.LGRAY or fg == CP437.WHITE) else _unlit_dark_pair(fg)
 		SimWorld.SHAPE_FORTIFICATION:
@@ -4114,79 +4121,71 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		return [CP437.G_WAVES, CP437.LIGHT_CYAN, CP437.BLUE]
 	if bld_n > 0:
 		return [CP437.G_HOUSE, CP437.YELLOW, CP437.BLUE]
+	# Audit20 compare-02/25: genuine minimap revealed terrain is
+	# dense elevation stipple (177 checker, fg/bg pair by class:
+	# ground below current z bright-red/brown, at-level green/
+	# brown, water blue, unrevealed solid light grey), never
+	# sparse ./, dots on black. Sparse dots left the unrevealed
+	# grey hill mass reading as white blobs on a black field.
+	# PARTIAL: exact per-class fg/bg pairs are the audit20
+	# pixel family, not a cell-exact genuine census.
 	var floor_total: int = tree_n + grass_n + sand_n + snow_n + moss_n + soil_n + stone_floor_n + ramp_n
 	if wall_n > 0 and wall_n >= floor_total:
-		var wfg: int = CP437.BROWN if (wall_mat == SimWorld.M_SOIL or wall_mat == SimWorld.M_CLAY or wall_mat == SimWorld.M_SANDSTONE) else CP437.LGRAY
-		if floor_total > 0 or ramp_n > 0:
-			var edge_g: int = CP437.G_SHADE_MED if wall_n > floor_total else CP437.G_SHADE_LIGHT
-			return [edge_g, wfg, CP437.BLACK]
-		return [CP437.G_HASH, wfg, CP437.BLACK]
+		if wall_mat == SimWorld.M_SOIL or wall_mat == SimWorld.M_CLAY or wall_mat == SimWorld.M_SANDSTONE:
+			return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
+		return [CP437.G_SHADE_MED, CP437.LGRAY, CP437.DGRAY]
 	if ramp_n > 0 and ramp_n >= floor_total - ramp_n:
-		return [CP437.G_SHADE_MED, CP437.LGRAY, CP437.BLACK]
+		return [CP437.G_SHADE_MED, CP437.LGREEN, CP437.BROWN]
 	if tree_n > 0 and (tree_n >= 2 or tree_n * 2 >= grass_n):
-		# Natural DF forest canopy on minimap (green / light green spades & clubs, zero row striping)
-		var tfg: int = CP437.GREEN
-		var tg: int = CP437.G_SPADE
-		match bh % 5:
-			0:
-				tfg = CP437.LGREEN
-				tg = CP437.G_SPADE
-			1:
-				tfg = CP437.GREEN
-				tg = CP437.G_CLUB
-			2:
-				tfg = CP437.LGREEN
-				tg = CP437.G_CLUB
-			3:
-				tfg = CP437.GREEN
-				tg = CP437.G_SPADE
-			_:
-				tfg = CP437.BROWN if shrub_n > 0 else CP437.GREEN
-				tg = CP437.G_SPADE
-		return [tg, tfg, CP437.BLACK]
+		# At-level canopy: dense green/brown stipple (audit20
+		# bright-green cells in the elevation field), not spade
+		# glyphs sparse on black.
+		return [CP437.G_SHADE_MED, CP437.LGREEN if (bh % 3) == 0 else CP437.GREEN, CP437.BROWN]
 	if snow_n > 0 and snow_n >= grass_n + soil_n:
 		return [CP437.G_SHADE_MED, CP437.WHITE, CP437.LGRAY]
 	if sand_n > 0 and sand_n >= grass_n + soil_n:
-		return [CP437.G_SHADE_LIGHT, CP437.YELLOW, CP437.BROWN]
+		return [CP437.G_SHADE_MED, CP437.YELLOW, CP437.BROWN]
 	if moss_n > 0 and moss_n >= stone_floor_n:
-		return [CP437.G_INTERSECT, CP437.CYAN, CP437.BLACK]
+		return [CP437.G_SHADE_MED, CP437.CYAN, CP437.GREEN]
 	if grass_n > 0:
-		if shrub_n > 0 and (bh % 4) == 0:
-			return [CP437.G_INTERSECT, CP437.LGREEN, CP437.BLACK]
-		# Point-sampled grass reads as sparse ./, dots like the main map,
-		# not a solid block of intersection glyphs.
-		var gg: int = CP437.G_DOT if (bh & 1) == 0 else CP437.G_COMMA
-		return [gg, CP437.GREEN, CP437.BLACK]
+		# At-level grass: dense green/brown elevation stipple.
+		# The old sparse ./, point-sample dots are main-map
+		# glyphs; on the minimap they left revealed land black.
+		return [CP437.G_SHADE_MED, CP437.LGREEN if (shrub_n > 0 and (bh % 4) == 0) else CP437.GREEN, CP437.BROWN]
 	if soil_n > 0:
-		return [CP437.G_SHADE_LIGHT, CP437.BROWN, CP437.BLACK]
+		return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
 	if stone_floor_n > 0:
-		return [CP437.G_SHADE_LIGHT, CP437.LGRAY, CP437.BLACK]
+		return [CP437.G_SHADE_MED, CP437.LGRAY, CP437.DGRAY]
 	# Exact DF 0.47.05 Air View minimap rule:
 	# - +2 and beyond (open_air_deep_n): uniform dark-cyan stipple (CYAN on BLACK)
 	# - +1 (open_below_1_*): tree canopies, water, and normal-colour dots on BLACK
-	if air_canopy_n > 0 and z <= w.surface_z + 2:
-		# audit4 genuine minimap +1/+2: red/green stipple, not green blobs
-		return [CP437.G_SHADE_MED, CP437.RED if (bh % 3) == 0 else CP437.GREEN, CP437.BLACK]
-	if air_canopy_n > 0 and z <= w.surface_z + 4:
-		# audit6 genuine +3/+4 minimap: dense green stipple, not sparse cyan
-		if (bh % 2) == 0:
-			return [239 if (bh & 1) == 0 else 110, CP437.GREEN, CP437.BLACK]
-		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
+	if air_canopy_n > 0 and z <= w.surface_z + 3:
+		# audit4 genuine minimap +1/+2: red/green stipple, not green blobs.
+		# Audit20 compare-34/35/36: +1..+3 is the red/brown
+		# elevation checker (bright-red on brown) across the
+		# whole embark, rooms inset compare-25 the same cell.
+		return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
 	if air_canopy_n > 0 and z <= w.surface_z + 5:
-		# audit4 genuine +5: green stipple lines in cyan air
-		return [CP437.G_SHADE_DARK, CP437.GREEN if (bh % 2) == 0 else CP437.CYAN, CP437.BLACK] # audit6 minimap +5 denser green
+		# audit6/audit20 genuine +4/+5 minimap: dense green stipple
+		return [CP437.G_SHADE_MED, CP437.LGREEN if (bh % 2) == 0 else CP437.GREEN, CP437.GREEN]
 	if air_canopy_n > 0:
-		return [CP437.G_SHADE_DARK, CP437.RED if (bh % 4) == 0 else CP437.CYAN, CP437.BLACK]
+		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if open_air_deep_n > 0 and (z >= w.surface_z + 2 or (open_below_1_solid == 0 and open_below_1_water == 0 and open_below_1_tree == 0)):
+		# Ground 2+ below with no canopy: audit20 +2/+3 stays
+		# red/brown elevation checker; cyan stipple is +6 air
+		# (compare-39), reached when canopy/deep-air above
+		# surface+5. PARTIAL: depth band edges unpinned.
+		if z <= w.surface_z + 3:
+			return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if open_below_1_water > 0:
-		return [CP437.G_WAVES, CP437.BLUE, CP437.BLACK]
-	if open_below_1_tree > 0 and (open_below_1_tree >= 2 or open_below_1_tree * 2 >= open_below_1_solid):
-		var c1_g: int = CP437.G_SPADE if (bh & 1) == 0 else CP437.G_CLUB
-		var c1_fg: int = CP437.LGREEN if (bh % 3) == 0 else CP437.GREEN
-		return [c1_g, c1_fg, CP437.BLACK]
-	if open_below_1_solid > 0:
-		return [CP437.G_MID_DOT, CP437.GREEN, CP437.BLACK]
+		return [CP437.G_WAVES, CP437.LIGHT_BLUE, CP437.BLUE]
+	if open_below_1_tree > 0 or open_below_1_solid > 0:
+		# Ground one level below current z (lowland at surface,
+		# whole embark at air+1): red/brown elevation checker,
+		# not a sparse green dot on black (audit20 compare-02
+		# left strip, compare-25/34 full field).
+		return [CP437.G_SHADE_MED, CP437.LIGHT_RED, CP437.BROWN]
 	if open_air_deep_n > 0:
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	return [CP437.G_SPACE, CP437.BLACK, CP437.BLACK]
