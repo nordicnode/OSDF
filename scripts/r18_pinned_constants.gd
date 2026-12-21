@@ -69,4 +69,6 @@ static func elf_invader_peace_wildlife() -> bool: return true # ignore neutrals;
 static func detection_radius_known() -> bool: return false # no fixed radius; do not merge 15/3
 const BEAST_TRIGGERS := {"megabeast": [80, 10000, 100000], "semimegabeast": [50, 5000, 50000], "titan": [80, -1, 100000], "werebeast": [50, 5000, 50000], "forgotten_beast_created": [0, 0, 50000]}
 static func megabeast_and_or_known() -> bool: return false # biggest beast UNKNOWN
+static func megabeast_scheduling_gated() -> bool: return false # 28F measured: Megabeast timed event scheduled at pop7/created<5000/exported0 - scheduling not AND-gated
+static func megabeast_delivery_and_or_known() -> bool: return false # 28F: surface (layer=-1) event delivered no megabeast at pop9/exported0/created~60k; pop>=80/exported>=10000 legs untested
 static func v50_difficulty_presets() -> bool: return false

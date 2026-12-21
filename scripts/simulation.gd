@@ -1346,7 +1346,7 @@ func quiver_bolts_classic() -> int:
 func fortification_shoot_skill() -> int:
 	return R18Owner.FORTIFICATION_SHOOT_SKILL # exactly Accomplished 10
 func forgotten_beast_gate(created_wealth: int) -> bool:
-	return R19Owner.fb_gate(created_wealth) # 50000 created alone
+	return R19Owner.fb_gate(created_wealth) # 50000 created; >= vs > and cavern-discovery UNKNOWN (28F)
 func crimes_lapse() -> bool:
 	return R19Owner.crimes_lapse() # no cold cases
 func guild_petition_gate(members: int) -> bool:
@@ -7224,8 +7224,10 @@ func trigger_ambush_event(kind: String = "thief") -> Dictionary:
 	return emit_catalogue_announcement(label_id, {}, pos, [_make_entity_ref(int(ac["id"]), cname, "creature")])
 
 
-## Real simulation event: Forgotten Beast arrives at cavern edge (even if sealed and unseen).
-## Fires immediately on cavern-edge arrival, NOT on visibility. Default [MEGABEAST_ARRIVAL:A_D:D_D:BOX], no RECENTER.
+## Real simulation event: Forgotten Beast becomes visible (28F measured:
+## cavern arrivals with unseen tiles fired no announcement; announce is on
+## visibility, R19 fb_announce_on_spawn=false). Caller must fire this on
+## first visibility, not on cavern-edge arrival.
 func trigger_forgotten_beast_event(
 	fb_name: String = "Asmel Uristmoth",
 	description: String = "A towering feathered quadruped.",

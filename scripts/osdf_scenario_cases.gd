@@ -52,6 +52,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"ambush": _ambush(sim, advance)
 		"megabeast", "titan-megabeast-census": _megabeast(sim, advance)
 		"forgotten-beast-cavern": _forgotten_beast(sim, advance)
+		"forgotten-beast-trigger-boundary": _forgotten_beast_trigger(sim, advance)
 		"necromancer-undead": _undead(sim, advance)
 		"vampire-werebeast": _vampire(sim, advance)
 		"strange-mood": _mood(sim, advance)
@@ -859,6 +860,17 @@ func _forgotten_beast(sim, advance: int) -> void:
 	runner.check("fb-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
 	runner.check("fb-gate", sim.forgotten_beast_gate(50000), "50000 created wealth pinned")
 	runner.note("cavern entry route not simulated — PARTIAL")
+
+func _forgotten_beast_trigger(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	runner.shot("02-setup")
+	runner.check("fb-gate-below", not sim.forgotten_beast_gate(49999), "below 50000 created")
+	runner.check("fb-gate-at", sim.forgotten_beast_gate(50000), "at 50000 created (>= vs > UNKNOWN 28F)")
+	runner.check("fb-gate-above", sim.forgotten_beast_gate(60000), "above boundary, genuine deliveries 4/6 seasons")
+	runner.check("megabeast-magnitudes", sim.beast_trigger_magnitudes("megabeast") == [80, 10000, 100000], "80/10000/100000 conjunction UNKNOWN")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.note("season-start scheduling/cadence/cooldown and cavern-discovery requirement not simulated — PARTIAL (28F genuine: no multi-season cooldown observed)")
 
 func _undead(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

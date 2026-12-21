@@ -4,8 +4,10 @@ extends RefCounted
 ## infection probability, election scoring, mandate frequency, sentence
 ## branch choice, location-value formula UNKNOWN - never invented.
 # Forgotten beasts/demons/caverns.
-const FB_TRIGGER := [0, 0, 50000] # created wealth alone; pop/exported/noise stale
-static func fb_gate(created_wealth: int) -> bool: return created_wealth >= 50000 # >= vs > UNKNOWN
+const FB_TRIGGER := [0, 0, 50000] # created wealth; pop/exported/noise stale
+static func fb_gate(created_wealth: int) -> bool: return created_wealth >= 50000 # >= vs > UNKNOWN (batch 28F: exact created wealth unreadable in r8, boundary bounded not proven)
+static func fb_boundary_exact_known() -> bool: return false # 28F: no FB in 4 seasons at created (45000,50000), FB deliveries 4/6 seasons at (60000,65000), cavern discovered both phases
+static func fb_cavern_discovery_known() -> bool: return false # wiki says discovered cavern required; 28F undiscovered baseline 1 season no FB event - weak, UNKNOWN
 static func fb_worldgen_count_token() -> bool: return false # unlike TITAN/DEMON_NUMBER
 static func fb_announce_on_spawn() -> bool: return false # on visibility, BOX pause recentre
 const DEMON_NUMBER := {"large": 52, "medium": 28, "pocket": 20} # types, not individuals
@@ -17,7 +19,7 @@ const CAVERN_LAYERS := 3
 const LEVELS := {"above_ground": 15, "above_1": 5, "above_2": 1, "above_3": 1, "above_4": 1, "above_5": 2, "at_bottom": 1}
 const FLORA_DEPTH := {"tower_cap": [1, 2], "fungiwood": [1, 2], "black_cap": [2, 3], "goblin_cap": [2, 3], "tunnel_tube": [2, 3], "spore_tree": [2, 3], "nether_cap": [3, 3], "blood_thorn": [3, 3], "plump_helmet": [1, 3], "cave_moss": [1, 3], "floor_fungi": [1, 3]}
 static func per_layer_grass_split() -> bool: return false # both grasses 1:3, invented split rejected
-static func fb_cadence_known() -> bool: return false
+static func fb_cadence_known() -> bool: return false # 28F measured: season-start Megabeast timed events (cavern layer_id) deliver FBs, 4/6 eligible seasons incl. consecutive - no multi-season cooldown observed, exact probability UNKNOWN
 static func demon_wave_formula_known() -> bool: return false
 # Werebeasts/vampires/necromancers/evil.
 const WEREBEAST_TRIGGER := [50, 5000, 50000] # stale 20:0:0 rejected
