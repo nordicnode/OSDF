@@ -85,6 +85,16 @@ var _canopy_lvl := PackedByteArray()
 var _canopy_dx := PackedInt32Array()
 var _canopy_dy := PackedInt32Array()
 var _canopy_flora := PackedInt32Array()
+# Second distinct tree per cell (audit20): genuine canopy is the
+# union of crowns, so a hole/notch in the nearest crown must fall
+# through to the next tree instead of showing stipple/dot.
+var _canopy_key := PackedInt32Array()
+var _canopy2_best_d := PackedByteArray()
+var _canopy2_lvl := PackedByteArray()
+var _canopy2_dx := PackedInt32Array()
+var _canopy2_dy := PackedInt32Array()
+var _canopy2_flora := PackedInt32Array()
+var _canopy2_key := PackedInt32Array()
 var _branch_field_z: int = -1
 var _branch_field_rect := Rect2i(0, 0, 0, 0)
 var _branch_best_d := PackedByteArray()
@@ -1349,6 +1359,13 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 	_canopy_dy.resize(n)
 	_canopy_flora = PackedInt32Array()
 	_canopy_flora.resize(n)
+	_canopy_key = PackedInt32Array(); _canopy_key.resize(n); _canopy_key.fill(-1)
+	_canopy2_best_d = PackedByteArray(); _canopy2_best_d.resize(n); _canopy2_best_d.fill(99)
+	_canopy2_lvl = PackedByteArray(); _canopy2_lvl.resize(n)
+	_canopy2_dx = PackedInt32Array(); _canopy2_dx.resize(n)
+	_canopy2_dy = PackedInt32Array(); _canopy2_dy.resize(n)
+	_canopy2_flora = PackedInt32Array(); _canopy2_flora.resize(n)
+	_canopy2_key = PackedInt32Array(); _canopy2_key.resize(n); _canopy2_key.fill(-1)
 	var flora_arr := w.flora
 	var tree_table := _flora_tree_table
 	var ww: int = w.width
@@ -1391,12 +1408,29 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 						if is_sap and d > 1: continue
 						if is_sap: d += 4 # tree canopy always wins over sapling twigs
 						var fi: int = frow + (cx - rect.position.x)
-						if d < _canopy_best_d[fi] or (d == _canopy_best_d[fi] and blvl < _canopy_lvl[fi]):
+						var tkey: int = (base_z * 1024 + ty) * 1024 + tx
+						if tkey == _canopy_key[fi]:
+							pass # same tree already best for this cell
+						elif d < _canopy_best_d[fi] or (d == _canopy_best_d[fi] and blvl < _canopy_lvl[fi]):
+							_canopy2_best_d[fi] = _canopy_best_d[fi]
+							_canopy2_lvl[fi] = _canopy_lvl[fi]
+							_canopy2_dx[fi] = _canopy_dx[fi]
+							_canopy2_dy[fi] = _canopy_dy[fi]
+							_canopy2_flora[fi] = _canopy_flora[fi]
+							_canopy2_key[fi] = _canopy_key[fi]
 							_canopy_best_d[fi] = d
 							_canopy_lvl[fi] = blvl
 							_canopy_dx[fi] = dx
 							_canopy_dy[fi] = dy
 							_canopy_flora[fi] = fl
+							_canopy_key[fi] = tkey
+						elif tkey != _canopy2_key[fi] and (d < _canopy2_best_d[fi] or (d == _canopy2_best_d[fi] and blvl < _canopy2_lvl[fi])):
+							_canopy2_best_d[fi] = d
+							_canopy2_lvl[fi] = blvl
+							_canopy2_dx[fi] = dx
+							_canopy2_dy[fi] = dy
+							_canopy2_flora[fi] = fl
+							_canopy2_key[fi] = tkey
 
 
 ## Branch field for level z: nearest tree on z-1 within radius 3.
@@ -1456,26 +1490,67 @@ func _build_branch_field(sim: Simulation, z: int) -> void:
 						_branch_dx[fi] = dx; _branch_dy[fi] = dy; _branch_flora[fi] = fl
 
 
+## Crown occupancy % for one tree at offset (dx,dy), lvl above its
+## base (audit20 root-cause fix). The old model was a near-full
+## 7x7 square (lobe radius unconditionally 3 at lvl<=3, occupancy
+## 96-99% to the corners), so crowns rendered as axis-aligned
+## rectangular blocks with straight edges, and lvl5/6 tops stayed
+## dense filled squares. Genuine crowns are lobed/ragged: each of
+## 8 direction sectors has its own radius (shrinking with lvl),
+## the outer ring is notched, corners are mostly cut, and tops
+## thin to a sparse cross (genuine +6: 59/249/172 dots on black,
+## stipple 44.4% forest). Occupancy is keyed to (tree, offset) so
+## holes/notches are vertically coherent. Area lvl2 ~38 cells
+## (was ~46.5), lvl6 ~23 (was ~34); coverage loss in dense
+## forest is recovered by the second-candidate union below.
+static func _crown_occ(tx: int, ty: int, dx: int, dy: int, lvl: int) -> int:
+	var adx: int = absi(dx); var ady: int = absi(dy)
+	var cheb: int = maxi(adx, ady)
+	if cheb > 3 or lvl < 1 or lvl > 8:
+		return 0
+	if cheb == 0:
+		return [0, 99, 99, 99, 98, 96, 92, 75, 45][lvl]
+	var sector: int = (signi(dx) + 1) * 3 + (signi(dy) + 1)
+	var lobe_h: int = SimWorld._hash2d(tx * 8 + sector, ty, 9101 + lvl / 2) % 100
+	# Sector radius: P(radius 3) by lvl, then radius 2, else 1.
+	var r3_pct: int = [0, 92, 88, 92, 86, 70, 45, 0, 0][lvl]
+	var r2_pct: int = [0, 100, 100, 100, 100, 98, 90, 55, 20][lvl]
+	var lobe_r: int = 3 if lobe_h < r3_pct else (2 if lobe_h < r2_pct else 1)
+	if cheb > lobe_r:
+		return 0
+	# Occupancy by (lvl, cheb); corners/diagonals cut harder so
+	# the outline rounds and notches instead of squaring off.
+	var occ: int = 0
+	match cheb:
+		1: occ = [0, 99, 99, 99, 98, 95, 86, 55, 25][lvl]
+		2: occ = [0, 97, 96, 97, 95, 90, 72, 30, 0][lvl]
+		3: occ = [0, 88, 82, 90, 82, 66, 42, 0, 0][lvl]
+	if adx == ady:
+		occ = occ * (30 if cheb == 3 else 82) / 100
+	return occ
+
+
 func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var w: SimWorld = sim.world
 	var radius: int = 4 # genuine dim 7x7
-	var best: Array = []
-	var best_d: int = 99
-	var lvl: int = 0
+	# Candidates [flora, dx, dy, lvl], nearest first; a notch/hole
+	# in the nearest crown falls through to the next tree (union).
+	var cands: Array = []
 	if _canopy_field_z != z or (_canopy_field_cam != Vector2i(sim.camera.x, sim.camera.y) and not _canopy_field_rect.has_point(Vector2i(x, y))):
 		_build_canopy_field(sim, z)
 	if _canopy_field_rect.has_point(Vector2i(x, y)):
 		var fi: int = (y - _canopy_field_rect.position.y) * _canopy_field_rect.size.x + (x - _canopy_field_rect.position.x)
 		if _canopy_best_d[fi] < 99:
-			best_d = _canopy_best_d[fi]
-			lvl = _canopy_lvl[fi]
-			best = [_canopy_flora[fi], _canopy_dx[fi], _canopy_dy[fi]]
+			cands.append([_canopy_flora[fi], _canopy_dx[fi], _canopy_dy[fi], _canopy_lvl[fi]])
+		if _canopy2_best_d[fi] < 99:
+			cands.append([_canopy2_flora[fi], _canopy2_dx[fi], _canopy2_dy[fi], _canopy2_lvl[fi]])
 	else:
 		_ensure_flora_tables()
 		var flora_arr := w.flora
 		var tree_table := _flora_tree_table
 		var ww: int = w.width
 		var wh: int = w.width * w.height
+		var scored: Array = [] # [d, lvl, flora, dx, dy, key]
 		for base_z in range(maxi(0, z - 8), z):
 			var blvl: int = z - base_z
 			if blvl < 1 or blvl > 8:
@@ -1503,83 +1578,62 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 					if not is_sap2 and d > 3:
 						continue
 					if is_sap2: d += 2
-					if d < best_d or (d == best_d and blvl < lvl):
-						best_d = d
-						lvl = blvl
-						best = [fl, dx, dy]
-	if best.is_empty():
-		return []
-	# Isolated-tree census 2026-12-20 (997 genuine trees, DFHack body
-	# tiles, not neighbour scan): present dz2 .991 dz3 .973 dz4 .341
-	# dz5 .258 dz6 .157 dz7 .021 dz8 .002; any/tree dz2 9.45 dz3 6.64
-	# dz4 4.34 dz5 2.87 dz6 1.03 dz7 0.12. Height is per-tree
-	# archetype; glyphs only trunk O/box fg6, branch 172 fg2, twig
-	# 59; species/season growth prints override glyph/fg (raws).
-	var tx: int = x + int(best[1])
-	var ty: int = y + int(best[2])
-	# Stored per-plant height/top (follow-up 2), not hash archetype.
-	var ps: Dictionary = w.get_plant_state(tx, ty, z - lvl)
-	var top_lvl: int = int(ps.get("top_lvl", 3))
-	if int(best[0]) == SimWorld.FLORA_SAPLING or int(best[0]) == SimWorld.FLORA_GLUMPRONG_SAPLING:
+					scored.append([d, blvl, fl, dx, dy, (base_z * 1024 + ty) * 1024 + tx])
+		scored.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]) or (int(a[0]) == int(b[0]) and int(a[1]) < int(b[1])))
+		var seen_keys: Dictionary = {}
+		for s in scored:
+			if seen_keys.has(int(s[5])):
+				continue
+			seen_keys[int(s[5])] = true
+			cands.append([int(s[2]), int(s[3]), int(s[4]), int(s[1])])
+			if cands.size() >= 2:
+				break
+	for cand in cands:
+		var cell: Array = _canopy_candidate(sim, x, y, z, int(cand[0]), int(cand[1]), int(cand[2]), int(cand[3]))
+		if not cell.is_empty():
+			return cell
+	return []
+
+
+## One tree's contribution to an air cell, or [] for a notch/hole.
+## Isolated-tree census 2026-12-20 (997 genuine trees, DFHack body
+## tiles): present dz2 .991 dz3 .973 dz4 .341 dz5 .258 dz6 .157
+## dz7 .021 dz8 .002. Height is per-tree stored top_lvl; glyphs
+## trunk O/box fg6, branch 172, twig 59, dot 249; species/season
+## growth prints override glyph/fg (raws), so autumn tops render
+## red/yellow and spring tops green -- colour follows season,
+## density follows _crown_occ thinning.
+func _canopy_candidate(sim: Simulation, x: int, y: int, z: int, flora_id: int, dx: int, dy: int, lvl: int) -> Array:
+	var w: SimWorld = sim.world
+	var tx: int = x + dx
+	var ty: int = y + dy
+	if flora_id == SimWorld.FLORA_SAPLING or flora_id == SimWorld.FLORA_GLUMPRONG_SAPLING:
 		# Sapling twigs: radius 1, sparse 59/172 (genuine sapling
 		# 4.63% cols contributes +1/+2 coverage; PARTIAL shape).
-		var s_cheb: int = maxi(absi(int(best[1])), absi(int(best[2])))
+		var s_cheb: int = maxi(absi(dx), absi(dy))
 		var s_occ: int = 95 if s_cheb == 0 else (88 if s_cheb == 1 else 72)
-		if SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100 >= s_occ:
+		if SimWorld._hash2d(tx * 16 + dx + 8, ty * 16 + dy + 8, 9203) % 100 >= s_occ:
 			return []
 		var s_g: int = 172 if SimWorld._hash2d(x, y, z * 13 + 7) % 100 < 45 else CP437.G_SEMICOLON
 		return [s_g, CP437.GREEN, CP437.BLACK]
+	var ps: Dictionary = w.get_plant_state(tx, ty, z - lvl)
+	var top_lvl: int = int(ps.get("top_lvl", 3))
 	if lvl > top_lvl:
 		return []
-	var adx: int = absi(int(best[1])); var ady: int = absi(int(best[2]))
+	var adx: int = absi(dx); var ady: int = absi(dy)
 	var cheb: int = maxi(adx, ady)
-	# Audit19d irregular crowns: per-tree sector lobes. Each of 8
-	# direction sectors gets its own radius (2 or 3, thinning with
-	# level) from the tree's own hash, so crowns are lobed blobs,
-	# not the old near-full 7x7 squares with per-tile speckle.
-	# Genuine rendered composition (audit19b forest, per-column):
-	# +2 twig59 30.6 branch172 28.7 trunkO 6.44 dot249 3.95 brown
-	# box179/196/127/205/187/188 ~7.1; +4 59 31.5/172 29.2/249
-	# 8.5/O 1.8/box ~3.2; +6 59 26.1/172 13.0/249 14.9/O 0.7.
-	# The old mix had no 249 leaf dots and no brown box network.
-	var sector: int = (signi(int(best[1])) + 1) * 3 + (signi(int(best[2])) + 1)
-	var lobe_h: int = SimWorld._hash2d(tx * 8 + sector, ty, 9101 + lvl / 2) % 100
-	var lobe_r: int = 3
-	# Radius capped at 3: genuine tree dim is 7x7 (body-tile
-	# census), radius-4 lobes exceeded it. Coverage recovered
-	# via near-full occupancy inside the 7x7, not wider crowns;
-	# stipple +2 checked against genuine 18.0-27.4% spread.
-	if lvl <= 3:
-		lobe_r = 3
-	elif lvl == 4:
-		lobe_r = 2 if lobe_h < 8 else 3
-	elif lvl == 5:
-		lobe_r = 2 if lobe_h < 10 else 3
-	else:
-		lobe_r = 2 if lobe_h < 25 else 3
-	if cheb > lobe_r:
+	var occ: int = _crown_occ(tx, ty, dx, dy, lvl)
+	if occ <= 0:
 		return []
-	# Occupancy gaps keyed to (tree, offset) so a crown's holes are
-	# vertically coherent, not independent speckle per level.
-	var occ: int = 0
-	# Lvl3 thins vs lvl2 (genuine stipple rises +2 -> +3);
-	# equal occupancy inverted the curve.
-	# Audit19h curve shape: genuine stipple rises +2.9/+4.3/
-	# +7.6 (+2->+3->+4->+5, census2 18.0/20.9/25.2/32.8);
-	# ours rose +4.7/+2.7/+3.7 (20.1/24.8/27.5/31.2), so
-	# lvl3 occupancy up, lvl5 down.
-	if cheb == 0: occ = [0,99,99,99,98,88,85,78,45][lvl]
-	elif adx == 0 or ady == 0:
-		occ = [0,99,99,99,96,90,87,76,40][lvl] if cheb == 1 else ([0,99,99,98,94,86,79,64,26][lvl] if cheb == 2 else [0,99,99,97,93,86,73,58,20][lvl])
-	else:
-		occ = [0,98,98,98,95,88,81,68,30][lvl] if cheb == 1 else ([0,98,98,97,92,82,69,54,18][lvl] if cheb == 2 else [0,98,98,96,91,80,61,46,16][lvl])
-	var h: int = SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100
+	var h: int = SimWorld._hash2d(tx * 16 + dx + 8, ty * 16 + dy + 8, 9203) % 100
 	if h >= occ:
-		return [] # gap shows stipple/below, never black notch
+		return [] # notch/hole: union fall-through, else stipple
 	var roll: int = SimWorld._hash2d(x, y, z * 13 + 7) % 100
 	# Composition shares of canopy cells by level [O, box, dot249,
-	# branch172, twig59 remainder], from genuine census above.
-	var comp: Array = [0,0,0,0]
+	# branch172, twig59 remainder], from genuine census: +2 twig
+	# 30.6 branch 28.7 trunk 6.44 dot 3.95 box ~7.1; +4 31.5/29.2/
+	# 1.8/8.5/3.2; +6 26.1/13.0/0.7/14.9/2.
+	var comp: Array = [0, 0, 0, 0]
 	match lvl:
 		1: comp = [10, 8, 2, 40] # genuine +1 O/box/branch shares
 		2: comp = [8, 9, 5, 37]
@@ -1601,15 +1655,15 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		if cheb > 1:
 			if ady == 0: bg2 = CP437.G_BOX_H
 			elif adx == 0: bg2 = CP437.G_BOX_V
-			elif int(best[1]) > 0 and int(best[2]) > 0: bg2 = CP437.G_BOX_TL
-			elif int(best[1]) < 0 and int(best[2]) > 0: bg2 = CP437.G_BOX_TR
-			elif int(best[1]) > 0 and int(best[2]) < 0: bg2 = CP437.G_BOX_BL
+			elif dx > 0 and dy > 0: bg2 = CP437.G_BOX_TL
+			elif dx < 0 and dy > 0: bg2 = CP437.G_BOX_TR
+			elif dx > 0 and dy < 0: bg2 = CP437.G_BOX_BL
 			else: bg2 = CP437.G_BOX_BR
 		return [bg2, CP437.BROWN, CP437.BLACK]
 	roll -= int(comp[1])
 	# Species/season growth print (shipped raws) overrides leaf
 	# glyph/fg; bare deciduous winter fg -1 = branch default brown.
-	var tp: Dictionary = GlyphTable.tree_print(int(best[0]), sim.tick)
+	var tp: Dictionary = GlyphTable.tree_print(flora_id, sim.tick)
 	var pfg: int = int(tp.get("fg", CP437.GREEN))
 	if pfg < 0:
 		pfg = CP437.BROWN
@@ -1620,6 +1674,7 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	if roll < int(comp[3]):
 		return [pg if pg >= 0 else 172, pfg, CP437.BLACK]
 	return [pg if pg >= 0 else CP437.G_SEMICOLON, pfg, CP437.BLACK]
+
 
 ## Ramp foreground colour, exact to real DF census (minimap-capture
 ## real-200x75-z0/zminus1, arena-audit real-03): bg always BLACK; fg is the
@@ -1825,15 +1880,16 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 					# per-column: twig59 fg2 29.35, branch172 fg2
 					# 26.78, trunk O fg6 6.80, brown box179/196 5.22,
 					# ground dot ~18. Old pass was mostly brown O.
-					# Sector lobes as _air_canopy for irregular outline.
+					# Audit20: same irregular crown outline as
+					# _air_canopy lvl1 (was near-full 7x7 square,
+					# bocc 92-100% to the corners = rectangular
+					# blocks at +1 too). Saplings keep sparse twigs.
 					var btx: int = x + branch_dx
 					var bty: int = y + branch_dy
-					var bsector: int = (signi(branch_dx) + 1) * 3 + (signi(branch_dy) + 1)
-					var blobe_h: int = SimWorld._hash2d(btx * 8 + bsector, bty, 9101) % 100
-					var blobe: int = 3 # dim 7x7 cap, as _air_canopy
-					var bocc: int = [100, 99, 98, 92, 72][branch_d]
+					var bocc: int = [95, 88, 72, 0, 0][branch_d] if branch_is_sap \
+						else _crown_occ(btx, bty, branch_dx, branch_dy, 1)
 					var bh: int = SimWorld._hash2d(btx * 16 + branch_dx + 8, bty * 16 + branch_dy + 8, 9203) % 100
-					if branch_d <= blobe and bh < bocc:
+					if bocc > 0 and bh < bocc:
 						var broll: int = SimWorld._hash2d(x, y, z * 13 + 7) % 100
 						var bo_pct: int = 0 if branch_is_sap else (45 if branch_d == 0 else 7)
 						if broll < bo_pct:

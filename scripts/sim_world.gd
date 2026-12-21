@@ -1887,7 +1887,14 @@ func generate(rng: SeededRng) -> Dictionary:
 				BIOME_DENSE_FOREST: prof[2] = [[-1, 9.98], [0, 84.27], [1, 5.75]]; prof[3] = 0.0
 				BIOME_DESERT: prof[2] = [[-1, 1.68], [0, 87.27], [1, 11.05]]
 				BIOME_SAVANNA: pass
-				_: prof[2] = [[-1, 0.91], [0, 69.36], [1, 28.31], [2, 1.42]]; prof[3] = 0.0
+				# Audit20: the -1 share was a broad rank band, so
+				# seed 1337 got one contiguous dry 22x10 basin
+				# (103 solid teal stipple cells at surface+1, no
+				# flora/fluid). Genuine low ground is stream/pool
+				# dips in small patches, so carve the same 0.91%
+				# as fine depression patches (hist unchanged:
+				# modal 70.27 - 0.91 carved = 69.36).
+				_: prof[2] = [[0, 70.27], [1, 28.31], [2, 1.42]]; prof[3] = 0.91
 		elif site_range <= 2 and primary_b_id == BIOME_SAVANNA:
 			prof[2] = [[-1, 6.0], [0, 94.0]] # census4 savanna near-flat
 		elif site_range == 3 and primary_b_id == BIOME_SAVANNA:
