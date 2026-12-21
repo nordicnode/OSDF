@@ -6250,7 +6250,11 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 				"cavern_levels": int(params.get("cavern_levels", 3)),
 				"magma_levels": int(params.get("magma_levels", 2)),
 				"underworld_levels": int(params.get("underworld_levels", 2)),
-				"stone_levels": int(params.get("stone_levels", 4))})
+				"stone_levels": int(params.get("stone_levels", 4)),
+				"rect_x": int(embark_site_state.get("loc_x", 3)),
+				"rect_y": int(embark_site_state.get("loc_y", 9)),
+				"rect_w": int(embark_site_state.get("loc_w", 4)),
+				"rect_h": int(embark_site_state.get("loc_h", 4))})
 			if not (params["local_map"] as Dictionary).is_empty():
 				params["primary_biome"] = str(
 					params["local_map"].get("biome", params["primary_biome"]))

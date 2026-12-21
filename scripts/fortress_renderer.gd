@@ -1354,9 +1354,13 @@ func _build_canopy_field(sim: Simulation, z: int) -> void:
 	var ww: int = w.width
 	var wh: int = w.width * w.height
 	var radius: int = 4 # genuine dim 7x7 max radius 3 (isolated-tree census)
-	for base_z in range(maxi(0, z - 8), z - 1):
+	for base_z in range(maxi(0, z - 8), z):
 		var blvl: int = z - base_z
-		if blvl < 2 or blvl > 8:
+		# blvl 1 included: a tree on ground one level above the
+		# viewed column still breaks stipple with its +1 canopy
+		# (genuine per-column stipple tracks canopy, not relief;
+		# excluding blvl1 left stipple at top of genuine spread).
+		if blvl < 1 or blvl > 8:
 			continue
 		var zoff: int = base_z * wh
 		var sy0: int = maxi(0, rect.position.y - radius)
@@ -1472,9 +1476,9 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		var tree_table := _flora_tree_table
 		var ww: int = w.width
 		var wh: int = w.width * w.height
-		for base_z in range(maxi(0, z - 8), z - 1):
+		for base_z in range(maxi(0, z - 8), z):
 			var blvl: int = z - base_z
-			if blvl < 2 or blvl > 8:
+			if blvl < 1 or blvl > 8:
 				continue
 			var zoff: int = base_z * wh
 			for dy in range(-radius, radius + 1):
@@ -1494,9 +1498,11 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 							or (fl >= tree_table.size() and not GlyphTable.is_flora_tree(fl))):
 						continue
 					var d: int = maxi(absi(dx), absi(dy))
-					if is_sap2 and d > 1:
+					if is_sap2 and d > 2:
 						continue
-					if is_sap2: d += 4
+					if not is_sap2 and d > 3:
+						continue
+					if is_sap2: d += 2
 					if d < best_d or (d == best_d and blvl < lvl):
 						best_d = d
 						lvl = blvl
@@ -1518,7 +1524,7 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		# Sapling twigs: radius 1, sparse 59/172 (genuine sapling
 		# 4.63% cols contributes +1/+2 coverage; PARTIAL shape).
 		var s_cheb: int = maxi(absi(int(best[1])), absi(int(best[2])))
-		var s_occ: int = 95 if s_cheb == 0 else 88
+		var s_occ: int = 95 if s_cheb == 0 else (88 if s_cheb == 1 else 72)
 		if SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100 >= s_occ:
 			return []
 		var s_g: int = 172 if SimWorld._hash2d(x, y, z * 13 + 7) % 100 < 45 else CP437.G_SEMICOLON
@@ -1558,11 +1564,11 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var occ: int = 0
 	# Lvl3 thins vs lvl2 (genuine stipple rises +2 -> +3);
 	# equal occupancy inverted the curve.
-	if cheb == 0: occ = [0,0,99,96,94,92,86,78,45][lvl]
+	if cheb == 0: occ = [0,99,99,99,97,92,86,78,45][lvl]
 	elif adx == 0 or ady == 0:
-		occ = [0,0,99,93,92,94,88,76,40][lvl] if cheb == 1 else ([0,0,99,91,90,90,80,64,26][lvl] if cheb == 2 else [0,0,99,90,89,90,74,58,20][lvl])
+		occ = [0,99,99,97,95,94,88,76,40][lvl] if cheb == 1 else ([0,99,99,95,93,90,80,64,26][lvl] if cheb == 2 else [0,99,99,94,92,90,74,58,20][lvl])
 	else:
-		occ = [0,0,98,92,91,92,82,68,30][lvl] if cheb == 1 else ([0,0,98,90,88,86,70,54,18][lvl] if cheb == 2 else [0,0,98,89,87,84,62,46,16][lvl])
+		occ = [0,98,98,96,94,92,82,68,30][lvl] if cheb == 1 else ([0,98,98,94,91,86,70,54,18][lvl] if cheb == 2 else [0,98,98,93,90,84,62,46,16][lvl])
 	var h: int = SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100
 	if h >= occ:
 		return [] # gap shows stipple/below, never black notch
@@ -1571,6 +1577,7 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	# branch172, twig59 remainder], from genuine census above.
 	var comp: Array = [0,0,0,0]
 	match lvl:
+		1: comp = [10, 8, 2, 40] # genuine +1 O/box/branch shares
 		2: comp = [8, 9, 5, 37]
 		3: comp = [8, 5, 8, 39]
 		4: comp = [2, 4, 11, 39]

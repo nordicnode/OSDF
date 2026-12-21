@@ -85,8 +85,18 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 			elev_hi = maxi(elev_hi, int(nt["elevation"]))
 	var elev_grad: int = elev_hi - elev_lo
 	var seed_val: int = int(b.get("seed", 1337))
+	# Rect position is a genuine relief input (staged controls:
+	# same tile g13 rect (7,12)->(0,0)/(12,0)/(6,6) range
+	# 2->6/5/9, pstdev 0.12->1.10/1.14/1.91; repeat at same
+	# rect bit-identical). Rect defaults preserve legacy draw.
+	var rect_x: int = int(depth.get("rect_x", 0))
+	var rect_y: int = int(depth.get("rect_y", 0))
+	var rect_w: int = int(depth.get("rect_w", 4))
+	var rect_h: int = int(depth.get("rect_h", 4))
 	var draw: int = absi((seed_val * 1442695041 + reg_x * 374761393 \
-		+ reg_y * 668265263 + 2246822519) & 0x7FFFFFFF) % 26
+		+ reg_y * 668265263 + rect_x * 2246822519 \
+		+ rect_y * 3266489917 + rect_w * 668265263 \
+		+ rect_h * 374761393 + 2246822519) & 0x7FFFFFFF) % 26
 	var relief_range: int = 8
 	for pair in [[1, 1], [3, 2], [8, 3], [17, 4], [20, 5], [21, 6], [24, 7], [26, 8]]:
 		if draw < int(pair[0]):
@@ -126,6 +136,8 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 		"elevation_gradient": elev_grad,
 		"relief_range": relief_range,
 		"relief_pstdev": relief_pstdev,
+		"rect_x": rect_x, "rect_y": rect_y,
+		"rect_w": rect_w, "rect_h": rect_h,
 		# Interim: rain scales flora; trees label caps it.
 		"flora_scale": _flora_scale(rain, str(r["trees_label"])),
 		"ponds": rain >= 55 and drain <= 45 and river_kind == "none",

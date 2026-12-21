@@ -29,6 +29,22 @@ func _init() -> void:
 	if prof.is_empty(): fails.append("profile empty")
 	if prof != Owner.profile(section, cur.x, cur.y):
 		fails.append("profile deterministic")
+	# Rect position is a relief input (staged controls: same
+	# tile, rect moved, range 2->9; same rect repeat identical).
+	var rect_ranges := {}
+	for rx in range(0, 13, 3):
+		for ry in range(0, 13, 3):
+			var rp: Dictionary = Owner.profile(section, cur.x, cur.y,
+				{"rect_x": rx, "rect_y": ry, "rect_w": 4, "rect_h": 4})
+			if int(rp.get("rect_x", -1)) != rx or int(rp.get("rect_y", -1)) != ry:
+				fails.append("profile rect fields returned")
+			if rp != Owner.profile(section, cur.x, cur.y,
+					{"rect_x": rx, "rect_y": ry, "rect_w": 4, "rect_h": 4}):
+				fails.append("profile rect deterministic")
+			rect_ranges[int(rp["relief_range"])] = true
+	print("CENSUS rect relief ranges=", rect_ranges.keys())
+	if rect_ranges.size() < 2:
+		fails.append("rect position must vary relief range: " + str(rect_ranges))
 	# Profile agrees with Step 3 readout exactly.
 	var r: Dictionary = SiteSel.readout(b, cur.x, cur.y)
 	var g: Dictionary = r["geology"]

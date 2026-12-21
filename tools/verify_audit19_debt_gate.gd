@@ -124,7 +124,7 @@ func _init() -> void:
 				if hp.call(1) < 32.0 or hp.call(1) > 41.0: fails.append("forest hist+1 vs staged 36.6: " + str(hp.call(1)))
 			elif f_levels < 5 or hp.call(0) < 40.0:
 				fails.append("forest range7 variant modal=surface: levels=" + str(f_levels) + " hist0=" + str(hp.call(0)))
-			if slope_pct < 7.0 or slope_pct > 15.0: fails.append("forest slope1% vs staged 12.34: " + str(slope_pct))
+			if slope_pct < 10.5 or slope_pct > 14.0: fails.append("forest slope1% vs staged 11.40-12.34: " + str(slope_pct))
 			if ramp_pct < 3.0 or ramp_pct > 6.5: fails.append("forest ramp% vs staged 4.46/5.73: " + str(ramp_pct))
 			if tp < 2.6 or tp > 3.5: fails.append("forest tree% vs staged 3.04: " + str(tp))
 			if sp < 3.8 or sp > 5.6: fails.append("forest sapling% vs staged 4.63: " + str(sp))
@@ -138,7 +138,7 @@ func _init() -> void:
 			elif hist2.size() <= 3 and (hp.call(0) < 80.0 or hp.call(0) > 93.0):
 				fails.append("desert census5 modal 87.27: " + str(hp.call(0)))
 			elif hist2.size() < 4 and hp.call(0) < 60.0: fails.append("desert range5 variant levels=" + str(hist2.size()))
-			if slope_pct < 0.6 or slope_pct > 4.5: fails.append("desert slope1% vs staged 1.50-3.49: " + str(slope_pct))
+			if slope_pct < 1.4 or slope_pct > 4.0: fails.append("desert slope1% vs staged 1.50-3.49: " + str(slope_pct))
 			if tr2 <= 0: fails.append("desert saguaro must exist (staged 0.06% cols)")
 			if tp > 0.25: fails.append("desert tree% vs staged 0.06: " + str(tp))
 			if shp < 0.3 or shp > 1.0: fails.append("desert shrub% vs staged 0.59: " + str(shp))
@@ -150,7 +150,7 @@ func _init() -> void:
 				if hp.call(0) < 84.0 or hp.call(0) > 93.0: fails.append("grassland hist0 vs staged 88.8: " + str(hp.call(0)))
 				if hp.call(1) < 4.5 or hp.call(1) > 11.0: fails.append("grassland hist+1 vs staged 7.6: " + str(hp.call(1)))
 			elif hist2.size() < 4: fails.append("grassland range5 variant levels=" + str(hist2.size()))
-			if slope_pct < 1.5 or slope_pct > 5.2: fails.append("grassland slope1% vs staged 2.79-3.68: " + str(slope_pct))
+			if slope_pct < 2.4 or slope_pct > 4.2: fails.append("grassland slope1% vs staged 2.79-3.68: " + str(slope_pct))
 			if tp < 0.35 or tp > 0.8: fails.append("grassland tree% vs staged 0.54: " + str(tp))
 			if shp < 0.8 or shp > 1.7: fails.append("grassland shrub% vs staged 1.15: " + str(shp))
 		else: # tundra staged flat, zero trees
@@ -218,10 +218,11 @@ func _init() -> void:
 		print("CENSUS desert ", pair[1], " grass%=", snappedf(100.0 * dgr / dcols, 0.01),
 			" shrub%=", snappedf(100.0 * dsh / dcols, 0.01), " tree%=", snappedf(100.0 * dtr / dcols, 0.01))
 		if pair[1] == "warm":
-			if 100.0 * dgr / dcols < 8.0 or 100.0 * dgr / dcols > 17.0: fails.append("desert Warm grass% vs staged 11.79: " + str(100.0 * dgr / dcols))
+			if 100.0 * dgr / dcols < 9.0 or 100.0 * dgr / dcols > 15.0: fails.append("desert Warm grass% vs staged 11.79: " + str(100.0 * dgr / dcols))
 			if 100.0 * dsh / dcols > 0.45: fails.append("desert Warm shrub% vs staged 0.25: " + str(100.0 * dsh / dcols))
 		else:
-			if 100.0 * dgr / dcols < 24.0 or 100.0 * dgr / dcols > 38.0: fails.append("desert Hot grass% vs staged ~31: " + str(100.0 * dgr / dcols))
+			if 100.0 * dgr / dcols < 27.0 or 100.0 * dgr / dcols > 36.0: fails.append("desert Hot grass% vs staged ~31: " + str(100.0 * dgr / dcols))
+			if 100.0 * dsh / dcols < 0.45 or 100.0 * dsh / dcols > 0.95: fails.append("desert Hot shrub% vs staged ~0.6: " + str(100.0 * dsh / dcols))
 	# Modal view black plateau interior share (genuine census2
 	# forest modal cell 32/0/1/0 = 30.35% cols; lower ground
 	# beside it dots, contour band separate).
@@ -247,6 +248,14 @@ func _init() -> void:
 	print("CENSUS forest surface black%=", snappedf(black_pct, 0.01), " above%=", snappedf(above_pct, 0.01))
 	if black_pct > above_pct + 2.0 or black_pct < above_pct - 14.0:
 		fails.append("forest plateau black% vs above-share: " + str(black_pct) + "/" + str(above_pct))
+	# Rect position relief input wired embark->profile (staged
+	# controls same tile rect moved range 2->9, repeat identical).
+	var main_src: String = FileAccess.get_file_as_string("res://scripts/main.gd")
+	if not main_src.contains('"rect_x": int(embark_site_state.get("loc_x"'):
+		fails.append("embark rect_x not passed to local map profile")
+	var lm_src: String = FileAccess.get_file_as_string("res://scripts/local_map_fields.gd")
+	if not lm_src.contains('rect_x * 2246822519'):
+		fails.append("rect position not in relief draw seed")
 	print("CENSUS hill_top2=", hill_top, " hill_wall2=", hill_wall2, " pond=", pond, " soil_sand=", rim, " fruit_trees=", fruit_trees)
 	if pond <= 0: fails.append("murky ponds present")
 	if rim <= 0: fails.append("soil/sand rims present")

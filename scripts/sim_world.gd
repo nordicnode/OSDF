@@ -1580,8 +1580,8 @@ func generate(rng: SeededRng) -> Dictionary:
 	# 0.59/0.62%, trees ~same). temp_c here: field59 -> 18.4C,
 	# field87 -> 36.6C, legacy desert base 34C (Hot-like).
 	var desert_temp_c: float = float(local_map.get("temp_c", 34.0))
-	var desert_grass_pct: float = clampf(12.0 + (desert_temp_c - 18.0) * 1.19, 8.0, 32.0)
-	var desert_shrub_scale: float = clampf(0.42 + (desert_temp_c - 18.0) * 0.036, 0.35, 1.0)
+	var desert_grass_pct: float = clampf(14.6 + (desert_temp_c - 18.0) * 1.34, 9.5, 40.0) # measured/formula ~0.80 (secondary/camp/relief), targets Warm 11.79 Hot ~31
+	var desert_shrub_scale: float = clampf(0.65 + (desert_temp_c - 18.0) * 0.05, 0.5, 1.6) # Warm shrub 0.25 Hot ~0.6 staged
 	# Pre-fill sky layers as revealed open air
 	var base_sky_temp: int = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 15))) - 4
 	for sz in range(z_sky_min, depth):
@@ -1823,11 +1823,11 @@ func generate(rng: SeededRng) -> Dictionary:
 		# 3/0.33 -> 5/0.86, desert 4/0.74 -> 5/1.05, savanna
 		# 4/0.74 -> 3/0.24) while slope-pair share stays in a
 		# narrow per-biome band. World-field sites take range/
-		# pstdev from the elevation gradient (local_map_fields);
+		# pstdev seeded by tile+rect (local_map_fields);
 		# legacy sites draw one of the two staged variants per
 		# biome deterministically from the world seed, so the
 		# distribution across sites matches census, not one
-		# fixed profile. PARTIAL: gradient mapping interim,
+		# fixed profile. PARTIAL: empirical draw interim,
 		# three staged sites per biome is not a distribution.
 		var site_range: int = int(local_map.get("relief_range", 0))
 		var site_pstdev: float = float(local_map.get("relief_pstdev", 0.0))
@@ -1846,11 +1846,11 @@ func generate(rng: SeededRng) -> Dictionary:
 		if site_pstdev <= 0.0: site_pstdev = 0.25 + 0.14 * float(site_range)
 		var prof: Array
 		match primary_b_id:
-			BIOME_DENSE_FOREST: prof = [20, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
-			BIOME_SAVANNA: prof = [32, 0, [[-1, 1.3], [0, 71.5], [1, 13.5], [2, 13.7]], 0.0]
-			BIOME_BADLANDS: prof = [32, 0, [[-1, 22.8], [0, 42.2], [1, 30.8], [2, 4.2]], 0.0]
-			BIOME_DESERT: prof = [40, 0, [[-1, 28.0], [0, 45.2], [1, 26.8]], 0.0]
-			_: prof = [48, 10, [[0, 92.4], [1, 7.6]], 3.6, 41] # grassland staged
+			BIOME_DENSE_FOREST: prof = [18, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
+			BIOME_SAVANNA: prof = [28, 0, [[-1, 1.3], [0, 71.5], [1, 13.5], [2, 13.7]], 0.0]
+			BIOME_BADLANDS: prof = [28, 0, [[-1, 22.8], [0, 42.2], [1, 30.8], [2, 4.2]], 0.0]
+			BIOME_DESERT: prof = [28, 0, [[-1, 28.0], [0, 45.2], [1, 26.8]], 0.0]
+			_: prof = [32, 10, [[0, 92.4], [1, 7.6]], 3.6, 41] # grassland staged
 		if site_range >= 5:
 			# Broad multi-level relief: levels -(range-3)..+2,
 			# shares from a discretized bell with the site
