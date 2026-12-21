@@ -32,6 +32,7 @@ const EmbarkLoadoutOwner = preload("res://scripts/embark_loadout.gd") # Slice St
 const DelayedEffectProvenanceOwner = preload("res://scripts/delayed_effect_provenance.gd") # Prompt 14.48 live wiring
 const R345Owner = preload("res://scripts/r345_pinned_constants.gd") # Discharge batch 12 R3+R4+R5
 const R6Owner = preload("res://scripts/r6_pinned_constants.gd") # Discharge batch 13 R6
+const R7Owner = preload("res://scripts/r7_pinned_constants.gd") # Discharge batch 14 R7
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1196,6 +1197,16 @@ func is_citizen_hint(c: Dictionary) -> bool:
 
 func item_value(base: int, material: int, quality: int, decorations: Array = [], artifact: bool = false) -> int:
 	return R6Owner.item_value(base, material, quality, decorations, artifact)
+
+func gain_skill_xp(c: Dictionary, skill: String, kind: String = "civilian") -> int:
+	var xp: Dictionary = c.get("skill_xp", {})
+	var cur := int(xp.get(skill, R7Owner.xp_for_level(int((c.get("skills", {}) as Dictionary).get(skill, 0)))))
+	cur += R7Owner.xp_gain(kind); xp[skill] = cur; c["skill_xp"] = xp
+	var skills: Dictionary = c.get("skills", {}); skills[skill] = maxi(0, R7Owner.level_for_xp(cur)); c["skills"] = skills
+	return cur
+
+func fortress_can_equip(weapon: String) -> bool:
+	return R7Owner.fortress_can_equip(weapon) # multigrasp bug 5812
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
@@ -5686,22 +5697,25 @@ func _step_2_update_creatures() -> void:
 			_step_edge_visitor_ai(c)
 			continue
 
-		# Periodic hunger / energy updates for fortress dwarves
-		if tick % 25 == 0:
-			c["hunger"] = mini(100, int(c["hunger"]) + 1)
-			if int(c["hunger"]) >= 70 and int(resources["food"]) > 0:
-				resources["food"] = int(resources["food"]) - 1
-				c["hunger"] = maxi(0, int(c["hunger"]) - 45)
-				c["mood"] = mini(100, int(c["mood"]) + 4)
-		if tick % 30 == 0:
-			if str(c["state"]) == "Resting":
-				c["energy"] = mini(100, int(c["energy"]) + 12)
-				if int(c["energy"]) >= 90:
-					c["state"] = "Idle"
-			else:
-				c["energy"] = maxi(0, int(c["energy"]) - 1)
-				if int(c["energy"]) <= 15 and int(c["job_id"]) == 0:
-					c["state"] = "Resting"
+		# R7 genuine need counters +1/tick; eat/drink -50000, sleep -19/tick.
+		# Legacy hunger/energy percents derived for display only.
+		c["hunger_counter"] = int(c.get("hunger_counter", int(c.get("hunger", 15)) * 450)) + 1
+		c["thirst_counter"] = int(c.get("thirst_counter", 0)) + 1
+		if str(c["state"]) == "Resting":
+			c["drowsiness_counter"] = maxi(0, int(c.get("drowsiness_counter", 0)) - R7Owner.SLEEP_DRAIN)
+			if int(c["drowsiness_counter"]) <= 0: c["state"] = "Idle"
+		else:
+			c["drowsiness_counter"] = int(c.get("drowsiness_counter", 0)) + 1
+			if int(c["drowsiness_counter"]) >= R7Owner.DROWSINESS_DECIDE and int(c["job_id"]) == 0:
+				c["state"] = "Resting"
+		if int(c["hunger_counter"]) >= R7Owner.HUNGER_DECIDE and int(resources["food"]) > 0:
+			resources["food"] = int(resources["food"]) - 1
+			c["hunger_counter"] = maxi(0, int(c["hunger_counter"]) - R7Owner.NEED_RESET)
+		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE and int(resources.get("drink", 0)) > 0:
+			resources["drink"] = int(resources["drink"]) - 1
+			c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
+		c["hunger"] = mini(100, int(c["hunger_counter"]) * 100 / R7Owner.HUNGER_FAT_BURN)
+		c["energy"] = clampi(100 - int(c["drowsiness_counter"]) * 100 / 65000, 0, 100)
 
 		if str(c["state"]) == "Resting":
 			continue
