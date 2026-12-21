@@ -4143,7 +4143,7 @@ func describe_tile_for_look(sim: Simulation, x: int, y: int, z: int, show_flow_a
 			var gh: int = BiomeTable.ground_hash(x, y, z, w.world_seed)
 			var gspecies: Array[String] = ["meadow-grass", "hair grass", "bentgrass", "ryegrass", "fescue grass", "knotgrass", "velvet grass", "downy grass"]
 			var gname: String = gspecies[gh % gspecies.size()]
-			headline = ("Dense " + gname) if (gh % 3) == 0 else (gname.substr(0, 1).to_upper() + gname.substr(1)) # audit6 sentence case, not Title Case
+			headline = "Dense " + gname # staged census 2026-12-20: fresh grass amount 100 everywhere
 		elif mat_id == SimWorld.M_SOIL or mat_id == SimWorld.M_CLAY:
 			headline = mat_name
 		else:
@@ -4361,7 +4361,7 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 	if not bool(info.get("valid", false)):
 		y = _put_wrapped_text(grid, rx, y, safe_w, content_max_y, "Out of bounds", CP437.RED, CP437.BLACK)
 	elif bool(info.get("hidden", false)):
-		y = _put_wrapped_text(grid, rx, y, safe_w, content_max_y, "Unexplored", CP437.DARK_GREY, CP437.BLACK)
+		pass # staged census: unrevealed look entry list is blank
 		var look_note_h: Dictionary = info.get("note", {})
 		if not look_note_h.is_empty() and y < content_max_y:
 			y = _put_wrapped_text(grid, rx, y, safe_w, content_max_y, "Note: %s" % str(look_note_h["name"]), CP437.YELLOW, CP437.BLACK)
@@ -4372,7 +4372,10 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		var cinfo_list: Array = info.get("creatures_info", [])
 		for ci_v in cinfo_list:
 			var ci: Dictionary = ci_v
-			look_lines.append([str(ci["name"]), int(ci.get("list_color", CP437.WHITE))])
+			var cname: String = str(ci["name"])
+			if not str(ci.get("profession", "")).is_empty():
+				cname += ", " + str(ci["profession"]) # staged: "Urvad Kivishardes, Miner"
+			look_lines.append([cname, int(ci.get("list_color", CP437.WHITE))])
 		var bids: Array = info.get("building_labels", [])
 		for blbl in bids:
 			look_lines.append([str(blbl), CP437.LIGHT_CYAN])
