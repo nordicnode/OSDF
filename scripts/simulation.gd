@@ -217,6 +217,7 @@ var last_report_degradation_tick: int = -1
 var report_degradation_eval_count: int = 0
 var report_mode_transition_discharged: Dictionary = {}
 var justice_knowledge: Dictionary = _make_empty_justice_knowledge()
+var justice_active: bool = false ## genuine ui.justice_active; staged false at pop 7-9 with sheriff/captain/hammerer, activation conditions PARTIAL
 var unit_state_last_tick: Dictionary = {}
 var adventure_hour: int = 6
 var adventure_player_id: int = 0
@@ -7705,8 +7706,8 @@ func end_mandate(mandate_id: int, satisfied: bool = true, silent_removal: bool =
 func _step_mandates_and_petitions() -> void:
 	for m in mandates:
 		if not bool(m.get("ended_announced", false)) and tick >= int(m.get("due_tick", 0)):
-			# Prompt 14.48 staged: mandate expiry ends mandate; no crime
-			# was created in genuine export/production expiry scenes.
+			# Prompt 14.48 staged: production expiry sentences only
+			# when justice_active; export expiry never sentences.
 			if str(m.get("kind", "production")) in ["production", "material"]:
 				_sentence_mandate_violation(m)
 				end_mandate(int(m["id"]), false)
@@ -7742,21 +7743,55 @@ func crime_status(rec: Dictionary) -> String:
 	return DelayedEffectProvenanceOwner.attribution("crime_consequence", age)
 
 func _sentence_mandate_violation(m: Dictionary) -> void:
-	# Staged genuine 2026-12-20: production mandate expiry (mode 1,
-	# amount_remaining 1, sheriff + relevant-skill dwarves present)
-	# ended the mandate with NO crime record. The previous
-	# sentence-every-matching/all-skilled rule was invented and is
-	# removed. Sentencing selection remains PARTIAL/unproven; do
-	# not fabricate crimes on expiry.
+	# Staged genuine 2026-12-20: expiry sentencing is gated on
+	# justice_active. Inactive: no crime at mayor/baron/count/
+	# duke/king, any amount. Active: production expiry creates
+	# ONE sentenced+discovered mode 0 crime (amount 1 and 3),
+	# TEN when punish_multiple=1 (amount 3 and 10); criminal is
+	# another fortress dwarf (sheriff/nobles eligible, repeats
+	# allowed), victim is the mandating noble, punishment copied,
+	# item_id -1, no witnesses. Selection weights and the repeat-
+	# expiry cooldown observed later remain PARTIAL.
 	m["sentenced_ids"] = []
+	if not justice_active:
+		return
+	var count: int = DelayedEffectProvenanceOwner.EXPIRY_CRIMES_MULTIPLE if int(m.get("punish_multiple", 0)) != 0 else DelayedEffectProvenanceOwner.EXPIRY_CRIMES_SINGLE
+	var pool: Array = []
+	for c in creatures:
+		if str(c.get("species", "")) == "dwarf" and str(c.get("faction", "")) == "fortress" and int(c.get("id", -1)) != int(m.get("noble_id", -2)):
+			pool.append(int(c["id"]))
+	if pool.is_empty():
+		return
+	for i in count:
+		var criminal_id: int = int(pool[rng_events.next_int(0, pool.size() - 1)])
+		var rec: Dictionary = record_crime("production_order_violation", criminal_id, criminal_id, int(m.get("noble_id", -1)))
+		rec["mode_id"] = DelayedEffectProvenanceOwner.CRIME_MODE_PRODUCTION
+		rec["sentenced"] = true
+		rec["discovered"] = true
+		rec["needs_trial"] = false
+		rec["discovered_year"] = rec["event_year"]
+		rec["discovered_time"] = rec["event_time"]
+		rec["punishment"] = (m.get("punishment", {"hammerstrikes": 0, "prison_time": 0, "give_beating": 1}) as Dictionary).duplicate()
+		(m["sentenced_ids"] as Array).append(criminal_id)
 
 ## Prompt 14.48: export-ban hauler incriminated the instant the banned
 ## item is carried off the map. Returns crime record or {}.
 func record_export_hauler_off_map(hauler_id: int, item_name: String) -> Dictionary:
 	for m in mandates:
 		if str(m.get("kind", "")) == "export_ban" and not bool(m.get("ended_announced", false)) and str(m.get("item", "")).to_lower() == item_name.to_lower():
-			var rec: Dictionary = record_crime("export_ban_violation", hauler_id, hauler_id, int(m.get("noble_id", -1)))
+			# Staged readback 2026-12-20: mode 1, criminal=hauler
+			# (unit_tradebringer ref), victim mandating noble,
+			# item_id -1, event=discovered=carry-off tick,
+			# sentenced+discovered, needs_trial false, punishment
+			# copied from mandate, witnesses empty.
+			var rec: Dictionary = record_crime("export_violation", hauler_id, hauler_id, int(m.get("noble_id", -1)))
+			rec["mode_id"] = DelayedEffectProvenanceOwner.CRIME_MODE_EXPORT
+			rec["sentenced"] = true
 			rec["discovered"] = true
+			rec["needs_trial"] = false
+			rec["discovered_year"] = rec["event_year"]
+			rec["discovered_time"] = rec["event_time"]
+			rec["punishment"] = (m.get("punishment", {"hammerstrikes": 0, "prison_time": 0, "give_beating": 1}) as Dictionary).duplicate()
 			return rec
 	return {}
 

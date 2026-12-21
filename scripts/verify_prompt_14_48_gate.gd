@@ -25,7 +25,7 @@ func _init() -> void:
 	if Owner.attribution("crime_consequence", 403200) != "criminal_accused_record": fails.append("crime at year not decayed")
 	if Owner.attribution("crime_consequence", 403201) != "cold_case": fails.append("crime cold case")
 	if Owner.attribution("crime_consequence", 4032000) != "cold_case": fails.append("crime decade cold")
-	if Owner.attribution("mandate_consequence", 4032000) != "expiry_ends_no_crime_staged": fails.append("mandate expiry")
+	if Owner.attribution("mandate_consequence", 4032000) != "expiry_justice_gated_sentencing": fails.append("mandate expiry")
 	if Owner.attribution("delayed_collapse", 0) != "no_agent_named" or Owner.attribution("delayed_collapse", 4032000) != "no_agent_named": fails.append("collapse agentless")
 	if Owner.attribution("poison_onset", 33600) != "no_source_field" or Owner.attribution("poison_onset", 4032000) != "no_source_field": fails.append("poison no source")
 	if Owner.attribution("lottery", 10) != "refused" or Owner.attribution("poison_onset", -1) != "refused": fails.append("refusals")
@@ -34,7 +34,7 @@ func _init() -> void:
 	for f in ["repair", "countermand", "treatment", "hazard_removal", "new_order"]:
 		if Owner.intervention(f) != "no_provenance_effect": fails.append("no effect " + f)
 	if Owner.intervention("gossip") != "refused": fails.append("unknown intervention")
-	for a in ["criminal_accused_record", "cold_case", "expiry_ends_no_crime_staged", "no_agent_named", "no_source_field", "unknown"]:
+	for a in ["criminal_accused_record", "cold_case", "expiry_justice_gated_sentencing", "no_agent_named", "no_source_field", "unknown"]:
 		if Owner.provenance_after_pause_speed(a) != a: fails.append("pause survival " + a)
 	if Owner.provenance_after_pause_speed("original_chain") != "refused": fails.append("interim label refused")
 	# Shared credit refused always.
@@ -74,20 +74,48 @@ func _init() -> void:
 		else:
 			var m: Dictionary = sim.mandates[sim.mandates.size() - 1]
 			if int(m["mode"]) != 1: fails.append("production mode 1 live")
-			if int(m["timeout_limit"]) < 10098 or int(m["timeout_limit"]) > 16819: fails.append("timeout_limit staged range live")
+			if int(m["timeout_limit"]) < 10080 or int(m["timeout_limit"]) > 20160: fails.append("timeout_limit quarter-half year live")
+			if Owner.MANDATE_LIMIT_SAMPLES.size() != 51: fails.append("51 timeout samples")
+			for sample in Owner.MANDATE_LIMIT_SAMPLES:
+				if int(sample) < 10080 or int(sample) > 20160: fails.append("sample outside bounds " + str(sample))
 			if int(m["due_tick"]) - int(m["issued_tick"]) != int(m["timeout_limit"]) * 10: fails.append("counter 1 per 10 ticks live")
 			if int((m["punishment"] as Dictionary)["give_beating"]) != 1 or int(m["punish_multiple"]) != 0: fails.append("punishment staged live")
 			var crimes_before: int = sim.crimes.size()
 			sim.tick = int(m["due_tick"])
 			sim._step_mandates_and_petitions()
 			if bool(m.get("fulfilled", true)): fails.append("mandate expiry not satisfied")
-			if not (m.get("sentenced_ids", [1]) as Array).is_empty(): fails.append("staged expiry sentenced none")
-			if sim.crimes.size() != crimes_before: fails.append("staged expiry no crime live")
+			if not (m.get("sentenced_ids", [1]) as Array).is_empty(): fails.append("justice inactive expiry sentenced none")
+			if sim.crimes.size() != crimes_before: fails.append("justice inactive expiry no crime live")
+			# Justice active: production expiry = 1 sentenced mode 0 crime.
+			sim.justice_active = true
+			var m2_ann: Dictionary = sim.trigger_mandate_event("gem", 3, "production")
+			var m2: Dictionary = sim.mandates[sim.mandates.size() - 1]
+			crimes_before = sim.crimes.size()
+			sim.tick = int(m2["due_tick"])
+			sim._step_mandates_and_petitions()
+			if sim.crimes.size() != crimes_before + 1: fails.append("justice active expiry one crime")
+			else:
+				var ec: Dictionary = sim.crimes[sim.crimes.size() - 1]
+				if int(ec.get("mode_id", -9)) != 0 or not bool(ec.get("sentenced", false)) or not bool(ec.get("discovered", false)) or bool(ec.get("needs_trial", true)): fails.append("expiry crime fields")
+				if int(ec.get("item_id", 0)) != -1 or not (ec.get("witnesses", [1]) as Array).is_empty(): fails.append("expiry crime item/witnesses")
+				if int(ec.get("victim", -9)) != int(m2.get("noble_id", -8)): fails.append("expiry crime victim noble")
+			# punish_multiple = 10 crimes.
+			var m3_ann: Dictionary = sim.trigger_mandate_event("gem", 3, "production")
+			var m3: Dictionary = sim.mandates[sim.mandates.size() - 1]
+			m3["punish_multiple"] = 1
+			crimes_before = sim.crimes.size()
+			sim.tick = int(m3["due_tick"])
+			sim._step_mandates_and_petitions()
+			if sim.crimes.size() != crimes_before + 10: fails.append("punish_multiple ten crimes")
 		var ban: Dictionary = sim.trigger_mandate_event("gem", 1, "export_ban")
 		if not sim.mandates.is_empty() and int(sim.mandates[sim.mandates.size() - 1]["mode"]) != 0: fails.append("export mode 0 live")
 		if ban.is_empty(): fails.append("export ban live")
 		elif sim.record_export_hauler_off_map(cid, "gem").is_empty(): fails.append("export incrimination live")
-		elif not sim.record_export_hauler_off_map(cid, "sock").is_empty(): fails.append("export non-banned refused")
+		else:
+			var xc: Dictionary = sim.crimes[sim.crimes.size() - 1]
+			if int(xc.get("mode_id", -9)) != 1 or int(xc.get("criminal", -9)) != cid or not bool(xc.get("sentenced", false)) or not bool(xc.get("discovered", false)): fails.append("export crime readback fields")
+			if int(xc.get("item_id", 0)) != -1 or not (xc.get("witnesses", [1]) as Array).is_empty(): fails.append("export crime item/witnesses")
+		if not sim.record_export_hauler_off_map(cid, "sock").is_empty(): fails.append("export non-banned refused")
 	if fails.is_empty(): print("verify_prompt_14_48_gate PASS PARTIAL genuine-fields live-wired no-chain no-decay census 32 VERIFY-219-01-F18-14-48-provenance"); quit(0)
 	else:
 		for x in fails: printerr("FAIL ", x)
