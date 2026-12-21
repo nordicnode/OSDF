@@ -55,7 +55,7 @@ func _init() -> void:
 	var src: String = FileAccess.get_file_as_string("res://scripts/fortress_renderer.gd")
 	if src.contains("fresh temperate +6 full stipple"): fails.append("canopy +6 cliff removed")
 	if not src.contains("per-tree"): fails.append("canopy per-tree colour")
-	if not src.contains("DOUBLE-line branch"): fails.append("branch double-line")
+	if not src.contains("branch 172"): fails.append("branch 172")
 	if not src.contains("FRIENDLY_COLOR"): fails.append("civ map friendly colours")
 	if src.contains("Organic contour jitter"): fails.append("civ hash terrain removed")
 	if fails.is_empty():

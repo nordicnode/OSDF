@@ -177,7 +177,9 @@ func _init() -> void:
 		print("CENSUS forest seed=", sd, " range=", hi3 - lo3 + 1, " pstdev=", snappedf(pstdev3, 0.01))
 		if pstdev3 < 0.3 or pstdev3 > 1.35: fails.append("forest pstdev out of census band seed " + str(sd) + ": " + str(pstdev3))
 	if ranges_seen.size() < 2: fails.append("forest relief range must vary by site: " + str(ranges_seen))
-	# Contour wall cell: forest soil wall face = 177 fg4 bg6.
+	# Contour wall cell: forest soil wall face = 177 fg12 bg6
+	# (audit20 batch B genuine orange-brown material contour,
+	# bright-red on brown; supersedes audit19 177 fg4 bg6).
 	var sim4 = Simulation.new(1337, {"primary_biome": "dense_forest", "embark_blocks_x": 4, "embark_blocks_y": 4})
 	var w4 = sim4.world
 	var r4 = FortressRenderer.new()
@@ -188,10 +190,10 @@ func _init() -> void:
 				var i6: int = w4.idx(x6, y6, z6)
 				if w4.shape[i6] == SimWorld.SHAPE_WALL and w4.material[i6] == SimWorld.M_SOIL and w4.is_revealed_idx(i6):
 					var c6: Array = r4._sample_tile_glyph(sim4, x6, y6, z6, false)
-					if int(c6[0]) == 177 and int(c6[1]) == CP437.RED and int(c6[2]) == CP437.BROWN: contour_ok += 1
+					if int(c6[0]) == 177 and int(c6[1]) == CP437.LIGHT_RED and int(c6[2]) == CP437.BROWN: contour_ok += 1
 					elif int(c6[2]) == CP437.BLACK: contour_bad += 1
 	print("CENSUS contour forest ok=", contour_ok, " olive_black=", contour_bad)
-	if contour_ok <= 0: fails.append("forest contour 177/4/6 cells present")
+	if contour_ok <= 0: fails.append("forest contour 177/12/6 cells present")
 	if contour_bad > 0: fails.append("olive-on-black contour remains: " + str(contour_bad))
 	# Desert Warm flora collapse (census5 temp59: grass 11.79,
 	# shrub 0.25) vs Hot (census3/4: grass ~31, shrub ~0.6).
