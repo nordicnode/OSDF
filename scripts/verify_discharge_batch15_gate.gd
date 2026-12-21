@@ -1,0 +1,33 @@
+extends SceneTree
+## Discharge batch 15 gate PASS PARTIAL: R8 pinned corrections.
+const R = preload("res://scripts/r8_pinned_constants.gd")
+func _init() -> void:
+	var fails: Array = []
+	if R.WATER_FREEZE != 10000 or R.WATER_BOIL != 10180 or R.MAGMA_TEMP != 12000: fails.append("temp anchors")
+	if R.magma_safe_melt(12000) or not R.magma_safe_melt(12005) or R.magma_safe_melt(11952): fails.append("strict magma-safe")
+	if R.fire_safe_melt(11000) or not R.fire_safe_melt(11500) or R.magma_safe_melt(11500): fails.append("stone template")
+	if R.GLASS_MELT != 13600 or R.GLASS_VALUES != {"green": 2, "clear": 5, "crystal": 10}: fails.append("glass")
+	if R.sharpness(R.ADAMANTINE_MAX_EDGE) != 10.0 or R.sharpness(R.OBSIDIAN_MAX_EDGE) != 2.0 or R.sharpness(R.GLASS_MAX_EDGE) != 1.5: fails.append("max_edge")
+	if R.LIVE_STRENGTH_FAMILIES != ["IMPACT", "SHEAR"]: fails.append("inert families")
+	if R.ORE_BARS_PER_BOULDER != 4 or R.ORE_PARTIALS["galena"] != ["lead", 100, "silver", 50]: fails.append("ore yields")
+	if R.can_forge("silver", "armour") or R.can_forge("silver", "pick") or not R.can_forge("silver", "weapon"): fails.append("silver gear")
+	if R.can_forge("copper", "anvil") or not R.can_forge("steel", "anvil") or not R.can_forge("adamantine", "anvil"): fails.append("anvils")
+	if R.MAGMA_SAFE_METALS.size() != 6 or R.MAGMA_SAFE_METALS["platinum"] != 13182 or R.MAGMA_SAFE_METALS["adamantine"] != 25000: fails.append("magma metals")
+	for m in R.NOT_MAGMA_SAFE_CLOSE: if R.magma_safe_melt(int(R.NOT_MAGMA_SAFE_CLOSE[m])): fails.append("close not safe " + m)
+	if R.item_value(5, "steel") != 150 or R.item_value(5, "adamantine") != 1500 or R.item_value(5, "copper") != 10: fails.append("values")
+	if R.INSTRUMENT_FAMILIES["kobold"] != ["percussion"] or not R.KOBOLD_FORMS.is_empty(): fails.append("kobold forms")
+	if R.INSTRUMENT_VALUE != 50 or R.can_perform(1) or not R.can_perform(2) or R.festival_in_fortress(): fails.append("performance")
+	if R.KNOWLEDGE_BRANCHES.size() != 9 or R.WRITING_XP != 50 or R.WORDSMITH_XP != 12: fails.append("books")
+	if R.discovery_dice(2500, 1) != 1 or R.discovery_dice(999999, 1) != 10 or R.discovery_dice(20000, 4) != 1: fails.append("discovery dice")
+	if R.copy_title("On Cheese") != "On Cheese (copy)" or R.copy_is_artifact() or not R.original_is_artifact(): fails.append("copies")
+	if R.LEGENDS_KEYS.keys() != ["p", "x", "d", "c", "f"] or R.legends_export_kinds().size() != 3: fails.append("legends keys/export")
+	if R.add_inebriation_concentration(0) != 100 or R.add_inebriation_concentration(950) != 1000 or R.DWARF_INEBRIATION_DILUTION != 150: fails.append("inebriation")
+	if R.contaminant_tracking_default("fortress") or not R.contaminant_tracking_default("adventure"): fails.append("tracking defaults")
+	if R.washes(1) or not R.washes(2) or not R.washes(3) or R.washes(4): fails.append("washing")
+	if R.GOLDEN_SALVE_HEALS or R.disease_resistance_is_immunity() or R.acquired_immunity(): fails.append("salve/immunity")
+	var sim := FileAccess.get_file_as_string("res://scripts/simulation.gd")
+	if "R8Owner.can_forge" not in sim or "add_inebriation_concentration" not in sim or "R8Owner.can_perform" not in sim: fails.append("live wiring")
+	if fails.is_empty(): print("verify_discharge_batch15_gate PASS PARTIAL materials performance books legends syndromes"); quit(0)
+	else:
+		for x in fails: printerr("FAIL ", x)
+		quit(1)

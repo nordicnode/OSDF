@@ -33,6 +33,7 @@ const DelayedEffectProvenanceOwner = preload("res://scripts/delayed_effect_prove
 const R345Owner = preload("res://scripts/r345_pinned_constants.gd") # Discharge batch 12 R3+R4+R5
 const R6Owner = preload("res://scripts/r6_pinned_constants.gd") # Discharge batch 13 R6
 const R7Owner = preload("res://scripts/r7_pinned_constants.gd") # Discharge batch 14 R7
+const R8Owner = preload("res://scripts/r8_pinned_constants.gd") # Discharge batch 15 R8
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1208,6 +1209,15 @@ func gain_skill_xp(c: Dictionary, skill: String, kind: String = "civilian") -> i
 
 func fortress_can_equip(weapon: String) -> bool:
 	return R7Owner.fortress_can_equip(weapon) # multigrasp bug 5812
+
+func can_forge(metal: String, kind: String) -> bool:
+	return R8Owner.can_forge(metal, kind) # silver no armour/picks; anvils iron/steel/adamantine
+func magma_safe_melt(melt: int) -> bool:
+	return R8Owner.magma_safe_melt(melt) # strict >12000, galena 12005 in, copper 11952 out
+func legends_export_kinds() -> Array[String]:
+	return R8Owner.legends_export_kinds() # xml + map/gen + detailed maps, keys p/x/d/c/f
+func writing_xp() -> Array[int]:
+	return [R8Owner.WRITING_XP, R8Owner.WORDSMITH_XP]
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
@@ -7804,6 +7814,12 @@ func apply_syndrome(cid: int, syndrome_type: String, wound_id: int = -1, symptom
 	var rec: Dictionary = {"syndrome_type": syndrome_type, "year": tick / DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "year_time": tick % DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "ticks": 0, "wound_id": wound_id, "symptoms": symptoms.duplicate()}
 	if not c.has("syndromes"):
 		c["syndromes"] = []
+	if syndrome_type.to_upper() == "INEBRIATION":
+		for existing in c["syndromes"]:
+			if str((existing as Dictionary).get("syndrome_type", "")).to_upper() == "INEBRIATION":
+				(existing as Dictionary)["concentration"] = R8Owner.add_inebriation_concentration(int((existing as Dictionary).get("concentration", 0)))
+				return existing # identifier merge +100/drink cap 1000, no duplicate, no decay
+		rec["concentration"] = R8Owner.INEBRIATION_CONCENTRATION_PER_DRINK
 	(c["syndromes"] as Array).append(rec)
 	return rec
 
@@ -8554,8 +8570,8 @@ func trigger_research_breakthrough(scholar: Dictionary, topic: String) -> Dictio
 
 
 ## Real simulation event: performance begins.
-func trigger_performance_begin(performer: Dictionary, performance_name: String) -> Dictionary:
-	if performer.is_empty() or performance_name.strip_edges().is_empty():
+func trigger_performance_begin(performer: Dictionary, performance_name: String, present: int = 2) -> Dictionary:
+	if performer.is_empty() or performance_name.strip_edges().is_empty() or not R8Owner.can_perform(present):
 		return {}
 	var dname: String = str(performer.get("name", "Urist"))
 	var dprof: String = AnnouncementCatalogue.resolve_unit_profession(performer)
