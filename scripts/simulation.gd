@@ -39,6 +39,7 @@ const R10Owner = preload("res://scripts/r10_pinned_constants.gd") # Discharge ba
 const R11Owner = preload("res://scripts/r11_pinned_constants.gd") # Discharge batch 18 R11
 const R12Owner = preload("res://scripts/r12_pinned_constants.gd") # Discharge batch 19 R12
 const R13Owner = preload("res://scripts/r13_pinned_constants.gd") # Discharge batch 20 R13
+const R14Owner = preload("res://scripts/r14_pinned_constants.gd") # Discharge batch 21 R14
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1271,6 +1272,16 @@ func meal_stacks(kind: String) -> int:
 	return R13Owner.meal_stacks(kind) # easy 2 fine 3 lavish 4
 func hive_soft_limit() -> int:
 	return R13Owner.HIVE_SOFT_LIMIT # 40 soft / 60 hard
+func civilian_alert_exists() -> bool:
+	return R14Owner.civilian_alert_exists() # genuine 0.47.05, removed v50
+func passive_orders() -> Array:
+	return R14Owner.PASSIVE_ORDERS # Train/Defend Burrow/Patrol Route/Station
+func flux_allowed(kind: String) -> bool:
+	return R14Owner.flux_allowed(kind) # limestone/dolomite/chalk/marble/calcite
+func is_heavy_aquifer(drainage: int) -> bool:
+	return R14Owner.is_heavy_aquifer(drainage) # drainage % 20 == 7
+func vanilla_undead_expire() -> bool:
+	return R14Owner.vanilla_undead_expire() # never; starvingdead is a mod
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
