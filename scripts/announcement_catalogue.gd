@@ -150,7 +150,7 @@ const SAFE_DEFAULT_VRF_12_4_COLLAPSE_VARIANTS: Dictionary = {
 	"cavern_text": "A section of the cavern has collapsed!",
 	"surface_label": "SURFACE_COLLAPSE",
 	"surface_text": "A section of the surface has collapsed!",
-	"default_routing": "[A_D:D_D:P:R:ALERT]",
+	"default_routing": "[A_D:D_D:P:R]",
 }
 
 const SAFE_DEFAULT_VRF_12_4_TREE_FALL: Dictionary = {
@@ -173,7 +173,7 @@ const SAFE_DEFAULT_VRF_12_4_FOOD_WARNING: Dictionary = {
 	"register_id": "VRF_12_4_FOOD_WARNING",
 	"label_id": "FOOD_WARNING",
 	"text": "You are running low on food!",
-	"default_routing": "[FOOD_WARNING:A_D:D_D:ALERT]",
+	"default_routing": "[FOOD_WARNING:A_D:D_D]",
 	"drink_warning_exists": false,
 	"low_min": 5,
 	"low_per_dwarf": 2,
@@ -203,7 +203,7 @@ const COLLAPSE_VARIANTS_VERIFY: Dictionary = {
 const SEASON_WET_DRY_VERIFY: Dictionary = {
 	"register_id": "VRF_12_4_WET_DRY_WORDING",
 	"season_four_labels": ["SEASON_SPRING", "SEASON_SUMMER", "SEASON_AUTUMN", "SEASON_WINTER"],
-	"season_four_routing": "Display-only (A_D:D_D; NO PAUSE, NO BOX, NO ALERT; defaults VERIFY against 0.47.05)",
+	"season_four_routing": "Display-only (A_D:D_D; NO PAUSE, NO BOX; defaults VERIFY against 0.47.05)",
 	"wet_dry_substitution_rule": "VERIFY against Prompt 52.1 req 5 (which line replaces which in tropical wet/dry biomes).",
 	"hemisphere_rule": "No hemisphere flip in 0.47.05 (R5 pinned, 0.40.09): seasons simultaneous in both hemispheres.",
 }
@@ -211,7 +211,7 @@ const SEASON_WET_DRY_VERIFY: Dictionary = {
 const FOOD_WARNING_RULE: Dictionary = {
 	"register_id": "VRF_12_4_FOOD_WARNING",
 	"label_id": "FOOD_WARNING",
-	"default_routing": "[FOOD_WARNING:A_D:D_D:ALERT]",
+	"default_routing": "[FOOD_WARNING:A_D:D_D]",
 	"text_lead": "You are running low on food!",
 	"drink_warning_exists": false,
 	"threshold_formula": "VERIFY (per-dwarf vs absolute; safe default VRF_12_4_FOOD_WARNING low = max(5, pop * 2))",
@@ -468,14 +468,14 @@ static func get_table() -> Array[Dictionary]:
 		"D_MIGRANTS_ARRIVAL", "12.2", "D",
 		"Seasonal migrant wave arrives at map edge",
 		AnnouncementFamilies.get_exact_text_pattern("D_MIGRANTS_ARRIVAL"),
-		AnnouncementFamilies.get_color_slot("D_MIGRANTS_ARRIVAL", CP437.LGREEN), "[D_MIGRANTS_ARRIVAL:D_D:BOX:ALERT]",
+		AnnouncementFamilies.get_color_slot("D_MIGRANTS_ARRIVAL", CP437.LGREEN), "[D_MIGRANTS_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (canonical text; wiki lead [D_MIGRANTS_ARRIVAL:A_D:D_D] VERIFY)", "VERIFY", true, "12.12"
 	))
 	rows.append(_r(
 		"MIGRANTS_ARRIVAL_DANGER", "12.2", "D",
 		"Migrant wave arrives despite active danger/siege",
 		AnnouncementFamilies.get_exact_text_pattern("D_MIGRANT_ARRIVAL_DANGER"),
-		AnnouncementFamilies.get_color_slot("D_MIGRANT_ARRIVAL_DANGER", CP437.LGREEN), "[MIGRANTS_ARRIVAL_DANGER:D_D:BOX:ALERT]",
+		AnnouncementFamilies.get_color_slot("D_MIGRANT_ARRIVAL_DANGER", CP437.LGREEN), "[MIGRANTS_ARRIVAL_DANGER:D_D:BOX]",
 		"0.47.05 announcements.txt (single owner: AnnouncementFamilies; VERIFY)", "VERIFY", true, "12.12"
 	))
 	rows.append(_r(
@@ -498,14 +498,14 @@ static func get_table() -> Array[Dictionary]:
 		"CARAVAN_ARRIVAL", "12.2", "D",
 		"Trading caravan from a civilisation arrives at map edge",
 		AnnouncementFamilies.get_exact_text_pattern("CARAVAN_ARRIVAL"),
-		AnnouncementFamilies.get_color_slot("CARAVAN_ARRIVAL", CP437.YELLOW), "[CARAVAN_ARRIVAL:D_D:BOX:ALERT]",
+		AnnouncementFamilies.get_color_slot("CARAVAN_ARRIVAL", CP437.YELLOW), "[CARAVAN_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (single owner: AnnouncementFamilies; VERIFY)", "VERIFY", true, "12.12"
 	))
 	rows.append(_r(
 		"FIRST_CARAVAN_ARRIVAL", "12.2", "D",
 		"First caravan arrives at a newly founded fortress",
 		"A caravan from <civ> has arrived. Build a trade depot to trade with them.",
-		CP437.YELLOW, "[FIRST_CARAVAN_ARRIVAL:D_D:BOX:ALERT]",
+		CP437.YELLOW, "[FIRST_CARAVAN_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true, "12.12"
 	))
 	rows.append(_r(
@@ -519,14 +519,14 @@ static func get_table() -> Array[Dictionary]:
 		"MERCHANT_NEED_DEPOT", "12.2", "D",
 		"Caravan arrives with no trade depot built",
 		AnnouncementFamilies.get_exact_text_pattern("NEED_DEPOT"),
-		AnnouncementFamilies.get_color_slot("NEED_DEPOT", CP437.YELLOW), "[MERCHANT_NEED_DEPOT:D_D:P:ALERT]",
+		AnnouncementFamilies.get_color_slot("NEED_DEPOT", CP437.YELLOW), "[MERCHANT_NEED_DEPOT:D_D:P]",
 		"0.47.05 announcements.txt (single owner: AnnouncementFamilies; VERIFY)", "VERIFY", false, "12.12"
 	))
 	rows.append(_r(
 		"MERCHANT_WAGONS_BYPASSED", "12.2", "D",
 		"Merchant wagons cannot find a 3-tile-wide path to trade depot",
 		AnnouncementFamilies.get_exact_text_pattern("WAGONS_BYPASSED"),
-		AnnouncementFamilies.get_color_slot("WAGONS_BYPASSED", CP437.YELLOW), "[MERCHANT_WAGONS_BYPASSED:D_D:P:ALERT]",
+		AnnouncementFamilies.get_color_slot("WAGONS_BYPASSED", CP437.YELLOW), "[MERCHANT_WAGONS_BYPASSED:D_D:P]",
 		"0.47.05 announcements.txt (single owner: AnnouncementFamilies; VERIFY)", "VERIFY", false, "12.12"
 	))
 	rows.append(_r(
@@ -549,7 +549,7 @@ static func get_table() -> Array[Dictionary]:
 		"LIAISON_ARRIVAL", "12.2", "D",
 		"Civilisation liaison arrives at map edge",
 		"A liaison from <civ> has arrived.",
-		CP437.LCYAN, "[LIAISON_ARRIVAL:D_D:BOX:ALERT]",
+		CP437.LCYAN, "[LIAISON_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
@@ -563,7 +563,7 @@ static func get_table() -> Array[Dictionary]:
 		"DIPLOMAT_ARRIVAL", "12.2", "D",
 		"Foreign diplomat arrives at map edge",
 		"A diplomat from <civ> has arrived.",
-		CP437.LCYAN, "[DIPLOMAT_ARRIVAL:D_D:BOX:ALERT]",
+		CP437.LCYAN, "[DIPLOMAT_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
@@ -577,7 +577,7 @@ static func get_table() -> Array[Dictionary]:
 		"TRADE_DIPLOMAT_ARRIVAL", "12.2", "D",
 		"Trade diplomat arrives at map edge",
 		"A trade diplomat from <civ> has arrived.",
-		CP437.LCYAN, "[TRADE_DIPLOMAT_ARRIVAL:D_D:BOX:ALERT]",
+		CP437.LCYAN, "[TRADE_DIPLOMAT_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
@@ -593,21 +593,21 @@ static func get_table() -> Array[Dictionary]:
 		"MONARCH_ARRIVAL", "12.2", "D",
 		"Monarch arrives at fortress",
 		"The monarch <name> has arrived! (VERIFY)",
-		CP437.LMAGENTA, "[MONARCH_ARRIVAL:D_D:BOX:ALERT]",
+		CP437.LMAGENTA, "[MONARCH_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (VERIFY text & routing)", "VERIFY", true
 	))
 	rows.append(_r(
 		"MONARCH_ARRIVAL_HASTY", "12.2", "D",
 		"Hasty monarch arrives fleeing homeland fall",
 		"The monarch <name> has arrived hastily! (VERIFY)",
-		CP437.LMAGENTA, "[MONARCH_ARRIVAL_HASTY:D_D:BOX:ALERT]",
+		CP437.LMAGENTA, "[MONARCH_ARRIVAL_HASTY:D_D:BOX]",
 		"0.47.05 announcements.txt (VERIFY text & routing)", "VERIFY", true
 	))
 	rows.append(_r(
 		"NOBLE_ARRIVAL", "12.2", "D",
 		"Appointed noble arrives at fortress",
 		"A noble, <name>, has arrived. (VERIFY)",
-		CP437.YELLOW, "[NOBLE_ARRIVAL:D_D:BOX:ALERT]",
+		CP437.YELLOW, "[NOBLE_ARRIVAL:D_D:BOX]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 
@@ -616,7 +616,7 @@ static func get_table() -> Array[Dictionary]:
 		"GUEST_ARRIVAL", "12.2", "D",
 		"Visitor/performer/scholar/mercenary guest arrives at map edge (departure is silent)",
 		"<name>, <Profession> is visiting.",
-		CP437.LCYAN, "[GUEST_ARRIVAL:D_D:ALERT]",
+		CP437.LCYAN, "[GUEST_ARRIVAL:D_D]",
 		"0.47.05 announcements.txt (single label per Prompt 12.7; routing VERIFY)", "VERIFY", true
 	))
 
@@ -641,84 +641,84 @@ static func get_table() -> Array[Dictionary]:
 		"AMBUSH_THIEF", "12.2", "A/D",
 		"Skulking thief discovered on map",
 		"Thief! Protect the hoard from skulking filth!",
-		CP437.LRED, "[AMBUSH_THIEF:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_THIEF:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (canonical text; routing VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_SNATCHER", "12.2", "A/D",
 		"Child snatcher discovered on map",
 		"Snatcher! Protect the children!",
-		CP437.LRED, "[AMBUSH_SNATCHER:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_SNATCHER:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (canonical text; routing VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_MISCHIEVOUS", "12.2", "A/D",
 		"Gremlin discovered on map",
 		"A gremlin! Drive it away!",
-		CP437.LRED, "[AMBUSH_MISCHIEVOUS:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_MISCHIEVOUS:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (canonical text; routing VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_AMBUSHER", "12.2", "A/D",
 		"Hostile ambush party revealed on map",
 		"Ambush! Curse them!",
-		CP437.LRED, "[AMBUSH_AMBUSHER:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_AMBUSHER:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_AMBUSHER_NATURE", "12.2", "A/D",
 		"Natural predator ambusher revealed",
 		"An ambush! Drive them out!",
-		CP437.LRED, "[AMBUSH_AMBUSHER_NATURE:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_AMBUSHER_NATURE:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_THIEF_SUPPORT", "12.2", "A/D",
 		"Thief support party revealed",
 		"Thief! Protect the hoard from skulking filth!",
-		CP437.LRED, "[AMBUSH_THIEF_SUPPORT:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_THIEF_SUPPORT:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_THIEF_SUPPORT_SKULKING", "12.2", "A/D",
 		"Skulking thief support revealed",
 		"Thief! Protect the hoard from skulking filth!",
-		CP437.LRED, "[AMBUSH_THIEF_SUPPORT_SKULKING:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_THIEF_SUPPORT_SKULKING:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_THIEF_SUPPORT_NATURE", "12.2", "A/D",
 		"Nature thief support revealed",
 		"Thief! Protect the hoard from skulking filth!",
-		CP437.LRED, "[AMBUSH_THIEF_SUPPORT_NATURE:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_THIEF_SUPPORT_NATURE:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_SNATCHER_SUPPORT", "12.2", "A/D",
 		"Snatcher support party revealed",
 		"Snatcher! Protect the children!",
-		CP437.LRED, "[AMBUSH_SNATCHER_SUPPORT:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_SNATCHER_SUPPORT:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_DEFENDER", "12.2", "A/D",
 		"Hidden defender ambush revealed",
 		"An ambush of defenders has been revealed! (VERIFY)",
-		CP437.LRED, "[AMBUSH_DEFENDER:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_DEFENDER:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_RESIDENT", "12.2", "A/D",
 		"Hidden site resident revealed",
 		"A hidden resident has been revealed! (VERIFY)",
-		CP437.LRED, "[AMBUSH_RESIDENT:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_RESIDENT:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"AMBUSH_OTHER", "12.2", "A/D",
 		"Other hidden ambusher revealed",
 		"An ambush has been discovered! (VERIFY)",
-		CP437.LRED, "[AMBUSH_OTHER:A_D:D_D:P:R:ALERT]",
+		CP437.LRED, "[AMBUSH_OTHER:A_D:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
@@ -739,21 +739,21 @@ static func get_table() -> Array[Dictionary]:
 		"CARAVAN_AMBUSH", "12.2", "D",
 		"Trading caravan ambushed by hostiles",
 		"The caravan has been ambushed! (VERIFY)",
-		CP437.LRED, "[CARAVAN_AMBUSH:D_D:P:R:ALERT]",
+		CP437.LRED, "[CARAVAN_AMBUSH:D_D:P:R]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"THIEF_ESCAPED", "12.2", "D",
 		"Thief escapes off map edge with stolen item",
 		"A thief has escaped with <item>! (VERIFY)",
-		CP437.LRED, "[THIEF_ESCAPED:D_D:ALERT]",
+		CP437.LRED, "[THIEF_ESCAPED:D_D]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
 		"SNATCHER_ESCAPED", "12.2", "D",
 		"Snatcher escapes off map edge with abducted child",
 		"A snatcher has escaped with <name>! (VERIFY)",
-		CP437.LRED, "[SNATCHER_ESCAPED:D_D:P:ALERT]",
+		CP437.LRED, "[SNATCHER_ESCAPED:D_D:P]",
 		"0.47.05 announcements.txt (VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
@@ -841,7 +841,7 @@ static func get_table() -> Array[Dictionary]:
 		"STRUCK_MINERAL", "12.2", "D",
 		"Mining event strikes an ore/mineral tile (e.g. hematite)",
 		"You have struck <material>!",
-		CP437.YELLOW, "[STRUCK_MINERAL:D_D:ALERT]",
+		CP437.YELLOW, "[STRUCK_MINERAL:D_D]",
 		"0.47.05 announcements.txt (canonical template; routing VERIFY)", "VERIFY", true
 	))
 	rows.append(_r(
@@ -903,7 +903,7 @@ static func get_table() -> Array[Dictionary]:
 	# =========================================================================
 	var share_12_3_defs: Array[Array] = [
 		# --- 12.3.1 Births, Growth & Society (24 rows) ---
-		["BIRTH_CITIZEN", "D", "Citizen gives birth (names mother and child/species)", "<name>, <Profession> has given birth to a <species>.", CP437.LGREEN, "[BIRTH_CITIZEN:D_D:ALERT]"],
+		["BIRTH_CITIZEN", "D", "Citizen gives birth (names mother and child/species)", "<name>, <Profession> has given birth to a <species>.", CP437.LGREEN, "[BIRTH_CITIZEN:D_D]"],
 		["BIRTH_ANIMAL", "D", "Tame animal gives birth", "<name> has given birth to <count> <species>.", CP437.GREEN, "[BIRTH_ANIMAL:D_D]"],
 		["BIRTH_WILD", "D", "Wild animal gives birth", "A wild <species> has given birth.", CP437.GREEN, "[BIRTH_WILD:D_D]"],
 		["BABY_GROWN_TO_CHILD", "D", "Baby grows into a child", "<name>, <Profession> has grown to become a Dwarven Child.", CP437.LGREEN, "[BABY_GROWN_TO_CHILD:D_D]"],
@@ -914,13 +914,13 @@ static func get_table() -> Array[Dictionary]:
 		["SOLDIER_BECOMES_CITIZEN", "D", "Soldier returns to civilian life", "<name>, <MilitaryProfession> has returned to civilian life as a <Profession>.", CP437.WHITE, "[SOLDIER_BECOMES_CITIZEN:D_D]"],
 		["NEW_CITIZEN", "D", "Resident or visitor becomes a fortress citizen", "<name>, <Profession> has become a citizen of <fortress>.", CP437.LGREEN, "[NEW_CITIZEN:D_D]"],
 		["SKILL_GAINED_LEGENDARY", "D", "Unit reaches Legendary skill", "<name>, <Profession> has become a Legendary <skill>!", CP437.LMAGENTA, "[SKILL_GAINED_LEGENDARY:D_D]"],
-		["MAYOR_ELECTED", "D", "Mayor elected (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("MAYOR_ELECTED"), AnnouncementFamilies.get_color_slot("MAYOR_ELECTED", CP437.YELLOW), "[MAYOR_ELECTED:D_D:ALERT]"],
+		["MAYOR_ELECTED", "D", "Mayor elected (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("MAYOR_ELECTED"), AnnouncementFamilies.get_color_slot("MAYOR_ELECTED", CP437.YELLOW), "[MAYOR_ELECTED:D_D]"],
 		["EXPEDITION_LEADER_REPLACED", "D", "Expedition leader replaced (cross-ref 12.12; VERIFY)", "<name>, <Profession> has replaced the expedition leader.", CP437.YELLOW, "[EXPEDITION_LEADER_REPLACED:D_D]"],
 		["FORT_POSITION_SUCCESSION", "D", "Succession to fortress noble position", "<name>, <Profession> has succeeded to the position of <position>.", CP437.YELLOW, "[FORT_POSITION_SUCCESSION:D_D:BOX]"],
 		["MONARCH_SUCCESSION", "D", "Succession to civilisation monarch position", "<name>, <Profession> has become the monarch of <civ>!", CP437.LMAGENTA, "[MONARCH_SUCCESSION:D_D:BOX]"],
 		["NOBLE_APPOINTED", "D", "Noble position appointed", "<name>, <Profession> has been appointed <position>.", CP437.YELLOW, "[NOBLE_APPOINTED:D_D]"],
 		["AGREEMENT_CONCLUDED", "D", "Site or diplomatic agreement concluded (VERIFY)", "An agreement has been concluded with <name>, <Profession>. (VERIFY)", CP437.YELLOW, "[AGREEMENT_CONCLUDED:D_D]"],
-		["PETITION_RECEIVED", "D", "Visitor submits petition", "<name>, <Profession> has submitted a petition: <petition>.", CP437.YELLOW, "[PETITION_RECEIVED:D_D:ALERT]"],
+		["PETITION_RECEIVED", "D", "Visitor submits petition", "<name>, <Profession> has submitted a petition: <petition>.", CP437.YELLOW, "[PETITION_RECEIVED:D_D]"],
 		["PETITION_IGNORED", "D", "Submitted petition ignored or expired", "A petition from <name>, <Profession> has been ignored.", CP437.LGRAY, "[PETITION_IGNORED:D_D]"],
 		["RUMOUR_ARRIVED", "D", "Visitor or caravan brings outside rumour", "<name>, <Profession> brings word from afar: <rumour>.", CP437.LCYAN, "[RUMOUR_ARRIVED:D_D]"],
 		["PARTY_STARTED", "D", "Citizen throws a party", "<name>, <Profession> is throwing a party!", CP437.LGREEN, "[PARTY_STARTED:D_D]"],
@@ -960,26 +960,26 @@ static func get_table() -> Array[Dictionary]:
 		["BOOK_WRITTEN", "D", "Scholar writes book or scroll", "<name>, <Profession> has written <title>.", CP437.LCYAN, "[BOOK_WRITTEN:D_D]"],
 
 		# --- 12.3.4 Mandates & Demands (single owner: AnnouncementFamilies 12.12) (8 rows) ---
-		["NEW_MANDATE", "D", "Noble imposes production mandate (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("MANDATE_IMPOSED"), AnnouncementFamilies.get_color_slot("MANDATE_IMPOSED", CP437.YELLOW), "[NEW_MANDATE:D_D:ALERT]"],
-		["MANDATE_MATERIAL", "D", "Noble imposes material mandate (cross-ref 12.12; VERIFY)", "<name>, <Profession> has mandated the use of <material> in <item>.", CP437.YELLOW, "[MANDATE_MATERIAL:D_D:ALERT]"],
+		["NEW_MANDATE", "D", "Noble imposes production mandate (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("MANDATE_IMPOSED"), AnnouncementFamilies.get_color_slot("MANDATE_IMPOSED", CP437.YELLOW), "[NEW_MANDATE:D_D]"],
+		["MANDATE_MATERIAL", "D", "Noble imposes material mandate (cross-ref 12.12; VERIFY)", "<name>, <Profession> has mandated the use of <material> in <item>.", CP437.YELLOW, "[MANDATE_MATERIAL:D_D]"],
 		["MANDATE_ENDED", "D", "Mandate satisfied or expired (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("MANDATE_ENDED"), AnnouncementFamilies.get_color_slot("MANDATE_ENDED", CP437.LGRAY), "[MANDATE_ENDED:D_D]"],
-		["MANDATE_VIOLATED", "D", "Mandate violated (cross-ref 12.12; VERIFY)", "The mandate of <name>, <Profession> for <item> has been violated!", CP437.LRED, "[MANDATE_VIOLATED:D_D:ALERT]"],
-		["EXPORT_BAN", "D", "Noble imposes export ban (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("EXPORT_BAN"), AnnouncementFamilies.get_color_slot("EXPORT_BAN", CP437.YELLOW), "[EXPORT_BAN:D_D:ALERT]"],
+		["MANDATE_VIOLATED", "D", "Mandate violated (cross-ref 12.12; VERIFY)", "The mandate of <name>, <Profession> for <item> has been violated!", CP437.LRED, "[MANDATE_VIOLATED:D_D]"],
+		["EXPORT_BAN", "D", "Noble imposes export ban (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("EXPORT_BAN"), AnnouncementFamilies.get_color_slot("EXPORT_BAN", CP437.YELLOW), "[EXPORT_BAN:D_D]"],
 		["EXPORT_BAN_ENDED", "D", "Export ban ended (cross-ref 12.12; VERIFY)", "The export ban of <name>, <Profession> on <item> has ended.", CP437.LGRAY, "[EXPORT_BAN_ENDED:D_D]"],
-		["DEMAND_MADE", "D", "Noble makes a demand (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("DEMAND_MADE"), AnnouncementFamilies.get_color_slot("DEMAND_MADE", CP437.YELLOW), "[DEMAND_MADE:D_D:ALERT]"],
+		["DEMAND_MADE", "D", "Noble makes a demand (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("DEMAND_MADE"), AnnouncementFamilies.get_color_slot("DEMAND_MADE", CP437.YELLOW), "[DEMAND_MADE:D_D]"],
 		["DEMAND_FORGOTTEN", "D", "Noble forgets or expires a demand (single owner: AnnouncementFamilies 12.12; VERIFY)", AnnouncementFamilies.get_exact_text_pattern("DEMAND_FORGOTTEN"), AnnouncementFamilies.get_color_slot("DEMAND_FORGOTTEN", CP437.LGRAY), "[DEMAND_FORGOTTEN:D_D]"],
 
 		# --- 12.3.5 Death, Missing, Kidnapping & Crime Witnessed (11 rows) ---
-		["CITIZEN_DEATH", "A/D", "Citizen corpse discovered or death witnessed (NO separate found-dead label; no PAUSE/BOX)", "<name>, <Profession> has been found dead.", CP437.LRED, "[CITIZEN_DEATH:A_D:D_D:UCR_A:ALERT]"],
-		["CITIZEN_MISSING", "A/D", "Citizen unaccounted for exact 1 classic week (no PAUSE/BOX)", "<name>, <Profession> has been missing for a week.", CP437.YELLOW, "[CITIZEN_MISSING:A_D:D_D:UCR_A:ALERT]"],
+		["CITIZEN_DEATH", "A/D", "Citizen corpse discovered or death witnessed (NO separate found-dead label; no PAUSE/BOX)", "<name>, <Profession> has been found dead.", CP437.LRED, "[CITIZEN_DEATH:A_D:D_D:UCR_A]"],
+		["CITIZEN_MISSING", "A/D", "Citizen unaccounted for exact 1 classic week (no PAUSE/BOX)", "<name>, <Profession> has been missing for a week.", CP437.YELLOW, "[CITIZEN_MISSING:A_D:D_D:UCR_A]"],
 		["ANIMAL_DEATH", "D", "Tame non-pet animal dies", "<animal> has been found dead.", CP437.RED, "[ANIMAL_DEATH:D_D]"],
-		["CITIZEN_SNATCHED", "D", "Child snatched by snatcher", "<name>, <Profession> has been snatched!", CP437.LRED, "[CITIZEN_SNATCHED:D_D:P:R:ALERT]"],
-		["CITIZEN_ABDUCTED", "D", "Citizen taken/abducted", "<name>, <Profession> has been taken!", CP437.LRED, "[CITIZEN_ABDUCTED:D_D:P:R:ALERT]"],
-		["CRIME_WITNESSED", "D", "Citizen witnesses a crime", "<name>, <Profession> has witnessed a crime!", CP437.YELLOW, "[CRIME_WITNESSED:D_D:ALERT]"],
-		["CRIME_WITNESSED_HANDOFF", "D", "Citizen witnesses a suspicious handoff", "<name>, <Profession> has witnessed a suspicious handoff!", CP437.YELLOW, "[CRIME_WITNESSED_HANDOFF:D_D:ALERT]"],
-		["CRIME_WITNESSED_STOLEN", "D", "Citizen witnesses theft of property", "<name>, <Profession> has witnessed the theft of <item>!", CP437.YELLOW, "[CRIME_WITNESSED_STOLEN:D_D:ALERT]"],
+		["CITIZEN_SNATCHED", "D", "Child snatched by snatcher", "<name>, <Profession> has been snatched!", CP437.LRED, "[CITIZEN_SNATCHED:D_D:P:R]"],
+		["CITIZEN_ABDUCTED", "D", "Citizen taken/abducted", "<name>, <Profession> has been taken!", CP437.LRED, "[CITIZEN_ABDUCTED:D_D:P:R]"],
+		["CRIME_WITNESSED", "D", "Citizen witnesses a crime", "<name>, <Profession> has witnessed a crime!", CP437.YELLOW, "[CRIME_WITNESSED:D_D]"],
+		["CRIME_WITNESSED_HANDOFF", "D", "Citizen witnesses a suspicious handoff", "<name>, <Profession> has witnessed a suspicious handoff!", CP437.YELLOW, "[CRIME_WITNESSED_HANDOFF:D_D]"],
+		["CRIME_WITNESSED_STOLEN", "D", "Citizen witnesses theft of property", "<name>, <Profession> has witnessed the theft of <item>!", CP437.YELLOW, "[CRIME_WITNESSED_STOLEN:D_D]"],
 		["CRIME_WITNESSED_MOVED", "D", "Citizen notices moved property", "<name>, <Profession> has noticed <item> was moved!", CP437.YELLOW, "[CRIME_WITNESSED_MOVED:D_D]"],
-		["CRIME_MISSING_PROPERTY", "D", "Citizen reports missing property", "<name>, <Profession> has reported <item> missing!", CP437.YELLOW, "[CRIME_MISSING_PROPERTY:D_D:ALERT]"],
+		["CRIME_MISSING_PROPERTY", "D", "Citizen reports missing property", "<name>, <Profession> has reported <item> missing!", CP437.YELLOW, "[CRIME_MISSING_PROPERTY:D_D]"],
 		["TAVERN_BRAWL", "D", "Citizen starts a tavern brawl", "<name>, <Profession> has started a brawl!", CP437.YELLOW, "[TAVERN_BRAWL:D_D]"],
 
 		# --- 12.3.6 Stress & Breakdown (12 rows; NO PAUSE/BOX on any; exact 12.7 stress family) ---
@@ -1021,8 +1021,8 @@ static func get_table() -> Array[Dictionary]:
 		# --- 12.4.2 Destruction, Collapse & Engravings (7 rows) ---
 		["BUILDING_DESTROYED", "D", "Building destroyed or toppled by building destroyer/hazard", "<building> has been destroyed!", CP437.LRED, "[BUILDING_DESTROYED:D_D:P:R]"],
 		["GHOST_TOPPLE", "D", "Ghost topples furniture or building (names ghost's action, never an invader)", "The ghost of <ghost> has toppled <building>!", CP437.LMAGENTA, "[GHOST_TOPPLE:D_D]"],
-		["CAVE_COLLAPSE", "A/D", "Cavern section collapses (once when tiles fall; never for ordinary digging/channeling)", "A section of the cavern has collapsed!", CP437.LRED, "[CAVE_COLLAPSE:A_D:D_D:P:R:ALERT]"],
-		["SURFACE_COLLAPSE", "A/D", "Surface section collapses (collapse variant; dust/pause/recenter routing VERIFY)", "A section of the surface has collapsed!", CP437.LRED, "[SURFACE_COLLAPSE:A_D:D_D:P:R:ALERT]"],
+		["CAVE_COLLAPSE", "A/D", "Cavern section collapses (once when tiles fall; never for ordinary digging/channeling)", "A section of the cavern has collapsed!", CP437.LRED, "[CAVE_COLLAPSE:A_D:D_D:P:R]"],
+		["SURFACE_COLLAPSE", "A/D", "Surface section collapses (collapse variant; dust/pause/recenter routing VERIFY)", "A section of the surface has collapsed!", CP437.LRED, "[SURFACE_COLLAPSE:A_D:D_D:P:R]"],
 		["ENGRAVING_MELTED", "D", "Engraving melted by magma (masterwork also triggers creator grief)", "An engraving on <tile> has been melted by magma!", CP437.LRED, "[ENGRAVING_MELTED:D_D]"],
 		["ENGRAVING_DEFACED", "D", "Engraving defaced (masterwork also triggers creator grief)", "An engraving on <tile> has been defaced!", CP437.YELLOW, "[ENGRAVING_DEFACED:D_D]"],
 		["TREE_FALL_INJURY", "D", "Tree-fall injury silence-vs-report (VERIFY row; stranded miner stays silent until thirst)", "VERIFY", CP437.YELLOW, "[TREE_FALL_INJURY:D_D]"],
@@ -1034,10 +1034,10 @@ static func get_table() -> Array[Dictionary]:
 		["VERMIN_TRAP_ESCAPE", "D", "Vermin escapes from an animal trap", "A <vermin> has escaped from an animal trap!", CP437.YELLOW, "[VERMIN_TRAP_ESCAPE:D_D]"],
 		["VERMIN_BITE", "D", "Vermin bites a dwarf", "<name>, <Profession> has been bitten by a <vermin>!", CP437.LRED, "[VERMIN_BITE:D_D]"],
 		["VERMIN_DISTURBED", "D", "Dwarf disturbs vermin", "<name>, <Profession> has disturbed a <vermin>!", CP437.YELLOW, "[VERMIN_DISTURBED:D_D]"],
-		["GREMLIN_LEVER", "D", "Gremlin pulls a lever (real gremlin act only, never timed)", "A gremlin has pulled <lever>!", CP437.LMAGENTA, "[GREMLIN_LEVER:D_D:P:R:ALERT]"],
-		["GREMLIN_PRESSURE_PLATE", "D", "Gremlin triggers a pressure plate (real gremlin act only, never timed)", "A gremlin has triggered <plate>!", CP437.LMAGENTA, "[GREMLIN_PRESSURE_PLATE:D_D:P:R:ALERT]"],
-		["GREMLIN_CAGE", "D", "Gremlin opens a cage (real gremlin act only, never timed)", "A gremlin has opened <cage>!", CP437.LMAGENTA, "[GREMLIN_CAGE:D_D:P:R:ALERT]"],
-		["GREMLIN_RESTRAINT", "D", "Gremlin undoes a chain or restraint (real gremlin act only, never timed)", "A gremlin has undone <restraint>!", CP437.LMAGENTA, "[GREMLIN_RESTRAINT:D_D:P:R:ALERT]"],
+		["GREMLIN_LEVER", "D", "Gremlin pulls a lever (real gremlin act only, never timed)", "A gremlin has pulled <lever>!", CP437.LMAGENTA, "[GREMLIN_LEVER:D_D:P:R]"],
+		["GREMLIN_PRESSURE_PLATE", "D", "Gremlin triggers a pressure plate (real gremlin act only, never timed)", "A gremlin has triggered <plate>!", CP437.LMAGENTA, "[GREMLIN_PRESSURE_PLATE:D_D:P:R]"],
+		["GREMLIN_CAGE", "D", "Gremlin opens a cage (real gremlin act only, never timed)", "A gremlin has opened <cage>!", CP437.LMAGENTA, "[GREMLIN_CAGE:D_D:P:R]"],
+		["GREMLIN_RESTRAINT", "D", "Gremlin undoes a chain or restraint (real gremlin act only, never timed)", "A gremlin has undone <restraint>!", CP437.LMAGENTA, "[GREMLIN_RESTRAINT:D_D:P:R]"],
 
 		# --- 12.4.4 Weather (5 rows; once per state change; respects biome & WEATHER config) ---
 		["WEATHER_BECOMES_RAIN", "A/D", "Rain begins (state transition to rain; exact trigger VERIFY)", "It has started raining.", CP437.LBLUE, "[WEATHER_BECOMES_RAIN:A_D:D_D]"],
@@ -1055,9 +1055,9 @@ static func get_table() -> Array[Dictionary]:
 		["SEASON_DRY", "A/D", "Tropical dry season begins (wording & substitution VERIFY vs Prompt 52.1 req 5)", "The dry season has arrived. (VERIFY)", CP437.YELLOW, "[SEASON_DRY:A_D:D_D]"],
 
 		# --- 12.4.6 Food Warning, Starvation/Dehydration, Research & Activities (8 rows; NO drink warning) ---
-		["FOOD_WARNING", "A/D", "Low food warning (once per shortage; re-arms on recovery; NO drink warning exists; threshold VERIFY)", "You are running low on food!", CP437.LRED, "[FOOD_WARNING:A_D:D_D:ALERT]"],
-		["DEATH_STARVATION", "D", "Citizen starves to death (tied to FOOD_WARNING; VERIFY)", "<name>, <Profession> has starved to death!", CP437.LRED, "[DEATH_STARVATION:D_D:P:R:ALERT]"],
-		["DEATH_DEHYDRATION", "D", "Citizen dies of thirst (tied to FOOD_WARNING; VERIFY)", "<name>, <Profession> has died of thirst!", CP437.LRED, "[DEATH_DEHYDRATION:D_D:P:R:ALERT]"],
+		["FOOD_WARNING", "A/D", "Low food warning (once per shortage; re-arms on recovery; NO drink warning exists; threshold VERIFY)", "You are running low on food!", CP437.LRED, "[FOOD_WARNING:A_D:D_D]"],
+		["DEATH_STARVATION", "D", "Citizen starves to death (tied to FOOD_WARNING; VERIFY)", "<name>, <Profession> has starved to death!", CP437.LRED, "[DEATH_STARVATION:D_D:P:R]"],
+		["DEATH_DEHYDRATION", "D", "Citizen dies of thirst (tied to FOOD_WARNING; VERIFY)", "<name>, <Profession> has died of thirst!", CP437.LRED, "[DEATH_DEHYDRATION:D_D:P:R]"],
 		["RESEARCH_BREAKTHROUGH", "D", "Scholar achieves research breakthrough at library (VERIFY)", "<name>, <Profession> has made a breakthrough in <topic>!", CP437.LCYAN, "[RESEARCH_BREAKTHROUGH:D_D]"],
 		["ACTIVITY_PERFORMANCE_BEGIN", "D", "Performance begins (real activity only; VERIFY)", "<name>, <Profession> has begun performing <performance>.", CP437.LCYAN, "[ACTIVITY_PERFORMANCE_BEGIN:D_D]"],
 		["ACTIVITY_PERFORMANCE_END", "D", "Performance ends (real activity only; VERIFY)", "<name>, <Profession> has finished performing <performance>.", CP437.LGRAY, "[ACTIVITY_PERFORMANCE_END:D_D]"],
@@ -1093,15 +1093,15 @@ static func get_table() -> Array[Dictionary]:
 		["DEATH_OLD_AGE", "D", "Unit dies of old age", "<name>, <Profession> has died of old age.", CP437.LGRAY, "[DEATH_OLD_AGE:D_D]"],
 		["DEATH_BLEEDING", "A/D", "Unit bleeds to death", "<name>, <Profession> has bled to death.", CP437.LRED, "[DEATH_BLEEDING:A_D:D_D:UCR]"],
 		["DEATH_SUFFOCATION", "A/D", "Unit suffocates", "<name>, <Profession> has suffocated.", CP437.LRED, "[DEATH_SUFFOCATION:A_D:D_D:UCR]"],
-		["DEATH_CRUSHED", "D", "Unit crushed by bridge/cave-in", "<name>, <Profession> has been crushed!", CP437.LRED, "[DEATH_CRUSHED:D_D:P:R:ALERT]"],
-		["DEATH_DROWNED", "D", "Unit drowned", "<name>, <Profession> has drowned!", CP437.LBLUE, "[DEATH_DROWNED:D_D:P:R:ALERT]"],
-		["DEATH_MAGMA", "D", "Unit melted in magma", "<name>, <Profession> has burned to death!", CP437.LRED, "[DEATH_MAGMA:D_D:P:R:ALERT]"],
+		["DEATH_CRUSHED", "D", "Unit crushed by bridge/cave-in", "<name>, <Profession> has been crushed!", CP437.LRED, "[DEATH_CRUSHED:D_D:P:R]"],
+		["DEATH_DROWNED", "D", "Unit drowned", "<name>, <Profession> has drowned!", CP437.LBLUE, "[DEATH_DROWNED:D_D:P:R]"],
+		["DEATH_MAGMA", "D", "Unit melted in magma", "<name>, <Profession> has burned to death!", CP437.LRED, "[DEATH_MAGMA:D_D:P:R]"],
 		["HUNTING_KILL", "D", "Hunter slays prey", "VERIFY", CP437.LGREEN, "[HUNTING_KILL:D_D:UCR]"],
 		["HUNTING_SHOT", "D", "Hunter fires at prey", "VERIFY", CP437.LGREEN, "[HUNTING_SHOT:D_D:UCR]"],
 		["SPARRING_STRIKE", "A/D", "Soldier spars (routes to S report; NO D_D bottom-line spam)", "VERIFY", CP437.LCYAN, "[SPARRING_STRIKE:A_D:UCR]"],
 		["SPARRING_DODGE", "A/D", "Soldier dodges in sparring (routes to active S report; NO D_D bottom-line spam)", "VERIFY", CP437.LCYAN, "[SPARRING_DODGE:A_D:UCR_A]"],
 		["DIAGNOSIS_COMPLETE", "D", "Doctor completes diagnosis", "VERIFY", CP437.WHITE, "[DIAGNOSIS_COMPLETE:D_D]"],
-		["CRIME_CONVICTED", "D", "Suspect convicted of crime", "VERIFY", CP437.YELLOW, "[CRIME_CONVICTED:D_D:ALERT]"],
+		["CRIME_CONVICTED", "D", "Suspect convicted of crime", "VERIFY", CP437.YELLOW, "[CRIME_CONVICTED:D_D]"],
 	]
 	for d in share_12_4_defs:
 		rows.append(_r(str(d[0]), "12.4", str(d[1]), str(d[2]), str(d[3]), int(d[4]), str(d[5])))
@@ -1124,7 +1124,7 @@ static func get_table() -> Array[Dictionary]:
 		["LAND_ELEVATED_STATUS", "D", "Site elevated in landed status (county/duchy; separate from LAND_GAINS_STATUS; cross-ref 12.12; VERIFY)", "<fortress> has been elevated to a <tier> under <name>, <Profession>.", CP437.YELLOW, "[LAND_ELEVATED_STATUS:D_D:BOX]", false, "once per tier elevation"],
 		["CURIOUS_GUZZLER", "A/D", "Wild/curious creature drinks from fortress alcohol barrels (VERIFY trigger & text against 0.47.05)", "A <creature> has been drinking from the fortress alcohol stores! (VERIFY)", CP437.YELLOW, "[CURIOUS_GUZZLER:A_D:D_D]", true, "per guzzling incident"],
 		["TRIGGER_WEB", "A/D", "Unit steps into and triggers a spider or forgotten-beast web (VERIFY text & routing against 0.47.05)", "<name> is caught in a web! (VERIFY)", CP437.LGRAY, "[TRIGGER_WEB:A_D:D_D]", true, "per web entanglement"],
-		["DIPLOMAT_LEFT_UNHAPPY", "D", "Foreign diplomat departs unhappy after failed or missed meeting (VERIFY text & routing against 0.47.05)", "The diplomat from <civ> has left unhappy! (VERIFY)", CP437.LRED, "[DIPLOMAT_LEFT_UNHAPPY:D_D:ALERT]", true, "once per unhappy departure"],
+		["DIPLOMAT_LEFT_UNHAPPY", "D", "Foreign diplomat departs unhappy after failed or missed meeting (VERIFY text & routing against 0.47.05)", "The diplomat from <civ> has left unhappy! (VERIFY)", CP437.LRED, "[DIPLOMAT_LEFT_UNHAPPY:D_D]", true, "once per unhappy departure"],
 		["NAMED_RESIDENT_CREATURE", "A/D", "Named resident creature or historical beast is encountered at the site (VERIFY trigger & text against 0.47.05)", "<name> the <species> is resident here! (VERIFY)", CP437.LMAGENTA, "[NAMED_RESIDENT_CREATURE:A_D:D_D]", true, "once per resident encounter"],
 		["PET_LOSES_DEAD_OWNER", "D", "Owned pet loses its deceased master (VERIFY text & routing against 0.47.05)", "<pet> has lost its owner, <name>, <Profession>. (VERIFY)", CP437.YELLOW, "[PET_LOSES_DEAD_OWNER:D_D]", true, "once per pet on owner death"],
 		["RECRUIT_PROMOTED", "D", "Military recruit is promoted to a combat profession (VERIFY text & routing against 0.47.05)", "<name>, <OldProfession> has been promoted to <NewProfession>! (VERIFY)", CP437.LGREEN, "[RECRUIT_PROMOTED:D_D]", true, "once per promotion"],
@@ -1192,7 +1192,7 @@ static func get_table() -> Array[Dictionary]:
 		["REGAIN_CONSCIOUSNESS", "A/D", "Unconscious unit regains consciousness (separate status; never merged; report-only in fortress)", "You regain consciousness.", CP437.LCYAN, "[REGAIN_CONSCIOUSNESS:A_D:UCR_A]", "once_per_wake_transition", "combat", "report_only"],
 		["PARALYZED", "A/D", "Unit paralyzed by venom/syndrome/nerve damage (separate status; never merged; report-only in fortress)", "<unit> is paralyzed! (VERIFY)", CP437.LMAGENTA, "[PARALYZED:A_D:UCR_A]", "once_per_paralysis_onset", "combat", "report_only"],
 		["EXHAUSTION", "A/D", "Unit becomes exhausted from exertion (separate status; never merged; report-only in fortress)", "<unit> is exhausted! (VERIFY)", CP437.YELLOW, "[EXHAUSTION:A_D:UCR_A]", "once_per_exhaustion_tier", "combat", "report_only"],
-		["GHOST_ATTACK", "A/D", "Ghost attacks living unit (counted ONCE inside the 10; GHOST_RISE/GHOST_PUT_TO_REST remain excluded VERIFY)", "<name> has been attacked by a ghost! (VERIFY)", CP437.LMAGENTA, "[GHOST_ATTACK:A_D:D_D:UCR:ALERT]", "per_ghost_attack_cooldown_20_ticks", "combat", "fortress_and_report"],
+		["GHOST_ATTACK", "A/D", "Ghost attacks living unit (counted ONCE inside the 10; GHOST_RISE/GHOST_PUT_TO_REST remain excluded VERIFY)", "<name> has been attacked by a ghost! (VERIFY)", CP437.LMAGENTA, "[GHOST_ATTACK:A_D:D_D:UCR]", "per_ghost_attack_cooldown_20_ticks", "combat", "fortress_and_report"],
 	]
 	for d in share_12_8_unit_state_defs:
 		rows.append(_r(str(d[0]), "12.8", str(d[1]), str(d[2]), str(d[3]), int(d[4]), str(d[5]), "0.47.05 announcements.txt (Prompt 12.8 Unit-State; VERIFY)", "VERIFY", true, "", str(d[6]), "unit_state", str(d[7]), str(d[8])))
@@ -1920,15 +1920,15 @@ static func validate_table_invariants(check_announcements_txt: bool = true) -> D
 					if not bool(wr.get("a_display", false)) or not bool(wr.get("d_display", false)) or bool(wr.get("box", false)) or bool(wr.get("pause", false)) or bool(wr.get("recenter", false)) or bool(wr.get("alert", false)):
 						errors.append("Weather label '%s' must default to [A_D:D_D] with no BOX/PAUSE/RECENTER/ALERT." % wlbl)
 
-				# Verify season four are strictly display-only (A_D:D_D, NO PAUSE, NO BOX, NO ALERT)
+				# Verify season four are strictly display-only (A_D:D_D, NO PAUSE, NO BOX)
 				for slbl in ["SEASON_SPRING", "SEASON_SUMMER", "SEASON_AUTUMN", "SEASON_WINTER"]:
 					var sr: Dictionary = rules_in_file.get(slbl, {})
 					if not bool(sr.get("a_display", false)) or not bool(sr.get("d_display", false)) or bool(sr.get("pause", false)) or bool(sr.get("box", false)) or bool(sr.get("alert", false)):
 						errors.append("Season label '%s' must be display-only [A_D:D_D] with no PAUSE/BOX/ALERT." % slbl)
-				# Verify FOOD_WARNING routing [FOOD_WARNING:A_D:D_D:ALERT]
+				# Verify FOOD_WARNING routing [FOOD_WARNING:A_D:D_D]
 				var fw_r: Dictionary = rules_in_file.get("FOOD_WARNING", {})
 				if not bool(fw_r.get("a_display", false)) or not bool(fw_r.get("d_display", false)) or not bool(fw_r.get("alert", false)):
-					errors.append("FOOD_WARNING must default to [FOOD_WARNING:A_D:D_D:ALERT] in announcements.txt.")
+					errors.append("FOOD_WARNING must default to [FOOD_WARNING:A_D:D_D] in announcements.txt.")
 				else:
 					checks.append("weather_season_and_food_warning_routing_ok")
 		else:

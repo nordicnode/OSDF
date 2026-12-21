@@ -34,6 +34,7 @@ const R345Owner = preload("res://scripts/r345_pinned_constants.gd") # Discharge 
 const R6Owner = preload("res://scripts/r6_pinned_constants.gd") # Discharge batch 13 R6
 const R7Owner = preload("res://scripts/r7_pinned_constants.gd") # Discharge batch 14 R7
 const R8Owner = preload("res://scripts/r8_pinned_constants.gd") # Discharge batch 15 R8
+const R9Owner = preload("res://scripts/r9_pinned_constants.gd") # Discharge batch 16 R9
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1218,6 +1219,14 @@ func legends_export_kinds() -> Array[String]:
 	return R8Owner.legends_export_kinds() # xml + map/gen + detailed maps, keys p/x/d/c/f
 func writing_xp() -> Array[int]:
 	return [R8Owner.WRITING_XP, R8Owner.WORDSMITH_XP]
+func announcement_flag_valid(flag: String) -> bool:
+	return R9Owner.announcement_flag_valid(flag) # no ALERT/ZOOM flag in 0.47.05
+func visitor_cap_reached(visitors: int) -> bool:
+	return R9Owner.visitor_cap_reached(visitors) # cap 100 excl merchants/diplomats/invaders
+func beast_trigger_magnitudes(kind: String) -> Array:
+	return R9Owner.trigger_magnitudes(kind) # conjunction UNKNOWN, never asserted
+func personality_census() -> Array[int]:
+	return [R9Owner.FACET_COUNT, R9Owner.VALUE_COUNT, R9Owner.DREAM_TYPES]
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:

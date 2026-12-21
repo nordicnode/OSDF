@@ -314,7 +314,7 @@ static func run_gate() -> Dictionary:
 	if rf != null:
 		orig_raw = rf.get_as_text()
 		rf.close()
-	var edited_raw: String = orig_raw.replace("[WAGONS_BYPASSED:D_D:P:ALERT]", "[WAGONS_BYPASSED:D_D:BOX:ALERT]")
+	var edited_raw: String = orig_raw.replace("[MERCHANT_WAGONS_BYPASSED:A_D:D_D]", "[MERCHANT_WAGONS_BYPASSED:A_D:D_D:BOX]")
 	var wf: FileAccess = FileAccess.open(TEMP_ANNOUNCEMENTS_PATH, FileAccess.WRITE)
 	if wf != null:
 		wf.store_string(edited_raw)

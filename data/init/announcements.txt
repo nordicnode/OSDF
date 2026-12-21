@@ -24,7 +24,6 @@ Valid routing options (short and long forms are identical):
   D_D  / D_DISPLAY                      - Display in Fortress mode
   UCR  / UNIT_COMBAT_REPORT             - Create combat/hunting/sparring report if none active and append
   UCR_A / UNIT_COMBAT_REPORT_ALL_ACTIVE - Append only to already active reports (never creates one)
-  ALERT                                 - Light the ALERT routing indicator on the main view
   NONE                                  - Suppress all routing options for this label
 
 === Prompt 12.2 share(12.2): Arrivals, Threats, and Discoveries (59 labels) ===

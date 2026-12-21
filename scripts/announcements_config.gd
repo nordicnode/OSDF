@@ -79,14 +79,6 @@ const OPTION_GROUPS_TABLE: Array[Dictionary] = [
 	},
 	{
 		"index": 7,
-		"group": "ALERT",
-		"tokens": ["ALERT"],
-		"effect": "Light the ALERT routing indicator ('A') on the fortress main view (cleared by `a` screen).",
-		"source": "Classic DF 0.47.05 data/init/announcements.txt",
-		"verdict": "PINNED",
-	},
-	{
-		"index": 8,
 		"group": "NONE",
 		"tokens": ["NONE"],
 		"effect": "Suppress all routing options for this label (silent: no display, pause, recenter, box, report, or alert).",
@@ -1077,7 +1069,7 @@ static func write_error_log(errors: Array[String], log_path: String = ERROR_LOG_
 ##   BOX / DO_MEGA, P / PAUSE, R / RECENTER,
 ##   A_D / A_DISPLAY, D_D / D_DISPLAY,
 ##   UCR / UNIT_COMBAT_REPORT, UCR_A / UNIT_COMBAT_REPORT_ALL_ACTIVE,
-##   ALERT, NONE.
+##   NONE only. ALERT/ZOOM are not genuine flags (R9) and parse as unknown.
 ## Malformed lines, unknown labels, and unknown options are recorded with file and line;
 ## any affected known label falls back to SAFE_FALLBACK_RULE.
 static func parse_announcements_txt_string(raw_text: String, source_path: String = "data/init/announcements.txt", log_push_error: bool = false) -> Dictionary:
@@ -1203,8 +1195,6 @@ static func parse_announcements_txt_string(raw_text: String, source_path: String
 						rule["ucr"] = true
 					"UCR_A", "UNIT_COMBAT_REPORT_ALL_ACTIVE":
 						rule["ucr_a"] = true
-					"ALERT":
-						rule["alert"] = true
 					"NONE":
 						saw_none = true
 					_:
@@ -1221,6 +1211,7 @@ static func parse_announcements_txt_string(raw_text: String, source_path: String
 			elif saw_none:
 				rules[ev_key] = _empty_rule()
 			else:
+				rule["alert"] = bool(rule.get("d_display", false)) # internal unread, not a flag
 				rules[ev_key] = rule
 
 	return {

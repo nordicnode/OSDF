@@ -321,7 +321,7 @@ static func run_gate(main_node: Node = null) -> Dictionary:
 	var edit_cases: Array[Dictionary] = [
 		{
 			"name": "remove_P",
-			"line": "[AMBUSH_THIEF:A_D:D_D:R:ALERT]",
+			"line": "[AMBUSH_THIEF:A_D:D_D:R]",
 			"exp_pause": false,
 			"exp_recenter": true,
 			"exp_box": false,
@@ -329,7 +329,7 @@ static func run_gate(main_node: Node = null) -> Dictionary:
 		},
 		{
 			"name": "remove_R",
-			"line": "[AMBUSH_THIEF:A_D:D_D:P:ALERT]",
+			"line": "[AMBUSH_THIEF:A_D:D_D:P]",
 			"exp_pause": true,
 			"exp_recenter": false,
 			"exp_box": false,
@@ -337,7 +337,7 @@ static func run_gate(main_node: Node = null) -> Dictionary:
 		},
 		{
 			"name": "add_BOX",
-			"line": "[AMBUSH_THIEF:A_D:D_D:P:R:BOX:ALERT]",
+			"line": "[AMBUSH_THIEF:A_D:D_D:P:R:BOX]",
 			"exp_pause": true,
 			"exp_recenter": true,
 			"exp_box": true,
@@ -355,7 +355,7 @@ static func run_gate(main_node: Node = null) -> Dictionary:
 
 	for ec in edit_cases:
 		var cname: String = str(ec["name"])
-		var edited_raw: String = orig_raw.replace("[AMBUSH_THIEF:A_D:D_D:P:R:ALERT]", str(ec["line"]))
+		var edited_raw: String = orig_raw.replace("[AMBUSH_THIEF:A_D:D_D:P:R]", str(ec["line"]))
 		var wf: FileAccess = FileAccess.open(TEMP_ANNOUNCEMENTS_PATH, FileAccess.WRITE)
 		if wf != null:
 			wf.store_string(edited_raw)
