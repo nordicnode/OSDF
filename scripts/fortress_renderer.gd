@@ -1499,12 +1499,16 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var cheb: int = maxi(adx, ady)
 	# Plus-shaped occupancy: cardinal > diagonal, radius max 3.
 	# Thresholds calibrated to any/tree above per level.
+	# Rendered genuine canopy (audit19 staged, heavily forested):
+	# ground+2 twig 28.4% + branch 26.9% + trunk 7% + dot 3.8%,
+	# stipple only 20.34%; +3 stipple 22.97%, +4 28.19%. Crown
+	# occupancy must be dense within radius 2, not body-tile sparse.
 	var occ: int = 0
-	if cheb == 0: occ = [0,0,85,70,60,50,40,30,30][lvl]
+	if cheb == 0: occ = [0,0,98,98,95,70,40,15,5][lvl]
 	elif adx == 0 or ady == 0:
-		occ = [0,0,82,55,45,40,25,15,10][lvl] if cheb == 1 else ([0,0,48,25,20,15,8,4,2][lvl] if cheb == 2 else [0,0,6,3,2,1,0,0,0][lvl])
+		occ = [0,0,98,98,92,60,30,10,3][lvl] if cheb == 1 else ([0,0,98,96,88,50,20,6,0][lvl] if cheb == 2 else [0,0,88,85,70,35,12,0,0,0][lvl])
 	else:
-		occ = [0,0,63,40,30,25,15,8,4][lvl] if cheb == 1 else ([0,0,6,4,3,2,1,0,0][lvl] if cheb == 2 else 0)
+		occ = [0,0,97,95,88,50,22,6,0,0][lvl] if cheb == 1 else ([0,0,95,92,80,40,12,0,0,0][lvl] if cheb == 2 else [0,0,72,68,50,20,6,0,0,0][lvl])
 	# Tall archetypes are broad at dz4-5 (any/present 12.7/11.1).
 	if top_lvl >= 6 and lvl >= 4 and lvl <= 5:
 		occ = mini(95, occ * 2)

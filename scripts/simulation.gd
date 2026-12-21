@@ -62,9 +62,13 @@ const FIRST_NAMES: Array[String] = [
 	"Zefon", "Asob", "Inod", "Kadol", "Lorbam", "Meng", "Nomal", "Onul", "Stukos",
 ]
 
+# Native-language compound surnames (two Dwarven roots joined, as
+# genuine "Urvad Kivishardes" staged census), never English compounds
+# like Ironpick/Stonebeard (audit19 remaining debt).
 const SURNAMES: Array[String] = [
-	"Ironpick", "Stonebeard", "Deepdelve", "Coppervein", "Granitehelm",
-	"Oakhall", "Ambercask", "Slatehammer", "Goldforge", "Coalhearth",
+	"Kivishardes", "Lorbamthikut", "Bomrekdoren", "Mistemkogan",
+	"Rakustvabok", "Zuntirsazir", "Akithlaltur", "Stinthadokbod",
+	"Ushrirthikut", "Kadollorbam",
 ]
 
 const INVADER_NAMES: Array[String] = [

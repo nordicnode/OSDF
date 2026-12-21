@@ -60,10 +60,10 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [5, 10],
 		"shrub_density_band": [1, 4],
 		"sapling_density_band": [1, 3],
-		"tree_pct_dense": 2, "tree_pct_mid": 1, "tree_pct_open": 1, # audit6: trunk/olive still ~2x genuine
-		"shrub_pct_dense": 3, "shrub_pct_mid": 2, "shrub_pct_open": 1,
-		"sapling_pct_dense": 1, "sapling_pct_mid": 0, "sapling_pct_open": 0, # audit5: sapling cells 0.85% vs genuine rare
-		"tree_species": [1, 1, 6, 7, 9, 8, 31, 32, 33, 35],
+		"tree_pct_dense": 4, "tree_pct_mid": 3, "tree_pct_open": 2, # staged genuine forest tree 2.66% cols; grassland groves near it, open below
+		"shrub_pct_dense": 8, "shrub_pct_mid": 6, "shrub_pct_open": 4, # staged shrub 7.50% forest
+		"sapling_pct_dense": 5, "sapling_pct_mid": 4, "sapling_pct_open": 2, # staged sapling 3.99%, 1.50x trees
+		"tree_species": [1, 6, 7, 9, 31, 32, 33, 35], # near-equal shares staged; willow brook-only
 		"shrub_species": [2, 25, 37, 38],
 		"sapling_species": 5,
 		"base_temp": 15,
@@ -79,7 +79,7 @@ const BIOMES: Dictionary = {
 		"tree_pct_dense": 3, "tree_pct_mid": 2, "tree_pct_open": 1, # audit6 trunk density
 		"shrub_pct_dense": 5, "shrub_pct_mid": 3, "shrub_pct_open": 1,
 		"sapling_pct_dense": 1, "sapling_pct_mid": 1, "sapling_pct_open": 0, # audit5 sapling density
-		"tree_species": [8, 8, 11, 1, 6],
+		"tree_species": [8, 11, 1, 6],
 		"shrub_species": [2, 25],
 		"sapling_species": 5,
 		"base_temp": 14,
@@ -95,7 +95,7 @@ const BIOMES: Dictionary = {
 		"tree_pct_dense": 5, "tree_pct_mid": 2, "tree_pct_open": 1,
 		"shrub_pct_dense": 2, "shrub_pct_mid": 1, "shrub_pct_open": 0,
 		"sapling_pct_dense": 1, "sapling_pct_mid": 1, "sapling_pct_open": 0,
-		"tree_species": [7, 7, 9, 9, 1],
+		"tree_species": [7, 9, 1],
 		"shrub_species": [2],
 		"sapling_species": 5,
 		"base_temp": 9,
@@ -124,10 +124,10 @@ const BIOMES: Dictionary = {
 		"tree_density_band": [22, 35],
 		"shrub_density_band": [4, 10],
 		"sapling_density_band": [3, 7],
-		"tree_pct_dense": 48, "tree_pct_mid": 30, "tree_pct_open": 5,
-		"shrub_pct_dense": 8, "shrub_pct_mid": 6, "shrub_pct_open": 2,
-		"sapling_pct_dense": 6, "sapling_pct_mid": 4, "sapling_pct_open": 1,
-		"tree_species": [1, 1, 6, 6, 7, 8, 9, 31, 32, 33, 34, 35, 36],
+		"tree_pct_dense": 7, "tree_pct_mid": 5, "tree_pct_open": 2, # staged heavily-forested tree 2.66% cols (secondary biome dilutes)
+		"shrub_pct_dense": 10, "shrub_pct_mid": 8, "shrub_pct_open": 5, # staged 7.50%
+		"sapling_pct_dense": 6, "sapling_pct_mid": 5, "sapling_pct_open": 3, # staged 3.99%
+		"tree_species": [1, 6, 7, 9, 31, 32, 33, 34, 35, 36], # near-equal shares staged
 		"shrub_species": [2, 25, 37, 38],
 		"sapling_species": 5,
 		"base_temp": 13,

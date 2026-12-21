@@ -403,15 +403,18 @@ func _plant_record(i: int, species: int) -> Dictionary:
 		return {"species": species, "grow_counter": h1 % 8456,
 			"height": 1, "top_lvl": 0, "body_height": 1,
 			"dim": 1, "hitpoints": 400000, "dead": false}
-	# Census height profile: h<=4 66%, h5-6 18%, h>=7 16% (max 10).
+	# Rendered canopy census (audit19 staged): stipple ground+2
+	# 20.34%, +3 22.97%, +4 28.19% -- mature crowns persist to +4
+	# for nearly all trees, thinning +5/+6. Height profile shifted
+	# accordingly (body-tile presence census conflicts; PARTIAL).
 	var pct: int = h2 % 1000
 	var height: int
 	if pct < 660:
-		height = 3 + (h1 % 2)
-	elif pct < 840:
 		height = 5 + (h1 % 2)
-	elif pct < 979:
+	elif pct < 840:
 		height = 7 + (h1 % 2)
+	elif pct < 979:
+		height = 8 + (h1 % 2)
 	else:
 		height = 9 + (h1 % 2)
 	return {"species": species,
@@ -1802,7 +1805,7 @@ func generate(rng: SeededRng) -> Dictionary:
 			if sloped:
 				shape[i_slope] = SHAPE_RAMP
 
-	# Audit19 relief: hillside rises in contour bands to +4, not a
+	# Audit19 relief: hillside rises in contour bands to +3 max, not a
 	# single +1 shelf (genuine embark relief spans several z; the
 	# flat shelf made air +2 uniform teal 50.7% vs genuine 18.35%
 	# and surface uniformly green). Height grows with depth into
@@ -1815,7 +1818,9 @@ func generate(rng: SeededRng) -> Dictionary:
 		for hx in range(width):
 			if hx < hedge: continue
 			var depth_in: int = hx - hedge
-			var hh: int = 1 + clampi(depth_in / 9 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 50) / 34, 0, 3)
+			# Genuine staged relief: range 3 z total, 78% modal level,
+			# 20% one below, 1.5% two below; mostly one step.
+			var hh: int = 1 + clampi(depth_in / 30 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 72) / 24, 0, 1) # max ground+2: 3 levels total
 			hill_h[hy * width + hx] = hh
 	for hy in range(height):
 		for hx in range(width):

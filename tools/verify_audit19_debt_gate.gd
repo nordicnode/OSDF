@@ -43,6 +43,29 @@ func _init() -> void:
 			if w.fluid_type[i0] == SimWorld.F_WATER and w.biome_id[i0] != SimWorld.BIOME_RIVERBANK: pond += 1
 			if w.material[i0] == SimWorld.M_SOIL or w.material[i0] == SimWorld.M_YELLOW_SAND: rim += 1
 			if w.flora[i0] >= 31 and w.flora[i0] <= 36: fruit_trees += 1
+	# Relief: genuine staged range 3 levels total, mostly one step.
+	var max_ground := 0
+	var trees_n := 0
+	var species_n := {}
+	for y2 in range(w.height):
+		for x2 in range(w.width):
+			for z2 in range(w.depth - 1, w.surface_z - 1, -1):
+				var ii: int = w.idx(x2, y2, z2)
+				if w.shape[ii] == SimWorld.SHAPE_FLOOR or w.shape[ii] == SimWorld.SHAPE_RAMP:
+					max_ground = maxi(max_ground, z2 - w.surface_z); break
+			var fl2: int = w.flora[w.idx(x2, y2, w.surface_z)]
+			if GlyphTable.is_flora_tree(fl2):
+				trees_n += 1; species_n[fl2] = int(species_n.get(fl2, 0)) + 1
+	print("CENSUS max_ground=", max_ground, " trees=", trees_n, " species=", species_n)
+	if max_ground > 2: fails.append("relief exceeds 3 levels")
+	# Species shares near-equal (staged 117-141 of 982, willow 59).
+	for sp in species_n:
+		if int(sp) != 8 and trees_n > 0 and float(species_n[sp]) / float(trees_n) > 0.22:
+			fails.append("species share too high " + str(sp))
+	# Native surnames, no English compounds.
+	for sn in Simulation.SURNAMES:
+		for eng in ["Iron", "Stone", "Deep", "Copper", "Granite", "Oak", "Amber", "Slate", "Gold", "Coal", "pick", "beard", "delve", "vein", "helm", "hall", "cask", "hammer", "forge", "hearth"]:
+			if str(sn).contains(eng): fails.append("english surname " + str(sn))
 	print("CENSUS hill_top2=", hill_top, " hill_wall2=", hill_wall2, " pond=", pond, " soil_sand=", rim, " fruit_trees=", fruit_trees)
 	if hill_top + hill_wall2 <= 0: fails.append("relief reaches +2")
 	if pond <= 0: fails.append("murky ponds present")

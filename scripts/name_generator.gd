@@ -91,10 +91,12 @@ const DWARF_FIRST_NAMES: Array[String] = [
 	"Alath", "Dakost", "Erush", "Morul", "Oddom", "Rakust", "Sodel", "Tobul",
 ]
 
+# Native-language compounds only (genuine staged: Kivishardes).
 const DWARF_SURNAMES: Array[String] = [
-	"Ironpick", "Stonebeard", "Deepdelve", "Coppervein", "Granitehelm",
-	"Oakhall", "Ambercask", "Slatehammer", "Goldforge", "Coalhearth",
-	"Flintshield", "Anvilborn", "Torchhand", "Orespire", "Cragfoot", "Emberbrow",
+	"Kivishardes", "Lorbamthikut", "Bomrekdoren", "Mistemkogan",
+	"Rakustvabok", "Zuntirsazir", "Akithlaltur", "Stinthadokbod",
+	"Ushrirthikut", "Kadollorbam", "Dorenmistem", "Vabokrakust",
+	"Sazirkadol", "Lalturbomrek", "Okbodakith", "Thikutlorbam",
 ]
 
 const DWARVEN_ROOTS: Array[String] = [
