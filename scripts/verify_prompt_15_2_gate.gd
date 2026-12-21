@@ -1,6 +1,6 @@
 extends SceneTree
 ## Prompt 15.2 gate PARTIAL: exact strings (no header/sections per ref25),
-## +/- direction clamp, Enter detail, f/d/m/h flags, tile line, register.
+## +/- direction wrap (discharge28A genuine), Enter detail, f/d/m/h flags, tile line, register.
 func _init() -> void:
 	var fails := 0
 	var lines: Array[String] = []
@@ -8,8 +8,8 @@ func _init() -> void:
 	var L = load("res://scripts/look_mode.gd")
 	if not P.validate().is_empty(): fails += 1; lines.append("validate")
 	if P.FOOTER != "ESC: Done" or P.SCROLL_FOOTER != "+-*/: Scroll": fails += 1; lines.append("footer strings")
-	# direction: + down, - up, clamp both ends, page keys
-	if P.browse(0,"+",9) != 1 or P.browse(8,"+",9) != 8 or P.browse(0,"-",9) != 0: fails += 1; lines.append("browse")
+	# direction: + down, - up, wrap both ends, page clamp PARTIAL
+	if P.browse(0,"+",9) != 1 or P.browse(8,"+",9) != 0 or P.browse(0,"-",9) != 8: fails += 1; lines.append("browse")
 	if P.browse(0,"*",9) != 8 or P.browse(8,"/",9) != 0: fails += 1; lines.append("page")
 	CP437.init_palette(); InitConfig.init_config()
 	var sim = Simulation.new(15215)

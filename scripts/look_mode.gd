@@ -36,7 +36,7 @@ static func entries(sim, renderer, x: int, y: int, z: int) -> Array:
 		out.append({"kind":"building","label":str(bl),"id":-1})
 	var rec: Dictionary = info.get("record", {})
 	if int(rec.get("fluid_depth",0)) > 0:
-		out.append({"kind":"fluid","label":"%s %d/7" % [str(rec.get("fluid_name","")), int(rec["fluid_depth"])],"id":-1})
+		out.append({"kind":"fluid","label":"%s [%d/7]" % [str(rec.get("fluid_name","")), int(rec["fluid_depth"])],"id":-1})
 	out.append({"kind":"terrain","label":str(info.get("headline","")),"id":-1})
 	for cl in info.get("contaminant_labels", []):
 		out.append({"kind":"contaminant","label":str(cl),"id":-1})

@@ -20,7 +20,8 @@ static func browse(sel: int, key: String, count: int) -> int:
 		"-": d = -1
 		"*": d = 10
 		"/": d = -10
-	return clampi(sel + d, 0, count - 1) # clamp, never wrap (interim VERIFY)
+	if absi(d) == 1: return posmod(sel + d, count) # genuine discharge28A wraps
+	return clampi(sel + d, 0, count - 1) # page clamp PARTIAL unproven
 static func flag_for(key: String) -> String:
 	return str(FLAGS.get(key, ""))
 static func toggle_flag(sim, entry: Dictionary, key: String) -> bool:
@@ -51,6 +52,6 @@ static func tile_line(material: String, shape: String, fluid: String, contaminan
 static func validate() -> Array:
 	var e: Array = []
 	if FLAGS.size() != 4: e.append("flags")
-	if browse(0,"-",5) != 0 or browse(4,"+",5) != 4: e.append("clamp")
+	if browse(0,"-",5) != 4 or browse(4,"+",5) != 0: e.append("wrap")
 	if browse(0,"+",5) != 1 or browse(1,"-",5) != 0: e.append("direction")
 	return e
