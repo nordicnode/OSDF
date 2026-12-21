@@ -12,11 +12,34 @@ const ARCHER_PRESET_BOLTS := 250
 const UNIFORM_CATEGORIES := 7 # + material/colour; backpack/flask/quiver auto, never slots
 static func over_clothing_default() -> bool: return true
 static func partial_match_default() -> bool: return true
-static func equipment_scoring_known() -> bool: return false # weights/ranking/colour UNKNOWN
+static func equipment_scoring_known() -> bool: return false # full material-component formula UNKNOWN
+# Discharge batch 28E measured 2026-12-21 genuine staged (equipment-scoring-partial-colour
+# PASS 7/0, 21 trials): winner = highest base_uniform_score; quality +100/level,
+# wear x0.75 (wear1) / x0.5 (wear2); reachable distance does not outweigh score.
+const EQUIP_SCORE_QUALITY_PER_LEVEL := 100
+const EQUIP_SCORE_WEAR_MULT := [1.0, 0.75, 0.5]
+const EQUIP_SCORE_MATERIAL_COMPONENT := {"steel": 1500, "bronze": 596, "iron": 537, "copper": 240} # bp/helm base +6; formula UNKNOWN
+const EQUIP_SCORE_TYPE_OFFSET := {"shield": 300, "gauntlets": 100, "boots": 100, "sword": 52, "pants": 1000000}
+static func equip_score(material: String, quality: int, wear: int, type_offset: int = 6) -> int:
+	var base: int = int(EQUIP_SCORE_MATERIAL_COMPONENT.get(material, 0)) + type_offset + EQUIP_SCORE_QUALITY_PER_LEVEL * quality
+	return int(floor(base * float(EQUIP_SCORE_WEAR_MULT[clampi(wear, 0, 2)])))
+# Partial ranking measured: exact subtype in wrong material beats exact material
+# in wrong subtype (6/6 slots); within subtype higher score wins.
+static func partial_ranking_subtype_first() -> bool: return true
+# Colour measured: material colour matches (bone=white, leather=brown), dyed
+# cloth counts (midnight-blue dyed cap claimed exact), exact colour no-match
+# goes without, partial colour prefers colour match over higher score.
+static func colour_dye_counts() -> bool: return true
+static func colour_exact_no_match_goes_without() -> bool: return true
+# Gloves slot claimed nothing in 3/3 staged phases even stripped: cause UNKNOWN.
+static func gloves_assignment_known() -> bool: return false
+# Preset templates measured: 7 generic slots, leather/archer material_class 1,
+# metal 16, weapon -1, template exact=true replace=false.
+const UNIFORM_PRESET_MATERIAL_CLASS := {"leather": 1, "metal": 16, "archer": 1}
 static func assignment_priority() -> String: return "squad_order_p_screen" # green check = reserved not worn
 const SHIELD_BLOCKCHANCE := 20
 const BUCKLER_BLOCKCHANCE := 10
-static func block_roll_formula_known() -> bool: return false # NARROWED hypothesis only
+static func block_roll_formula_known() -> bool: return false # batch 28E staged: block events/XP real, shield XP non-monotonic (0:+367 5:+0 10:+76 buckler15:+0), 30-XP/block unsupported; formula UNKNOWN
 static func armour_user_multiplier_known() -> bool: return false
 static func supplies_drink_states() -> int: return 3 # 3-state order; food is a count
 const QUIVER_BOLTS_CLASSIC := 25 # count 25; observed 25-49 by stack, v50 25-49 rule trap
@@ -27,7 +50,20 @@ static func barracks_painted_zone() -> bool: return false # furniture-anchored, 
 static func barracks_equipment_storage_works() -> bool: return false # bug 1445 replicate
 const SPARRING_MIN_WEAPON_SKILL := 1 # Novice, not Competent Fighter (corrects R14)
 static func sparring_gate(weapon_skill: int, dwarves: int) -> bool: return dwarves >= 2 and weapon_skill >= SPARRING_MIN_WEAPON_SKILL
-static func training_xp_rates_known() -> bool: return false # pre-0.43 structure only, VERIFY staged
+static func training_xp_rates_known() -> bool: return true # measured ranges below, batch 28B staged genuine
+static func training_xp_formula_known() -> bool: return false # exact per-action roll still UNKNOWN, bursty
+# Measured genuine 0.47.05, scenario training-xp-rates (2026-12-21, 5 runs,
+# 50-tick sampler, skill rating/experience readback). XP is experience within
+# rating. Rates are XP per 1000 ticks while that activity event is live.
+const TRAINING_EVENT_COUNTDOWN := 3000 # sparring + individual drill struct default
+const DEMONSTRATION_ROUNDS := 15 # train_rounds; train_countdown 20, wait_countdown 100
+const DRILL_XP_PER_1000 := {"weapon": [5, 12], "melee_combat": [5, 12], "dodging": [0, 2]}
+# Solo Novice drill: weapon XP == melee XP exactly (66/66, 85/85, 100/100).
+const DEMONSTRATION_XP_PER_1000 := {"student": [41, 65], "teacher": [14, 21]}
+const SPARRING_XP_PER_1000 := {"weapon": [188, 283], "melee_combat": [164, 269],
+	"wrestling": [16, 60], "dodging": [7, 20]}
+const ARCHERY_XP_PER_SHOT := 6 # exact: 25 bolts -> 150 XP, every delta +6
+const ARCHERY_TICKS_PER_SHOT_APPROX := 74 # 25 shots over ~1850 ticks, then bolts out
 static func danger_room_safe_optimal() -> bool: return false # emergent, 0.43-nerfed, dangerous
 static func archery_xp_per() -> String: return "shot_not_hit" # one shooter/target, >=1 tile standoff
 static func direct_orders_ignore_burrows() -> bool: return true # override scheduled

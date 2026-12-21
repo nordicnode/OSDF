@@ -69,13 +69,15 @@ static func displayed_state(c: Dictionary, tab: int = 0) -> String:
 static func indicator_glyph(_c: Dictionary, _tab: int) -> String:
 	return ""
 
-## Idle, one exact candidate definition: citizen adult, no job
+## Idle, measured genuine (batch 28 slice C staged scene): adult
+## citizen, no job
 ## assigned, no intent held, not blocked, not on military duty,
 ## not in mood/distress/threat. Blocked and stationed units get
 ## their own states above, never folded into idle. Every idler
 ## count/footer/filter cites this function.
 static func is_idle(c: Dictionary) -> bool:
-	if bool(c.get("child", false)) or bool(c.get("deceased", false)):
+	if bool(c.get("child", false)) or bool(c.get("baby", false)) \
+			or bool(c.get("deceased", false)):
 		return false
 	if int(c.get("job_id", 0)) > 0:
 		return false
@@ -94,12 +96,17 @@ static func is_idle(c: Dictionary) -> bool:
 	var state := str(c.get("state", ""))
 	return state.is_empty() or state == "Idle"
 
+## Genuine Idlers count: adult citizens with No Job, any sapient
+## species (human citizens count); children, babies, visitors and
+## animals never count (batch 28 slice C measured).
+const CITIZEN_SPECIES := ["dwarf", "human", "elf", "goblin", "kobold"]
 static func idle_count(creatures: Array) -> int:
 	var n := 0
 	for c in creatures:
-		if str(c.get("species", "")) == "dwarf" \
-				and str(c.get("faction", "")) == "fortress" \
-				and is_idle(c):
+		var citizen: bool = bool(c.get("citizen", false)) \
+				or (str(c.get("faction", "")) == "fortress" \
+				and str(c.get("species", "")) in CITIZEN_SPECIES)
+		if citizen and is_idle(c):
 			n += 1
 	return n
 

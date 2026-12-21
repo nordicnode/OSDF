@@ -47,6 +47,10 @@ func run_case(id: String, sim, advance: int) -> void:
 		"drawbridge-raising": _mechanism(sim, advance, "bridge")
 		"lever-delay-bridge-timing": _lever_delay(sim, advance)
 		"pressure-plate-trigger": _pressure_plate(sim, advance)
+		"pressure-plate-fluid-bands": _plate_fluid_bands(sim, advance)
+		"well-draw-timing": _well_draw(sim, advance)
+		"soap-wash-draw": _soap_wash(sim, advance)
+		"rot-wither-timers": _rot_wither(sim, advance)
 		"upright-spikes-lever": _mechanism(sim, advance, "spikes")
 		"siege-invasion": _siege(sim, advance)
 		"ambush": _ambush(sim, advance)
@@ -802,6 +806,9 @@ func _pressure_plate(sim, advance: int) -> void:
 	var camp := _camp(sim)
 	runner.focus = camp
 	var plate: Dictionary = sim.spawn_building("pressure_plate", "Pressure Plate", 1, camp.x + 2, camp.y + 2, camp.z)
+	# Genuine defaults are all-off (batch 28D); configure creature+citizen.
+	plate["plate_units"] = true
+	plate["plate_citizens"] = true
 	var door: Dictionary = sim.spawn_building("door", "Door", 1, camp.x + 4, camp.y + 2, camp.z)
 	sim.link_mechanism(int(plate["id"]), int(door["id"]))
 	var cs := _citizens(sim)
@@ -816,7 +823,61 @@ func _pressure_plate(sim, advance: int) -> void:
 	runner.check("plate-triggered", bool(p.get("active", false)), "plate active under creature")
 	var d: Dictionary = sim.get_building_by_id(int(door["id"]))
 	runner.check("door-opened", not bool(d.get("gate_closed", true)), "door delay 0 pinned R17")
-	runner.note("weight ranges/reset delays partial — PARTIAL")
+	runner.note("defaults all-off, unit band 50000-200000, close delay 99 pinned batch 28D — PARTIAL")
+
+func _plate_fluid_bands(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var plate: Dictionary = sim.spawn_building("pressure_plate", "Pressure Plate", 1, camp.x + 2, camp.y + 2, camp.z)
+	plate["plate_water"] = true
+	plate["plate_water_min"] = 3
+	plate["plate_water_max"] = 5
+	var door: Dictionary = sim.spawn_building("door", "Door", 1, camp.x + 4, camp.y + 2, camp.z)
+	sim.link_mechanism(int(plate["id"]), int(door["id"]))
+	runner.shot("02-setup")
+	# Inclusive edges measured genuine: on at 3 and 5, off at 2 and 6.
+	for depth in [2, 3, 5, 6]:
+		sim.world.set_fluid(camp.x + 2, camp.y + 2, camp.z, 1, depth)
+		runner.advance(120)
+		var p: Dictionary = sim.get_building_by_id(int(plate["id"]))
+		runner.check("water-depth-%d" % depth, bool(p.get("active", false)) == (depth >= 3 and depth <= 5),
+			"inclusive band 3-5 batch 28D")
+	runner.shot("04-advanced")
+	runner.note("magma band 2-4 inclusive pinned in owner; fluid onset latency PARTIAL")
+
+func _well_draw(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_building("well", "Well", 1, camp.x + 3, camp.y, camp.z)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("well-draw-depth1", sim.well_draw_ticks(1) == 120, "10 descent + 110 ascent")
+	runner.check("well-draw-depth6", sim.well_draw_ticks(6) == 720, "genuine Drink diff 600 over 5z")
+	runner.note("bucket travel pinned; Drink job overhead/pathing PARTIAL")
+
+func _soap_wash(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_building("well", "Well", 1, camp.x + 3, camp.y, camp.z)
+	sim.spawn_item("soap", "cow soap", 1, camp.x + 2, camp.y, camp.z, {"dimension": 150})
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("soap-wash-draw-measured", sim.soap_wash_draw_measured() == 54,
+		"genuine CleanSelf 150->96 batch 28D")
+	runner.note("per-wash scaling formula UNKNOWN; CleanSelf job generation PARTIAL")
+
+func _rot_wither(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	sim.spawn_item("meat", "meat", 1, camp.x + 2, camp.y, camp.z, {"age": 200000, "wear": 0})
+	sim.spawn_item("plump_helmet", "plump helmet", 1, camp.x + 3, camp.y, camp.z, {"age": 200000, "wear": 0})
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("rot-items-held", sim.items.size() >= 2, "meat+plant staged")
+	runner.note("age 1/10 ticks; ground meat/plant all rotten at t+19981 sweep genuine, barrel fresh; sweep period PARTIAL")
 
 func _siege(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

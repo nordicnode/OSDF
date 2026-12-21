@@ -32,6 +32,23 @@ const PLATE_CART_STEP_KG := 50
 const HEAVIEST_EMPTY_CART_KG := 856
 const PLATE_RESETTING_OPEN_DELAY := 0
 const PLATE_RESETTING_CLOSE_DELAY := 99
+# Batch 28 slice D, staged genuine pressure-plate-fluid-bands PASS
+# 29/0: fresh plate_info defaults below, all trigger flags false,
+# resets=true, state 0 idle / 101 triggered, close countdown state
+# decrements 1/tick to 0. Fluid bands are INCLUSIVE at both edges:
+# water 3-5 on at 3 and 5, off at 2 and 6; magma 2-4 on at 2 and 4,
+# off at 1 and 5 (depth pinned per tick, 170-tick steps).
+const PLATE_DEFAULT_UNIT := [50000, 200000]
+const PLATE_DEFAULT_WATER := [1, 7]
+const PLATE_DEFAULT_MAGMA := [1, 7]
+const PLATE_DEFAULT_TRACK := [1, 2000]
+const PLATE_STATE_IDLE := 0
+const PLATE_STATE_TRIGGERED := 101
+static func plate_default_flags() -> Dictionary:
+	return {"units": false, "citizens": false, "water": false,
+		"magma": false, "track": false, "resets": true}
+static func plate_fluid_triggers(depth: int, band_min: int, band_max: int) -> bool:
+	return depth >= band_min and depth <= band_max # inclusive both edges, measured
 static func plate_first_link_signal() -> String: return "close" # toggles gear, wastes one-use
 static func item_jam_needs_retrigger(kind: String) -> bool: return kind in ["door", "floodgate"] # bridge exempt
 static func floodgate_jam_self_closes() -> bool: return true # opposite door
@@ -125,5 +142,13 @@ static func meal_value(ingredient_values: Array, stack: int) -> int:
 	for v in ingredient_values: total += int(v)
 	return total * stack
 const SOAP_DIMENSION := 150
-static func soap_per_wash_known() -> bool: return false # unmeasured, do not bake ~15
+# Batch 28 slice D, staged genuine soap-wash-draw PASS 7/0: one
+# CleanSelf wash at a depth-1 well consumed dimension 150 -> 96.
+# Identical 54 draw with 0, 500x10 and 5000x10 added mud spatter on
+# the washer (baseline spatter large), so 54 is the measured draw
+# for this dwarf/wash, NOT a proven universal formula: dirtier
+# dwarves are reported to consume faster and the scaling is still
+# UNKNOWN. Do not bake the anecdotal 15 (1/10 bar) or 1.
+const SOAP_WASH_DRAW_MEASURED := 54
+static func soap_per_wash_known() -> bool: return false # formula unknown; 54 measured once
 static func fishing_depletable_everywhere() -> bool: return true # bug 2780

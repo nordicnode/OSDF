@@ -61,6 +61,15 @@ const PUMP_RUN_ON_TICKS := 49
 static func pump_power_draw(wet: bool) -> int: return PUMP_POWER
 static func well_draw_uses_per_seventh() -> int: return 10 # 10 uses = 1/7 source
 static func well_operable(depth_below: int) -> bool: return depth_below >= 3
+# Batch 28 slice D, staged genuine well-draw-timing PASS 6/0: bucket
+# descent 10 ticks/z (bucket_timer 0-9 at 1/tick), ascent 110 ticks/z
+# (timer 0-9 held ~11 ticks each); source 1z vs 6z Drink jobs finished
+# t+149 vs t+749, difference exactly 600 = 5z x 120. Draw ticks below
+# are bucket travel only, excluding pathing/drinking overhead (~29).
+const WELL_BUCKET_DESCENT_TICKS_PER_Z := 10
+const WELL_BUCKET_ASCENT_TICKS_PER_Z := 110
+static func well_draw_ticks(depth_z: int) -> int:
+	return (WELL_BUCKET_DESCENT_TICKS_PER_Z + WELL_BUCKET_ASCENT_TICKS_PER_Z) * maxi(depth_z, 0)
 static func evaporation_rate_known() -> bool: return false
 # Items/containers/furniture.
 const CONTAINER_QUANTUM := 60000 # bin/barrel/pot/bag/box/cabinet/stand/rack/cage/coffin

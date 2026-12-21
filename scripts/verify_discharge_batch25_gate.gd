@@ -11,7 +11,7 @@ func _init() -> void:
 	if R.supplies_drink_states() != 3 or R.QUIVER_BOLTS_CLASSIC != 25 or R.HUNTER_AMMO_RESERVATION != 100: fails.append("supplies/quiver")
 	if R.barracks_painted_zone() or R.barracks_equipment_storage_works(): fails.append("barracks traps")
 	if R.SPARRING_MIN_WEAPON_SKILL != 1 or not R.sparring_gate(1, 2) or R.sparring_gate(0, 2) or R.sparring_gate(5, 1): fails.append("sparring gate")
-	if R.training_xp_rates_known() or R.danger_room_safe_optimal() or R.archery_xp_per() != "shot_not_hit": fails.append("training unknowns")
+	if not R.training_xp_rates_known() or R.training_xp_formula_known() or R.danger_room_safe_optimal() or R.archery_xp_per() != "shot_not_hit": fails.append("training measured batch28B")
 	if not R.direct_orders_ignore_burrows() or R.kill_order_cancels_on_caging() or R.STATION_SCATTER != 7: fails.append("orders")
 	if R.TRAINABLE_LINES != 22 or R.war_animal_assignment_reversible() or R.sparring_combat_report(): fails.append("animals/report")
 	if R.blunt_penetration_matters() or R.ATTACK_TIMING["whip"] != [4, 4] or R.SQUARENESS_RANGE != [0, 20] or R.parry_probability_known(): fails.append("melee")

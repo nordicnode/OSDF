@@ -913,9 +913,25 @@ func add_work_order(p_name: String = "") -> Dictionary:
 	var wid: int = next_work_order_id
 	next_work_order_id += 1
 	var final_name: String = TextEntry.sanitize_for_field("work_order_name", p_name, "Make rock blocks")
-	var wo: Dictionary = {"id": wid, "name": final_name, "qty": 10, "status": "Active"}
+	# Genuine frequency enum (batch 28C): 0 OneTime .. 4 Yearly.
+	var wo: Dictionary = {"id": wid, "name": final_name, "qty": 10,
+		"status": "Ready", "frequency": 0, "item_conditions": 0,
+		"order_conditions": 0, "validated": false, "active": false}
 	work_orders.append(wo)
 	return wo
+
+
+## Adding a condition auto-sets OneTime -> Daily (restarts if
+## completed, conditions checked daily); other frequencies unchanged,
+## deleting conditions leaves frequency unchanged (batch 28C measured).
+func add_work_order_condition(wo_id: int, order_condition: bool = false) -> Dictionary:
+	for wo in work_orders:
+		if int(wo["id"]) == wo_id:
+			var key: String = "order_conditions" if order_condition else "item_conditions"
+			wo[key] = int(wo.get(key, 0)) + 1
+			wo["frequency"] = R16Owner.condition_add_frequency(int(wo.get("frequency", 0)))
+			return wo
+	return {}
 
 
 func rename_work_order(wo_id: int, raw: String) -> Dictionary:
@@ -1316,7 +1332,7 @@ func designation_priority_wins(a: int, b: int) -> bool:
 func corpse_route(sapient: bool, undead: bool) -> String:
 	return R16Owner.corpse_route(sapient, undead) # sapient corpse, undead sapient refuse
 func manager_validation_denominator_known() -> bool:
-	return R16Owner.manager_validation_denominator_known() # UNKNOWN trap, do not bake citizens
+	return R16Owner.manager_validation_denominator_known() # citizens incl young, excl visitors (28C)
 func blocks_per_bin() -> int:
 	return R16Owner.BLOCKS_PER_BIN # 5 classic, not v50 30
 func forge_bars(material_size: int, adamantine: bool) -> int:
@@ -1337,14 +1353,35 @@ func atom_artifact_fate_known() -> bool:
 	return R17Owner.atom_artifact_fate_known() # conflicted, staged scenario
 func drink_value(name: String) -> int:
 	return R17Owner.drink_value(name)
+func well_draw_ticks(depth_z: int) -> int:
+	return R10Owner.well_draw_ticks(depth_z) # 10 descent + 110 ascent per z, staged genuine
+func plate_fluid_triggers(depth: int, band_min: int, band_max: int) -> bool:
+	return R17Owner.plate_fluid_triggers(depth, band_min, band_max) # inclusive edges, staged genuine
+func soap_wash_draw_measured() -> int:
+	return R17Owner.SOAP_WASH_DRAW_MEASURED # 54 dimension, one staged CleanSelf wash; formula UNKNOWN
 func sparring_gate(weapon_skill: int, dwarves: int) -> bool:
 	return R18Owner.sparring_gate(weapon_skill, dwarves) # Novice weapon, not Competent Fighter
+func training_xp_per_1000(kind: String) -> Dictionary:
+	# Measured genuine ranges (batch 28B); exact per-action formula UNKNOWN.
+	match kind:
+		"drill": return R18Owner.DRILL_XP_PER_1000
+		"demonstration": return R18Owner.DEMONSTRATION_XP_PER_1000
+		"sparring": return R18Owner.SPARRING_XP_PER_1000
+		"archery": return {"per_shot": R18Owner.ARCHERY_XP_PER_SHOT,
+			"ticks_per_shot": R18Owner.ARCHERY_TICKS_PER_SHOT_APPROX}
+	return {}
 func siege_gate(population: int, wealth: int) -> bool:
 	return R18Owner.siege_gate(population, wealth) # pop 80 only, wealth excluded
 func quiver_bolts_classic() -> int:
 	return R18Owner.QUIVER_BOLTS_CLASSIC # 25 classic
 func fortification_shoot_skill() -> int:
 	return R18Owner.FORTIFICATION_SHOOT_SKILL # exactly Accomplished 10
+func equip_score(material: String, quality: int, wear: int, type_offset: int = 6) -> int:
+	return R18Owner.equip_score(material, quality, wear, type_offset) # batch 28E measured
+func partial_ranking_subtype_first() -> bool:
+	return R18Owner.partial_ranking_subtype_first() # subtype beats material, 6/6 slots
+func colour_dye_counts() -> bool:
+	return R18Owner.colour_dye_counts() # dyed cap claimed exact midnight-blue
 func forgotten_beast_gate(created_wealth: int) -> bool:
 	return R19Owner.fb_gate(created_wealth) # 50000 created; >= vs > and cavern-discovery UNKNOWN (28F)
 func crimes_lapse() -> bool:
@@ -1423,20 +1460,59 @@ func _step_mechanisms() -> void:
 	for b in buildings:
 		var kind: String = str(b.get("kind", ""))
 		if kind == "pressure_plate":
-			# Creature plate: occupied by any living creature on its
-			# tile (genuine defaults unit 50000-200000, staged PASS).
-			var occupied := false
-			for c in creatures:
-				if bool(c.get("alive", true)) and int(c.get("x", -1)) == int(b["x"]) \
-						and int(c.get("y", -1)) == int(b["y"]) and int(c.get("z", -1)) == int(b["z"]):
-					occupied = true
-					break
-			if occupied != bool(b.get("active", false)):
-				b["active"] = occupied
+			# Genuine defaults (batch 28D staged PASS): all trigger
+			# flags false, resets=true; unit 50000-200000, water/magma
+			# 1-7, track 1-2000. A plate only fires for families the
+			# player enabled (plate_units/plate_citizens/plate_water/
+			# plate_magma) within inclusive bands. Open is instant;
+			# resetting close waits PLATE_RESETTING_CLOSE_DELAY (99).
+			var triggered := false
+			if bool(b.get("plate_units", false)):
+				for c in creatures:
+					if not bool(c.get("alive", true)):
+						continue
+					if int(c.get("x", -1)) != int(b["x"]) or int(c.get("y", -1)) != int(b["y"]) or int(c.get("z", -1)) != int(b["z"]):
+						continue
+					if is_citizen_hint(c) and not bool(b.get("plate_citizens", false)):
+						continue
+					var csize: int = int(c.get("body_size", 60000))
+					if csize >= int(b.get("plate_unit_min", R17Owner.PLATE_DEFAULT_UNIT[0])) \
+							and csize <= int(b.get("plate_unit_max", R17Owner.PLATE_DEFAULT_UNIT[1])):
+						triggered = true
+						break
+			if not triggered and (bool(b.get("plate_water", false)) or bool(b.get("plate_magma", false))):
+				var fi: int = world.idx(int(b["x"]), int(b["y"]), int(b["z"]))
+				var fdepth: int = int(world.fluid_depth[fi])
+				if bool(b.get("plate_water", false)) and int(world.fluid_type[fi]) == SimWorld.F_WATER:
+					triggered = R17Owner.plate_fluid_triggers(fdepth,
+						int(b.get("plate_water_min", R17Owner.PLATE_DEFAULT_WATER[0])),
+						int(b.get("plate_water_max", R17Owner.PLATE_DEFAULT_WATER[1])))
+				elif bool(b.get("plate_magma", false)) and int(world.fluid_type[fi]) == SimWorld.F_MAGMA:
+					triggered = R17Owner.plate_fluid_triggers(fdepth,
+						int(b.get("plate_magma_min", R17Owner.PLATE_DEFAULT_MAGMA[0])),
+						int(b.get("plate_magma_max", R17Owner.PLATE_DEFAULT_MAGMA[1])))
+			var was_active := bool(b.get("active", false))
+			if triggered and not was_active:
+				b["active"] = true
+				b["plate_off_timer"] = -1
 				for tid in b.get("linked_ids", []):
 					var target: Dictionary = get_building_by_id(int(tid))
 					if not target.is_empty():
-						_send_mechanism_signal(target, not occupied)
+						_send_mechanism_signal(target, false)
+			elif not triggered and was_active:
+				var off_timer: int = int(b.get("plate_off_timer", -1))
+				if off_timer < 0:
+					off_timer = R17Owner.PLATE_RESETTING_CLOSE_DELAY
+				else:
+					off_timer -= 1
+				b["plate_off_timer"] = off_timer
+				if off_timer <= 0:
+					b["active"] = false
+					b["plate_off_timer"] = -1
+					for tid in b.get("linked_ids", []):
+						var target: Dictionary = get_building_by_id(int(tid))
+						if not target.is_empty():
+							_send_mechanism_signal(target, true)
 		var timer: int = int(b.get("mech_timer", -1))
 		if timer > 0:
 			timer -= 1
