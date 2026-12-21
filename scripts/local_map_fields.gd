@@ -64,11 +64,18 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 	var sav: int = int(t["savagery"])
 	var alignment: String = "good" if evil_f < 33 else \
 		("evil" if evil_f > 66 else "neutral")
-	# Site-specific relief (audit19 census4): genuine range/pstdev
-	# is site-specific (forest 3->7 levels, grassland 3->5, desert
-	# 4->5, savanna 4->3), not biome-fixed. Interim mapping from
-	# the 3x3 elevation-field gradient around the embark tile:
-	# flat neighbourhood -> few levels, steep -> up to 7.
+	# Site-specific relief: gradient mapping REFUTED by staged
+	# census (audit19-gradient-relief: 19 sites stratified by
+	# 3x3 elevation gradient, r=-0.02 range / -0.01 pstdev;
+	# interim formula worse than constant median). Relief is
+	# sub-tile terrain at the rect: same tile, rect moved,
+	# range 2->9. Draw range deterministically seeded by
+	# (world seed, tile) from empirical distribution over 26
+	# staged 4x4 sites {1:1,2:2,3:5,4:9,5:3,6:1,7:3,8:2},
+	# pstdev per-range staged means, +2 when rect has river
+	# (river-in-rect mean range 7.33 vs 3.75 without).
+	# PARTIAL: exact genuine generator UNKNOWN,
+	# relief_range_evidenced stays false.
 	var elev_lo: int = elev
 	var elev_hi: int = elev
 	for oy in range(-1, 2):
@@ -77,10 +84,20 @@ static func profile(section: Dictionary, reg_x: int, reg_y: int,
 			elev_lo = mini(elev_lo, int(nt["elevation"]))
 			elev_hi = maxi(elev_hi, int(nt["elevation"]))
 	var elev_grad: int = elev_hi - elev_lo
-	var relief_range: int = clampi(2 + elev_grad / 7, 1, 8)
-	if biome in ["tundra", "glacier"] and elev_grad < 14:
-		relief_range = 1
-	var relief_pstdev: float = clampf(0.22 + float(elev_grad) / 30.0, 0.0, 1.85)
+	var seed_val: int = int(b.get("seed", 1337))
+	var draw: int = absi((seed_val * 1442695041 + reg_x * 374761393 \
+		+ reg_y * 668265263 + 2246822519) & 0x7FFFFFFF) % 26
+	var relief_range: int = 8
+	for pair in [[1, 1], [3, 2], [8, 3], [17, 4], [20, 5], [21, 6], [24, 7], [26, 8]]:
+		if draw < int(pair[0]):
+			relief_range = int(pair[1]); break
+	if bool(g["river"]):
+		relief_range = mini(relief_range + 2, 8)
+	if biome in ["tundra", "glacier"]:
+		relief_range = 1 # staged tundra flat single level
+	var pstdev_by_range: Dictionary = {1: 0.0, 2: 0.12, 3: 0.31, 4: 0.54,
+		5: 0.89, 6: 1.25, 7: 1.10, 8: 1.83}
+	var relief_pstdev: float = float(pstdev_by_range.get(relief_range, 0.65))
 	# River fact from geology; brook = small/high/dry watercourse.
 	var river_kind: String = "none"
 	if bool(g["river"]):

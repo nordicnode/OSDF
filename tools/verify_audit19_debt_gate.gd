@@ -75,19 +75,20 @@ func _init() -> void:
 		var sim2 = Simulation.new(1337, {"primary_biome": biome, "embark_blocks_x": 4, "embark_blocks_y": 4})
 		var w2 = sim2.world
 		var cols2: float = float(w2.width * w2.height)
-		var tr2 := 0; var sap2 := 0; var sh2 := 0; var ramps2 := 0; var adj_trunks := 0
+		var tr2 := 0; var sap2 := 0; var sh2 := 0; var ramps2 := 0; var adj_trunks := 0; var grass2 := 0
 		var grounds2 := {}
 		var hist2 := {}
 		for y3 in range(w2.height):
 			for x3 in range(w2.width):
 				var gz3: int = w2.surface_z
-				for z3 in range(w2.depth - 1, w2.surface_z - 6, -1):
+				for z3 in range(w2.depth - 1, w2.surface_z - 10, -1):
 					var ii3: int = w2.idx(x3, y3, z3)
 					if w2.shape[ii3] == SimWorld.SHAPE_FLOOR or w2.shape[ii3] == SimWorld.SHAPE_RAMP:
 						gz3 = z3; break
 				grounds2[y3 * w2.width + x3] = gz3
 				hist2[gz3 - w2.surface_z] = int(hist2.get(gz3 - w2.surface_z, 0)) + 1
 				if w2.shape[w2.idx(x3, y3, gz3)] == SimWorld.SHAPE_RAMP: ramps2 += 1
+				if w2.material[w2.idx(x3, y3, gz3)] == SimWorld.M_GRASS: grass2 += 1
 				var fl3: int = w2.flora[w2.idx(x3, y3, gz3)]
 				if GlyphTable.is_flora_tree(fl3):
 					tr2 += 1
@@ -111,7 +112,7 @@ func _init() -> void:
 		print("CENSUS ", biome, " hist-1/0/+1/+2=", snappedf(hp.call(-1), 0.1), "/", snappedf(hp.call(0), 0.1), "/",
 			snappedf(hp.call(1), 0.1), "/", snappedf(hp.call(2), 0.1), " slope1%=", snappedf(slope_pct, 0.01),
 			" ramp%=", snappedf(ramp_pct, 0.01), " tree%=", snappedf(tp, 0.01), " sap%=", snappedf(sp, 0.01),
-			" shrub%=", snappedf(shp, 0.01), " adj_trunks=", adj_trunks)
+			" shrub%=", snappedf(shp, 0.01), " grass%=", snappedf(100.0 * grass2 / cols2, 0.01), " adj_trunks=", adj_trunks)
 		if slope2 > 0: fails.append(biome + " slope dz>=2 (genuine none)")
 		if biome == "dense_forest":
 			var f_levels: int = hist2.size()
@@ -121,8 +122,8 @@ func _init() -> void:
 				if hp.call(-1) < 3.5 or hp.call(-1) > 6.5: fails.append("forest hist-1 vs staged 4.9: " + str(hp.call(-1)))
 				if hp.call(0) < 54.0 or hp.call(0) > 63.0: fails.append("forest hist0 vs staged 58.5: " + str(hp.call(0)))
 				if hp.call(1) < 32.0 or hp.call(1) > 41.0: fails.append("forest hist+1 vs staged 36.6: " + str(hp.call(1)))
-			elif f_levels < 5 or hp.call(2) < 40.0:
-				fails.append("forest range7 variant modal top: levels=" + str(f_levels) + " hist+2=" + str(hp.call(2)))
+			elif f_levels < 5 or hp.call(0) < 40.0:
+				fails.append("forest range7 variant modal=surface: levels=" + str(f_levels) + " hist0=" + str(hp.call(0)))
 			if slope_pct < 7.0 or slope_pct > 15.0: fails.append("forest slope1% vs staged 12.34: " + str(slope_pct))
 			if ramp_pct < 3.0 or ramp_pct > 6.5: fails.append("forest ramp% vs staged 4.46/5.73: " + str(ramp_pct))
 			if tp < 2.6 or tp > 3.5: fails.append("forest tree% vs staged 3.04: " + str(tp))
@@ -141,6 +142,8 @@ func _init() -> void:
 			if tr2 <= 0: fails.append("desert saguaro must exist (staged 0.06% cols)")
 			if tp > 0.25: fails.append("desert tree% vs staged 0.06: " + str(tp))
 			if shp < 0.3 or shp > 1.0: fails.append("desert shrub% vs staged 0.59: " + str(shp))
+			var dgrass: float = 100.0 * grass2 / cols2
+			if dgrass < 24.0 or dgrass > 38.0: fails.append("desert Hot grass% vs staged 31.2-31.5: " + str(dgrass))
 		elif biome == "temperate_grassland":
 			if hist2.size() <= 3:
 				if hp.call(-1) < 2.0 or hp.call(-1) > 5.5: fails.append("grassland hist-1 vs staged 3.6: " + str(hp.call(-1)))
@@ -162,7 +165,7 @@ func _init() -> void:
 		var lo3 := 99; var hi3 := -99; var sum3 := 0.0; var sq3 := 0.0; var n3 := 0
 		for y5 in range(w3.height):
 			for x5 in range(w3.width):
-				for z5 in range(w3.depth - 1, w3.surface_z - 6, -1):
+				for z5 in range(w3.depth - 1, w3.surface_z - 10, -1):
 					var sh5: int = w3.shape[w3.idx(x5, y5, z5)]
 					if sh5 == SimWorld.SHAPE_FLOOR or sh5 == SimWorld.SHAPE_RAMP:
 						var g5: int = z5 - w3.surface_z
@@ -181,14 +184,69 @@ func _init() -> void:
 	var contour_ok := 0; var contour_bad := 0
 	for y6 in range(w4.height):
 		for x6 in range(w4.width):
-			var i6: int = w4.idx(x6, y6, w4.surface_z)
-			if w4.shape[i6] == SimWorld.SHAPE_WALL and w4.material[i6] == SimWorld.M_SOIL and w4.is_revealed_idx(i6):
-				var c6: Array = r4._sample_tile_glyph(sim4, x6, y6, w4.surface_z, false)
-				if int(c6[0]) == 177 and int(c6[1]) == CP437.RED and int(c6[2]) == CP437.BROWN: contour_ok += 1
-				elif int(c6[2]) == CP437.BLACK: contour_bad += 1
+			for z6 in [w4.surface_z, w4.surface_z - 1]:
+				var i6: int = w4.idx(x6, y6, z6)
+				if w4.shape[i6] == SimWorld.SHAPE_WALL and w4.material[i6] == SimWorld.M_SOIL and w4.is_revealed_idx(i6):
+					var c6: Array = r4._sample_tile_glyph(sim4, x6, y6, z6, false)
+					if int(c6[0]) == 177 and int(c6[1]) == CP437.RED and int(c6[2]) == CP437.BROWN: contour_ok += 1
+					elif int(c6[2]) == CP437.BLACK: contour_bad += 1
 	print("CENSUS contour forest ok=", contour_ok, " olive_black=", contour_bad)
 	if contour_ok <= 0: fails.append("forest contour 177/4/6 cells present")
 	if contour_bad > 0: fails.append("olive-on-black contour remains: " + str(contour_bad))
+	# Desert Warm flora collapse (census5 temp59: grass 11.79,
+	# shrub 0.25) vs Hot (census3/4: grass ~31, shrub ~0.6).
+	for pair in [[18.0, "warm"], [36.0, "hot"]]:
+		var dp := {"embark_blocks_x": 4, "embark_blocks_y": 4, "world_seed": 1337,
+			"primary_biome": "desert",
+			"local_map": {"primary_biome_id": 11, "secondary_biome_id": 12,
+				"temp_c": float(pair[0]), "river_kind": "none", "flora_scale": 1.0,
+				"hill_fraction": 0.2, "alignment": "neutral"}}
+		var dw = SimWorld.new(dp); dw.generate(SeededRng.new(1337, 1))
+		var dcols: float = float(dw.width * dw.height)
+		var dgr := 0; var dsh := 0; var dtr := 0
+		for dy7 in range(dw.height):
+			for dx7 in range(dw.width):
+				var gz7: int = dw.surface_z
+				for z7 in range(dw.depth - 1, dw.surface_z - 10, -1):
+					var sh7: int = dw.shape[dw.idx(dx7, dy7, z7)]
+					if sh7 == SimWorld.SHAPE_FLOOR or sh7 == SimWorld.SHAPE_RAMP:
+						gz7 = z7; break
+				if dw.material[dw.idx(dx7, dy7, gz7)] == SimWorld.M_GRASS: dgr += 1
+				var fl7: int = dw.flora[dw.idx(dx7, dy7, gz7)]
+				if GlyphTable.is_flora_tree(fl7): dtr += 1
+				elif fl7 != SimWorld.FLORA_NONE: dsh += 1
+		print("CENSUS desert ", pair[1], " grass%=", snappedf(100.0 * dgr / dcols, 0.01),
+			" shrub%=", snappedf(100.0 * dsh / dcols, 0.01), " tree%=", snappedf(100.0 * dtr / dcols, 0.01))
+		if pair[1] == "warm":
+			if 100.0 * dgr / dcols < 8.0 or 100.0 * dgr / dcols > 17.0: fails.append("desert Warm grass% vs staged 11.79: " + str(100.0 * dgr / dcols))
+			if 100.0 * dsh / dcols > 0.45: fails.append("desert Warm shrub% vs staged 0.25: " + str(100.0 * dsh / dcols))
+		else:
+			if 100.0 * dgr / dcols < 24.0 or 100.0 * dgr / dcols > 38.0: fails.append("desert Hot grass% vs staged ~31: " + str(100.0 * dgr / dcols))
+	# Modal view black plateau interior share (genuine census2
+	# forest modal cell 32/0/1/0 = 30.35% cols; lower ground
+	# beside it dots, contour band separate).
+	var black_modal := 0
+	for y8 in range(w4.height):
+		for x8 in range(w4.width):
+			var c8: Array = r4._sample_tile_glyph(sim4, x8, y8, w4.surface_z, false)
+			if int(c8[0]) == CP437.G_SPACE and int(c8[2]) == CP437.BLACK: black_modal += 1
+	var black_pct: float = 100.0 * black_modal / float(w4.width * w4.height)
+	# Black at surface_z = plateau interior share (columns with
+	# ground above surface, minus contour faces). Genuine census2
+	# modal view black 30.35% at hist+1 36.6%; seed1337 forest is
+	# the 7-level variant (most ground above surface_z), so the
+	# invariant is black ~= above-surface share, pure blank.
+	var above4 := 0
+	for y9 in range(w4.height):
+		for x9 in range(w4.width):
+			for z9 in range(w4.depth - 1, w4.surface_z, -1):
+				var sh9: int = w4.shape[w4.idx(x9, y9, z9)]
+				if sh9 == SimWorld.SHAPE_FLOOR or sh9 == SimWorld.SHAPE_RAMP:
+					above4 += 1; break
+	var above_pct: float = 100.0 * above4 / float(w4.width * w4.height)
+	print("CENSUS forest surface black%=", snappedf(black_pct, 0.01), " above%=", snappedf(above_pct, 0.01))
+	if black_pct > above_pct + 2.0 or black_pct < above_pct - 14.0:
+		fails.append("forest plateau black% vs above-share: " + str(black_pct) + "/" + str(above_pct))
 	print("CENSUS hill_top2=", hill_top, " hill_wall2=", hill_wall2, " pond=", pond, " soil_sand=", rim, " fruit_trees=", fruit_trees)
 	if pond <= 0: fails.append("murky ponds present")
 	if rim <= 0: fails.append("soil/sand rims present")

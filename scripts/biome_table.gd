@@ -290,6 +290,12 @@ static func resolve_ground_fg(x: int, y: int, z: int, world_seed: int, mat_id: i
 			if r < 96:
 				return CP437.DGRAY
 			return CP437.LGREEN
+		if biome_id == 11 or biome_id == 12: # Desert succulent grass: dry olive/brown mix (census3/4 GrassDry, census5 Warm light/dark)
+			if r < 40:
+				return CP437.GREEN
+			if r < 85:
+				return CP437.BROWN
+			return CP437.LGRAY
 		if biome_id == 10: # Savanna: drier balance, more olive/yellow dry grass
 			if r < 32:
 				return CP437.GREEN

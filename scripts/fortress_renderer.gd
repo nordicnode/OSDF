@@ -1518,7 +1518,7 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 		# Sapling twigs: radius 1, sparse 59/172 (genuine sapling
 		# 4.63% cols contributes +1/+2 coverage; PARTIAL shape).
 		var s_cheb: int = maxi(absi(int(best[1])), absi(int(best[2])))
-		var s_occ: int = 90 if s_cheb == 0 else 75
+		var s_occ: int = 95 if s_cheb == 0 else 88
 		if SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100 >= s_occ:
 			return []
 		var s_g: int = 172 if SimWorld._hash2d(x, y, z * 13 + 7) % 100 < 45 else CP437.G_SEMICOLON
@@ -1539,14 +1539,16 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var sector: int = (signi(int(best[1])) + 1) * 3 + (signi(int(best[2])) + 1)
 	var lobe_h: int = SimWorld._hash2d(tx * 8 + sector, ty, 9101 + lvl / 2) % 100
 	var lobe_r: int = 3
-	if lvl <= 4:
-		# Radius-4 lobes: rendered coverage/tree in genuine
-		# exceeds a strict 7x7 crown at staged density (stipple
-		# +2 18.0% at tree 3.04%); body-tile dim census conflicts,
-		# PARTIAL -- player-visible coverage wins.
-		lobe_r = 2 if lobe_h < 8 else (4 if lobe_h >= (35 if lvl == 2 else 80) else 3)
+	# Radius capped at 3: genuine tree dim is 7x7 (body-tile
+	# census), radius-4 lobes exceeded it. Coverage recovered
+	# via near-full occupancy inside the 7x7, not wider crowns;
+	# stipple +2 checked against genuine 18.0-27.4% spread.
+	if lvl <= 3:
+		lobe_r = 3
+	elif lvl == 4:
+		lobe_r = 2 if lobe_h < 8 else 3
 	elif lvl == 5:
-		lobe_r = 2 if lobe_h < 10 else (4 if lobe_h >= 90 else 3)
+		lobe_r = 2 if lobe_h < 10 else 3
 	else:
 		lobe_r = 2 if lobe_h < 25 else 3
 	if cheb > lobe_r:
@@ -1554,11 +1556,13 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	# Occupancy gaps keyed to (tree, offset) so a crown's holes are
 	# vertically coherent, not independent speckle per level.
 	var occ: int = 0
-	if cheb == 0: occ = [0,0,99,99,98,92,86,78,45][lvl]
+	# Lvl3 thins vs lvl2 (genuine stipple rises +2 -> +3);
+	# equal occupancy inverted the curve.
+	if cheb == 0: occ = [0,0,99,96,94,92,86,78,45][lvl]
 	elif adx == 0 or ady == 0:
-		occ = [0,0,99,99,98,94,88,76,40][lvl] if cheb == 1 else ([0,0,99,98,97,90,80,64,26][lvl] if cheb == 2 else [0,0,99,98,97,90,74,58,20][lvl])
+		occ = [0,0,99,93,92,94,88,76,40][lvl] if cheb == 1 else ([0,0,99,91,90,90,80,64,26][lvl] if cheb == 2 else [0,0,99,90,89,90,74,58,20][lvl])
 	else:
-		occ = [0,0,98,98,97,92,82,68,30][lvl] if cheb == 1 else ([0,0,98,97,95,86,70,54,18][lvl] if cheb == 2 else [0,0,98,97,95,84,62,46,16][lvl])
+		occ = [0,0,98,92,91,92,82,68,30][lvl] if cheb == 1 else ([0,0,98,90,88,86,70,54,18][lvl] if cheb == 2 else [0,0,98,89,87,84,62,46,16][lvl])
 	var h: int = SimWorld._hash2d(tx * 16 + int(best[1]) + 8, ty * 16 + int(best[2]) + 8, 9203) % 100
 	if h >= occ:
 		return [] # gap shows stipple/below, never black notch
@@ -1628,6 +1632,14 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 	# Rule 1: Unrevealed tiles ALWAYS show only deterministic non-leaking dark noise from VisibilityRules
 	# (never shape, material colour, contents, or terrain outline).
 	if not w.is_revealed_idx(i):
+		# Plateau/hill interior at or above surface: genuine
+		# modal view is pure black blank there (census2 forest
+		# z87 cell 32/0/1/0 = 30.35% cols, census5 z69 5.11%),
+		# no unrevealed specks; lower ground beside it shows
+		# dots/stipple per ground-relative rule below.
+		if w.shape[i] == SimWorld.SHAPE_WALL and z >= w.surface_z:
+			_write_cell(out, CP437.G_SPACE, CP437.BLACK, CP437.BLACK, TerminalGrid.FLASH_NONE, CP437.G_SPACE, CP437.BLACK, CP437.BLACK)
+			return
 		var noise: Vector2i = VisibilityRules.sample_unrevealed_noise(x, y, z, w.world_seed)
 		_write_cell(out, noise.x, noise.y, CP437.BLACK, TerminalGrid.FLASH_NONE, noise.x, noise.y, CP437.BLACK)
 		return
@@ -1689,24 +1701,17 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 						var unrev_noise2: Vector2i = VisibilityRules.sample_unrevealed_noise(x, y, z - 2, w.world_seed)
 						_write_cell(out, unrev_noise2.x, unrev_noise2.y, CP437.BLACK, TerminalGrid.FLASH_NONE, unrev_noise2.x, unrev_noise2.y, CP437.BLACK)
 						return
-				if z > w.surface_z:
-					var canopy: Array = _air_canopy(sim, x, y, z)
-					if not canopy.is_empty():
-						_write_cell(out, int(canopy[0]), int(canopy[1]), int(canopy[2]), TerminalGrid.FLASH_NONE, int(canopy[0]), int(canopy[1]), int(canopy[2]))
-						return
-				# Audit19d: ground exactly two below (depression
-				# column at ground+1) renders as ground dot, never
-				# stipple -- genuine +1 stipple is 0% in all 8
-				# staged biomes. Stipple starts at ground+2.
-				if z >= 2 and z <= w.surface_z:
-					var gz2_i: int = w.idx(x, y, z - 2)
-					var gz2_sh: int = w.shape[gz2_i]
-					if gz2_sh == SimWorld.SHAPE_FLOOR or gz2_sh == SimWorld.SHAPE_RAMP or gz2_sh == SimWorld.SHAPE_WALL:
-						_sample_tile_glyph_into(_below_buf, sim, x, y, z - 2, show_flow_amounts, false)
-						if _below_buf[0] != CP437.G_SPACE:
-							var gtg: int = _below_buf[0] if gz2_sh == SimWorld.SHAPE_WALL else (CP437.G_TRI_DOWN if gz2_sh == SimWorld.SHAPE_RAMP else CP437.G_MID_DOT)
-							_write_cell(out, gtg, CP437.clamp_slot(_below_buf[1]), CP437.BLACK, TerminalGrid.FLASH_NONE, gtg, CP437.clamp_slot(_below_buf[1]), CP437.BLACK)
-							return
+				# Canopy/stipple keyed to column ground, never
+				# absolute surface_z: modal-anchored multi-level
+				# relief puts ground+2 below surface_z for deep
+				# columns, and genuine per-column stipple tracks
+				# canopy not relief (census5 savanna 8-level).
+				# Ground+1 never reaches here (floor below);
+				# stipple starts exactly at ground+2.
+				var canopy: Array = _air_canopy(sim, x, y, z)
+				if not canopy.is_empty():
+					_write_cell(out, int(canopy[0]), int(canopy[1]), int(canopy[2]), TerminalGrid.FLASH_NONE, int(canopy[0]), int(canopy[1]), int(canopy[2]))
+					return
 				_write_cell(out, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK, TerminalGrid.FLASH_NONE, CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK)
 				return
 
@@ -1814,7 +1819,7 @@ func _sample_tile_glyph_into(out: PackedInt32Array, sim: Simulation, x: int, y: 
 					var bty: int = y + branch_dy
 					var bsector: int = (signi(branch_dx) + 1) * 3 + (signi(branch_dy) + 1)
 					var blobe_h: int = SimWorld._hash2d(btx * 8 + bsector, bty, 9101) % 100
-					var blobe: int = 2 if blobe_h < 8 else (4 if blobe_h >= 70 else 3)
+					var blobe: int = 3 # dim 7x7 cap, as _air_canopy
 					var bocc: int = [100, 99, 98, 92, 72][branch_d]
 					var bh: int = SimWorld._hash2d(btx * 16 + branch_dx + 8, bty * 16 + branch_dy + 8, 9203) % 100
 					if branch_d <= blobe and bh < bocc:

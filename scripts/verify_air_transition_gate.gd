@@ -21,7 +21,7 @@ func _init() -> void:
 	for y0 in w.height:
 		for x0 in w.width:
 			var gz: int = w.surface_z
-			for z0 in range(w.depth - 1, w.surface_z - 6, -1):
+			for z0 in range(w.depth - 1, w.surface_z - 10, -1):
 				var i0: int = w.idx(x0, y0, z0)
 				if w.shape[i0] == SimWorld.SHAPE_FLOOR or w.shape[i0] == SimWorld.SHAPE_RAMP:
 					gz = z0; break
@@ -70,7 +70,8 @@ func _init() -> void:
 		if v < comp_bands[ck][0] or v > comp_bands[ck][1]:
 			fails += 1; print("FAIL comp ", ck, " ", v, " not in ", comp_bands[ck])
 	# Bands centred on staged genuine per-column values above.
-	var bands := {2: [13.0, 27.0], 3: [15.0, 28.0], 4: [18.0, 32.0], 5: [24.0, 40.0], 6: [36.0, 53.0]}
+	# Bands cover 3-site genuine spread (+2 18.02-27.41).
+	var bands := {2: [13.0, 28.0], 3: [15.0, 29.0], 4: [18.0, 32.0], 5: [24.0, 40.0], 6: [36.0, 53.0]}
 	for lvl in bands:
 		var lo: float = bands[lvl][0]
 		var hi: float = bands[lvl][1]

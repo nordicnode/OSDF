@@ -1574,6 +1574,14 @@ func generate(rng: SeededRng) -> Dictionary:
 	if not local_map.is_empty() and float(local_map.get("hill_fraction", 0.2)) <= 0.01:
 		relief_flat = true
 
+	# Desert flora is temperature-driven, not readout-fixed
+	# (census5 Warm temp59 desert: grass 11.79% cols, shrubs
+	# 0.25%; census3/4 Hot temp87/88: grass 31.5/31.2%, shrubs
+	# 0.59/0.62%, trees ~same). temp_c here: field59 -> 18.4C,
+	# field87 -> 36.6C, legacy desert base 34C (Hot-like).
+	var desert_temp_c: float = float(local_map.get("temp_c", 34.0))
+	var desert_grass_pct: float = clampf(12.0 + (desert_temp_c - 18.0) * 1.19, 8.0, 32.0)
+	var desert_shrub_scale: float = clampf(0.42 + (desert_temp_c - 18.0) * 0.036, 0.35, 1.0)
 	# Pre-fill sky layers as revealed open air
 	var base_sky_temp: int = PathCostTemperature.celsius_to_urist(float(primary_b_def.get("base_temp", 15))) - 4
 	for sz in range(z_sky_min, depth):
@@ -1644,7 +1652,11 @@ func generate(rng: SeededRng) -> Dictionary:
 				var vh: int = _hash2d(x, y, noise_salt + 211) % 100
 				var gprof: String = str(bdef.get("ground_profile", "grassland"))
 				if gprof == "desert":
-					if vh < 68:
+					# Succulent grass cover (genuine 11.79% Warm /
+					# ~31% Hot cols); was zero grass material.
+					if float(vh) < desert_grass_pct:
+						material[i_surf] = M_GRASS
+					elif vh < 68:
 						material[i_surf] = M_YELLOW_SAND
 					elif vh < 80:
 						material[i_surf] = M_RED_SAND
@@ -1711,6 +1723,8 @@ func generate(rng: SeededRng) -> Dictionary:
 					if not local_map.is_empty():
 						var fs: float = float(local_map.get("flora_scale", 1.0))
 						t_pct *= fs; sap_pct *= fs; sh_pct *= fs
+					if primary_b_id == BIOME_DESERT:
+						sh_pct *= desert_shrub_scale
 					t_pct *= 10.0; sap_pct *= 10.0; sh_pct *= 10.0
 					var tree_list: Array = bdef.get("tree_species", [])
 					var shrub_list: Array = bdef.get("shrub_species", [])
@@ -1832,11 +1846,11 @@ func generate(rng: SeededRng) -> Dictionary:
 		if site_pstdev <= 0.0: site_pstdev = 0.25 + 0.14 * float(site_range)
 		var prof: Array
 		match primary_b_id:
-			BIOME_DENSE_FOREST: prof = [24, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
+			BIOME_DENSE_FOREST: prof = [20, 3, [[0, 63.4], [1, 36.6]], 4.9, 201]
 			BIOME_SAVANNA: prof = [32, 0, [[-1, 1.3], [0, 71.5], [1, 13.5], [2, 13.7]], 0.0]
 			BIOME_BADLANDS: prof = [32, 0, [[-1, 22.8], [0, 42.2], [1, 30.8], [2, 4.2]], 0.0]
-			BIOME_DESERT: prof = [56, 0, [[-1, 28.0], [0, 45.2], [1, 26.8]], 0.0]
-			_: prof = [64, 10, [[0, 92.4], [1, 7.6]], 3.6, 41] # grassland staged
+			BIOME_DESERT: prof = [40, 0, [[-1, 28.0], [0, 45.2], [1, 26.8]], 0.0]
+			_: prof = [48, 10, [[0, 92.4], [1, 7.6]], 3.6, 41] # grassland staged
 		if site_range >= 5:
 			# Broad multi-level relief: levels -(range-3)..+2,
 			# shares from a discretized bell with the site
@@ -1848,16 +1862,23 @@ func generate(rng: SeededRng) -> Dictionary:
 			# 18.85/51.93; grassland 5 levels modal-top 41.28;
 			# desert 5 levels modal-top 45.97). Tail levels are
 			# a handful of tiles in genuine too.
+			# Anchored modal = surface_z (arrival/wagon level):
+			# census4 forest modal is range top, grassland/desert
+			# modal top; census5 savanna modal mid-valley. Shares
+			# shifted so modal sits at 0, tails below -- surface
+			# view then matches genuine modal view (black plateau
+			# only where ground rises above modal), instead of
+			# arrival two levels under a black plateau mass.
 			match primary_b_id:
 				BIOME_DENSE_FOREST:
-					prof[2] = [[-4, 0.01], [-3, 0.49], [-2, 1.74], [-1, 10.61], [0, 16.37], [1, 18.85], [2, 51.93]]
+					prof[2] = [[-6, 0.01], [-5, 0.49], [-4, 1.74], [-3, 10.61], [-2, 16.37], [-1, 18.85], [0, 51.93]]
 				BIOME_SAVANNA:
 					# census5 savanna 8-level valley, pstdev 1.80
 					prof[2] = [[-5, 0.90], [-4, 24.80], [-3, 5.84], [-2, 8.37], [-1, 23.34], [0, 27.31], [1, 6.77], [2, 2.68]]
 				BIOME_DESERT:
-					prof[2] = [[-2, 12.61], [-1, 14.37], [0, 27.04], [1, 45.97]]
+					prof[2] = [[-3, 12.61], [-2, 14.37], [-1, 27.04], [0, 45.97]]
 				_:
-					prof[2] = [[-2, 2.40], [-1, 25.10], [0, 31.21], [1, 41.28]]
+					prof[2] = [[-3, 2.40], [-2, 25.10], [-1, 31.21], [0, 41.28]]
 			prof[3] = 0.0
 		elif site_range <= 4 and not local_map.has("relief_range") and _hash2d(world_seed, primary_b_id, 7919) % 3 == 2:
 			# census5 third sites: forest 3lvl modal 84.27,
@@ -1883,10 +1904,10 @@ func generate(rng: SeededRng) -> Dictionary:
 		for fy in range(height):
 			for fx in range(width):
 				var fk: int = fy * width + fx
-				# Broad-facet biomes (grassland/desert staged slope
-				# 3.0-3.7/2.1-3.5) take no fine component; forest
-				# undulation (slope 11.4-12.3) keeps it.
-				var detail_w: int = 0 if primary_b_id in [BIOME_DESERT] or prof[1] == 10 else 1
+				# Fine component everywhere: without it grassland/
+				# desert slope pairs ran 2.0/0.8% vs genuine
+				# 2.79-3.68/1.50-3.49 (census3/4/5).
+				var detail_w: int = 1
 				field[fk] = _smooth_noise(fx, fy, broad_scale, noise_salt + 701) * 2 \
 					+ detail_w * _smooth_noise(fx, fy, maxi(8, broad_scale / 2), noise_salt + 733)
 				var fi2: int = surf_off + fk
@@ -1937,23 +1958,30 @@ func generate(rng: SeededRng) -> Dictionary:
 				if dep_got >= dep_want: break
 				if forced[int(ok3)] != 0 or relief_h[int(ok3)] != 0: continue
 				relief_h[int(ok3)] = -1; relief_dep[int(ok3)] = 1; dep_got += 1
-		# Clamp dz>=2 spikes (genuine neighbour dz only 0/+-1).
-		for _pass in range(4):
+		# Project to neighbour dz<=1 (genuine: no dz>=2 pairs in
+		# 16 staged sites). Pair relaxation: move non-forced
+		# sides toward each other; forced camp/river anchors fixed.
+		for _pass in range(96):
 			var changed: bool = false
 			for cy2 in range(height):
 				for cx2 in range(width):
 					var ck: int = cy2 * width + cx2
-					var lo: int = relief_h[ck]
-					var hi: int = relief_h[ck]
-					for od4 in [[1,0],[-1,0],[0,1],[0,-1]]:
+					for od4 in [[1,0],[0,1]]:
 						var nx4: int = cx2 + od4[0]; var ny4: int = cy2 + od4[1]
-						if nx4 < 0 or nx4 >= width or ny4 < 0 or ny4 >= height: continue
-						lo = mini(lo, relief_h[ny4 * width + nx4])
-						hi = maxi(hi, relief_h[ny4 * width + nx4])
-					if relief_h[ck] > lo + 1:
-						relief_h[ck] = lo + 1; changed = true
-					elif relief_h[ck] < hi - 1:
-						relief_h[ck] = hi - 1; changed = true
+						if nx4 >= width or ny4 >= height: continue
+						var nk: int = ny4 * width + nx4
+						var dz4: int = relief_h[ck] - relief_h[nk]
+						if absi(dz4) <= 1: continue
+						var step: int = signi(dz4)
+						if forced[ck] == 0 and forced[nk] == 0:
+							relief_h[ck] -= step; relief_h[nk] += step
+						elif forced[ck] == 0:
+							relief_h[ck] = relief_h[nk] + step
+						elif forced[nk] == 0:
+							relief_h[nk] = relief_h[ck] - step
+						else:
+							continue
+						changed = true
 			if not changed: break
 	# Apply heightfield: move each column's surface tile to
 	# surface_z+h, fill beneath with wall, carve -1 depressions.
@@ -2010,12 +2038,32 @@ func generate(rng: SeededRng) -> Dictionary:
 					biome_id[oi] = BIOME_SKY; region_id[oi] = 1
 					tile_contaminants.erase(oi)
 					tile_flags[oi] = tile_flags[oi] | FLAG_REVEALED
+	# Contour wall faces above low ground: higher neighbour's
+	# wall tiles at levels above the low column are soil/sand
+	# faces, revealed (genuine SoilWall contour census). With
+	# modal-anchored multi-level relief most relief is below
+	# surface, so these faces carry the contour band.
+	for wy in range(height):
+		for wx in range(width):
+			var wk: int = wy * width + wx
+			var wh2: int = relief_h[wk]
+			if wh2 >= 0: continue
+			for odw2 in [[1,0],[-1,0],[0,1],[0,-1]]:
+				var nxw2: int = wx + odw2[0]; var nyw2: int = wy + odw2[1]
+				if nxw2 < 0 or nxw2 >= width or nyw2 < 0 or nyw2 >= height: continue
+				var nh: int = relief_h[nyw2 * width + nxw2]
+				for lvl4 in range(wh2, mini(nh, 0)):
+					var wi2: int = idx(nxw2, nyw2, surface_z + lvl4)
+					if shape[wi2] == SHAPE_WALL:
+						material[wi2] = M_SANDSTONE if is_desert_embark else M_SOIL
+						biome_id[wi2] = primary_b_id
+						tile_flags[wi2] = tile_flags[wi2] | FLAG_REVEALED
 	# Ramps: lower contour tiles facing higher ground. Genuine ramp
 	# share 3.5-5.6% cols vs slope pairs 2.1-12.3%: broad-facet
 	# biomes ramp nearly every contour, forest depression edges
 	# mostly pool/wall faces (MurkyPoolRamp 984 of 1643 ramps).
-	var ramp_pct_broad: int = 45 if primary_b_id == BIOME_DENSE_FOREST else 100
-	var ramp_pct_dep: int = 35 if primary_b_id == BIOME_DENSE_FOREST else 80
+	var ramp_pct_broad: int = 30 if primary_b_id == BIOME_DENSE_FOREST else 100
+	var ramp_pct_dep: int = 25 if primary_b_id == BIOME_DENSE_FOREST else 80
 	for ry in range(height):
 		for rx in range(width):
 			var rk: int = ry * width + rx
