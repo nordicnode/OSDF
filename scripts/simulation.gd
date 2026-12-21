@@ -44,6 +44,7 @@ const R15Owner = preload("res://scripts/r15_pinned_constants.gd") # Discharge ba
 const R16Owner = preload("res://scripts/r16_pinned_constants.gd") # Discharge batch 23 R16
 const R17Owner = preload("res://scripts/r17_pinned_constants.gd") # Discharge batch 24 R17
 const R18Owner = preload("res://scripts/r18_pinned_constants.gd") # Discharge batch 25 R18
+const R19Owner = preload("res://scripts/r19_pinned_constants.gd") # Discharge batch 26 R19
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1328,6 +1329,16 @@ func quiver_bolts_classic() -> int:
 	return R18Owner.QUIVER_BOLTS_CLASSIC # 25 classic
 func fortification_shoot_skill() -> int:
 	return R18Owner.FORTIFICATION_SHOOT_SKILL # exactly Accomplished 10
+func forgotten_beast_gate(created_wealth: int) -> bool:
+	return R19Owner.fb_gate(created_wealth) # 50000 created alone
+func crimes_lapse() -> bool:
+	return R19Owner.crimes_lapse() # no cold cases
+func guild_petition_gate(members: int) -> bool:
+	return R19Owner.guild_petition(members) # 10 members
+func temple_petition_gate(members: int) -> bool:
+	return R19Owner.temple_petition(members) # 10 members
+func werebeast_infects(contact: String) -> bool:
+	return R19Owner.werebeast_infects(contact) # tearing bite only
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
