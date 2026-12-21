@@ -42,6 +42,7 @@ const R13Owner = preload("res://scripts/r13_pinned_constants.gd") # Discharge ba
 const R14Owner = preload("res://scripts/r14_pinned_constants.gd") # Discharge batch 21 R14
 const R15Owner = preload("res://scripts/r15_pinned_constants.gd") # Discharge batch 22 R15
 const R16Owner = preload("res://scripts/r16_pinned_constants.gd") # Discharge batch 23 R16
+const R17Owner = preload("res://scripts/r17_pinned_constants.gd") # Discharge batch 24 R17
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1304,6 +1305,20 @@ func forge_bars(material_size: int, adamantine: bool) -> int:
 	return R16Owner.forge_bars(material_size, adamantine) # floor(MS/3) min1, adamantine wafers
 func farmable(plant: String) -> bool:
 	return R16Owner.farmable(plant) # bloated tuber/muck root hardcoded out
+func linkable_target(kind: String) -> bool:
+	return R17Owner.linkable(kind) # 14 types, no pump/millstone/roller/lever
+func lever_delay_ticks(kind: String) -> int:
+	return R17Owner.lever_delay_ticks(kind) # door/hatch 0, bridge/floodgate 100
+func windmill_power(strength: int) -> int:
+	return R17Owner.windmill_power(strength) # 0/20/40/60 bands
+func pump_stack_latency_ticks(height: int, built_top_down: bool) -> int:
+	return R17Owner.pump_stack_latency_ticks(height, built_top_down)
+func triggers_self_trap(hostile: bool, conscious: bool, webbed: bool, trapavoid: bool, friendly: bool) -> bool:
+	return R17Owner.triggers_self_trap(hostile, conscious, webbed, trapavoid, friendly)
+func atom_artifact_fate_known() -> bool:
+	return R17Owner.atom_artifact_fate_known() # conflicted, staged scenario
+func drink_value(name: String) -> int:
+	return R17Owner.drink_value(name)
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
