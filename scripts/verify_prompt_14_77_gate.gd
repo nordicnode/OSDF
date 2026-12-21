@@ -1,0 +1,96 @@
+extends SceneTree
+## Prompt 14.77 gate PASS PARTIAL VERIFY-250-01-F18-14-77-aggregation
+const Owner = preload("res://scripts/scheduler_aggregate_forms.gd")
+func _init() -> void:
+	var fails: Array = []
+	for k in ["grouping_key_evidenced", "inclusion_rule_evidenced", "weighting_evidenced", "empty_group_form_evidenced", "overflow_bound_evidenced", "rounding_point_evidenced", "disaggregation_rule_evidenced", "aggregation_recording_evidenced"]:
+		if Owner.GENUINE[k]: fails.append("unevidenced " + k)
+	for k in ["joblist_bind_evidenced", "manager_binds_evidenced", "stockpiles_bind_evidenced", "burrows_binds_evidenced", "military_alerts_bind_evidenced", "buildjob_now_bind_evidenced", "cancel_suspended_quota_announcements_evidenced", "auction_heap_cap_evidenced", "designation_priority_strict_evidenced", "manager_quantity_perpetual_evidenced"]:
+		if not Owner.GENUINE[k]: fails.append("genuine pin " + k)
+	var n := 0
+	for s in Owner.SURFACES:
+		for form in Owner.FORMS:
+			var row: Dictionary = Owner.row(s, form)
+			n += 1
+			if not row["ok"] or row["classic"]: fails.append("row " + s + " " + form)
+			for fld in ["aggregation_census", "aggregation_tuple", "grouping_inclusion_weighting", "empty_overflow_rounding_disaggregation_boundary", "hazard_labelling", "aggregation_surface", "persistence", "unknown_surface", "behaviour"]:
+				if not row.has(fld) or String(row[fld]) == "": fails.append("tuple " + s + " " + form + " " + fld)
+	if n != 36: fails.append("row census")
+	var c: Dictionary = Owner.census()
+	if c["combinations"] != 60 or c["reachable"] != 58 or c["impossible"] != 2: fails.append("aggregation census")
+	if Owner.reachable("seasonal_automation_tallies", "weighting"): fails.append("scoped impossible 1")
+	if Owner.reachable("burrow_alert_counts", "disaggregation_rule"): fails.append("scoped impossible 2")
+	if not Owner.reachable("job_queue_counts", "inclusion_rule") or not Owner.reachable("pending_task_readouts", "overflow_rounding_handling"): fails.append("reachable forms")
+	if Owner.reachable("lottery", "inclusion_rule") or Owner.reachable("job_queue_counts", "sideways"): fails.append("unknown refused reachable")
+	if Owner.combine("sum", [3, 4, 5]) != "aggregated_sum_12_members_3_stated": fails.append("combine sum interim")
+	if Owner.combine("count", [3, 4, 5]) != "aggregated_count_3_members_stated_never_sum": fails.append("combine count interim")
+	if Owner.combine("average", [10, 11]) != "aggregated_average_10_members_2_remainder_1_stated_never_rounded_silently": fails.append("combine average interim")
+	if Owner.combine("average", [10, 10]) != "aggregated_average_10_members_2_remainder_0_stated_never_rounded_silently": fails.append("combine average exact interim")
+	if Owner.combine("maximum", [3, 9, 5]) != "aggregated_maximum_9_members_3_stated": fails.append("combine maximum interim")
+	if Owner.combine("minimum", [3, 9, 5]) != "aggregated_minimum_3_members_3_stated": fails.append("combine minimum interim")
+	if Owner.combine("concatenation", [3, 4, 5]) != "aggregated_concatenation_3,4,5_members_3_stated": fails.append("combine concatenation interim")
+	if Owner.combine("none", [3, 4]) != "no_aggregation_kind_none_members_2_stated_never_unaggregated": fails.append("combine none interim")
+	if Owner.combine("sum", []) != "empty_group_no_members_stated_never_unaggregated": fails.append("combine empty interim")
+	if Owner.combine("sideways", [3, 4]) != "aggregation_refused_unrowed_kind_nothing_aggregated_stated": fails.append("combine unrowed interim")
+	if Owner.included_count(10, 3, true) != "grouped_included_7_of_10_excluded_3_stated_never_counted": fails.append("inclusion interim")
+	if Owner.included_count(10, 0, true) != "grouped_included_10_of_10_excluded_0_stated_never_counted": fails.append("inclusion none excluded interim")
+	if Owner.included_count(10, 10, true) != "grouped_included_0_of_10_excluded_10_stated_never_counted": fails.append("inclusion all excluded interim")
+	if Owner.included_count(10, 3, false) != "aggregation_refused_no_rowed_inclusion_rule_nothing_counted_stated": fails.append("inclusion unrowed interim")
+	if Owner.included_count(10, 11, true) != "refused" or Owner.included_count(-1, 0, true) != "refused": fails.append("inclusion refused")
+	if Owner.weighted_sum([3, 4], [2, 5], true) != "weighted_sum_26_members_2_weights_stated_never_unweighted": fails.append("weighted interim")
+	if Owner.weighted_sum([3, 4], [0, 1], true) != "weighted_sum_4_members_2_weights_stated_never_unweighted": fails.append("weighted zero interim")
+	if Owner.weighted_sum([3, 4], [2, 5], false) != "weighting_refused_none_rowed_unweighted_total_stated_never_weighted": fails.append("weighted unrowed interim")
+	if Owner.weighted_sum([3, 4], [2], true) != "refused" or Owner.weighted_sum([], [], true) != "refused" or Owner.weighted_sum([3], [-1], true) != "refused": fails.append("weighted refused")
+	if Owner.empty_group("zero") != "empty_group_prints_zero_stated_never_unaggregated": fails.append("empty zero interim")
+	if Owner.empty_group("blank") != "empty_group_prints_blank_stated_never_unaggregated": fails.append("empty blank interim")
+	if Owner.empty_group("omitted") != "empty_group_omitted_stated_never_unaggregated": fails.append("empty omitted interim")
+	if Owner.empty_group("marker") != "empty_group_explicit_marker_stated_never_unaggregated": fails.append("empty marker interim")
+	if Owner.empty_group("sideways") != "refused": fails.append("empty refused")
+	if Owner.overflow(80, 100, "saturate") != "aggregated_80_inside_bound_100_stated_never_overflowed": fails.append("overflow inside interim")
+	if Owner.overflow(100, 100, "saturate") != "aggregated_100_inside_bound_100_stated_never_overflowed": fails.append("overflow boundary interim")
+	if Owner.overflow(130, 100, "saturate") != "overflowed_value_130_saturates_at_bound_100_stated_never_rounded": fails.append("overflow saturate interim")
+	if Owner.overflow(130, 100, "wrap") != "overflowed_value_130_wraps_to_29_bound_100_stated_never_rounded": fails.append("overflow wrap interim")
+	if Owner.overflow(130, 100, "truncate") != "overflowed_value_130_truncates_to_bound_100_excess_30_stated_never_rounded": fails.append("overflow truncate interim")
+	if Owner.overflow(130, 100, "refuse") != "overflowed_value_130_refused_past_bound_100_stated_never_rounded": fails.append("overflow refuse interim")
+	if Owner.overflow(130, 100, "sideways") != "refused" or Owner.overflow(130, 0, "saturate") != "refused": fails.append("overflow refused")
+	if Owner.rounded_total(103, 10, "floor") != "rounded_100_precision_10_floor_remainder_3_stated_at_presentation_never_per_subtotal": fails.append("round floor interim")
+	if Owner.rounded_total(103, 10, "ceil") != "rounded_110_precision_10_ceil_remainder_3_stated_at_presentation_never_per_subtotal": fails.append("round ceil interim")
+	if Owner.rounded_total(100, 10, "ceil") != "rounded_100_precision_10_ceil_remainder_0_stated_at_presentation_never_per_subtotal": fails.append("round ceil exact interim")
+	if Owner.rounded_total(105, 10, "nearest") != "rounded_110_precision_10_nearest_remainder_5_stated_at_presentation_never_per_subtotal": fails.append("round nearest half interim")
+	if Owner.rounded_total(104, 10, "nearest") != "rounded_100_precision_10_nearest_remainder_4_stated_at_presentation_never_per_subtotal": fails.append("round nearest down interim")
+	if Owner.rounded_total(103, 10, "sideways") != "refused" or Owner.rounded_total(103, 0, "floor") != "refused": fails.append("round refused")
+	if Owner.disaggregate(12, 3, true) != "disaggregated_total_12_members_3_member_values_restored_exactly_stated": fails.append("disaggregate survive interim")
+	if Owner.disaggregate(13, 3, false) != "disaggregated_total_13_members_3_each_4_remainder_1_stated_member_values_lost_stated_never_restored": fails.append("disaggregate lost interim")
+	if Owner.disaggregate(12, 3, false) != "disaggregated_total_12_members_3_each_4_remainder_0_stated_member_values_lost_stated_never_restored": fails.append("disaggregate even interim")
+	if Owner.disaggregate(12, 0, true) != "refused" or Owner.disaggregate(-1, 3, true) != "refused": fails.append("disaggregate refused")
+	if Owner.boundary("no_subject") != "no_aggregated_subject_absence_stated_never_blank": fails.append("boundary subject interim")
+	if Owner.boundary("no_member_set") != "no_member_set_absence_stated_never_blank": fails.append("boundary member interim")
+	if Owner.boundary("no_grouping_key") != "no_grouping_key_absence_stated_never_blank": fails.append("boundary key interim")
+	if Owner.boundary("no_inclusion_rule") != "no_inclusion_rule_absence_stated_nothing_counted": fails.append("boundary inclusion interim")
+	if Owner.boundary("no_weighting") != "no_weighting_absence_stated_unweighted_never_blank": fails.append("boundary weighting interim")
+	if Owner.boundary("no_aggregation") != "no_aggregation_kind_none_stated_never_unaggregated": fails.append("boundary none interim")
+	if Owner.boundary("sideways") != "refused": fails.append("boundary refused")
+	for v in Owner.VARIANTS:
+		if Owner.variant_state(v) == "refused" or Owner.variant_state(v) == "": fails.append("variant " + v)
+	if Owner.variant_state("unaggregated") == Owner.variant_state("aggregated") or Owner.variant_state("aggregated") == Owner.variant_state("grouped"): fails.append("variants distinct")
+	if Owner.variant_state("grouped") == Owner.variant_state("weighted") or Owner.variant_state("weighted") == Owner.variant_state("empty_group"): fails.append("variants distinct 2")
+	if Owner.variant_state("empty_group") == Owner.variant_state("overflowed") or Owner.variant_state("overflowed") == Owner.variant_state("rounded"): fails.append("variants distinct 3")
+	if Owner.variant_state("rounded") == Owner.variant_state("disaggregated") or Owner.variant_state("disaggregated") == Owner.variant_state("no_aggregation"): fails.append("variants distinct 4")
+	if Owner.variant_state("empty_group") == Owner.variant_state("unaggregated"): fails.append("variants distinct 5")
+	if Owner.variant_state("sideways") != "refused": fails.append("variant refused")
+	for s in Owner.SURFACES:
+		if Owner.state_after_reload(s) != s: fails.append("reload survival " + s)
+	if Owner.state_after_reload("lottery") != "refused": fails.append("unknown reload refused")
+	if Owner.row("lottery", "aggregation_census")["ok"]: fails.append("unknown surface row refused")
+	if Owner.row("job_queue_counts", "aggregation")["ok"]: fails.append("unknown form refused")
+	for h in Owner.HAZARDS:
+		if not String(Owner.HAZARDS[h]).begins_with("repaired"): fails.append("hazard ruling " + h)
+	if not Owner.assess(false, false, false, false, false, false, false)["flags"].is_empty(): fails.append("clean aggregation")
+	for i in 7:
+		var arr := [false, false, false, false, false, false, false]
+		arr[i] = true
+		if Owner.assess(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6])["flags"].is_empty(): fails.append("hazard flagged " + str(i))
+	if fails.is_empty(): print("verify_prompt_14_77_gate PASS PARTIAL census combinations 60 reachable 58 VERIFY-250-01-F18-14-77-aggregation"); quit(0)
+	else:
+		for x in fails: printerr("FAIL ", x)
+		quit(1)
