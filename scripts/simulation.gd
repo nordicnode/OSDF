@@ -31,6 +31,7 @@ const AnimalsScreenOwner = preload("res://scripts/animals_screen.gd") # Prompt 1
 const EmbarkLoadoutOwner = preload("res://scripts/embark_loadout.gd") # Slice Step 1
 const DelayedEffectProvenanceOwner = preload("res://scripts/delayed_effect_provenance.gd") # Prompt 14.48 live wiring
 const R345Owner = preload("res://scripts/r345_pinned_constants.gd") # Discharge batch 12 R3+R4+R5
+const R6Owner = preload("res://scripts/r6_pinned_constants.gd") # Discharge batch 13 R6
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -831,11 +832,14 @@ func rename_stockpile_def(kind_key: String, raw: String) -> Dictionary:
 	return {}
 
 
-func add_zone(p_name: String = "") -> Dictionary:
+func add_zone(p_name: String = "", width: int = 1, height: int = 1, flags: Array = ["meeting"]) -> Dictionary:
+	if not R6Owner.zone_extent_ok(width, height): return {} # R6: zones max 31x31
+	for f in flags:
+		if not R6Owner.ZONE_KEYS.has(str(f)): return {}
 	var zid: int = next_zone_id
 	next_zone_id += 1
 	var final_name: String = TextEntry.sanitize_for_field("zone_name", p_name, "Activity Zone")
-	var z: Dictionary = {"id": zid, "name": final_name, "kind": "Meeting Area"}
+	var z: Dictionary = {"id": zid, "name": final_name, "kind": "Meeting Area", "width": width, "height": height, "flags": flags.duplicate()}
 	zones.append(z)
 	return z
 
@@ -1186,6 +1190,14 @@ func delete_route_waypoint(route_id: int, wp_idx: int) -> bool:
 	return true
 
 
+func is_citizen_hint(c: Dictionary) -> bool:
+	return str(c.get("faction", "")) == "fortress" and str(c.get("species", "")) == "dwarf"
+
+
+func item_value(base: int, material: int, quality: int, decorations: Array = [], artifact: bool = false) -> int:
+	return R6Owner.item_value(base, material, quality, decorations, artifact)
+
+
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
 	var iid: int = next_item_id
 	next_item_id += 1
@@ -1418,6 +1430,8 @@ func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
 	corpse_item["deceased_faction"] = faction
 	corpse_item["owner_id"] = owner_id
 	corpse_item["corpse_discovered"] = discovered
+	corpse_item["decay_state"] = R6Owner.CORPSE_STATES[0] # R6 three states; timers UNKNOWN
+	corpse_item["ghost_eligible"] = R6Owner.ghost_eligible(faction, bool(c.get("historical", is_citizen_hint(c))), owner_id > 0, faction == "visitor")
 	world.add_contaminant(cx, cy, cz, "blood", 3, CP437.RED)
 
 	var is_citizen: bool = (faction == "fortress" and sp_id == "dwarf")
@@ -5205,8 +5219,8 @@ static var _astar_gen: int = 0
 ## order is DIRS_4 then dz -1/+1. Only the per-neighbour GDScript
 ## function-call overhead is removed: a failing 260-node search was
 ## ~5ms, and stuck edge visitors re-ran one every other tick.
-func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool = false, max_nodes: int = 260) -> Array:
-	return _find_path_impl(sx, sy, sz, tx, ty, tz, adjacent_ok, max_nodes, {})
+func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool = false, max_nodes: int = 260, obeys_traffic: bool = true) -> Array:
+	return _find_path_impl(sx, sy, sz, tx, ty, tz, adjacent_ok, max_nodes, {}, obeys_traffic)
 
 
 ## Batch pathfinding across WorkerThreadPool threads. Queries are
@@ -5357,7 +5371,7 @@ func _run_path_query(q: Dictionary, scratch: Dictionary) -> Array:
 		bool(q.get("adjacent_ok", false)), int(q.get("max_nodes", 260)), scratch)
 
 
-func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool, max_nodes: int, scratch: Dictionary) -> Array:
+func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool, max_nodes: int, scratch: Dictionary, obeys_traffic: bool = true) -> Array:
 	if sx == tx and sy == ty and sz == tz:
 		return []
 	if adjacent_ok and sz == tz and (abs(sx - tx) + abs(sy - ty)) <= 1:
@@ -5509,10 +5523,10 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 			var fd: int = fluid_depth_a[ni]
 			if ft == SimWorld.F_MAGMA and fd >= 1 and not has_bridge:
 				continue
-			if ft == SimWorld.F_WATER and fd >= 5 and not has_bridge:
+			if ft == SimWorld.F_WATER and fd > R6Owner.WATER_PATH_MAX and not has_bridge:
 				continue
 			# Inline get_move_cost(nx, ny, cz)
-			var step_cost: int = traffic_a[ni]
+			var step_cost: int = traffic_a[ni] if obeys_traffic else R6Owner.TRAFFIC_COSTS[1]
 			if step_cost < 1:
 				step_cost = 1
 			if ft == SimWorld.F_WATER and fd > 0:
@@ -5568,7 +5582,7 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 			var fd: int = fluid_depth_a[ni]
 			if ft == SimWorld.F_MAGMA and fd >= 1 and not has_bridge:
 				continue
-			if ft == SimWorld.F_WATER and fd >= 5 and not has_bridge:
+			if ft == SimWorld.F_WATER and fd > R6Owner.WATER_PATH_MAX and not has_bridge:
 				continue
 			var sh_from: int = shape_a[cur]
 			if dz > 0:
@@ -5583,7 +5597,7 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 					if not (from_ok and to_ok):
 						continue
 			# Inline get_move_cost(cx, cy, nz) + 2
-			var step_cost: int = traffic_a[ni]
+			var step_cost: int = traffic_a[ni] if obeys_traffic else R6Owner.TRAFFIC_COSTS[1]
 			if step_cost < 1:
 				step_cost = 1
 			if ft == SimWorld.F_WATER and fd > 0:
@@ -6173,7 +6187,7 @@ func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: 
 			need_repath = true
 
 	if need_repath:
-		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok)
+		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 260, R6Owner.traffic_obeys(str(c.get("faction", "")), str(c.get("species", ""))))
 		c["path"] = path
 		c["path_rev"] = world.path_revision
 		repath_count += 1
