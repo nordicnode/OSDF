@@ -43,6 +43,7 @@ const R14Owner = preload("res://scripts/r14_pinned_constants.gd") # Discharge ba
 const R15Owner = preload("res://scripts/r15_pinned_constants.gd") # Discharge batch 22 R15
 const R16Owner = preload("res://scripts/r16_pinned_constants.gd") # Discharge batch 23 R16
 const R17Owner = preload("res://scripts/r17_pinned_constants.gd") # Discharge batch 24 R17
+const R18Owner = preload("res://scripts/r18_pinned_constants.gd") # Discharge batch 25 R18
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1319,6 +1320,14 @@ func atom_artifact_fate_known() -> bool:
 	return R17Owner.atom_artifact_fate_known() # conflicted, staged scenario
 func drink_value(name: String) -> int:
 	return R17Owner.drink_value(name)
+func sparring_gate(weapon_skill: int, dwarves: int) -> bool:
+	return R18Owner.sparring_gate(weapon_skill, dwarves) # Novice weapon, not Competent Fighter
+func siege_gate(population: int, wealth: int) -> bool:
+	return R18Owner.siege_gate(population, wealth) # pop 80 only, wealth excluded
+func quiver_bolts_classic() -> int:
+	return R18Owner.QUIVER_BOLTS_CLASSIC # 25 classic
+func fortification_shoot_skill() -> int:
+	return R18Owner.FORTIFICATION_SHOOT_SKILL # exactly Accomplished 10
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:

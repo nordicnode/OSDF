@@ -1,0 +1,32 @@
+extends SceneTree
+## Discharge batch 25 gate PASS PARTIAL: R18 pinned corrections.
+const R = preload("res://scripts/r18_pinned_constants.gd")
+func _init() -> void:
+	var fails: Array = []
+	if R.POSITION_PRECEDENCE != {"commander": 120, "militia_captain": 200, "captain_of_the_guard": 105, "sheriff": 130}: fails.append("positions")
+	if R.GUARD_REQUIRES_POPULATION != 50 or R.GUARD_ROOM_VALUE != 250 or R.civ_military_offered_in_fort(): fails.append("guard/civ")
+	if R.UNIFORM_PRESETS.size() != 4 or R.ARCHER_PRESET_BOLTS != 250 or R.UNIFORM_CATEGORIES != 7: fails.append("uniforms")
+	if not R.over_clothing_default() or not R.partial_match_default() or R.equipment_scoring_known(): fails.append("uniform defaults/unknown")
+	if R.SHIELD_BLOCKCHANCE != 20 or R.BUCKLER_BLOCKCHANCE != 10 or R.block_roll_formula_known() or R.armour_user_multiplier_known(): fails.append("block")
+	if R.supplies_drink_states() != 3 or R.QUIVER_BOLTS_CLASSIC != 25 or R.HUNTER_AMMO_RESERVATION != 100: fails.append("supplies/quiver")
+	if R.barracks_painted_zone() or R.barracks_equipment_storage_works(): fails.append("barracks traps")
+	if R.SPARRING_MIN_WEAPON_SKILL != 1 or not R.sparring_gate(1, 2) or R.sparring_gate(0, 2) or R.sparring_gate(5, 1): fails.append("sparring gate")
+	if R.training_xp_rates_known() or R.danger_room_safe_optimal() or R.archery_xp_per() != "shot_not_hit": fails.append("training unknowns")
+	if not R.direct_orders_ignore_burrows() or R.kill_order_cancels_on_caging() or R.STATION_SCATTER != 7: fails.append("orders")
+	if R.TRAINABLE_LINES != 22 or R.war_animal_assignment_reversible() or R.sparring_combat_report(): fails.append("animals/report")
+	if R.blunt_penetration_matters() or R.ATTACK_TIMING["whip"] != [4, 4] or R.SQUARENESS_RANGE != [0, 20] or R.parry_probability_known(): fails.append("melee")
+	if not R.mail_covers_more_than_breastplate() or not R.armour_wear_exists(): fails.append("armour")
+	if R.PAIN_KO_THRESHOLD != 150 or R.PAIN_BROKEN_BONE_APPROX != 165 or R.faint_pale_percent_known() or R.blood_regen_known(): fails.append("pain traps")
+	if R.WRESTLING_MOVE_TYPES != 13 or not R.bow_equals_crossbow() or R.FORTIFICATION_SHOOT_SKILL != 10: fails.append("wrestling/ranged")
+	if R.DRAGON_BREATH_RANGE != 15 or not R.webbed_triggers_traps() or R.trance_races() != ["dwarf"]: fails.append("breath/web/trance")
+	if not R.morale_bug_7161_genuine() or R.SLAYER_NOTABLE_KILLS != 5 or R.weapon_naming_kill_threshold() != -1 or R.kill_credit() != "final_blow_only": fails.append("morale/naming")
+	if R.SIEGE_POP_TRIGGER != 80 or not R.siege_gate(80, 0) or R.siege_gate(79, 999999999): fails.append("siege pop-only")
+	if R.FIRST_CONTACT["goblin"] != [50, 25000, 2500] or R.contact_conjunction_known(): fails.append("contact")
+	if R.INVASION_CAPS != {"soldiers": 120, "monsters": 40} or not R.elf_invader_peace_wildlife() or R.detection_radius_known(): fails.append("caps/stealth")
+	if R.BEAST_TRIGGERS["megabeast"] != [80, 10000, 100000] or R.BEAST_TRIGGERS["forgotten_beast_created"] != [0, 0, 50000] or R.megabeast_and_or_known() or R.v50_difficulty_presets(): fails.append("beasts")
+	var sim := FileAccess.get_file_as_string("res://scripts/simulation.gd")
+	if "R18Owner.sparring_gate" not in sim or "R18Owner.siege_gate" not in sim or "R18Owner.QUIVER_BOLTS_CLASSIC" not in sim: fails.append("live wiring")
+	if fails.is_empty(): print("verify_discharge_batch25_gate PASS PARTIAL squads training melee wrestling sieges"); quit(0)
+	else:
+		for x in fails: printerr("FAIL ", x)
+		quit(1)
