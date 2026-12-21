@@ -41,6 +41,7 @@ const R12Owner = preload("res://scripts/r12_pinned_constants.gd") # Discharge ba
 const R13Owner = preload("res://scripts/r13_pinned_constants.gd") # Discharge batch 20 R13
 const R14Owner = preload("res://scripts/r14_pinned_constants.gd") # Discharge batch 21 R14
 const R15Owner = preload("res://scripts/r15_pinned_constants.gd") # Discharge batch 22 R15
+const R16Owner = preload("res://scripts/r16_pinned_constants.gd") # Discharge batch 23 R16
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1293,6 +1294,16 @@ func citizenship_petitioner(kind: String) -> bool:
 	return R15Owner.citizenship_petitioner(kind) # mercenaries/slayers/hunters never
 func designation_priority_wins(a: int, b: int) -> bool:
 	return R15Owner.designation_priority_wins(a, b) # strict 1-7 precedence
+func corpse_route(sapient: bool, undead: bool) -> String:
+	return R16Owner.corpse_route(sapient, undead) # sapient corpse, undead sapient refuse
+func manager_validation_denominator_known() -> bool:
+	return R16Owner.manager_validation_denominator_known() # UNKNOWN trap, do not bake citizens
+func blocks_per_bin() -> int:
+	return R16Owner.BLOCKS_PER_BIN # 5 classic, not v50 30
+func forge_bars(material_size: int, adamantine: bool) -> int:
+	return R16Owner.forge_bars(material_size, adamantine) # floor(MS/3) min1, adamantine wafers
+func farmable(plant: String) -> bool:
+	return R16Owner.farmable(plant) # bloated tuber/muck root hardcoded out
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
