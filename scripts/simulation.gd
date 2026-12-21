@@ -38,6 +38,7 @@ const R9Owner = preload("res://scripts/r9_pinned_constants.gd") # Discharge batc
 const R10Owner = preload("res://scripts/r10_pinned_constants.gd") # Discharge batch 17 R10
 const R11Owner = preload("res://scripts/r11_pinned_constants.gd") # Discharge batch 18 R11
 const R12Owner = preload("res://scripts/r12_pinned_constants.gd") # Discharge batch 19 R12
+const R13Owner = preload("res://scripts/r13_pinned_constants.gd") # Discharge batch 20 R13
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -1260,6 +1261,16 @@ func swim_band(depth: int) -> String:
 	return R12Owner.swim_band(depth) # 1-3 wade / 4-6 train-refuse / 7 drowns
 func is_full_moon(month_idx: int, day: int) -> bool:
 	return R12Owner.is_full_moon(month_idx, day) # 13 fixed dates, 10 Sandstone
+func siege_engine_allowed(kind: String) -> bool:
+	return R13Owner.siege_engine_allowed(kind) # ballista/catapult only
+func healing_rate(tissue: String) -> int:
+	return R13Owner.healing_rate(tissue) # soft 100 bone 1000 nerve/brain 0
+func shearable(species: String) -> bool:
+	return R13Owner.shearable(species) # sheep/llama/alpaca/troll only
+func meal_stacks(kind: String) -> int:
+	return R13Owner.meal_stacks(kind) # easy 2 fine 3 lavish 4
+func hive_soft_limit() -> int:
+	return R13Owner.HIVE_SOFT_LIMIT # 40 soft / 60 hard
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
