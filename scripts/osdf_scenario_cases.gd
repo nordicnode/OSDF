@@ -230,6 +230,21 @@ const BLOCKED := {
 	"tiletypes-census": "no tiletype enum census in OSDF yet",
 	"unit-professions-census": "no profession enum table in OSDF yet",
 	"weapon-types-census": "no weapon-type census in OSDF yet",
+	"crime-types-census": "no crime T_mode enum table (19 genuine) in OSDF yet (crime records live, mode is a string)",
+	"agreement-types-census": "no agreement entity store (388 genuine, 16 detail types) in OSDF yet",
+	"location-types-census": "no abstract-building/location entity store (215 genuine, 13 types) in OSDF yet (fort locations live only)",
+	"thought-emotion-types-census": "no thought/emotion type tables (277/130 genuine keys) in OSDF yet",
+	"personality-facets-census": "facet count pinned 50 (R9) but no per-dwarf facet values in OSDF yet",
+	"skill-types-census": "no job_skill enum table (138 genuine) in OSDF yet (skill xp live only)",
+	"plant-raws-census": "no plant raws table (224 genuine) in OSDF yet (farmable census pinned R16)",
+	"inorganic-materials-census": "no inorganic raws table (307 genuine) in OSDF yet",
+	"gem-types-census": "no gem material table (127 genuine) in OSDF yet (gem items live only)",
+	"wood-types-census": "no wood species/material table (70 genuine) in OSDF yet (logs/trees live only)",
+	"historical-events-census": "no historical event store (74955 genuine, 134 types) in OSDF yet",
+	"site-types-census": "no world site entity store (436 genuine, 11 types) in OSDF yet",
+	"biome-types-census": "no biome_type table (51 genuine) in OSDF worldgen yet",
+	"written-content-types-census": "no written-content store (3021 genuine, 26 types) in OSDF yet (books live only)",
+	"flow-types-census": "no flow_type table (14 genuine) in OSDF yet (mist/steam vapour partial only)",
 }
 
 func _citizens(sim) -> Array:
