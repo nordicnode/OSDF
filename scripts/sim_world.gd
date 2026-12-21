@@ -403,20 +403,21 @@ func _plant_record(i: int, species: int) -> Dictionary:
 		return {"species": species, "grow_counter": h1 % 8456,
 			"height": 1, "top_lvl": 0, "body_height": 1,
 			"dim": 1, "hitpoints": 400000, "dead": false}
-	# Rendered canopy census (audit19 staged): stipple ground+2
-	# 20.34%, +3 22.97%, +4 28.19% -- mature crowns persist to +4
-	# for nearly all trees, thinning +5/+6. Height profile shifted
-	# accordingly (body-tile presence census conflicts; PARTIAL).
+	# Rendered canopy census (audit19b staged broadleaf forest):
+	# per-column stipple +2 18.02% +3 20.92% +4 25.18% +5 32.82%
+	# +6 44.36% -- crowns broad and present to +6 for most trees.
+	# Height profile accordingly (body-tile presence census
+	# conflicts with rendered glyphs; PARTIAL).
 	var pct: int = h2 % 1000
 	var height: int
 	if pct < 660:
-		height = 5 + (h1 % 2)
-	elif pct < 840:
 		height = 7 + (h1 % 2)
-	elif pct < 979:
+	elif pct < 840:
 		height = 8 + (h1 % 2)
-	else:
+	elif pct < 979:
 		height = 9 + (h1 % 2)
+	else:
+		height = 10
 	return {"species": species,
 		"grow_counter": 131522 + (h1 % 20000000),
 		"height": height, "top_lvl": height - 1,
@@ -1568,6 +1569,8 @@ func generate(rng: SeededRng) -> Dictionary:
 	# extent from elevation field. Legacy (no profile) unchanged.
 	var river_kind: String = str(local_map.get("river_kind", "river"))
 	var hill_base_x: int = mini(width - 8, width - maxi(12, width / 5))
+	if is_tundra_embark and local_map.is_empty():
+		hill_base_x = width # staged tundra: single flat ground level (census3)
 	if not local_map.is_empty():
 		var hf: float = float(local_map.get("hill_fraction", 0.2))
 		hill_base_x = width if hf <= 0.01 else \
@@ -1811,6 +1814,10 @@ func generate(rng: SeededRng) -> Dictionary:
 	# and surface uniformly green). Height grows with depth into
 	# the hill plus smooth noise; top is grass floor, contour edge
 	# tiles are ramps, intermediate levels solid stone wall.
+	# Relief span is biome-dependent (audit19b staged): forest and
+	# conifer 3 ground levels; savanna and badlands 4 levels, modal
+	# level dominant, neighbour dz only 0/+-1, no cliffs.
+	var relief_extra_max: int = 2 if primary_b_id in [BIOME_SAVANNA, BIOME_BADLANDS, BIOME_DESERT] else 1
 	var hill_h: Dictionary = {}
 	for hy in range(height):
 		var hedge: int = hill_base_x + ((_smooth_noise(0, hy, 16, noise_salt + 701) - 50) / 4)
@@ -1818,10 +1825,31 @@ func generate(rng: SeededRng) -> Dictionary:
 		for hx in range(width):
 			if hx < hedge: continue
 			var depth_in: int = hx - hedge
-			# Genuine staged relief: range 3 z total, 78% modal level,
-			# 20% one below, 1.5% two below; mostly one step.
-			var hh: int = 1 + clampi(depth_in / 30 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 72) / 24, 0, 1) # max ground+2: 3 levels total
+			var hh: int
+			if relief_extra_max >= 2:
+				# 4 levels total; top level a small share (staged
+				# savanna top 13.8%, badlands top 4.3%).
+				hh = 1 + clampi(depth_in / 14 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 58) / 14, 0, 2)
+			else:
+				# 3 levels total, mostly one step (staged forest).
+				hh = 1 + clampi(depth_in / 30 + (_smooth_noise(hx, hy, 12, noise_salt + 719) - 72) / 24, 0, 1)
 			hill_h[hy * width + hx] = hh
+	# Genuine neighbour slope dz is only 0/+-1 (no cliffs, audit19b):
+	# clamp spikes to one above their lowest neighbour.
+	for _pass in range(3):
+		for sy in range(height):
+			for sx in range(width):
+				var shh: int = int(hill_h.get(sy * width + sx, 0))
+				if shh < 2: continue
+				var lowest: int = shh
+				for od3 in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+					var nx3: int = sx + od3[0]; var ny3: int = sy + od3[1]
+					var nh3: int = 0
+					if nx3 >= 0 and nx3 < width and ny3 >= 0 and ny3 < height:
+						nh3 = int(hill_h.get(ny3 * width + nx3, 0))
+					lowest = mini(lowest, nh3)
+				if shh > lowest + 1:
+					hill_h[sy * width + sx] = lowest + 1
 	for hy in range(height):
 		for hx in range(width):
 			var hh2: int = int(hill_h.get(hy * width + hx, 0))
@@ -1852,6 +1880,37 @@ func generate(rng: SeededRng) -> Dictionary:
 					# +1 is now solid wall under higher ground, not floor
 					shape[hi] = SHAPE_WALL
 					material[hi] = M_SANDSTONE if is_desert_embark else M_SLATE
+	# Hilltop flora: genuine plants track ground level (audit19b
+	# forest trees on both ground levels; bare hilltops were the
+	# +3/+4 stipple root cause -- canopy could not cover the hill).
+	# Same biome densities as flat ground; badlands/desert zero via
+	# table pcts; sand tops stay bare.
+	for hy2 in range(height):
+		for hx2 in range(width):
+			var hh3: int = int(hill_h.get(hy2 * width + hx2, 0))
+			if hh3 < 1: continue
+			var top_z: int = surface_z + hh3
+			if top_z >= depth: continue
+			var ti: int = idx(hx2, hy2, top_z)
+			if shape[ti] != SHAPE_FLOOR or material[ti] != M_GRASS: continue
+			if hx2 == 0 or hx2 == width - 1 or hy2 == 0 or hy2 == height - 1: continue
+			var hdef: Dictionary = BiomeTable.get_biome(BIOME_BADLANDS if is_desert_embark else primary_b_id)
+			var grove2: int = _smooth_noise(hx2, hy2, 10, noise_salt + 311)
+			var veg2: int = _hash2d(hx2, hy2, noise_salt + 307) % 100
+			var t2: int = int(hdef["tree_pct_dense"]) if grove2 >= 58 else (int(hdef["tree_pct_mid"]) if grove2 >= 42 else int(hdef["tree_pct_open"]))
+			var sap2: int = int(hdef["sapling_pct_dense"]) if grove2 >= 58 else (int(hdef["sapling_pct_mid"]) if grove2 >= 42 else int(hdef["sapling_pct_open"]))
+			var sh2: int = int(hdef["shrub_pct_dense"]) if grove2 >= 58 else (int(hdef["shrub_pct_mid"]) if grove2 >= 42 else int(hdef["shrub_pct_open"]))
+			if not local_map.is_empty():
+				var fs2: float = float(local_map.get("flora_scale", 1.0))
+				t2 = int(round(float(t2) * fs2)); sap2 = int(round(float(sap2) * fs2)); sh2 = int(round(float(sh2) * fs2))
+			var tlist2: Array = hdef.get("tree_species", [])
+			var slist2: Array = hdef.get("shrub_species", [])
+			if t2 > 0 and not tlist2.is_empty() and veg2 < t2:
+				flora[ti] = int(tlist2[_hash2d(hx2, hy2, noise_salt + 419) % tlist2.size()])
+			elif sap2 > 0 and int(hdef.get("sapling_species", 0)) > 0 and veg2 < t2 + sap2:
+				flora[ti] = int(hdef["sapling_species"])
+			elif sh2 > 0 and not slist2.is_empty() and veg2 < t2 + sap2 + sh2:
+				flora[ti] = int(slist2[_hash2d(hx2, hy2, noise_salt + 433) % slist2.size()])
 	# Pond rims: dry tiles beside pond water are soil/sand, not grass
 	# (genuine pond rim census brown/yellow band).
 	for py in range(height):

@@ -1499,26 +1499,24 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	var cheb: int = maxi(adx, ady)
 	# Plus-shaped occupancy: cardinal > diagonal, radius max 3.
 	# Thresholds calibrated to any/tree above per level.
-	# Rendered genuine canopy (audit19 staged, heavily forested):
-	# ground+2 twig 28.4% + branch 26.9% + trunk 7% + dot 3.8%,
-	# stipple only 20.34%; +3 stipple 22.97%, +4 28.19%. Crown
-	# occupancy must be dense within radius 2, not body-tile sparse.
+	# Rendered genuine canopy (audit19b staged broadleaf forest,
+	# tree 3.04% cols): per-column stipple +2 18.02% +3 20.92%
+	# +4 25.18% +5 32.82% +6 44.36%; twig 59 + branch 172 still
+	# dominate at +6. Crowns stay near-full radius 3 through +4
+	# and broad at +5/+6 -- thinning earlier was the +3/+4 debt.
 	var occ: int = 0
-	if cheb == 0: occ = [0,0,98,98,95,70,40,15,5][lvl]
+	if cheb == 0: occ = [0,0,99,99,98,90,82,75,40][lvl]
 	elif adx == 0 or ady == 0:
-		occ = [0,0,98,98,92,60,30,10,3][lvl] if cheb == 1 else ([0,0,98,96,88,50,20,6,0][lvl] if cheb == 2 else [0,0,88,85,70,35,12,0,0,0][lvl])
+		occ = [0,0,99,99,97,86,76,65,30][lvl] if cheb == 1 else ([0,0,99,98,95,80,64,50,18][lvl] if cheb == 2 else [0,0,96,95,92,70,50,38,10][lvl])
 	else:
-		occ = [0,0,97,95,88,50,22,6,0,0][lvl] if cheb == 1 else ([0,0,95,92,80,40,12,0,0,0][lvl] if cheb == 2 else [0,0,72,68,50,20,6,0,0,0][lvl])
-	# Tall archetypes are broad at dz4-5 (any/present 12.7/11.1).
-	if top_lvl >= 6 and lvl >= 4 and lvl <= 5:
-		occ = mini(95, occ * 2)
+		occ = [0,0,98,97,95,82,68,55,20][lvl] if cheb == 1 else ([0,0,97,96,92,74,54,40,12][lvl] if cheb == 2 else [0,0,88,86,80,56,36,22,6][lvl])
 	var h: int = _tile_hash(x, y, z * 7 + 41) % 100
 	if h >= occ:
 		return [] # gap shows stipple/below, never black notch
 	var roll: int = _tile_hash(x, y, z * 13 + 7) % 100
-	var trunk_pct: int = [0,0,29,20,10,3,1,0,0][lvl]
+	var trunk_pct: int = [0,0,8,6,2,1,0,0,0][lvl] # genuine O 6.44% cols at +2, 0.72% at +6
 	if cheb == 0 and lvl <= 5:
-		trunk_pct = maxi(trunk_pct, 60)
+		trunk_pct = maxi(trunk_pct, 40)
 	if roll < trunk_pct:
 		return [CP437.G_O_UPPER, CP437.BROWN, CP437.BLACK]
 	# Species/season growth print (shipped raws): glyph override
@@ -1528,7 +1526,7 @@ func _air_canopy(sim: Simulation, x: int, y: int, z: int) -> Array:
 	if pfg < 0:
 		pfg = CP437.BROWN
 	var pg: int = int(tp.get("glyph", -1))
-	var branch_pct: int = [0,0,41,32,41,30,10,8,8][lvl]
+	var branch_pct: int = [0,0,48,48,46,40,32,24,16][lvl] # genuine branch172 ~ twig59 share +2..+4
 	if roll < trunk_pct + (100 - trunk_pct) * branch_pct / 100:
 		return [pg if pg >= 0 else 172, pfg, CP437.BLACK]
 	return [pg if pg >= 0 else CP437.G_SEMICOLON, pfg, CP437.BLACK]

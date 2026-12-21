@@ -1,11 +1,17 @@
 extends SceneTree
-## Audit19b OSDF census vs staged genuine (audit19-staged-census):
-## genuine heavily-forested relief z hist 1.5/20.1/78.4 over 3 levels,
-## tree 2.66% sapling 3.99% shrub 7.50% cols, stipple per-column
-## ground+1 0%, +2 20.34%, +3 22.97%, +4 28.19%.
+## Audit19c OSDF census vs staged genuine (audit19-staged-census2):
+## broadleaf forest relief 3 levels 4.9/58.5/36.6, tree 3.04%
+## sapling 4.63% shrub 8.54% cols, per-column stipple +1 0%
+## +2 18.02% +3 20.92% +4 25.18% +5 32.82% +6 44.36%.
+## Savanna relief 4 levels, tree 0.43% sapling 0.08% shrub 2.92%,
+## stipple +2 83.21%. Badlands relief 4 levels, zero flora,
+## stipple +2.. 100%. Census3: grassland tree 0.54 sap 0.17
+## shrub 1.15 stipple+2 78.21; shrubland 1.13/0.56/4.02, +2
+## 62.14; sand desert 0.06/0/0.59, +2 98.83; tundra 0/0/0.59,
+## flat 1 level, +2.. 100. Per-column = ground-relative.
 func _init() -> void:
 	CP437.init_palette(); InitConfig.init_config()
-	for biome in ["temperate_grassland", "dense_forest"]:
+	for biome in ["temperate_grassland", "dense_forest", "desert", "tundra"]:
 		var sim = Simulation.new(1337, {"primary_biome": biome, "embark_blocks_x": 4, "embark_blocks_y": 4})
 		var w = sim.world
 		var r = FortressRenderer.new()
@@ -13,6 +19,7 @@ func _init() -> void:
 		var trees := 0; var saps := 0; var shrubs := 0
 		var species := {}
 		var ground_hist := {}
+		var grounds := {}
 		for y in w.height:
 			for x in w.width:
 				var gz: int = w.surface_z
@@ -20,21 +27,38 @@ func _init() -> void:
 					var i: int = w.idx(x, y, z)
 					if w.shape[i] == SimWorld.SHAPE_FLOOR or w.shape[i] == SimWorld.SHAPE_RAMP:
 						gz = z; break
+				grounds[y * w.width + x] = gz
 				ground_hist[gz - w.surface_z] = int(ground_hist.get(gz - w.surface_z, 0)) + 1
-				var i0: int = w.idx(x, y, w.surface_z)
-				var fl: int = w.flora[i0]
+				var fl: int = w.flora[w.idx(x, y, gz)]
 				if GlyphTable.is_flora_tree(fl):
 					trees += 1; species[fl] = int(species.get(fl, 0)) + 1
 				elif fl == SimWorld.FLORA_SAPLING: saps += 1
 				elif fl != SimWorld.FLORA_NONE: shrubs += 1
-		print(biome, " map=", w.width, "x", w.height, " tree%=", snappedf(100.0*trees/cols,2),
-			" sap%=", snappedf(100.0*saps/cols,2), " shrub%=", snappedf(100.0*shrubs/cols,2),
-			" ground_hist=", ground_hist, " species=", species)
-		for lvl in range(0, 7):
+		var slope1 := 0; var slope2 := 0; var pairs := 0
+		for y in w.height:
+			for x in w.width:
+				for d in [[1, 0], [0, 1]]:
+					var nx: int = x + d[0]; var ny: int = y + d[1]
+					if nx >= w.width or ny >= w.height: continue
+					pairs += 1
+					var dz: int = absi(int(grounds[ny * w.width + nx]) - int(grounds[y * w.width + x]))
+					if dz == 1: slope1 += 1
+					elif dz >= 2: slope2 += 1
+		print(biome, " map=", w.width, "x", w.height, " tree%=", snappedf(100.0 * trees / cols, 0.01),
+			" sap%=", snappedf(100.0 * saps / cols, 0.01), " shrub%=", snappedf(100.0 * shrubs / cols, 0.01),
+			" ground_hist=", ground_hist, " slope1%=", snappedf(100.0 * slope1 / pairs, 0.01),
+			" slope2+=", slope2, " species=", species)
+		var by_ground := {}
+		for k in grounds:
+			var gk: int = int(grounds[k])
+			if not by_ground.has(gk): by_ground[gk] = []
+			by_ground[gk].append(k)
+		for lvl in range(1, 7):
 			var s := 0
-			for y in w.height:
-				for x in w.width:
-					var c: Array = r._sample_tile_glyph(sim, x, y, w.surface_z + lvl, false)
+			for gz2 in by_ground:
+				for k2 in by_ground[gz2]:
+					var x: int = int(k2) % w.width; var y: int = int(k2) / w.width
+					var c: Array = r._sample_tile_glyph(sim, x, y, int(gz2) + lvl, false)
 					if int(c[0]) == CP437.G_SHADE_DARK and int(c[1]) == CP437.CYAN and int(c[2]) == CP437.BLACK: s += 1
-			print(biome, " stipple +", lvl, " ", snappedf(100.0*s/cols,2), "%")
+			print(biome, " per-column stipple +", lvl, " ", snappedf(100.0 * s / cols, 0.01), "%")
 	quit(0)

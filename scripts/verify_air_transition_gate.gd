@@ -1,11 +1,9 @@
 extends SceneTree
-## Air transition regression (user reports 2026-12-19, two passes): blue
-## must arrive gradually per z-level as canopy shrinks, never normal ->
-## fully blue. Genuine 0.47.05 evil-forest census (map cells): stipple
-## +2 56%, +3 51%, +4 56%, +5 83%, +6 100%; canopy radius ~3 at +2/+3,
-## radius 2 at +4, black tops +5, canopy gaps black not stipple, +1
-## branch networks radius ~3. Seeded OSDF embark (seed 1337, hills,
-## bands below vs audit19 staged genuine census 2026-12-20.
+## Air transition vs audit19b staged genuine broadleaf forest,
+## PER-COLUMN (ground-relative) stipple: +1 0%, +2 18.02%,
+## +3 20.92%, +4 25.18%, +5 32.82%, +6 44.36%. Fixed-z sampling
+## is not comparable (relief mixes ground offsets) -- audit19c.
+## Bands below centre on genuine; PARTIAL, one staged site.
 func _init() -> void:
 	CP437.init_palette(); InitConfig.init_config()
 	var fails := 0
@@ -17,15 +15,30 @@ func _init() -> void:
 	var sim = Simulation.new(1337, {"primary_biome": "dense_forest", "embark_blocks_x": 4, "embark_blocks_y": 4})
 	var r = FortressRenderer.new()
 	var w = sim.world
+	var grounds := {}
+	for y0 in w.height:
+		for x0 in w.width:
+			var gz: int = w.surface_z
+			for z0 in range(w.depth - 1, w.surface_z - 1, -1):
+				var i0: int = w.idx(x0, y0, z0)
+				if w.shape[i0] == SimWorld.SHAPE_FLOOR or w.shape[i0] == SimWorld.SHAPE_RAMP:
+					gz = z0; break
+			grounds[y0 * w.width + x0] = gz
+	var by_ground := {}
+	for k in grounds:
+		var gk: int = int(grounds[k])
+		if not by_ground.has(gk): by_ground[gk] = []
+		by_ground[gk].append(k)
 	var stip: Array[float] = []
 	var branch_pct := 0.0
 	for lvl in range(0, 7):
 		var s := 0
 		var branch := 0
 		var total := 0
-		for y in w.height:
-			for x in w.width:
-				var c: Array = r._sample_tile_glyph(sim, x, y, w.surface_z + lvl, false)
+		for gz in by_ground:
+			for k2 in by_ground[gz]:
+				var x: int = int(k2) % w.width; var y: int = int(k2) / w.width
+				var c: Array = r._sample_tile_glyph(sim, x, y, int(gz) + lvl, false)
 				total += 1
 				if int(c[0]) == CP437.G_SHADE_DARK and int(c[1]) == CP437.CYAN and int(c[2]) == CP437.BLACK:
 					s += 1
@@ -40,10 +53,8 @@ func _init() -> void:
 		fails += 1; print("FAIL +1 must have no stipple")
 	if branch_pct < 2.0:
 		fails += 1; print("FAIL +1 branch networks too sparse")
-	# Staged genuine heavily-forested per-column stipple +2 20.34
-	# +3 22.97 +4 28.19 (audit19-staged-census); fixed-z OSDF
-	# bands centred above those (relief/tree% differ), PARTIAL.
-	var bands := {2: [12.0, 32.0], 3: [25.0, 48.0], 4: [32.0, 55.0], 5: [58.0, 85.0]}
+	# Bands centred on staged genuine per-column values above.
+	var bands := {2: [11.0, 27.0], 3: [13.0, 30.0], 4: [17.0, 35.0], 5: [24.0, 43.0], 6: [34.0, 56.0]}
 	for lvl in bands:
 		var lo: float = bands[lvl][0]
 		var hi: float = bands[lvl][1]
@@ -51,7 +62,7 @@ func _init() -> void:
 			fails += 1; print("FAIL stipple band at +", lvl, " ", stip[lvl], " not in ", lo, "..", hi)
 		if not (stip[lvl] > stip[lvl - 1]):
 			fails += 1; print("FAIL gradual rise at +", lvl)
-	if stip[6] < 90.0:
-		fails += 1; print("FAIL +6 near-full stipple ", stip[6])
+	if stip[6] >= 90.0:
+		fails += 1; print("FAIL +6 stipple must stay canopy-broken, genuine 44.36 ", stip[6])
 	print("AIR_TRANSITION_GATE ", "PASS" if fails == 0 else "FAIL", " fails=", fails)
 	quit(1 if fails else 0)
