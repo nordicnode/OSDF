@@ -224,7 +224,7 @@ func _init() -> void:
 				or not bool(leg["outside_data_save"]) \
 				or str(leg["status"]) != "PARTIAL-until-staged-genuine" \
 				or (leg["negative_assertions"] as Array).size() != 6:
-		fails += 1; lines.append("fixture leg " + str(leg["leg"]))
+			fails += 1; lines.append("fixture leg " + str(leg["leg"]))
 	var src: String = FileAccess.get_file_as_string(
 		"res://scripts/arrival_identity.gd")
 	if not src.contains("project-chosen, non-classic") \
