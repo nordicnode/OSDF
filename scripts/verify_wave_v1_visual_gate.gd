@@ -13,20 +13,21 @@ extends SceneTree
 const Renderer = preload("res://scripts/title_renderer.gd")
 const CP437 = preload("res://scripts/cp437.gd")
 const DisplayControls = preload("res://scripts/display_controls.gd")
+const TerminalGridScript = preload("res://scripts/terminal_grid.gd")
 
-func _grid() -> TerminalGrid:
-	var grid = TerminalGrid.new()
-	grid.size = Vector2(80 * TerminalGrid.BASE_CELL_W, 25 * TerminalGrid.BASE_CELL_H)
+func _grid():
+	var grid = TerminalGridScript.new()
+	grid.size = Vector2(80 * TerminalGridScript.BASE_CELL_W, 25 * TerminalGridScript.BASE_CELL_H)
 	grid._rebuild_grid_size()
 	return grid
 
-func _row(grid: TerminalGrid, y: int) -> String:
+func _row(grid, y: int) -> String:
 	var s := ""
 	for x in range(grid.cols):
 		s += char(int(grid.get_cell_debug(x, y).get("glyph", 32)))
 	return s
 
-func _fg(grid: TerminalGrid, x: int, y: int) -> int:
+func _fg(grid, x: int, y: int) -> int:
 	return int(grid.get_cell_debug(x, y).get("fg", -1))
 
 func _init() -> void:
@@ -49,7 +50,7 @@ func _init() -> void:
 			"Design New World with Advanced Parameters",
 			"Object Testing Arena", "About DF", "Quit"]:
 		entries.append({"label": label, "available": true, "reason": ""})
-	var grid := _grid()
+	var grid = _grid()
 	if grid.cols != 80 or grid.rows != 25:
 		fails.append("grid not 80x25: %dx%d" % [grid.cols, grid.rows])
 	Renderer.render_title(grid, entries, 1, "", CP437.WHITE)
@@ -99,7 +100,7 @@ func _init() -> void:
 		"world_name": "The Lands of Spires", "year": 251,
 		"folder": "region99",
 	}]
-	var lgrid := _grid()
+	var lgrid = _grid()
 	Renderer.render_continue_list(lgrid, saves, 0)
 	if _row(lgrid, 0).find("Dwarf Fortress Options: Load Game") != 23:
 		fails.append("load title row0 col23")
@@ -129,7 +130,7 @@ func _init() -> void:
 	var expect := {188: 502461856, 227: 657960409, 268: 749536700}
 	var starts := {188: 576, 227: 781, 268: 987}
 	for idx in [188, 227, 268]:
-		var igrid := _grid()
+		var igrid = _grid()
 		Renderer._intro_last_idx = -1
 		if not Renderer.render_intro(igrid, float(starts[idx] + 1) / 50.0, 27.98):
 			fails.append("intro frame %d not drawn" % idx)
