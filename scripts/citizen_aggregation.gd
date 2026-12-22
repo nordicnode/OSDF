@@ -586,7 +586,8 @@ func decompose() -> Dictionary:
 
 
 static func recompose(members: Array) -> Dictionary:
-	var restored = CitizenAggregation.new()
+	var restored = load(
+		"res://scripts/citizen_aggregation.gd").new()
 	for member in members:
 		restored.add_citizen(str(member["id"]),
 			str(member["kind"]), int(member["wealth"]),
