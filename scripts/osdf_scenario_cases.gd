@@ -25,6 +25,7 @@ const SquadOrderTypes = preload("res://scripts/squad_order_types.gd")
 const TrapComponentTypes = preload("res://scripts/trap_component_types.gd")
 const UnitFlags = preload("res://scripts/unit_flags.gd")
 const FlowTypes = preload("res://scripts/flow_types.gd")
+const CrimeTypes = preload("res://scripts/crime_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -60,6 +61,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"job-flags-census": _job_flags(sim, advance)
 		"unit-flags-census": _unit_flags(sim, advance)
 		"flow-types-census": _flow_types(sim, advance)
+		"crime-types-census": _crime_types(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
 		"preference-types-census": _preference_types(sim, advance)
 		"trap-component-types-census": _trap_component_types(sim, advance)
@@ -273,7 +275,6 @@ const BLOCKED := {
 	"tiletypes-census": "no tiletype enum census in OSDF yet",
 	"unit-professions-census": "no profession enum table in OSDF yet",
 	"weapon-types-census": "no weapon-type census in OSDF yet",
-	"crime-types-census": "no crime T_mode enum table (19 genuine) in OSDF yet (crime records live, mode is a string)",
 	"agreement-types-census": "no agreement entity store (388 genuine, 16 detail types) in OSDF yet",
 	"location-types-census": "no abstract-building/location entity store (215 genuine, 13 types) in OSDF yet (fort locations live only)",
 	"thought-emotion-types-census": "no thought/emotion type tables (277/130 genuine keys) in OSDF yet",
@@ -2483,6 +2484,257 @@ func _flow_types(sim, advance: int) -> void:
 		+ "genuine flows were DFHack-spawned too, type "
 		+ "surface exact, behaviour behind it not "
 		+ "simulated — PARTIAL")
+
+
+func _crime_types(sim, advance: int) -> void:
+	# Genuine PASS 14/0 (8s advance, tick delta 792): 7
+	# citizens, df.crime.T_mode 19 keys dense 0..18
+	# (ProductionOrderViolation=0, ExportViolation=1,
+	# JobOrderViolation=2, ConspiracyToSlowLabor=3,
+	# Murder=4, DisorderlyBehavior=5,
+	# BuildingDestruction=6, Vandalism=7, Theft=8,
+	# Robbery=9, BloodDrinking=10, Embezzlement=11,
+	# AttemptedMurder=12, Kidnapping=13,
+	# AttemptedKidnapping=14, AttemptedTheft=15,
+	# Treason=16, Espionage=17, Bribery=18), base world
+	# crimes total=0 bad=0 distinct_modes=0 (no world
+	# samples exist), fresh-record mode round-trip 19/19,
+	# fresh defaults id=0 mode=0 criminal_hf=-1, 29-field
+	# surface, granite boulder + steel bars controls
+	# survive, crime/mode counts stable 0->0, citizens 7.
+	# OSDF holds the exact table and 29-field fresh shape
+	# on the crime-types owner and censuses its live crime
+	# records; only ProductionOrderViolation and
+	# ExportViolation are produced live yet, the other 17
+	# modes and discovery/trial/punishment are NOT
+	# simulated and are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("crime-mode-enum-keys",
+		CrimeTypes.crime_mode_count(), 15)
+	runner.eq("crime-mode-enum-keys-exact",
+		CrimeTypes.crime_mode_count(), 19)
+	runner.check("crime-mode-exact-values",
+		CrimeTypes.crime_mode_value(
+			"ProductionOrderViolation") == 0
+		and CrimeTypes.crime_mode_value(
+			"ExportViolation") == 1
+		and CrimeTypes.crime_mode_value(
+			"JobOrderViolation") == 2
+		and CrimeTypes.crime_mode_value(
+			"ConspiracyToSlowLabor") == 3
+		and CrimeTypes.crime_mode_value("Murder") == 4
+		and CrimeTypes.crime_mode_value(
+			"DisorderlyBehavior") == 5
+		and CrimeTypes.crime_mode_value(
+			"BuildingDestruction") == 6
+		and CrimeTypes.crime_mode_value("Vandalism") == 7
+		and CrimeTypes.crime_mode_value("Theft") == 8
+		and CrimeTypes.crime_mode_value("Robbery") == 9
+		and CrimeTypes.crime_mode_value(
+			"BloodDrinking") == 10
+		and CrimeTypes.crime_mode_value(
+			"Embezzlement") == 11
+		and CrimeTypes.crime_mode_value(
+			"AttemptedMurder") == 12
+		and CrimeTypes.crime_mode_value("Kidnapping") == 13
+		and CrimeTypes.crime_mode_value(
+			"AttemptedKidnapping") == 14
+		and CrimeTypes.crime_mode_value(
+			"AttemptedTheft") == 15
+		and CrimeTypes.crime_mode_value("Treason") == 16
+		and CrimeTypes.crime_mode_value("Espionage") == 17
+		and CrimeTypes.crime_mode_value("Bribery") == 18
+		and CrimeTypes.crime_mode_name(19) == ""
+		and CrimeTypes.crime_mode_name(-1) == ""
+		and CrimeTypes.crime_mode_value("BogusCrime") == -1,
+		"ProductionOrderViolation=0 ExportViolation=1 "
+		+ "JobOrderViolation=2 ConspiracyToSlowLabor=3 "
+		+ "Murder=4 DisorderlyBehavior=5 "
+		+ "BuildingDestruction=6 Vandalism=7 Theft=8 "
+		+ "Robbery=9 BloodDrinking=10 Embezzlement=11 "
+		+ "AttemptedMurder=12 Kidnapping=13 "
+		+ "AttemptedKidnapping=14 AttemptedTheft=15 "
+		+ "Treason=16 Espionage=17 Bribery=18 dense, "
+		+ "as genuine")
+	runner.check("crime-types-validate",
+		CrimeTypes.validate().is_empty(),
+		"owner table dense 0..18, fresh record 29 fields, "
+		+ "recorded genuine roundtrip 19/19")
+	runner.check("genuine-census-recorded",
+		int(CrimeTypes.GENUINE_CENSUS["mode_keys"]) == 19
+		and int(CrimeTypes.GENUINE_CENSUS["world_crimes"]) == 0
+		and int(CrimeTypes.GENUINE_CENSUS["bad_crimes"]) == 0
+		and int(CrimeTypes.GENUINE_CENSUS[
+			"distinct_modes"]) == 0
+		and int(CrimeTypes.GENUINE_CENSUS["roundtrip"]) == 19
+		and int(CrimeTypes.GENUINE_CENSUS["tick_delta"]) == 792,
+		"recorded genuine keys=19 world=0 bad=0 distinct=0 "
+		+ "roundtrip=19/19 tick delta=792; recorded only "
+		+ "— PARTIAL")
+	# Base census before staging, as genuine read it.
+	var base: Dictionary = sim.crime_census()
+	runner.eq("world-crimes-in-base-save",
+		int(base["total"]), 0)
+	runner.eq("crime-modes-present-in-base-save",
+		int(base["distinct"]), 0)
+	runner.check("crimes-bad-within-total",
+		int(base["bad"]) >= 0
+		and int(base["bad"]) <= int(base["total"]),
+		"bad=%d" % int(base["bad"]))
+	# No world crimes exist in the base, so prove every
+	# mode value round-trips on a fresh uninserted record
+	# instead of faking samples, exactly as genuine did.
+	var roundtrip := 0
+	for i in CrimeTypes.crime_mode_count():
+		var rec := CrimeTypes.make_fresh_record(i)
+		if not rec.is_empty() \
+				and CrimeTypes.crime_mode_name(
+					int(rec["mode"])) \
+					== CrimeTypes.CRIME_MODES[i] \
+				and CrimeTypes.crime_mode_value(
+					CrimeTypes.CRIME_MODES[i]) == i:
+			roundtrip += 1
+	runner.eq("crime-mode-roundtrip-all", roundtrip,
+		CrimeTypes.crime_mode_count())
+	runner.eq("crime-mode-roundtrip-exact", roundtrip, 19)
+	var fresh := CrimeTypes.make_fresh_record()
+	var fresh_keys: Array = fresh.keys()
+	fresh_keys.sort()
+	runner.check("fresh-crime-defaults",
+		int(fresh["id"]) == 0 and int(fresh["mode"]) == 0
+		and int(fresh["criminal_hf"]) == -1,
+		"fresh defaults id=0 mode=0 criminal_hf=-1, "
+		+ "as genuine; other defaults interim — PARTIAL")
+	runner.check("crime-field-surface",
+		fresh_keys == Array(CrimeTypes.FIELD_SURFACE)
+		and fresh_keys.size() == 29,
+		"fresh record exactly the 29 genuine fields "
+		+ "[agreement_id, convict_data, convicted_hf, "
+		+ "convicted_hf_2, convicted_hf_3, "
+		+ "counterintelligence, criminal, criminal_hf, "
+		+ "criminal_hf_2, criminal_hf_3, discovered_time, "
+		+ "discovered_year, entity, event_time, event_year, "
+		+ "flags, id, incident_id, item_id, mode, "
+		+ "punishment, reports, site, unk_v47_vector_3, "
+		+ "victim_data, victim_hf, victim_hf_2, "
+		+ "victim_hf_3, witnesses]")
+	runner.check("invalid-crime-modes-rejected",
+		CrimeTypes.make_fresh_record(19).is_empty()
+		and CrimeTypes.make_fresh_record(-1).is_empty()
+		and CrimeTypes.crime_mode_value("witnessed") == -1
+		and CrimeTypes.crime_mode_value("stolen") == -1,
+		"mode 19/-1 stage nothing; witnessed-crime "
+		+ "announcement variants are not T_mode values")
+	# Live wiring: the 2 modes simulation produces stamp
+	# their genuine mode_id at creation, and the census
+	# reads them back grouped by mode. Staged on a loaded
+	# copy so the base census above stays the genuine 0.
+	var probe = Simulation.deserialize(sim.serialize())
+	var criminal_id := int(cs[0]["id"]) if not cs.is_empty() else -1
+	var victim_id := int(cs[1]["id"]) if cs.size() > 1 else -1
+	var prod: Dictionary = probe.record_crime(
+		"production_order_violation", criminal_id,
+		criminal_id, victim_id)
+	var expo: Dictionary = probe.record_crime(
+		"export_violation", criminal_id, criminal_id,
+		victim_id)
+	runner.check("live-crime-mode-ids-stamped",
+		int(prod.get("mode_id", -9)) == 0
+		and int(expo.get("mode_id", -9)) == 1
+		and int(prod.get("id", 0)) > 0
+		and int(expo.get("id", 0)) > int(prod.get("id", 0)),
+		"ProductionOrderViolation mode_id=0 and "
+		+ "ExportViolation mode_id=1 stamped live, ids "
+		+ "allocated in order")
+	var probe_census: Dictionary = probe.crime_census()
+	runner.check("live-crime-census",
+		int(probe_census["total"]) == 2
+		and int(probe_census["distinct"]) == 2
+		and int(probe_census["bad"]) == 0
+		and int(probe_census["by_mode"].get(
+			"ProductionOrderViolation", 0)) == 1
+		and int(probe_census["by_mode"].get(
+			"ExportViolation", 0)) == 1,
+		"live census total=2 distinct=2 bad=0, 1 "
+		+ "ProductionOrderViolation + 1 ExportViolation; "
+		+ "other 17 modes have no generator yet — PARTIAL")
+	runner.note("live crime samples="
+		+ str(probe_census["samples"])
+		+ "; genuine base had 0 world crimes, so no "
+		+ "genuine per-mode samples exist to compare")
+	# Save/load keeps the live records and id counter.
+	var reloaded = Simulation.deserialize(probe.serialize())
+	var reloaded_census: Dictionary = reloaded.crime_census()
+	runner.check("crimes-survive-save-load",
+		int(reloaded_census["total"]) == 2
+		and int(reloaded_census["distinct"]) == 2
+		and int(reloaded_census["bad"]) == 0
+		and reloaded_census["by_mode"] \
+			== probe_census["by_mode"]
+		and reloaded.next_crime_id > int(expo.get("id", 0)),
+		"2 crimes / 2 modes / 0 bad after save/load, "
+		+ "by-mode unchanged, id counter not reissued")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	var tick0: int = sim.tick
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick > tick0,
+		"delta=%d" % (sim.tick - tick0))
+	var recount: Dictionary = sim.crime_census()
+	runner.eq("crime-count-stable-across-advance",
+		int(recount["total"]), int(base["total"]))
+	runner.eq("crime-mode-count-stable-across-advance",
+		int(recount["distinct"]), int(base["distinct"]))
+	runner.note("OSDF crimes " + str(int(base["total"]))
+		+ "->" + str(int(recount["total"]))
+		+ " distinct " + str(int(base["distinct"]))
+		+ "->" + str(int(recount["distinct"]))
+		+ " across " + str(sim.tick - tick0)
+		+ " ticks; genuine 0->0 distinct 0->0 across "
+		+ "792 ticks — no crime committed, discovered, "
+		+ "tried or punished in either scene — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for item in [boulder, bar]:
+		if not sim.get_item_by_id(
+				int(item["id"])).is_empty():
+			alive += 1
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(
+			int(boulder["id"])).is_empty(), "granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(
+			int(bar["id"])).is_empty(), "steel bars")
+	runner.ge("control-fixtures-survive", alive, 2)
+	runner.note("only ProductionOrderViolation=0 and "
+		+ "ExportViolation=1 are produced by live OSDF "
+		+ "simulation yet (justice-gated mandate expiry / "
+		+ "export carry-off); JobOrderViolation, "
+		+ "ConspiracyToSlowLabor, Murder, "
+		+ "DisorderlyBehavior, BuildingDestruction, "
+		+ "Vandalism, Theft, Robbery, BloodDrinking, "
+		+ "Embezzlement, AttemptedMurder, Kidnapping, "
+		+ "AttemptedKidnapping, AttemptedTheft, Treason, "
+		+ "Espionage and Bribery have no generator, and "
+		+ "discovery, trial, sentencing and punishment "
+		+ "chains are not simulated; live records keep "
+		+ "interim criminal/accused/victim field names; "
+		+ "type surface exact, justice behaviour behind "
+		+ "it not simulated — PARTIAL")
 
 
 func _material_flags(sim, advance: int) -> void:

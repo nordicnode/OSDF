@@ -62,6 +62,7 @@ const SquadOrderTypesOwner = preload("res://scripts/squad_order_types.gd") # squ
 const TrapComponentTypesOwner = preload("res://scripts/trap_component_types.gd") # trap-component-types census, genuine staged 2026-12-21
 const UnitFlagsOwner = preload("res://scripts/unit_flags.gd") # unit-flags census, genuine staged 2026-12-21
 const FlowTypesOwner = preload("res://scripts/flow_types.gd") # flow-types census, genuine staged 2026-12-21
+const CrimeTypesOwner = preload("res://scripts/crime_types.gd") # crime-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -10057,7 +10058,11 @@ func trigger_kidnapping_event(cid: int, is_child_snatch: bool = true) -> Diction
 ## Prompt 14.48 live wiring: genuine crime record (df.crime fields),
 ## attribution never decays; past one year it is a cold case, still open.
 func record_crime(mode: String, criminal_id: int, accused_id: int, victim_id: int, item_id: int = -1) -> Dictionary:
-	var rec: Dictionary = {"id": next_crime_id, "mode": mode, "criminal": criminal_id, "accused": accused_id, "victim": victim_id, "event_year": tick / DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "event_time": tick % DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "discovered_year": -1, "discovered_time": -1, "incident_id": -1, "site": -1, "entity": -1, "item_id": item_id, "witnesses": [], "sentenced": false, "discovered": false}
+	# Genuine T_mode value stamped from the crime-types owner
+	# (19 dense modes, crime_types.gd); the interim mode
+	# string stays for existing consumers. Witnessed-crime
+	# announcement variants are not modes: mode_id=-1.
+	var rec: Dictionary = {"id": next_crime_id, "mode": mode, "mode_id": CrimeTypesOwner.crime_mode_value(mode), "criminal": criminal_id, "accused": accused_id, "victim": victim_id, "event_year": tick / DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "event_time": tick % DelayedEffectProvenanceOwner.TICKS_PER_YEAR, "discovered_year": -1, "discovered_time": -1, "incident_id": -1, "site": -1, "entity": -1, "item_id": item_id, "witnesses": [], "sentenced": false, "discovered": false}
 	next_crime_id += 1
 	crimes.append(rec)
 	return rec
@@ -10065,6 +10070,19 @@ func record_crime(mode: String, criminal_id: int, accused_id: int, victim_id: in
 func crime_status(rec: Dictionary) -> String:
 	var age: int = tick - (int(rec.get("event_year", 0)) * DelayedEffectProvenanceOwner.TICKS_PER_YEAR + int(rec.get("event_time", 0)))
 	return DelayedEffectProvenanceOwner.attribution("crime_consequence", age)
+
+
+## Live crime census in the genuine readback shape
+## (crime_types.gd census()): total, bad (mode does not
+## resolve in the 19-key T_mode table), distinct modes,
+## by-mode counts, flag/witness/report/convicted totals,
+## punishment maxima, samples. The recorded genuine base
+## 0 crimes / 0 distinct / 19/19 fresh round-trip stays
+## labelled in the owner and is never presented as this
+## count. Only ProductionOrderViolation and
+## ExportViolation are produced live yet -- PARTIAL.
+func crime_census() -> Dictionary:
+	return CrimeTypesOwner.census(crimes)
 
 func _sentence_mandate_violation(m: Dictionary) -> void:
 	# Staged genuine 2026-12-20: expiry sentencing is gated on
@@ -11085,6 +11103,8 @@ func serialize(compact: bool = false) -> Dictionary:
 		"locations": locations.duplicate(true),
 		"activities": activities.duplicate(true),
 		"flows": flows.duplicate(true),
+		"crimes": crimes.duplicate(true),
+		"next_crime_id": next_crime_id,
 		"conversation_state": conversation_state.duplicate(true),
 		"creature_raws": creature_raws.duplicate(true),
 		"historical_entities": historical_entities.duplicate(true),
@@ -11448,6 +11468,24 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for rec in data["flows"]:
 			if FlowTypesOwner.is_valid_flow(rec):
 				sim.flows.append((rec as Dictionary).duplicate(true))
+	# Crime records persist (genuine justice records do not
+	# lapse): old saves have no key (empty store, no crime
+	# invented); dictionary records load as held, mode_id
+	# re-stamped from the T_mode table when absent, and the
+	# id counter never reissues a live id.
+	sim.crimes.clear()
+	if data.get("crimes") is Array:
+		for rec in data["crimes"]:
+			if rec is Dictionary:
+				var crime: Dictionary = (rec as Dictionary).duplicate(true)
+				if not crime.has("mode_id"):
+					crime["mode_id"] = CrimeTypesOwner.crime_mode_value(
+						str(crime.get("mode", "")))
+				sim.crimes.append(crime)
+	sim.next_crime_id = maxi(1, int(data.get("next_crime_id", 1)))
+	for crime in sim.crimes:
+		sim.next_crime_id = maxi(sim.next_crime_id,
+			int(crime.get("id", 0)) + 1)
 	if data.get("conversation_state") is Dictionary \
 			and ConversationTypesOwner.is_valid_conversation_state(
 				data["conversation_state"]):
