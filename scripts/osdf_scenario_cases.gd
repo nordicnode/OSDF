@@ -19,6 +19,7 @@ const EntityFlags = preload("res://scripts/entity_flags.gd")
 const HistoricalFigureFlags = preload("res://scripts/historical_figure_flags.gd")
 const ItemFlags = preload("res://scripts/item_flags.gd")
 const JobFlags = preload("res://scripts/job_flags.gd")
+const MaterialFlags = preload("res://scripts/material_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -52,6 +53,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"historical-figure-flags-census": _historical_figure_flags(sim, advance)
 		"item-flags-census": _item_flags(sim, advance)
 		"job-flags-census": _job_flags(sim, advance)
+		"material-flags-census": _material_flags(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -1848,6 +1850,268 @@ func _job_flags(sim, advance: int) -> void:
 		+ "the 241-key df.job_type enum is not reproduced, "
 		+ "surface exact, behaviour behind the rest not "
 		+ "simulated — PARTIAL")
+
+
+func _material_flags(sim, advance: int) -> void:
+	# Genuine PASS 14/0 (7s advance, tick delta 907): 7
+	# citizens, df.material_flags 74 keys BONE=0..IS_CERAMIC=74
+	# with bit 73 unnamed, 307 inorganic materials, 25 distinct
+	# flags present, 286 with any flag (ITEMS_HARD=251,
+	# ITEMS_QUERN=210, IS_GEM=127, IS_STONE=89, IS_METAL=36),
+	# MAGMA_SAFE/FLUX/SAND/SOIL not material flags (cross-tab
+	# 271 false/false, 36 true/false), IS_GLASS bit 49 carried
+	# by 0 inorganics, samples IRON=10/STEEL=30 (11 flags),
+	# GOLD=30 (5), ADAMANTINE=300 (13), GRANITE=1/OBSIDIAN=3
+	# (IS_STONE, ITEMS_HARD, ITEMS_QUERN), inorganic record 13
+	# fields, material record 36 fields, creature materials
+	# 22834 and plant materials 928 sized only, granite
+	# boulder + steel bars controls survive, materials and
+	# distinct flags stable. OSDF holds the exact flag surface
+	# and the 6 measured sample records on the new
+	# material-flags owner and censuses what it holds; the
+	# full 307-entry inorganic table and the creature/plant
+	# materials are NOT held and are named, not asserted as
+	# OSDF counts.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("material-flag-enum-keys",
+		MaterialFlags.flag_count(), 10)
+	runner.eq("material-flag-enum-keys-exact",
+		MaterialFlags.flag_count(), 74)
+	runner.check("material-flags-exact-gapped",
+		MaterialFlags.flag_bit("BONE") == 0
+		and MaterialFlags.flag_bit("MEAT") == 1
+		and MaterialFlags.flag_bit("ITEMS_METAL") == 6
+		and MaterialFlags.flag_bit("ITEMS_HARD") == 11
+		and MaterialFlags.flag_bit("WOOD") == 23
+		and MaterialFlags.flag_bit("SILK") == 30
+		and MaterialFlags.flag_bit("IS_METAL") == 47
+		and MaterialFlags.flag_bit("IS_GEM") == 48
+		and MaterialFlags.flag_bit("IS_GLASS") == 49
+		and MaterialFlags.flag_bit("IS_STONE") == 60
+		and MaterialFlags.flag_bit("STOCKPILE_THREAD_METAL") == 68
+		and MaterialFlags.flag_bit("EVAPORATES") == 72
+		and MaterialFlags.flag_bit("IS_CERAMIC") == 74
+		and MaterialFlags.flag_name(73) == ""
+		and MaterialFlags.flag_name(75) == ""
+		and MaterialFlags.flag_name(-1) == "",
+		"BONE=0..IS_CERAMIC=74, bit 73 unnamed, as genuine")
+	runner.check("material-flags-validate",
+		MaterialFlags.validate().is_empty(),
+		"owner table self-consistent, 74 keys gapped at 73, "
+		+ "recorded genuine census internally consistent")
+	runner.check("non-flags-absent",
+		MaterialFlags.flag_bit("MAGMA_SAFE") == -1
+		and MaterialFlags.flag_bit("FLUX") == -1
+		and MaterialFlags.flag_bit("SAND") == -1
+		and MaterialFlags.flag_bit("SOIL") == -1
+		and int((MaterialFlags.GENUINE_CENSUS["by_flag"]
+			as Dictionary).get("IS_GLASS", 0)) == 0,
+		"MAGMA_SAFE/FLUX/SAND/SOIL not flags; IS_GLASS=49 "
+		+ "carried by 0 of 307 genuine inorganics")
+	runner.check("genuine-census-recorded",
+		int(MaterialFlags.GENUINE_CENSUS["total"]) == 307
+		and int(MaterialFlags.GENUINE_CENSUS[
+			"distinct_flags_present"]) == 25
+		and int(MaterialFlags.GENUINE_CENSUS[
+			"materials_with_any_flag"]) == 286
+		and int((MaterialFlags.GENUINE_CENSUS["by_flag"]
+			as Dictionary)["ITEMS_HARD"]) == 251
+		and int((MaterialFlags.GENUINE_CENSUS["by_flag"]
+			as Dictionary)["ITEMS_QUERN"]) == 210
+		and int((MaterialFlags.GENUINE_CENSUS["by_flag"]
+			as Dictionary)["IS_GEM"]) == 127
+		and int((MaterialFlags.GENUINE_CENSUS["by_flag"]
+			as Dictionary)["IS_STONE"]) == 89
+		and int((MaterialFlags.GENUINE_CENSUS["by_flag"]
+			as Dictionary)["IS_METAL"]) == 36,
+		"recorded genuine 307/25/286, ITEMS_HARD=251 "
+		+ "ITEMS_QUERN=210 IS_GEM=127 IS_STONE=89 "
+		+ "IS_METAL=36; OSDF holds 6 of 307 records — PARTIAL")
+	runner.note("OSDF holds 6 of 307 genuine inorganic "
+		+ "material records (the measured samples); creature "
+		+ "materials 22834 and plant materials 928 are sized "
+		+ "in the genuine record only, not held — PARTIAL")
+	# Live census over the records OSDF actually holds.
+	var census: Dictionary = sim.material_flag_census()
+	runner.ge("inorganic-materials-found",
+		int(census["total"]), 6)
+	runner.eq("held-material-records", int(census["total"]), 6)
+	runner.ge("material-flags-present",
+		int(census["distinct_flags_present"]), 5)
+	runner.eq("held-distinct-flags",
+		int(census["distinct_flags_present"]), 15)
+	runner.eq("held-materials-with-any-flag",
+		int(census["materials_with_any_flag"]), 6)
+	runner.eq("held-missing-flags",
+		int(census["missing_flags"]), 0)
+	var by_flag: Dictionary = census["by_flag"]
+	runner.check("held-census-by-flag",
+		int(by_flag.get("ITEMS_HARD", 0)) == 6
+		and int(by_flag.get("IS_METAL", 0)) == 4
+		and int(by_flag.get("ITEMS_BARRED", 0)) == 4
+		and int(by_flag.get("ITEMS_METAL", 0)) == 4
+		and int(by_flag.get("ITEMS_SCALED", 0)) == 4
+		and int(by_flag.get("ITEMS_AMMO", 0)) == 3
+		and int(by_flag.get("ITEMS_ANVIL", 0)) == 3
+		and int(by_flag.get("ITEMS_ARMOR", 0)) == 3
+		and int(by_flag.get("ITEMS_DIGGER", 0)) == 3
+		and int(by_flag.get("ITEMS_WEAPON", 0)) == 3
+		and int(by_flag.get("ITEMS_WEAPON_RANGED", 0)) == 3
+		and int(by_flag.get("IS_STONE", 0)) == 2
+		and int(by_flag.get("ITEMS_QUERN", 0)) == 2
+		and int(by_flag.get("ITEMS_SOFT", 0)) == 1
+		and int(by_flag.get("STOCKPILE_THREAD_METAL", 0)) == 1,
+		"held 6-sample census by-flag exact; genuine "
+		+ "307-material prevalence recorded only — PARTIAL")
+	# Named samples: exact true flags and material_value.
+	var want_samples := {
+		"IRON": [10, ["IS_METAL", "ITEMS_AMMO", "ITEMS_ANVIL",
+			"ITEMS_ARMOR", "ITEMS_BARRED", "ITEMS_DIGGER",
+			"ITEMS_HARD", "ITEMS_METAL", "ITEMS_SCALED",
+			"ITEMS_WEAPON", "ITEMS_WEAPON_RANGED"]],
+		"STEEL": [30, ["IS_METAL", "ITEMS_AMMO", "ITEMS_ANVIL",
+			"ITEMS_ARMOR", "ITEMS_BARRED", "ITEMS_DIGGER",
+			"ITEMS_HARD", "ITEMS_METAL", "ITEMS_SCALED",
+			"ITEMS_WEAPON", "ITEMS_WEAPON_RANGED"]],
+		"GOLD": [30, ["IS_METAL", "ITEMS_BARRED", "ITEMS_HARD",
+			"ITEMS_METAL", "ITEMS_SCALED"]],
+		"ADAMANTINE": [300, ["IS_METAL", "ITEMS_AMMO",
+			"ITEMS_ANVIL", "ITEMS_ARMOR", "ITEMS_BARRED",
+			"ITEMS_DIGGER", "ITEMS_HARD", "ITEMS_METAL",
+			"ITEMS_SCALED", "ITEMS_SOFT", "ITEMS_WEAPON",
+			"ITEMS_WEAPON_RANGED", "STOCKPILE_THREAD_METAL"]],
+		"GRANITE": [1, ["IS_STONE", "ITEMS_HARD",
+			"ITEMS_QUERN"]],
+		"OBSIDIAN": [3, ["IS_STONE", "ITEMS_HARD",
+			"ITEMS_QUERN"]],
+	}
+	var found := 0
+	for material_id in want_samples:
+		var record: Dictionary = sim.material_record(
+			str(material_id))
+		var want: Array = want_samples[material_id]
+		if not record.is_empty():
+			found += 1
+		runner.check("sample-" + str(material_id).to_lower(),
+			not record.is_empty()
+			and int(record["material_value"]) == int(want[0])
+			and MaterialFlags.true_flags(record["flags"])
+				== want[1],
+			"material_value=%d true_flags=%s as genuine" % [
+				int(want[0]), str(want[1])])
+	runner.ge("named-material-samples", found, 3)
+	runner.check("record-field-surfaces",
+		MaterialFlags.INORGANIC_FIELDS.size() == 13
+		and MaterialFlags.MATERIAL_FIELDS.size() == 36
+		and "flags" in MaterialFlags.INORGANIC_FIELDS
+		and "material" in MaterialFlags.INORGANIC_FIELDS
+		and "flags" in MaterialFlags.MATERIAL_FIELDS
+		and "material_value" in MaterialFlags.MATERIAL_FIELDS,
+		"inorganic record 13 fields, material record 36 "
+		+ "fields, as genuine; field values beyond the "
+		+ "samples not held — PARTIAL")
+	runner.ge("creature-materials-recorded",
+		int(MaterialFlags.GENUINE_CENSUS[
+			"creature_materials"]), 100)
+	# Invalid staging stages nothing.
+	var items_before: int = sim.items.size()
+	runner.check("unknown-material-rejected",
+		sim.spawn_item("boulder", "granite", 1,
+			camp.x, camp.y, camp.z,
+			{"material_id": "UNOBTAINIUM"}).is_empty()
+		and sim.items.size() == items_before
+		and MaterialFlags.make_flags(["MAGMA_SAFE"]).is_empty()
+		and sim.material_record("UNOBTAINIUM").is_empty(),
+		"unknown material_id and unknown flag name stage "
+		+ "nothing")
+	# Genuine controls at the first citizen, carrying their
+	# genuine material-flags records.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z,
+		{"material_id": "GRANITE"})
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z,
+		{"material_id": "STEEL"})
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.check("control-material-flags",
+		not boulder.is_empty() and not bar.is_empty()
+		and MaterialFlags.true_flags(
+			boulder["material_flags"])
+			== ["IS_STONE", "ITEMS_HARD", "ITEMS_QUERN"]
+		and int(boulder["material_value"]) == 1
+		and MaterialFlags.true_flags(bar["material_flags"])
+			== ["IS_METAL", "ITEMS_AMMO", "ITEMS_ANVIL",
+				"ITEMS_ARMOR", "ITEMS_BARRED",
+				"ITEMS_DIGGER", "ITEMS_HARD", "ITEMS_METAL",
+				"ITEMS_SCALED", "ITEMS_WEAPON",
+				"ITEMS_WEAPON_RANGED"]
+		and int(bar["material_value"]) == 30,
+		"granite boulder and steel bars carry exact genuine "
+		+ "material flags and values")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.material_flag_census()
+	runner.eq("total-stable-across-advance",
+		int(recount["total"]), int(census["total"]))
+	runner.eq("distinct-stable-across-advance",
+		int(recount["distinct_flags_present"]),
+		int(census["distinct_flags_present"]))
+	runner.note("OSDF held materials "
+		+ str(int(census["total"])) + "->"
+		+ str(int(recount["total"])) + ", distinct flags "
+		+ str(int(census["distinct_flags_present"])) + "->"
+		+ str(int(recount["distinct_flags_present"]))
+		+ " across the advance; genuine 307->307, 25->25 "
+		+ "— PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"])).is_empty()
+			else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"])).is_empty()
+			else 1), 2)
+	# Save/load keeps the material record with the item and
+	# the held census with the owner.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.material_flag_census()
+	var loaded_bar: Dictionary = loaded.get_item_by_id(
+		int(bar["id"]))
+	runner.check("material-flags-survive-save-load",
+		int(loaded_census["total"]) == int(recount["total"])
+		and int(loaded_census["missing_flags"]) == 0
+		and not loaded_bar.is_empty()
+		and str(loaded_bar.get("material_id", "")) == "STEEL"
+		and MaterialFlags.true_flags(
+			loaded_bar["material_flags"])
+			== MaterialFlags.true_flags(bar["material_flags"]),
+		"steel material flags kept, held total=%d missing=%d"
+		% [int(loaded_census["total"]),
+			int(loaded_census["missing_flags"])])
+	runner.note("no full 307-entry inorganic raws table in "
+		+ "OSDF yet (6 measured sample records held), no "
+		+ "creature 22834 or plant 928 material records, and "
+		+ "no creating, reacting, melting, embarking, "
+		+ "stockpiling or forging behaviour driven by these "
+		+ "flags yet; magma safety is not a material flag and "
+		+ "is not derived here; flag surface and samples "
+		+ "exact, behaviour behind them not simulated "
+		+ "— PARTIAL")
 
 
 func _building_flags(sim, advance: int) -> void:

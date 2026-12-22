@@ -56,6 +56,7 @@ const EntityFlagsOwner = preload("res://scripts/entity_flags.gd") # entity-flags
 const HistoricalFigureFlagsOwner = preload("res://scripts/historical_figure_flags.gd") # historical-figure-flags census, genuine staged 2026-12-21
 const ItemFlagsOwner = preload("res://scripts/item_flags.gd") # item-flags census, genuine staged 2026-12-21
 const JobFlagsOwner = preload("res://scripts/job_flags.gd") # job-flags census, genuine staged 2026-12-21
+const MaterialFlagsOwner = preload("res://scripts/material_flags.gd") # material-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2648,6 +2649,17 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 	# override naming an unknown flag stages nothing at all.
 	var flag_overrides: Variant = extra.get("flags", {})
 	var flag2_overrides: Variant = extra.get("flags2", {})
+	# Genuine material.flags record (material_flags.gd: 74
+	# named fields, bit 73 unnamed) for an item staged with a
+	# held material_id. An unknown material_id stages nothing
+	# at all, like an unknown flag override.
+	var material_id := str(extra.get("material_id", ""))
+	var material_record: Dictionary = {}
+	if material_id != "":
+		material_record = MaterialFlagsOwner.sample_record(
+			material_id)
+		if material_record.is_empty():
+			return {}
 	if not flag_overrides is Dictionary \
 			or not flag2_overrides is Dictionary \
 			or ItemFlagsOwner.make_flags(flag_overrides).is_empty() \
@@ -2675,6 +2687,11 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 		(item["flags"] as Dictionary)["artifact"] = true
 	if bool(extra.get("forbidden", false)):
 		(item["flags"] as Dictionary)["forbid"] = true
+	if not material_record.is_empty():
+		item["material_id"] = material_id
+		item["material_value"] = int(
+			material_record["material_value"])
+		item["material_flags"] = material_record["flags"]
 	items.append(item)
 	items_by_id[iid] = item
 	world.add_item_occupant(x, y, z, iid)
@@ -6298,6 +6315,29 @@ func set_item_flag2(item_id: int, flag_name: String, value: bool) -> bool:
 ## per-flag true counts, flag x kind cross-tab, nonzero count.
 func item_flag_census() -> Dictionary:
 	return ItemFlagsOwner.census(items)
+
+
+## Material records OSDF actually holds (material_flags.gd:
+## the 6 measured genuine samples). The full 307-entry
+## inorganic raws table is not held yet — PARTIAL.
+func material_records() -> Array:
+	return MaterialFlagsOwner.sample_records()
+
+
+## One held material record by genuine id, or {} for a
+## material OSDF does not hold yet.
+func material_record(material_id: String) -> Dictionary:
+	return MaterialFlagsOwner.sample_record(material_id)
+
+
+## Live material census in the genuine readback shape
+## (material_flags.gd census()) over the records OSDF
+## holds: total, distinct flags present, materials with any
+## flag, per-flag true counts. The recorded genuine
+## 307-material census stays labelled in the owner and is
+## never presented as this count.
+func material_flag_census() -> Dictionary:
+	return MaterialFlagsOwner.census(material_records())
 
 
 func destroy_item(item_id: int) -> bool:
