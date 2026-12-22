@@ -61,6 +61,7 @@ const PreferenceTypesOwner = preload("res://scripts/preference_types.gd") # pref
 const SquadOrderTypesOwner = preload("res://scripts/squad_order_types.gd") # squad-order-types census, genuine staged 2026-12-21
 const TrapComponentTypesOwner = preload("res://scripts/trap_component_types.gd") # trap-component-types census, genuine staged 2026-12-21
 const UnitFlagsOwner = preload("res://scripts/unit_flags.gd") # unit-flags census, genuine staged 2026-12-21
+const FlowTypesOwner = preload("res://scripts/flow_types.gd") # flow-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -195,6 +196,7 @@ var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
 var locations: Array[Dictionary] = []
 var activities: Array[Dictionary] = [] # live activity records; spontaneous generation/completion PARTIAL (activity_types.gd)
+var flows: Array[Dictionary] = [] # live flow records, genuine 9-field shape; expansion/dissipation/generation PARTIAL (flow_types.gd)
 var conversation_state: Dictionary = ConversationTypesOwner.make_conversation_state() # ui_advmode.conversation shape, 0 choices in fortress (conversation_types.gd)
 var creature_raws: Array = CreatureFlagsOwner.sample_raws() # 5 measured civilised sample raws, full flag records; 922-raw population PARTIAL (creature_flags.gd)
 var historical_entities: Array = [] # live historical-entity records, genuine type/flag shape; worldgen population not generated yet, PARTIAL (entity_flags.gd)
@@ -427,6 +429,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	entity_raws.clear()
 	next_historical_entity_id = 1
 	historical_figures.clear()
+	flows.clear()
 	work_orders.clear()
 	macros.clear()
 	legends_entries.clear()
@@ -1990,6 +1993,45 @@ func activity_census() -> Dictionary:
 	return {"total": activities.size(), "distinct_types": by_type.size(),
 		"events": events, "participant_slots": participant_slots,
 		"by_type": by_type}
+
+
+## Stage one live flow of a genuine flow_type (flow_types.gd:
+## 14 dense types, 9-field record) at a tile, the OSDF
+## counterpart of DFHack spawnFlow in the genuine scene.
+## Returns {} staging nothing for an unknown type,
+## density <= 0 or an out-of-bounds tile. The 5 types the
+## tile_vapors renderer knows also stamp a vapour tile at
+## the interim banded density; MagmaMist/Web and the 7
+## unstaged types are record-only. Flows neither expand,
+## dissipate nor move yet, and natural mist/steam
+## generation still writes tile_vapors directly without a
+## flow record -- PARTIAL (flow_types.gd).
+func spawn_flow(type_name: String, x: int, y: int, z: int,
+		density: int = 100, mat_type: int = -1,
+		mat_index: int = -1) -> Dictionary:
+	if world == null or not world.in_bounds(x, y, z):
+		return {}
+	var flow: Dictionary = FlowTypesOwner.make_flow(
+		type_name, Vector3i(x, y, z), density,
+		mat_type, mat_index)
+	if flow.is_empty():
+		return {}
+	flows.append(flow)
+	var kind: String = FlowTypesOwner.vapor_kind(type_name)
+	if kind != "":
+		world.set_vapor(x, y, z, kind,
+			FlowTypesOwner.vapor_density(density))
+	return flow
+
+
+## Live flow census in the genuine readback shape
+## (flow_types.gd census()): total, distinct types,
+## by-type counts, samples, invalid-record count. The
+## recorded genuine base 0 / staged 7 / after-advance
+## 2213 stays labelled in the owner and is never
+## presented as this count -- PARTIAL.
+func flow_census() -> Dictionary:
+	return FlowTypesOwner.census(flows)
 
 
 ## Attach one improvement record of a genuine improvement type
@@ -11042,6 +11084,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"zones": zones.duplicate(true),
 		"locations": locations.duplicate(true),
 		"activities": activities.duplicate(true),
+		"flows": flows.duplicate(true),
 		"conversation_state": conversation_state.duplicate(true),
 		"creature_raws": creature_raws.duplicate(true),
 		"historical_entities": historical_entities.duplicate(true),
@@ -11398,6 +11441,13 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for act in data["activities"]:
 			if act is Dictionary:
 				sim.activities.append((act as Dictionary).duplicate(true))
+	# Flow records: old saves have no key (empty store, no
+	# flow invented); only exact-shape genuine records load.
+	sim.flows.clear()
+	if data.get("flows") is Array:
+		for rec in data["flows"]:
+			if FlowTypesOwner.is_valid_flow(rec):
+				sim.flows.append((rec as Dictionary).duplicate(true))
 	if data.get("conversation_state") is Dictionary \
 			and ConversationTypesOwner.is_valid_conversation_state(
 				data["conversation_state"]):

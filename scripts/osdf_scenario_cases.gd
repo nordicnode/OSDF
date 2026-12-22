@@ -24,6 +24,7 @@ const PreferenceTypes = preload("res://scripts/preference_types.gd")
 const SquadOrderTypes = preload("res://scripts/squad_order_types.gd")
 const TrapComponentTypes = preload("res://scripts/trap_component_types.gd")
 const UnitFlags = preload("res://scripts/unit_flags.gd")
+const FlowTypes = preload("res://scripts/flow_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -58,6 +59,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"item-flags-census": _item_flags(sim, advance)
 		"job-flags-census": _job_flags(sim, advance)
 		"unit-flags-census": _unit_flags(sim, advance)
+		"flow-types-census": _flow_types(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
 		"preference-types-census": _preference_types(sim, advance)
 		"trap-component-types-census": _trap_component_types(sim, advance)
@@ -285,7 +287,6 @@ const BLOCKED := {
 	"site-types-census": "no world site entity store (436 genuine, 11 types) in OSDF yet",
 	"biome-types-census": "no biome_type table (51 genuine) in OSDF worldgen yet",
 	"written-content-types-census": "no written-content store (3021 genuine, 26 types) in OSDF yet (books live only)",
-	"flow-types-census": "no flow_type table (14 genuine) in OSDF yet (mist/steam vapour partial only)",
 }
 
 func _citizens(sim) -> Array:
@@ -2212,6 +2213,275 @@ func _unit_flags(sim, advance: int) -> void:
 		+ "the 28 flags4 numeric bits carry no values; "
 		+ "genuine scene toggled no flag either, surface "
 		+ "exact, behaviour behind most flags not "
+		+ "simulated — PARTIAL")
+
+
+func _flow_types(sim, advance: int) -> void:
+	# Genuine PASS 15/0 (7s advance, tick delta 617): 7
+	# citizens, df.flow_type 14 keys dense 0..13
+	# (Miasma=0, Steam=1, Mist=2, MaterialDust=3,
+	# MagmaMist=4, Smoke=5, Dragonfire=6, Fire=7, Web=8,
+	# MaterialGas=9, MaterialVapor=10, OceanWave=11,
+	# SeaFoam=12, ItemCloud=13), base live flows total=0,
+	# spawnFlow staged 7 types (Mist, Steam, Smoke,
+	# Miasma, MaterialDust granite mat=0/172, MagmaMist,
+	# Web) at 11..17,18,180 all density=100, census
+	# total=7 distinct=7, flow fields [density, dest,
+	# expanding, guide_id, mat_index, mat_type, pos,
+	# reuse, type], granite boulder + steel bars controls
+	# survive, after advance flows expanded to total=2213
+	# distinct=5 (Miasma=1094, MaterialDust=662,
+	# Smoke=433, Steam=15, MagmaMist=9; Mist/Web gone),
+	# citizens 7. OSDF holds the exact table and live
+	# 9-field records through Simulation.spawn_flow and
+	# censuses what it actually holds; the 7 -> 2213
+	# expansion/dissipation, natural generation, effects
+	# and dest/expanding/guide_id/reuse values are NOT
+	# simulated and are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("flow-type-enum-keys",
+		FlowTypes.flow_type_count(), 10)
+	runner.eq("flow-type-enum-keys-exact",
+		FlowTypes.flow_type_count(), 14)
+	runner.check("flow-type-exact-values",
+		FlowTypes.flow_type_value("Miasma") == 0
+		and FlowTypes.flow_type_value("Steam") == 1
+		and FlowTypes.flow_type_value("Mist") == 2
+		and FlowTypes.flow_type_value("MaterialDust") == 3
+		and FlowTypes.flow_type_value("MagmaMist") == 4
+		and FlowTypes.flow_type_value("Smoke") == 5
+		and FlowTypes.flow_type_value("Dragonfire") == 6
+		and FlowTypes.flow_type_value("Fire") == 7
+		and FlowTypes.flow_type_value("Web") == 8
+		and FlowTypes.flow_type_value("MaterialGas") == 9
+		and FlowTypes.flow_type_value("MaterialVapor") == 10
+		and FlowTypes.flow_type_value("OceanWave") == 11
+		and FlowTypes.flow_type_value("SeaFoam") == 12
+		and FlowTypes.flow_type_value("ItemCloud") == 13
+		and FlowTypes.flow_type_name(14) == ""
+		and FlowTypes.flow_type_name(-1) == ""
+		and FlowTypes.flow_type_value("BogusFlow") == -1,
+		"Miasma=0 Steam=1 Mist=2 MaterialDust=3 "
+		+ "MagmaMist=4 Smoke=5 Dragonfire=6 Fire=7 Web=8 "
+		+ "MaterialGas=9 MaterialVapor=10 OceanWave=11 "
+		+ "SeaFoam=12 ItemCloud=13 dense, as genuine")
+	runner.check("flow-types-validate",
+		FlowTypes.validate().is_empty(),
+		"owner table dense 0..13, staged 7 subset, "
+		+ "recorded genuine census sums to 2213")
+	runner.check("genuine-census-recorded",
+		int(FlowTypes.GENUINE_CENSUS["base_total"]) == 0
+		and int(FlowTypes.GENUINE_CENSUS["staged_total"]) == 7
+		and int(FlowTypes.GENUINE_CENSUS["after_total"]) == 2213
+		and int(FlowTypes.GENUINE_CENSUS["after_distinct"]) == 5
+		and int(FlowTypes.GENUINE_CENSUS["after_by_type"]
+			["Miasma"]) == 1094
+		and int(FlowTypes.GENUINE_CENSUS["tick_delta"]) == 617,
+		"recorded genuine base=0 staged=7 after=2213 "
+		+ "distinct=5 Miasma=1094 tick delta=617; "
+		+ "recorded only — PARTIAL")
+	# Base census before staging, as genuine read it.
+	var base: Dictionary = sim.flow_census()
+	runner.check("base-flow-census-readable",
+		int(base["total"]) >= 0,
+		"base=%d" % int(base["total"]))
+	runner.eq("base-flow-census-empty", int(base["total"]), 0)
+	runner.eq("base-flow-census-distinct",
+		int(base["distinct"]), 0)
+	# Staging row: 7 flat floor tiles near camp, spaced
+	# 1 tile apart as genuine staged them.
+	var site := Vector3i(-1, -1, -1)
+	for dy in range(-8, 9):
+		for dx in range(-8, 2):
+			var ok := true
+			for i in 7:
+				var ti: int = sim.world.idx(
+					camp.x + dx + i, camp.y + dy, camp.z)
+				if sim.world.shape[ti] \
+						!= SimWorld.SHAPE_FLOOR:
+					ok = false
+			if ok and site.x < 0:
+				site = Vector3i(camp.x + dx,
+					camp.y + dy, camp.z)
+	runner.check("flow-staging-site-found", site.x >= 0,
+		"%d,%d,%d" % [site.x, site.y, site.z])
+	if site.x < 0:
+		site = Vector3i(camp.x - 3, camp.y + 4, camp.z)
+	runner.focus = Vector3i(site.x + 3, site.y, site.z)
+	# Stage the genuine 7, density 100, granite dust.
+	var staged: Array = []
+	for i in FlowTypes.STAGED_TYPES.size():
+		var type_name: String = FlowTypes.STAGED_TYPES[i]
+		var mat_type := -1
+		var mat_index := -1
+		if type_name == "MaterialDust":
+			mat_type = 0
+			mat_index = 172
+		var flow: Dictionary = sim.spawn_flow(type_name,
+			site.x + i, site.y, site.z, 100,
+			mat_type, mat_index)
+		if not flow.is_empty():
+			staged.append(flow)
+	runner.ge("flow-types-staged", staged.size(), 3)
+	runner.eq("flow-types-staged-exact", staged.size(), 7)
+	var census: Dictionary = sim.flow_census()
+	runner.ge("flows-present-after-staging",
+		int(census["total"]), 3)
+	runner.eq("flows-present-after-staging-exact",
+		int(census["total"]), 7)
+	runner.ge("flow-types-present-after-staging",
+		int(census["distinct"]), 3)
+	runner.eq("flow-types-present-after-staging-exact",
+		int(census["distinct"]), 7)
+	runner.eq("flow-census-invalid", int(census["invalid"]), 0)
+	var by_type: Dictionary = census["by_type"]
+	var each_one := by_type.size() == 7
+	for type_name in FlowTypes.STAGED_TYPES:
+		if int(by_type.get(type_name, 0)) != 1:
+			each_one = false
+	runner.check("flow-census-one-of-each", each_one,
+		"by-type 1 each of Mist/Steam/Smoke/Miasma/"
+		+ "MaterialDust/MagmaMist/Web, as genuine")
+	var density_ok := staged.size() == 7
+	var mat_ok := staged.size() == 7
+	var pos_ok := staged.size() == 7
+	var fields_ok := staged.size() == 7
+	for i in staged.size():
+		var flow: Dictionary = staged[i]
+		if int(flow["density"]) != 100:
+			density_ok = false
+		var want_mat := [0, 172] if i == 4 else [-1, -1]
+		if int(flow["mat_type"]) != want_mat[0] \
+				or int(flow["mat_index"]) != want_mat[1]:
+			mat_ok = false
+		var pos: Dictionary = flow["pos"]
+		if int(pos["x"]) != site.x + i \
+				or int(pos["y"]) != site.y \
+				or int(pos["z"]) != site.z \
+				or int(flow["type"]) != FlowTypes \
+					.flow_type_value(
+						FlowTypes.STAGED_TYPES[i]):
+			pos_ok = false
+		var keys: Array = flow.keys()
+		keys.sort()
+		if keys != Array(FlowTypes.FIELD_SURFACE):
+			fields_ok = false
+	runner.check("staged-flow-density", density_ok,
+		"all 7 staged flows density=100, as genuine")
+	runner.check("staged-flow-materials", mat_ok,
+		"MaterialDust mat=0/172 granite, other 6 "
+		+ "mat=-1/-1, as genuine")
+	runner.check("staged-flow-positions-types", pos_ok,
+		"7 flows spaced 1 tile apart in genuine staging "
+		+ "order Mist/Steam/Smoke/Miasma/MaterialDust/"
+		+ "MagmaMist/Web")
+	runner.check("flow-field-surface", fields_ok,
+		"every record exactly [density, dest, expanding, "
+		+ "guide_id, mat_index, mat_type, pos, reuse, "
+		+ "type]; dest/expanding/guide_id/reuse values "
+		+ "interim, genuine measured names only — PARTIAL")
+	# Vapour bridge: 5 renderable kinds stamped at the
+	# interim banded density, MagmaMist/Web record-only.
+	var vapor_ok := true
+	for i in FlowTypes.STAGED_TYPES.size():
+		var kind: String = FlowTypes.vapor_kind(
+			FlowTypes.STAGED_TYPES[i])
+		var vap: Dictionary = sim.world.get_vapor_at(
+			site.x + i, site.y, site.z)
+		if kind == "":
+			if not vap.is_empty():
+				vapor_ok = false
+		elif str(vap.get("kind", "")) != kind \
+				or int(vap.get("density", 0)) != 3:
+			vapor_ok = false
+	runner.check("flow-vapor-bridge", vapor_ok,
+		"Mist/Steam/Smoke/Miasma/MaterialDust stamp "
+		+ "mist/steam/smoke/miasma/dust vapour density 3 "
+		+ "(interim banding of genuine 100); MagmaMist/"
+		+ "Web have no glyph yet, record-only — PARTIAL")
+	# Rejected staging changes nothing.
+	runner.check("invalid-flows-rejected",
+		sim.spawn_flow("BogusFlow", site.x, site.y,
+			site.z).is_empty()
+		and sim.spawn_flow("Mist", site.x, site.y,
+			site.z, 0).is_empty()
+		and sim.spawn_flow("Mist", -1, -1, -1).is_empty()
+		and int(sim.flow_census()["total"]) == 7,
+		"unknown type, density=0 and out-of-bounds "
+		+ "stage nothing, census stays 7")
+	runner.note("flow samples=" + str(census["samples"])
+		+ "; genuine samples at 11..17,18,180 density=100 "
+		+ "mat=-1/-1 except MaterialDust 0/172")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	var tick0: int = sim.tick
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick > tick0,
+		"delta=%d" % (sim.tick - tick0))
+	var recount: Dictionary = sim.flow_census()
+	runner.check("flow-census-readable-after-advance",
+		int(recount["total"]) >= 0,
+		"flows=%d" % int(recount["total"]))
+	runner.eq("flows-held-after-advance",
+		int(recount["total"]), 7)
+	runner.eq("flow-distinct-held-after-advance",
+		int(recount["distinct"]), 7)
+	runner.ge("staged-flow-types-recorded",
+		int(census["distinct"]), 1)
+	runner.note("OSDF flows 7->" + str(int(recount["total"]))
+		+ " distinct 7->" + str(int(recount["distinct"]))
+		+ " across " + str(sim.tick - tick0)
+		+ " ticks; genuine expanded 7->2213 distinct "
+		+ "7->5 across 617 ticks (Miasma=1094, "
+		+ "MaterialDust=662, Smoke=433, Steam=15, "
+		+ "MagmaMist=9, Mist/Web gone) — expansion and "
+		+ "dissipation not simulated yet — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for item in [boulder, bar]:
+		if not sim.get_item_by_id(
+				int(item["id"])).is_empty():
+			alive += 1
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(
+			int(boulder["id"])).is_empty(), "granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(
+			int(bar["id"])).is_empty(), "steel bars")
+	runner.ge("control-fixtures-survive", alive, 2)
+	# Save/load keeps the exact records.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.flow_census()
+	runner.check("flows-survive-save-load",
+		int(loaded_census["total"]) == 7
+		and int(loaded_census["distinct"]) == 7
+		and int(loaded_census["invalid"]) == 0
+		and loaded_census["by_type"] == recount["by_type"],
+		"7 flows / 7 types / 0 invalid after save/load, "
+		+ "by-type unchanged")
+	runner.note("no flow expansion, dissipation, movement, "
+		+ "injury/wetting/contamination effects or natural "
+		+ "generation into the flow store in OSDF yet: "
+		+ "waterfall mist and water/magma steam still "
+		+ "write tile_vapors directly, and fire, "
+		+ "dragonfire, ocean waves, sea foam, material "
+		+ "gas/vapour and item clouds have no generator; "
+		+ "genuine flows were DFHack-spawned too, type "
+		+ "surface exact, behaviour behind it not "
 		+ "simulated — PARTIAL")
 
 
