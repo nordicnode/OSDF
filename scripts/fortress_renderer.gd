@@ -4170,14 +4170,18 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		# the whole content rect (minimap-capture z-3/z-10, both grid
 		# sizes), not black. No terrain leakage, just the grey mass.
 		return [CP437.G_SPACE, CP437.BLACK, CP437.LGRAY]
+	# audit23: genuine minimap revealed cells are '+' stipple fg on
+	# BLACK (audit21 fortress minimap crop: red/yellow/green/blue
+	# plus rows), never solid bg blocks. Water/building/magma solid
+	# blue/yellow blocks were the audit22 ranked minimap defect.
 	if magma_n > 0:
-		return [CP437.G_WAVES, CP437.LIGHT_RED, CP437.RED]
+		return [CP437.G_PLUS, CP437.RED, CP437.BLACK]
 	if water_n > 0:
-		return [CP437.G_WAVES, CP437.LIGHT_BLUE, CP437.BLUE]
+		return [CP437.G_PLUS, CP437.BLUE, CP437.BLACK]
 	if brook_n > 0:
-		return [CP437.G_WAVES, CP437.LIGHT_CYAN, CP437.BLUE]
+		return [CP437.G_PLUS, CP437.LBLUE, CP437.BLACK]
 	if bld_n > 0:
-		return [CP437.G_HOUSE, CP437.YELLOW, CP437.BLUE]
+		return [CP437.G_PLUS, CP437.YELLOW, CP437.BLACK]
 	# Audit20 compare-02/25: genuine minimap revealed terrain is
 	# dense elevation stipple (177 checker, fg/bg pair by class:
 	# ground below current z bright-red/brown, at-level green/
@@ -4199,11 +4203,11 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 		# glyphs sparse on black.
 		return [CP437.G_PLUS, CP437.BROWN if (wy0 % 2 == 0) else CP437.GREEN, CP437.BLACK]
 	if snow_n > 0 and snow_n >= grass_n + soil_n:
-		return [CP437.G_SHADE_MED, CP437.WHITE, CP437.LGRAY]
+		return [CP437.G_PLUS, CP437.WHITE, CP437.BLACK] # audit23 stipple, not solid block
 	if sand_n > 0 and sand_n >= grass_n + soil_n:
-		return [CP437.G_SHADE_MED, CP437.YELLOW, CP437.BROWN]
+		return [CP437.G_PLUS, CP437.YELLOW, CP437.BLACK] # audit23: sand was solid yellow blocks
 	if moss_n > 0 and moss_n >= stone_floor_n:
-		return [CP437.G_SHADE_MED, CP437.CYAN, CP437.GREEN]
+		return [CP437.G_PLUS, CP437.CYAN, CP437.BLACK]
 	if grass_n > 0:
 		# At-level grass: dense green/brown elevation stipple.
 		# The old sparse ./, point-sample dots are main-map
@@ -4236,7 +4240,7 @@ func _sample_minimap_block(sim: Simulation, wx0: int, wy0: int, wx1: int, wy1: i
 			return [CP437.G_PLUS, CP437.RED if (wy0 % 2 == 0) else CP437.BROWN, CP437.BLACK]
 		return [CP437.G_SHADE_DARK, CP437.CYAN, CP437.BLACK]
 	if open_below_1_water > 0:
-		return [CP437.G_WAVES, CP437.LIGHT_BLUE, CP437.BLUE]
+		return [CP437.G_PLUS, CP437.BLUE, CP437.BLACK]
 	if open_below_1_tree > 0 or open_below_1_solid > 0:
 		# Ground one level below current z (lowland at surface,
 		# whole embark at air+1): red/brown elevation checker,
@@ -4394,6 +4398,9 @@ func describe_tile_for_look(sim: Simulation, x: int, y: int, z: int, show_flow_a
 				"id": int(it0.get("id", -1)),
 				"label": ilbl0,
 				"details": idets0,
+				# audit23: meltability from metal material (genuine
+				# granite selected -> Melt DGRAY; steel -> WHITE).
+				"meltable": int(it0.get("material", -1)) in [SimWorld.M_IRON, SimWorld.M_COPPER, SimWorld.M_GOLD, SimWorld.M_STEEL, SimWorld.M_ADAMANTINE],
 			})
 
 	var vapor_label: String = ""
@@ -4567,6 +4574,7 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 	var show_flow_amounts: bool = bool(ui.get("show_flow_amounts", false))
 
 	var sel_kind: String = ""
+	var sel_meltable: bool = false
 	var info: Dictionary = describe_tile_for_look(sim, cx, cy, cz, show_flow_amounts)
 	if not bool(info.get("valid", false)):
 		y = _put_wrapped_text(grid, rx, y, safe_w, content_max_y, "Out of bounds", CP437.RED, CP437.BLACK)
@@ -4595,7 +4603,7 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		var items_list: Array = info.get("items_info", [])
 		for it_v in items_list:
 			var it_entry: Dictionary = it_v
-			look_lines.append([str(it_entry["label"]), CP437.BROWN, "item"]) # audit22 genuine: items olive/brown, selected bright yellow
+			look_lines.append([str(it_entry["label"]), CP437.BROWN, "item", bool(it_entry.get("meltable", false))]) # audit22 genuine: items olive/brown, selected bright yellow
 		if not str(info.get("vapor_label", "")).is_empty():
 			look_lines.append([str(info["vapor_label"]), CP437.LIGHT_CYAN, "vapor"])
 		var ft: int = int(rec["fluid_type"])
@@ -4628,6 +4636,8 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		var look_sel: int = clampi(int(ui.get("list_index", 0)), 0, maxi(0, look_lines.size() - 1))
 		if look_sel < look_lines.size() and look_lines[look_sel].size() > 2:
 			sel_kind = str(look_lines[look_sel][2])
+			if look_lines[look_sel].size() > 3:
+				sel_meltable = bool(look_lines[look_sel][3])
 		# audit22 genuine header: red s, white ": Search", entries below it.
 		_put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, ry, right_lim, "s", "Search", CP437.WHITE, CP437.LRED)
 		for li in range(look_lines.size()):
@@ -4657,19 +4667,22 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 			if ex < right_lim:
 				grid.put_text(ex, env_y, abv_lbl, abv_fg, CP437.BLACK, maxi(0, right_lim - ex))
 
-	# audit22 genuine contextual row above ESC: creature Enter/F,
-	# item f/d/m (Melt grey PARTIAL: meltability not yet in items_info).
+	# audit22/23 genuine contextual rows above ESC: creature selected
+	# -> Enter/F only; item selected -> Enter/F row AND f/d/m row
+	# below it (genuine sel-granite panel), Melt WHITE if meltable
+	# else DGRAY (granite), m key stays LGREEN either way.
 	if foot_y - 1 > env_y and foot_y - 1 < max_y:
-		var cy2: int = foot_y - 1
-		if sel_kind == "creature":
-			var ex2: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, cy2, right_lim, "Enter", "View", CP437.WHITE)
-			var fx2: int = maxi(ex2 + 3, rx + clampi(int(round(float(rw) * 0.45)), 12, 16))
-			if fx2 < right_lim:
-				_put_key_label(grid, fx2, cy2, right_lim, "F", "Follow", CP437.WHITE)
-		elif sel_kind == "item":
-			var ix: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, cy2, right_lim, "f", "Forbid", CP437.WHITE)
-			ix = _put_key_label(grid, ix + 2, cy2, right_lim, "d", "Dump", CP437.WHITE)
-			_put_key_label(grid, ix + 2, cy2, right_lim, "m", "Melt", CP437.DGRAY)
+		if sel_kind == "creature" or sel_kind == "item":
+			var cy2: int = foot_y - 2 if sel_kind == "item" else foot_y - 1
+			if cy2 > env_y:
+				var ex2: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, cy2, right_lim, "Enter", "View", CP437.WHITE)
+				var fx2: int = maxi(ex2 + 3, rx + clampi(int(round(float(rw) * 0.45)), 12, 16))
+				if fx2 < right_lim:
+					_put_key_label(grid, fx2, cy2, right_lim, "F", "Follow", CP437.WHITE)
+		if sel_kind == "item":
+			var ix: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, foot_y - 1, right_lim, "f", "Forbid", CP437.WHITE)
+			ix = _put_key_label(grid, ix + 2, foot_y - 1, right_lim, "d", "Dump", CP437.WHITE)
+			_put_key_label(grid, ix + 2, foot_y - 1, right_lim, "m", "Melt", CP437.WHITE if sel_meltable else CP437.DGRAY)
 	# Bottom footer: ESC: Done   +-*/: Scroll
 	if foot_y >= ry and foot_y < max_y:
 		var fx: int = _put_key_label(grid, rx + LookPanelGeometry.ENTRY_INDENT, foot_y, right_lim, "ESC", "Done", CP437.WHITE)
