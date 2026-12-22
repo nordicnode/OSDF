@@ -49,6 +49,7 @@ const R20Owner = preload("res://scripts/r20_pinned_constants.gd") # Discharge ba
 const EntityPositionsOwner = preload("res://scripts/entity_positions.gd") # nobles/assignments, genuine staged 2026-12-21
 const ActivityTypesOwner = preload("res://scripts/activity_types.gd") # activity census, genuine staged 2026-12-21
 const ArtImageTypesOwner = preload("res://scripts/art_image_types.gd") # art-image census, genuine staged 2026-12-21
+const BuildingFlagsOwner = preload("res://scripts/building_flags.gd") # building-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2286,6 +2287,13 @@ func drop_item(c: Dictionary, x: int, y: int, z: int) -> bool:
 
 
 func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
+	# Genuine building.flags record (building_flags.gd: 7 named
+	# fields, exists=true for a placed building). An override
+	# naming an unknown flag stages nothing at all.
+	var flag_overrides: Variant = extra.get("flags", {})
+	if not flag_overrides is Dictionary \
+			or BuildingFlagsOwner.make_flags(flag_overrides).is_empty():
+		return {}
 	var bid: int = next_building_id
 	next_building_id += 1
 	var b: Dictionary = {
@@ -2301,6 +2309,7 @@ func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: i
 	}
 	for k in extra.keys():
 		b[k] = extra[k]
+	b["flags"] = BuildingFlagsOwner.make_flags(flag_overrides)
 	var fp: Vector2i = GlyphTable.get_building_footprint(b)
 	b["w"] = fp.x
 	b["h"] = fp.y
@@ -2317,10 +2326,38 @@ func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: i
 	return b
 
 
+## Write one named genuine building flag (building_flags.gd)
+## on a live building. Returns false, changing nothing, for an
+## unknown building or flag name. Record surface only: no
+## behaviour behind site_blocked/room_collision/justice/
+## almost_deleted/in_update/from_worldgen is simulated yet.
+func set_building_flag(bid: int, flag_name: String, value: bool) -> bool:
+	var b: Dictionary = get_building_by_id(bid)
+	if b.is_empty() or BuildingFlagsOwner.flag_bit(flag_name) < 0:
+		return false
+	var record: Variant = b.get("flags")
+	if not BuildingFlagsOwner.is_valid_flags(record):
+		record = BuildingFlagsOwner.make_flags()
+		b["flags"] = record
+	(record as Dictionary)[flag_name] = value
+	return true
+
+
+## Live building census in the genuine readback shape
+## (building_flags.gd census()): total, distinct genuine
+## types, by-type, exists_true, per-flag true counts.
+func building_flag_census() -> Dictionary:
+	return BuildingFlagsOwner.census(buildings)
+
+
 func remove_building_by_id(bid: int) -> bool:
 	if not buildings_by_id.has(bid):
 		return false
 	var b: Dictionary = buildings_by_id[bid]
+	# Genuine exists flag clears on removal; almost_deleted
+	# lifecycle/sweep is not simulated yet (building_flags.gd).
+	if BuildingFlagsOwner.is_valid_flags(b.get("flags")):
+		(b["flags"] as Dictionary)["exists"] = false
 	var bx: int = int(b["x"])
 	var by: int = int(b["y"])
 	var bz: int = int(b["z"])

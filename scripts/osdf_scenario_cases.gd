@@ -12,6 +12,7 @@ const EntityPositions = preload("res://scripts/entity_positions.gd")
 const R18 = preload("res://scripts/r18_pinned_constants.gd")
 const ActivityTypes = preload("res://scripts/activity_types.gd")
 const ArtImageTypes = preload("res://scripts/art_image_types.gd")
+const BuildingFlags = preload("res://scripts/building_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -38,6 +39,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"activity-zones": _zones(sim, advance)
 		"activity-types-census": _activity_types(sim, advance)
 		"art-image-types-census": _art_image_types(sim, advance)
+		"building-flags-census": _building_flags(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
 		"manager-orders": _manager(sim, advance)
@@ -994,6 +996,214 @@ func _art_image_types(sim, advance: int) -> void:
 		+ "decoration/encrusting job, art authoring/composition or "
 		+ "engraving art images in OSDF yet; surfaces exact, "
 		+ "behaviour behind them not simulated — PARTIAL")
+
+func _building_flags(sim, advance: int) -> void:
+	# Genuine PASS 16/0 (7s advance, tick delta 320): 7 citizens,
+	# 1 live building (Workshop subtype=0 Carpenters, id=7,
+	# x=92-94 y=104-106 z=175, jobs=0, true_flags=[exists]),
+	# building.flags 7 named fields + 25 numeric bits,
+	# df.building_flags 7 keys with a gap at bit 3 (exists=0,
+	# site_blocked=1, room_collision=2, justice=4,
+	# almost_deleted=5, in_update=6, from_worldgen=7), only
+	# flag-named record field is flags, design absent, per-flag
+	# true counts exists=1 and 0 for the other 6 (nonzero 1/7),
+	# building_type 56 keys, granite boulder + steel bars
+	# controls staged and surviving, buildings 1->1 and exists
+	# 1->1 across the advance. OSDF asserts the exact surfaces
+	# and stages the equivalent Workshop sample; behaviour
+	# behind the non-exists flags, the design sub-record and
+	# planned-unbuilt exists=false are NOT simulated and are
+	# named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.eq("building-flags-named-fields",
+		BuildingFlags.flag_count(), 7)
+	runner.check("building-flags-exact-sparse",
+		BuildingFlags.FLAGS == {"exists": 0, "site_blocked": 1,
+			"room_collision": 2, "justice": 4,
+			"almost_deleted": 5, "in_update": 6,
+			"from_worldgen": 7}
+		and BuildingFlags.flag_name(3) == ""
+		and BuildingFlags.flag_name(8) == ""
+		and BuildingFlags.flag_bit("bogus") == -1,
+		"exists=0 site_blocked=1 room_collision=2 justice=4 "
+		+ "almost_deleted=5 in_update=6 from_worldgen=7, "
+		+ "bit 3 genuine gap")
+	runner.eq("building-flags-numeric-bits",
+		BuildingFlags.NUMERIC_BITS, 25)
+	runner.eq("building-type-keys",
+		BuildingFlags.building_type_count(), 56)
+	runner.check("building-types-spot-values",
+		BuildingFlags.building_type_value("NONE") == -1
+		and BuildingFlags.building_type_value("Chair") == 0
+		and BuildingFlags.building_type_value("Furnace") == 5
+		and BuildingFlags.building_type_value("Workshop") == 13
+		and BuildingFlags.building_type_value("OfferingPlace") == 54
+		and BuildingFlags.building_type_name(55) == "",
+		"NONE=-1 Chair=0 Furnace=5 Workshop=13 "
+		+ "OfferingPlace=54, 56 keys")
+	runner.check("building-flags-validate",
+		BuildingFlags.validate().is_empty(),
+		"owner tables self-consistent")
+	# Baseline: every OSDF building already carries the record.
+	var base: Dictionary = sim.building_flag_census()
+	runner.ge("buildings-present", int(base["total"]), 1)
+	runner.ge("building-types-present",
+		int(base["distinct_types"]), 1)
+	runner.ge("existing-buildings", int(base["exists_true"]), 1)
+	runner.eq("all-buildings-carry-flags",
+		int(base["missing_flags"]), 0)
+	runner.eq("all-baseline-buildings-exist",
+		int(base["exists_true"]), int(base["total"]))
+	runner.note("OSDF baseline buildings=" + str(int(base["total"]))
+		+ " by-type=" + str(base["by_type"])
+		+ "; genuine 1 Workshop only — embark wagon/starter "
+		+ "population differs, census shape equivalent, PARTIAL")
+	# Invalid staging is rejected whole, nothing half-created.
+	runner.check("unknown-flag-override-rejected",
+		sim.spawn_building("workshop", "Bogus Workshop", 1,
+			camp.x + 4, camp.y, camp.z,
+			{"flags": {"bogus": true}}).is_empty()
+		and int(sim.building_flag_census()["total"])
+			== int(base["total"]),
+		"unknown flag name stages no building")
+	runner.check("unknown-flag-write-rejected",
+		not sim.set_building_flag(999999, "exists", false)
+		and not sim.set_building_flag(
+			int(sim.buildings[0]["id"]), "bogus", true),
+		"unknown building and unknown flag change nothing")
+	# Stage the equivalent of genuine's sample: a Carpenter's
+	# Workshop, 3x3, only exists true, no design, no jobs.
+	var shop: Dictionary = sim.spawn_building("workshop",
+		"Carpenter's Workshop", 1, camp.x + 4, camp.y, camp.z,
+		{"workshop_type": "carpenter"})
+	runner.check("workshop-sample-staged", not shop.is_empty(),
+		"id=%d" % int(shop.get("id", -1)))
+	var fields: Array = (shop.get("flags", {}) as Dictionary).keys()
+	fields.sort()
+	runner.check("workshop-flag-fields-exact",
+		fields == ["almost_deleted", "exists", "from_worldgen",
+			"in_update", "justice", "room_collision",
+			"site_blocked"],
+		"7 named fields exact vs genuine")
+	runner.check("workshop-true-flags-exists-only",
+		BuildingFlags.true_flags(shop["flags"]) == ["exists"],
+		"true_flags=[exists] like genuine sample")
+	runner.check("workshop-no-design-record",
+		not shop.has("design"),
+		"building.design absent like genuine sample; design "
+		+ "sub-record not modelled — PARTIAL")
+	runner.check("workshop-footprint-3x3",
+		int(shop.get("w", 0)) == 3 and int(shop.get("h", 0)) == 3,
+		"x=%d-%d y=%d-%d z=%d, genuine 92-94/104-106/175"
+		% [int(shop["x"]), int(shop["x"]) + 2, int(shop["y"]),
+			int(shop["y"]) + 2, int(shop["z"])])
+	var shop_jobs := 0
+	for j in sim.jobs:
+		if int(j.get("building_id", 0)) == int(shop["id"]):
+			shop_jobs += 1
+	runner.eq("workshop-jobs-zero", shop_jobs, 0)
+	var census: Dictionary = sim.building_flag_census()
+	runner.eq("buildings-after-staging", int(census["total"]),
+		int(base["total"]) + 1)
+	runner.eq("existing-after-staging",
+		int(census["exists_true"]), int(base["exists_true"]) + 1)
+	runner.check("workshop-censused-by-genuine-type",
+		int((census["by_type"] as Dictionary).get("Workshop", 0))
+			== int((base["by_type"] as Dictionary)
+				.get("Workshop", 0)) + 1,
+		"by-type=" + str(census["by_type"]))
+	runner.ge("building-flags-set-somewhere",
+		int(census["nonzero_flags"]), 1)
+	runner.check("per-flag-true-counts",
+		(census["true_counts"] as Dictionary) == {
+			"exists": int(census["total"]), "site_blocked": 0,
+			"room_collision": 0, "justice": 0,
+			"almost_deleted": 0, "in_update": 0,
+			"from_worldgen": 0}
+		and int(census["nonzero_flags"]) == 1,
+		"exists on every building, other 6 flags 0, nonzero "
+		+ "1/7 like genuine")
+	# Named-flag write path: justice toggles the census and
+	# restores; no justice behaviour sits behind it yet.
+	runner.check("justice-flag-write-and-restore",
+		sim.set_building_flag(int(shop["id"]), "justice", true)
+		and int((sim.building_flag_census()["true_counts"]
+			as Dictionary)["justice"]) == 1
+		and sim.set_building_flag(int(shop["id"]), "justice", false)
+		and int((sim.building_flag_census()["true_counts"]
+			as Dictionary)["justice"]) == 0,
+		"record surface writable; justice use not simulated "
+		+ "— PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder", "granite",
+		1, camp.x, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar", "steel bars",
+		1, camp.x, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.building_flag_census()
+	runner.eq("building-flag-field-count-stable",
+		BuildingFlags.flag_count(), 7)
+	runner.eq("building-type-count-stable",
+		BuildingFlags.building_type_count(), 56)
+	runner.ge("buildings-after", int(recount["total"]), 1)
+	runner.eq("buildings-recounted-across-advance",
+		int(recount["total"]), int(census["total"]))
+	runner.ge("existing-buildings-after",
+		int(recount["exists_true"]), 1)
+	runner.eq("exists-recounted-across-advance",
+		int(recount["exists_true"]), int(census["exists_true"]))
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	var held: Dictionary = sim.get_building_by_id(int(shop["id"]))
+	runner.check("workshop-survives-advance-flags-intact",
+		not held.is_empty()
+		and BuildingFlags.true_flags(held["flags"]) == ["exists"],
+		"Carpenter's Workshop exists-only after advance")
+	# Save/load keeps flags with the buildings; removal then
+	# clears exists and drops the census by exactly 1.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.building_flag_census()
+	runner.check("building-flags-survive-save-load",
+		int(loaded_census["total"]) == int(recount["total"])
+		and int(loaded_census["exists_true"])
+			== int(recount["exists_true"])
+		and int(loaded_census["missing_flags"]) == 0,
+		"total=%d exists=%d" % [int(loaded_census["total"]),
+			int(loaded_census["exists_true"])])
+	var loaded_shop: Dictionary = loaded.get_building_by_id(
+		int(shop["id"]))
+	runner.check("removal-clears-exists",
+		loaded.remove_building_by_id(int(shop["id"]))
+		and not bool((loaded_shop["flags"] as Dictionary)["exists"])
+		and int(loaded.building_flag_census()["total"])
+			== int(loaded_census["total"]) - 1
+		and int(loaded.building_flag_census()["exists_true"])
+			== int(loaded_census["exists_true"]) - 1,
+		"exists clears on removal; almost_deleted sweep not "
+		+ "simulated — PARTIAL")
+	runner.note("no site_blocked/room_collision/justice/"
+		+ "almost_deleted/in_update/from_worldgen behaviour, "
+		+ "design sub-record, planned-unbuilt exists=false "
+		+ "stage or unnamed-bit values in OSDF yet; surfaces "
+		+ "exact, behaviour behind them not simulated — PARTIAL")
+
 
 func _pond(sim, advance: int) -> void:
 	var camp := _camp(sim)
