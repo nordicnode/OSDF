@@ -59,6 +59,7 @@ const JobFlagsOwner = preload("res://scripts/job_flags.gd") # job-flags census, 
 const MaterialFlagsOwner = preload("res://scripts/material_flags.gd") # material-flags census, genuine staged 2026-12-21
 const PreferenceTypesOwner = preload("res://scripts/preference_types.gd") # preference-types census, genuine staged 2026-12-21
 const SquadOrderTypesOwner = preload("res://scripts/squad_order_types.gd") # squad-order-types census, genuine staged 2026-12-21
+const TrapComponentTypesOwner = preload("res://scripts/trap_component_types.gd") # trap-component-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -6444,6 +6445,74 @@ func preference_census() -> Dictionary:
 	var out := PreferenceTypesOwner.census(records)
 	out["citizens"] = citizens
 	out["citizens_with_preferences"] = with_preferences
+	return out
+
+
+## Stage 1 trap-component item (trap_component_types.gd:
+## genuine itemdef_trapcomp subtypes 0 to 4) in a held
+## material, the OSDF counterpart of a live TRAPCOMP item.
+## Returns the spawned item, or {} staging nothing when the
+## subtype is unknown or the material is not 1 of the 6 held
+## material samples. No weapon trap is built from the
+## component and nothing triggers it yet — PARTIAL.
+func add_trap_component(subtype: int, material_id: String,
+		x: int, y: int, z: int) -> Dictionary:
+	var def: Dictionary = TrapComponentTypesOwner \
+		.def_by_subtype(subtype)
+	var desc := TrapComponentTypesOwner.description(
+		subtype, material_id)
+	var mat := -1
+	match material_id:
+		"IRON":
+			mat = SimWorld.M_IRON
+		"STEEL":
+			mat = SimWorld.M_STEEL
+		"GOLD":
+			mat = SimWorld.M_GOLD
+		"ADAMANTINE":
+			mat = SimWorld.M_ADAMANTINE
+		"GRANITE":
+			mat = SimWorld.M_GRANITE
+		"OBSIDIAN":
+			mat = SimWorld.M_OBSIDIAN
+	if def.is_empty() or desc == "" or mat < 0:
+		return {}
+	return spawn_item("trap_component", desc, mat, x, y, z, {
+		"material_id": material_id,
+		"trapcomp_subtype": subtype,
+		"trapcomp_def_id": str(def["id"]),
+	})
+
+
+## Live trap census in the genuine readback shape
+## (trap_component_types.gd census_items) over the
+## trap-component items OSDF actually holds, plus trap
+## buildings cross-tabbed by genuine trap_type name. The
+## recorded genuine live counts (3 before staging, 8 after,
+## 0 trap buildings) stay labelled in the owner and are
+## never presented as this count.
+func trap_component_census() -> Dictionary:
+	var out := TrapComponentTypesOwner.census_items(items)
+	var kind_to_type := {
+		"lever": "Lever",
+		"pressure_plate": "PressurePlate",
+		"cage_trap": "CageTrap",
+		"stone_fall_trap": "StoneFallTrap",
+		"trap": "StoneFallTrap",
+		"weapon_trap": "WeaponTrap",
+		"track_stop": "TrackStop",
+	}
+	var by_type := {}
+	var trap_buildings := 0
+	for b in buildings:
+		var type_name := str(kind_to_type.get(
+			str(b.get("kind", "")), ""))
+		if type_name == "":
+			continue
+		trap_buildings += 1
+		by_type[type_name] = int(by_type.get(type_name, 0)) + 1
+	out["trap_buildings"] = trap_buildings
+	out["trap_buildings_by_type"] = by_type
 	return out
 
 

@@ -22,6 +22,7 @@ const JobFlags = preload("res://scripts/job_flags.gd")
 const MaterialFlags = preload("res://scripts/material_flags.gd")
 const PreferenceTypes = preload("res://scripts/preference_types.gd")
 const SquadOrderTypes = preload("res://scripts/squad_order_types.gd")
+const TrapComponentTypes = preload("res://scripts/trap_component_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -57,6 +58,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"job-flags-census": _job_flags(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
 		"preference-types-census": _preference_types(sim, advance)
+		"trap-component-types-census": _trap_component_types(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -2380,6 +2382,268 @@ func _preference_types(sim, advance: int) -> void:
 		+ "behaviour driven by preferences yet; type surface "
 		+ "and samples exact, generation and behaviour not "
 		+ "simulated — PARTIAL")
+
+
+func _trap_component_types(sim, advance: int) -> void:
+	# Genuine PASS 17/0 (7s advance, tick delta 146): 7
+	# citizens, trap_type 6 keys Lever=0..TrackStop=5, 5
+	# itemdef_trapcomp defs (giant axe blade 160/1/5,
+	# enormous corkscrew 160/1/5, spiked ball 100/3/4,
+	# large, serrated disc 100/3/4, menacing spike 160/1/5;
+	# size/hits/material_size, 1 attack each, def 15 fields,
+	# attack 10 fields), by-size 100=2 160=3, by-hits 1=3
+	# 3=2, live TRAPCOMP 3 before staging (spiked ball x1,
+	# menacing spike x2), 0 trap buildings, 5 staged iron
+	# controls with exact descriptions surviving, live 8
+	# after, defs and distinct sizes stable. OSDF holds the
+	# exact type surface and defs on the new trap-component
+	# owner, stages the same 5 iron controls as live items
+	# and censuses what it holds; the genuine 3 pre-existing
+	# components are recorded only, and no weapon trap is
+	# built or triggered, named not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("trap-type-enum-keys",
+		TrapComponentTypes.trap_type_count(), 3)
+	runner.eq("trap-type-enum-keys-exact",
+		TrapComponentTypes.trap_type_count(), 6)
+	runner.check("trap-types-exact",
+		TrapComponentTypes.trap_type_id("Lever") == 0
+		and TrapComponentTypes.trap_type_id(
+			"PressurePlate") == 1
+		and TrapComponentTypes.trap_type_id("CageTrap") == 2
+		and TrapComponentTypes.trap_type_id(
+			"StoneFallTrap") == 3
+		and TrapComponentTypes.trap_type_id(
+			"WeaponTrap") == 4
+		and TrapComponentTypes.trap_type_id(
+			"TrackStop") == 5
+		and TrapComponentTypes.trap_type_name(6) == ""
+		and TrapComponentTypes.trap_type_name(-1) == "",
+		"Lever=0 PressurePlate=1 CageTrap=2 "
+		+ "StoneFallTrap=3 WeaponTrap=4 TrackStop=5, "
+		+ "as genuine")
+	runner.ge("trapcomp-raw-defs",
+		TrapComponentTypes.def_count(), 5)
+	runner.eq("trapcomp-raw-defs-exact",
+		TrapComponentTypes.def_count(), 5)
+	runner.check("trap-component-types-validate",
+		TrapComponentTypes.validate().is_empty(),
+		"owner tables self-consistent, trap types and "
+		+ "subtypes contiguous, recorded genuine census "
+		+ "internally consistent")
+	# Named defs: exact measured values per subtype.
+	var want_defs := {
+		0: ["ITEM_TRAPCOMP_GIANTAXEBLADE", "giant",
+			"axe blade", "axe blades", 160, 1, 5],
+		1: ["ITEM_TRAPCOMP_ENORMOUSCORKSCREW", "enormous",
+			"corkscrew", "corkscrews", 160, 1, 5],
+		2: ["ITEM_TRAPCOMP_SPIKEDBALL", "spiked",
+			"ball", "balls", 100, 3, 4],
+		3: ["ITEM_TRAPCOMP_LARGESERRATEDDISC",
+			"large, serrated", "disc", "discs", 100, 3, 4],
+		4: ["ITEM_TRAPCOMP_MENACINGSPIKE", "menacing",
+			"spike", "spikes", 160, 1, 5],
+	}
+	for subtype in want_defs:
+		var d: Dictionary = TrapComponentTypes \
+			.def_by_subtype(int(subtype))
+		var want: Array = want_defs[subtype]
+		runner.check("trapcomp-def-%d" % int(subtype),
+			not d.is_empty()
+			and str(d["id"]) == str(want[0])
+			and str(d["adjective"]) == str(want[1])
+			and str(d["name"]) == str(want[2])
+			and str(d["name_plural"]) == str(want[3])
+			and int(d["size"]) == int(want[4])
+			and int(d["hits"]) == int(want[5])
+			and int(d["material_size"]) == int(want[6])
+			and int(d["attacks"]) == 1
+			and TrapComponentTypes.def_by_id(
+				str(want[0])) == d,
+			"%s %s %s size=%d hits=%d material_size=%d "
+			% [str(want[0]), str(want[1]), str(want[2]),
+				int(want[4]), int(want[5]), int(want[6])]
+			+ "attacks=1, as genuine")
+	var def_census: Dictionary = TrapComponentTypes \
+		.census_defs()
+	runner.check("trapcomp-def-cross-tabs",
+		int(def_census["total"]) == 5
+		and int(def_census["distinct_sizes"]) == 2
+		and def_census["by_size"] == {"100": 2, "160": 3}
+		and def_census["by_hits"] == {"1": 3, "3": 2}
+		and def_census["by_attack_count"] == {"1": 5},
+		"by-size 100=2 160=3, by-hits 1=3 3=2, "
+		+ "by-attack-count 1=5, as genuine")
+	runner.check("trapcomp-field-surfaces",
+		TrapComponentTypes.DEF_FIELDS.size() == 15
+		and "attacks" in TrapComponentTypes.DEF_FIELDS
+		and "material_size" in TrapComponentTypes.DEF_FIELDS
+		and TrapComponentTypes.ATTACK_FIELDS.size() == 10
+		and "contact" in TrapComponentTypes.ATTACK_FIELDS
+		and "penetration" in TrapComponentTypes \
+			.ATTACK_FIELDS
+		and "velocity_mult" in TrapComponentTypes \
+			.ATTACK_FIELDS,
+		"itemdef_trapcomp 15 fields, attack 10 fields, as "
+		+ "genuine; attack values, def value, flags and "
+		+ "raw_strings not read back, not held — PARTIAL")
+	runner.check("genuine-census-recorded",
+		int(TrapComponentTypes.GENUINE_CENSUS[
+			"live_before"]) == 3
+		and TrapComponentTypes.GENUINE_CENSUS[
+			"live_before_by_subtype"] == {"2": 1, "4": 2}
+		and int(TrapComponentTypes.GENUINE_CENSUS[
+			"trap_buildings_before"]) == 0
+		and int(TrapComponentTypes.GENUINE_CENSUS[
+			"live_after"]) == 8,
+		"recorded genuine live TRAPCOMP 3 before (spiked "
+		+ "ball x1, menacing spike x2), 0 trap buildings, "
+		+ "8 after; pre-existing 3 recorded only — PARTIAL")
+	# Baseline census over what OSDF actually holds.
+	var base: Dictionary = sim.trap_component_census()
+	runner.eq("held-invalid-items-base",
+		int(base["invalid_items"]), 0)
+	var base_by_type: Dictionary = base[
+		"trap_buildings_by_type"]
+	var base_types_ok := true
+	for n in base_by_type:
+		if TrapComponentTypes.trap_type_id(str(n)) < 0:
+			base_types_ok = false
+	runner.check("trap-buildings-census-shape",
+		base_types_ok
+		and int(base["trap_buildings"]) >= 0,
+		"OSDF baseline trap buildings=%d by-type=%s; "
+		% [int(base["trap_buildings"]), str(base_by_type)]
+		+ "genuine 0 — baseline count not asserted exact, "
+		+ "census shape equivalent, PARTIAL")
+	runner.note("OSDF baseline live trap components="
+		+ str(int(base["total"])) + " by-subtype="
+		+ str(base["by_subtype"])
+		+ "; genuine 3 before staging recorded only, not "
+		+ "held as embark stock — PARTIAL")
+	# Invalid staging stages nothing.
+	runner.check("unknown-trapcomp-rejected",
+		sim.add_trap_component(5, "IRON",
+			camp.x, camp.y, camp.z).is_empty()
+		and sim.add_trap_component(-1, "IRON",
+			camp.x, camp.y, camp.z).is_empty()
+		and sim.add_trap_component(0, "UNOBTANIUM",
+			camp.x, camp.y, camp.z).is_empty()
+		and TrapComponentTypes.description(0, "") == ""
+		and int(sim.trap_component_census()["total"])
+			== int(base["total"]),
+		"unknown subtype and unheld material stage nothing")
+	# Stage 1 iron control of every subtype at the camp,
+	# as genuine staged at the first citizen.
+	var staged_ids: Array = []
+	var staged_descs := {}
+	for subtype in range(0, 5):
+		var item: Dictionary = sim.add_trap_component(
+			subtype, "IRON", camp.x + subtype, camp.y,
+			camp.z)
+		if not item.is_empty():
+			staged_ids.append(int(item["id"]))
+			staged_descs[str(item["name"])] = true
+		runner.check("staged-trapcomp-%d" % subtype,
+			not item.is_empty()
+			and int(item.get("trapcomp_subtype", -1))
+				== subtype
+			and str(item.get("trapcomp_def_id", ""))
+				== str(want_defs[subtype][0])
+			and str(item.get("material_id", "")) == "IRON"
+			and str(item.get("name", ""))
+				== TrapComponentTypes \
+					.IRON_DESCRIPTIONS[subtype],
+			"subtype=%d desc=\"%s\" as genuine"
+			% [subtype, TrapComponentTypes \
+				.IRON_DESCRIPTIONS[subtype]])
+	runner.ge("trapcomp-subtypes-staged",
+		staged_ids.size(), 5)
+	runner.eq("trapcomp-subtypes-staged-exact",
+		staged_ids.size(), 5)
+	runner.ge("trapcomp-distinct-descriptions",
+		staged_descs.size(), 4)
+	runner.eq("trapcomp-distinct-descriptions-exact",
+		staged_descs.size(), 5)
+	runner.ge("control-fixtures-staged",
+		staged_ids.size(), 2)
+	var census: Dictionary = sim.trap_component_census()
+	runner.eq("held-live-trapcomp",
+		int(census["total"]), int(base["total"]) + 5)
+	runner.eq("held-distinct-subtypes",
+		int(census["distinct_subtypes"]), 5)
+	runner.eq("held-distinct-descriptions",
+		int(census["distinct_descriptions"]), 5)
+	runner.eq("held-invalid-items",
+		int(census["invalid_items"]), 0)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.trap_component_census()
+	runner.ge("live-trapcomp-items-after",
+		int(recount["total"]), 5)
+	runner.eq("held-live-trapcomp-after",
+		int(recount["total"]), int(census["total"]))
+	var def_recount: Dictionary = TrapComponentTypes \
+		.census_defs()
+	runner.eq("total-stable-across-advance",
+		int(def_recount["total"]), int(def_census["total"]))
+	runner.eq("distinct-stable-across-advance",
+		int(def_recount["distinct_sizes"]),
+		int(def_census["distinct_sizes"]))
+	runner.note("OSDF held live trap components "
+		+ str(int(census["total"])) + "->"
+		+ str(int(recount["total"]))
+		+ ", defs 5->5, distinct sizes 2->2 across the "
+		+ "advance; genuine live 3->8 with the same 5 "
+		+ "staged, defs 5->5, distinct 2->2 — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for i in staged_ids.size():
+		var item: Dictionary = sim.get_item_by_id(
+			int(staged_ids[i]))
+		if not item.is_empty():
+			alive += 1
+		runner.check("staged-trapcomp-%d-survives" % i,
+			not item.is_empty()
+			and str(item.get("name", ""))
+				== TrapComponentTypes \
+					.IRON_DESCRIPTIONS[i],
+			TrapComponentTypes.IRON_DESCRIPTIONS[i])
+	runner.ge("control-fixtures-survive", alive, 2)
+	runner.eq("control-fixtures-survive-exact", alive, 5)
+	# Save/load keeps staged components with their subtypes.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded \
+		.trap_component_census()
+	runner.check("trapcomp-survive-save-load",
+		int(loaded_census["total"]) == int(recount["total"])
+		and int(loaded_census["distinct_subtypes"]) == 5
+		and int(loaded_census["distinct_descriptions"]) == 5
+		and int(loaded_census["invalid_items"]) == 0
+		and int(loaded_census["trap_buildings"])
+			== int(recount["trap_buildings"]),
+		"held total=%d distinct subtypes=%d descriptions=%d"
+		% [int(loaded_census["total"]),
+			int(loaded_census["distinct_subtypes"]),
+			int(loaded_census["distinct_descriptions"])])
+	runner.note("no weapon trap built from the components "
+		+ "and none triggered yet (genuine scene did not "
+		+ "either), so attack execution, damage, the 50 "
+		+ "percent jam, trap cleaning and component forging "
+		+ "are not simulated; attack field values, def "
+		+ "value, flags and raw_strings were not read back "
+		+ "by the genuine census and are not held; type "
+		+ "surface, defs and iron descriptions exact, "
+		+ "behaviour not simulated — PARTIAL")
 
 
 func _building_flags(sim, advance: int) -> void:
