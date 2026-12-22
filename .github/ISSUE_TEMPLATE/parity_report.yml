@@ -1,0 +1,46 @@
+name: Parity report
+description: Report a visual or mechanical difference from genuine Dwarf Fortress 0.47.05.
+title: "[Parity]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        OSDF targets classic Dwarf Fortress 0.47.05. Please use your own
+        wording and do not attach Bay 12 Games assets. Screenshots for
+        comparison should use the same grid size, window size and scale.
+  - type: textarea
+    id: difference
+    attributes:
+      label: What differs?
+      description: Name the screen or system, the genuine behaviour and the OSDF behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can it be reproduced?
+      description: Give the setup, exact keys or actions, and any relevant fortress state.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Genuine 0.47.05 evidence
+      description: Cite the source, measurement or comparison supporting the genuine behaviour. Note if the source is for another version.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: OSDF build or commit
+      description: The commit hash, browser build date or version shown by OSDF, if known.
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or measurements
+      description: Attach same-scale genuine and OSDF captures, exact strings, positions, colours or counts where applicable.
+    validations:
+      required: false

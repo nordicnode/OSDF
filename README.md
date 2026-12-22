@@ -59,6 +59,14 @@ or connected to Bay 12 Games or Tarn Adams. *Dwarf Fortress* is their work -
 go play the original, it's free and it's a masterpiece:
 [bay12games.com/dwarves](https://www.bay12games.com/dwarves/)
 
+## Community
+
+Contributions are welcome. Please read the
+[Contributing guide](CONTRIBUTING.md) and
+[Code of Conduct](CODE_OF_CONDUCT.md) first. Security reports follow the
+[Security Policy](SECURITY.md), and known barriers and reporting guidance are
+in [Accessibility](ACCESSIBILITY.md).
+
 ## License
 
 Code is released under the [MIT License](LICENSE). Bundled Noto fonts are

@@ -1,0 +1,45 @@
+name: Accessibility report
+description: Report a barrier to playing or contributing to OSDF.
+title: "[Accessibility]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe the barrier without including medical details or
+        other private information that is not needed to understand it.
+  - type: textarea
+    id: task
+    attributes:
+      label: What were you trying to do?
+      description: Name the screen, control or task.
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What barrier did you encounter?
+      description: Explain what happened and what would have helped.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, browser or Godot version, and input method.
+    validations:
+      required: true
+  - type: input
+    id: assistive-technology
+    attributes:
+      label: Assistive technology
+      description: Optional. Name the tool and version if it is relevant and you are comfortable sharing it.
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence or suggestions
+      description: Screenshots, exact text, measurements or a suggested alternative.
+    validations:
+      required: false

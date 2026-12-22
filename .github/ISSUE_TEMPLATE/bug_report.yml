@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a crash, broken control or incorrect behaviour in OSDF.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Please do not include passwords, private
+        data or Bay 12 Games assets. Security vulnerabilities should follow
+        the Security Policy instead of this form.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: List the exact screens, keys and choices needed to trigger it.
+      placeholder: |
+        1. Open OSDF.
+        2. Press ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: OSDF build or commit
+      description: The commit hash, browser build date or version shown by OSDF, if known.
+    validations:
+      required: false
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, browser and Godot version, as applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Screenshots, exact text, logs or a minimal save description that help reproduce the issue.
+    validations:
+      required: false
