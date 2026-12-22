@@ -55,6 +55,7 @@ const CreatureFlagsOwner = preload("res://scripts/creature_flags.gd") # creature
 const EntityFlagsOwner = preload("res://scripts/entity_flags.gd") # entity-flags census, genuine staged 2026-12-21
 const HistoricalFigureFlagsOwner = preload("res://scripts/historical_figure_flags.gd") # historical-figure-flags census, genuine staged 2026-12-21
 const ItemFlagsOwner = preload("res://scripts/item_flags.gd") # item-flags census, genuine staged 2026-12-21
+const JobFlagsOwner = preload("res://scripts/job_flags.gd") # job-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -6049,6 +6050,47 @@ func _apply_input_command(cmd: Dictionary) -> void:
 			add_announcement("Cleared %d flora tile(s) at (%d,%d..%d,%d,Z%d)." % [cleared_n, x, y, x1, y1, z], CP437.LIGHT_GREEN)
 
 
+## Stamp the genuine job.flags record (job_flags.gd: 14 named
+## fields, gapped bits 0..18, 15 numeric bits) on a job being
+## created. repeat/suspend mirror the pre-existing
+## repeat/suspended keys and by_manager mirrors a manager
+## source; explicit flag overrides win. Returns false,
+## stamping nothing, when an override names an unknown flag.
+func _stamp_job_flags(j: Dictionary, overrides: Variant) -> bool:
+	if not overrides is Dictionary:
+		return false
+	var merged: Dictionary = {
+		"repeat": bool(j.get("repeat", false)),
+		"suspend": bool(j.get("suspended", false)),
+		"by_manager": str(j.get("source", "")) == "manager",
+	}
+	for k in overrides:
+		merged[str(k)] = bool(overrides[k])
+	var record: Dictionary = JobFlagsOwner.make_flags(merged)
+	if record.is_empty():
+		return false
+	j["flags"] = record
+	j["repeat"] = bool(record["repeat"])
+	j["suspended"] = bool(record["suspend"])
+	return true
+
+
+## Write one genuine job flag on a job record in place,
+## creating the record from the legacy keys first when an
+## old-save job has none, and keeping repeat/suspended in
+## sync. Unknown flag names change nothing.
+func _sync_job_flag(j: Dictionary, flag_name: String, value: bool) -> void:
+	if JobFlagsOwner.flag_bit(flag_name) < 0:
+		return
+	if not JobFlagsOwner.is_valid_flags(j.get("flags")):
+		_stamp_job_flags(j, {})
+	(j["flags"] as Dictionary)[flag_name] = value
+	if flag_name == "repeat":
+		j["repeat"] = value
+	elif flag_name == "suspend":
+		j["suspended"] = value
+
+
 func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) -> void:
 	for j in jobs:
 		if not bool(j["done"]) and int(j["x"]) == x and int(j["y"]) == y and int(j["z"]) == z and str(j["type"]) == jtype:
@@ -6071,6 +6113,8 @@ func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) 
 	}
 	for k in extra.keys():
 		j[k] = extra[k]
+	if not _stamp_job_flags(j, extra.get("flags", {})):
+		return
 	JobIdentityOwner.stamp(j)
 	jobs.append(j)
 	next_job_id += 1
@@ -6433,6 +6477,8 @@ func queue_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) ->
 	}
 	for k in extra.keys():
 		j[k] = extra[k]
+	if not _stamp_job_flags(j, extra.get("flags", {})):
+		return {}
 	JobIdentityOwner.stamp(j)
 	jobs.append(j)
 	next_job_id += 1
@@ -6444,11 +6490,34 @@ func resume_suspended_job(job_id: int) -> bool:
 	if j.is_empty():
 		return false
 	j["suspended"] = false
+	_sync_job_flag(j, "suspend", false)
 	j["retry_after_tick"] = 0
 	var bid: int = int(j.get("building_id", 0))
 	if bid > 0 and buildings_by_id.has(bid):
 		resume_construction(buildings_by_id[bid])
 	return true
+
+
+## Write one named genuine job flag (job_flags.gd) on a live
+## job. Returns false, changing nothing, for an unknown job
+## or flag name. Record surface only for most flags: no
+## behaviour behind working/fetching/special/bringing/
+## item_lost/noise/store_item/quality/specific_dropoff/
+## on_break/do_now is simulated yet.
+func set_job_flag(job_id: int, flag_name: String, value: bool) -> bool:
+	var j: Dictionary = _find_job(job_id)
+	if j.is_empty() or JobFlagsOwner.flag_bit(flag_name) < 0:
+		return false
+	_sync_job_flag(j, flag_name, value)
+	return true
+
+
+## Live job census in the genuine readback shape
+## (job_flags.gd census()): total, distinct types, by-type,
+## per-flag true counts, flag x type cross-tab, nonzero
+## count, over active (not done) jobs.
+func job_flag_census() -> Dictionary:
+	return JobFlagsOwner.census(get_active_jobs())
 
 
 func _is_tile_dangerous(x: int, y: int, z: int) -> bool:
@@ -6832,6 +6901,7 @@ func cancel_job_with_reason(
 	var emit_suspension_notice: bool = false
 	if not susp_class.is_empty() and rid in ["ITEM_BLOCKING_SITE", "CREATURE_OCCUPYING_SITE", "SITE_SUBMERGED"]:
 		job["suspended"] = true
+		_sync_job_flag(job, "suspend", true)
 		job["retry_after_tick"] = 0
 		var bid: int = int(job.get("building_id", 0))
 		if bid > 0 and buildings_by_id.has(bid):
@@ -7765,6 +7835,7 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 		if bool(j.get("suspended", false)):
 			if str(j.get("type", "")).begins_with("build_") and _find_site_blocker(j, 0).is_empty():
 				j["suspended"] = false
+				_sync_job_flag(j, "suspend", false)
 				var sbid: int = int(j.get("building_id", 0))
 				if sbid > 0 and buildings_by_id.has(sbid):
 					resume_construction(buildings_by_id[sbid])
@@ -8192,6 +8263,7 @@ func requeue_repeat_job(job: Dictionary) -> bool:
 	job["progress"] = 0
 	job["done"] = false
 	job["repeat"] = true
+	_sync_job_flag(job, "repeat", true)
 	job["retry_after_tick"] = tick + int(JobCancellationCatalogue.SAFE_DEFAULT_VRF_12_13_RETRY_CADENCE["blocked_job_retry_cadence_ticks"].get("default", JobCancellationCatalogue.RETRY_BACKOFF_TICKS))
 	var jid: int = int(job.get("id", 0))
 	var idx: int = -1

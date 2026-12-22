@@ -18,6 +18,7 @@ const CreatureFlags = preload("res://scripts/creature_flags.gd")
 const EntityFlags = preload("res://scripts/entity_flags.gd")
 const HistoricalFigureFlags = preload("res://scripts/historical_figure_flags.gd")
 const ItemFlags = preload("res://scripts/item_flags.gd")
+const JobFlags = preload("res://scripts/job_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -50,6 +51,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"entity-flags-census": _entity_flags(sim, advance)
 		"historical-figure-flags-census": _historical_figure_flags(sim, advance)
 		"item-flags-census": _item_flags(sim, advance)
+		"job-flags-census": _job_flags(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -1612,6 +1614,239 @@ func _item_flags(sim, advance: int) -> void:
 		+ "from_worldgen or in_job reservation in OSDF yet; "
 		+ "on_ground/in_inventory/forbid/artifact are wired "
 		+ "live, surfaces exact, behaviour behind the rest not "
+		+ "simulated — PARTIAL")
+
+
+func _job_flags(sim, advance: int) -> void:
+	# Genuine PASS 13/0 (7s advance, tick delta 330): 7
+	# citizens, 5 world jobs across 2 types (Drink2=4, Fish=1),
+	# job.flags 14 named fields + 15 numeric bits, df.job_flags
+	# 14 keys gapped (repeat=0 suspend=1 working=2 fetching=3
+	# special=4 bringing=5 item_lost=6 noise=7 by_manager=9
+	# store_item=10 quality=11 specific_dropoff=14 on_break=16
+	# do_now=18), exactly 1 of 14 flags set anywhere
+	# (special=5, all 5 jobs, every other named flag 0),
+	# samples Drink2 x4 items=1 and Fish x1 items=0 all
+	# true_flags=[special], citizens with current job 5/7,
+	# df.job_type keys=241, granite boulder + steel bars
+	# controls survive, jobs 5->2 across the advance. OSDF
+	# stages the equivalent sample scene on the new job-flags
+	# owner; needs-driven Drink/Fish generation and the
+	# behaviour behind most flags are NOT simulated and are
+	# named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	var before: Dictionary = sim.job_flag_census()
+	runner.note("OSDF active jobs=" + str(int(before["total"]))
+		+ " types=" + str(int(before["distinct_types"]))
+		+ " before staging; genuine base fort held 5 jobs "
+		+ "(Drink2=4, Fish=1) from needs, OSDF stages the "
+		+ "equivalent scene — PARTIAL")
+	runner.eq("job-flags-named-fields", JobFlags.flag_count(), 14)
+	runner.check("job-flags-exact-gapped",
+		JobFlags.flag_bit("repeat") == 0
+		and JobFlags.flag_bit("suspend") == 1
+		and JobFlags.flag_bit("working") == 2
+		and JobFlags.flag_bit("fetching") == 3
+		and JobFlags.flag_bit("special") == 4
+		and JobFlags.flag_bit("bringing") == 5
+		and JobFlags.flag_bit("item_lost") == 6
+		and JobFlags.flag_bit("noise") == 7
+		and JobFlags.flag_bit("by_manager") == 9
+		and JobFlags.flag_bit("store_item") == 10
+		and JobFlags.flag_bit("quality") == 11
+		and JobFlags.flag_bit("specific_dropoff") == 14
+		and JobFlags.flag_bit("on_break") == 16
+		and JobFlags.flag_bit("do_now") == 18
+		and JobFlags.flag_name(8) == ""
+		and JobFlags.flag_name(12) == ""
+		and JobFlags.flag_name(13) == ""
+		and JobFlags.flag_name(15) == ""
+		and JobFlags.flag_name(17) == ""
+		and JobFlags.flag_name(19) == ""
+		and JobFlags.flag_name(-1) == ""
+		and JobFlags.NUMERIC_BITS == 15,
+		"repeat=0 suspend=1 working=2 fetching=3 special=4 "
+		+ "bringing=5 item_lost=6 noise=7 by_manager=9 "
+		+ "store_item=10 quality=11 specific_dropoff=14 "
+		+ "on_break=16 do_now=18, gaps 8/12/13/15/17, "
+		+ "15 numeric bits")
+	runner.check("job-flags-validate",
+		JobFlags.validate().is_empty(),
+		"owner table self-consistent, 14 gapped + 15 numeric; "
+		+ "df.job_type keys=241 recorded, OSDF job types are "
+		+ "strings, enum not reproduced — PARTIAL")
+	runner.eq("jobs-missing-flags-before-staging",
+		int(before["missing_flags"]), 0)
+	# Invalid flag writes stage/change nothing.
+	var jobs_before: int = sim.jobs.size()
+	runner.check("unknown-flag-override-rejected",
+		sim.queue_job("drink", camp.x, camp.y, camp.z,
+			{"flags": {"bogus_flag": true}}).is_empty()
+		and sim.jobs.size() == jobs_before,
+		"unknown flags override stages no job")
+	# Stage the genuine scene: 4 Drink2 + 1 Fish, all
+	# special, held by 5 of the 7 citizens.
+	var staged: Array = []
+	for i in 5:
+		var jtype := "fish" if i == 4 else "drink"
+		var job: Dictionary = sim.queue_job(jtype,
+			camp.x + i, camp.y, camp.z,
+			{"flags": {"special": true}})
+		if not job.is_empty():
+			job["assigned_id"] = int(cs[i]["id"])
+			cs[i]["job_id"] = int(job["id"])
+			staged.append(job)
+	runner.ge("world-jobs-present", staged.size(), 1)
+	runner.eq("staged-jobs", staged.size(), 5)
+	var census: Dictionary = sim.job_flag_census()
+	runner.eq("world-jobs-scanned", int(census["total"]),
+		sim.get_active_jobs().size())
+	runner.check("job-types-present",
+		int((census["by_type"] as Dictionary).get("drink", 0))
+			== int((before["by_type"] as Dictionary).get(
+				"drink", 0)) + 4
+		and int((census["by_type"] as Dictionary).get(
+			"fish", 0))
+			== int((before["by_type"] as Dictionary).get(
+				"fish", 0)) + 1,
+		"drink +4, fish +1 as genuine Drink2=4 Fish=1")
+	runner.check("census-special-only-staged",
+		int((census["true_counts"] as Dictionary).get(
+			"special", 0))
+			== int((before["true_counts"] as Dictionary).get(
+				"special", 0)) + 5
+		and int(census["nonzero_flags"])
+			== int(before["nonzero_flags"])
+				+ (0 if int((before["true_counts"]
+					as Dictionary).get("special", 0)) > 0
+					else 1),
+		"special +5 and no other flag set by staging; "
+		+ "genuine special=5/5 jobs, other 13 flags 0")
+	runner.check("census-flag-by-type-cross-tab",
+		int(((census["flag_by_type"] as Dictionary).get(
+			"special", {}) as Dictionary).get("drink", 0))
+			== int(((before["flag_by_type"] as Dictionary).get(
+				"special", {}) as Dictionary).get("drink", 0))
+				+ 4
+		and int(((census["flag_by_type"] as Dictionary).get(
+			"special", {}) as Dictionary).get("fish", 0))
+			== int(((before["flag_by_type"] as Dictionary).get(
+				"special", {}) as Dictionary).get("fish", 0))
+				+ 1,
+		"special x drink +4, special x fish +1 as genuine")
+	runner.check("sample-jobs-true-flags",
+		staged.size() == 5
+		and JobFlags.true_flags(staged[0]["flags"])
+			== ["special"]
+		and JobFlags.true_flags(staged[4]["flags"])
+			== ["special"],
+		"drink and fish samples true_flags=[special] "
+		+ "as genuine")
+	var with_job := 0
+	for c in cs:
+		for job in staged:
+			if int(c.get("job_id", 0)) == int(job["id"]):
+				with_job += 1
+	runner.eq("citizens-with-current-job", with_job, 5)
+	runner.eq("jobs-missing-flags-after-staging",
+		int(census["missing_flags"]), 0)
+	# Live-path flag sync: repeat/suspend/by_manager are the
+	# same state as the pre-existing job keys.
+	var repeat_job: Dictionary = sim.queue_job("make_bed",
+		camp.x + 5, camp.y, camp.z, {"repeat": true})
+	runner.check("repeat-flag-syncs-legacy-key",
+		not repeat_job.is_empty()
+		and JobFlags.true_flags(repeat_job["flags"])
+			== ["repeat"]
+		and bool(repeat_job.get("repeat", false)),
+		"queue_job repeat=true stamps flags.repeat")
+	var manager_job: Dictionary = sim.queue_job("make_bed",
+		camp.x + 6, camp.y, camp.z, {"source": "manager"})
+	runner.check("by-manager-flag-from-source",
+		not manager_job.is_empty()
+		and JobFlags.true_flags(manager_job["flags"])
+			== ["by_manager"],
+		"source=manager stamps flags.by_manager; manager "
+		+ "order validation itself not simulated — PARTIAL")
+	runner.check("unknown-flag-write-rejected",
+		not sim.set_job_flag(int(repeat_job["id"]),
+			"bogus_flag", true)
+		and not sim.set_job_flag(999999, "suspend", true),
+		"unknown flag and unknown job change nothing")
+	runner.check("suspend-flag-syncs-and-resumes",
+		sim.set_job_flag(int(repeat_job["id"]), "suspend", true)
+		and bool(repeat_job.get("suspended", false))
+		and bool((repeat_job["flags"] as Dictionary).get(
+			"suspend", false))
+		and sim.resume_suspended_job(int(repeat_job["id"]))
+		and not bool(repeat_job.get("suspended", true))
+		and not bool((repeat_job["flags"] as Dictionary).get(
+			"suspend", true)),
+		"set_job_flag suspend mirrors suspended, resume "
+		+ "clears both")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.job_flag_census()
+	runner.ge("world-jobs-after", int(recount["total"]), 0)
+	runner.note("OSDF jobs " + str(int(census["total"]))
+		+ "->" + str(int(recount["total"]))
+		+ " across the advance; genuine 5->2 (3 Drink2 "
+		+ "completed) — PARTIAL")
+	runner.eq("job-flag-field-count-stable",
+		JobFlags.flag_count(), 14)
+	runner.eq("jobs-missing-flags-after-advance",
+		int(recount["missing_flags"]), 0)
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"])).is_empty()
+			else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"])).is_empty()
+			else 1), 2)
+	# Save/load keeps the flags record with the job.
+	var post_job: Dictionary = sim.queue_job("drink",
+		camp.x, camp.y, camp.z, {"flags": {"special": true}})
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.job_flag_census()
+	var loaded_job: Dictionary = {}
+	for j in loaded.get_active_jobs():
+		if int(j.get("id", 0)) == int(post_job.get("id", -1)):
+			loaded_job = j
+	runner.check("job-flags-survive-save-load",
+		not loaded_job.is_empty()
+		and JobFlags.true_flags(loaded_job["flags"])
+			== ["special"]
+		and int(loaded_census["missing_flags"]) == 0,
+		"special kept, missing=%d" % int(
+			loaded_census["missing_flags"]))
+	runner.note("no needs-driven Drink/Fish job generation, "
+		+ "and no generating behaviour for working/fetching/"
+		+ "special/bringing/item_lost/noise/store_item/"
+		+ "quality/specific_dropoff/on_break/do_now in OSDF "
+		+ "yet; repeat/suspend/by_manager are wired live, "
+		+ "the 241-key df.job_type enum is not reproduced, "
+		+ "surface exact, behaviour behind the rest not "
 		+ "simulated — PARTIAL")
 
 
