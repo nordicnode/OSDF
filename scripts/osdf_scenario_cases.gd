@@ -20,6 +20,7 @@ const HistoricalFigureFlags = preload("res://scripts/historical_figure_flags.gd"
 const ItemFlags = preload("res://scripts/item_flags.gd")
 const JobFlags = preload("res://scripts/job_flags.gd")
 const MaterialFlags = preload("res://scripts/material_flags.gd")
+const PreferenceTypes = preload("res://scripts/preference_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -54,6 +55,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"item-flags-census": _item_flags(sim, advance)
 		"job-flags-census": _job_flags(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
+		"preference-types-census": _preference_types(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -2112,6 +2114,270 @@ func _material_flags(sim, advance: int) -> void:
 		+ "is not derived here; flag surface and samples "
 		+ "exact, behaviour behind them not simulated "
 		+ "— PARTIAL")
+
+
+func _preference_types(sim, advance: int) -> void:
+	# Genuine PASS 15/0 (7s advance, tick delta 242): 7
+	# citizens, unit_preference.T_type 12 keys
+	# LikeMaterial=0..LikeDanceForm=11, record 15 fields,
+	# 94 preferences all active, 11-17 per citizen, 10
+	# distinct types (LikeMaterial=34 LikeFood=19
+	# LikeItem=13 LikeCreature=9 HateCreature=7, 1 per
+	# citizen, LikeColor=3 LikePoeticForm=3 LikeDanceForm=2
+	# LikeMusicalForm=2 LikeShape=2; LikePlant/LikeTree 0),
+	# union target fields each set on 60, item_subtype 6,
+	# mattype 53, matindex 51, prefstring_seed 94 distinct
+	# 11000087..1073127944, granite boulder + steel bars
+	# controls survive, total and distinct stable. OSDF
+	# holds the exact type surface and the 10 measured
+	# sample records on the new preference-types owner,
+	# stages those samples on its citizens and censuses
+	# what it holds; the full 94-record population and
+	# preference generation are NOT held and are named, not
+	# asserted as OSDF counts.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("preference-type-enum-keys",
+		PreferenceTypes.type_count(), 5)
+	runner.eq("preference-type-enum-keys-exact",
+		PreferenceTypes.type_count(), 12)
+	runner.check("preference-types-exact",
+		PreferenceTypes.type_id("LikeMaterial") == 0
+		and PreferenceTypes.type_id("LikeCreature") == 1
+		and PreferenceTypes.type_id("LikeFood") == 2
+		and PreferenceTypes.type_id("HateCreature") == 3
+		and PreferenceTypes.type_id("LikeItem") == 4
+		and PreferenceTypes.type_id("LikePlant") == 5
+		and PreferenceTypes.type_id("LikeTree") == 6
+		and PreferenceTypes.type_id("LikeColor") == 7
+		and PreferenceTypes.type_id("LikeShape") == 8
+		and PreferenceTypes.type_id("LikePoeticForm") == 9
+		and PreferenceTypes.type_id("LikeMusicalForm") == 10
+		and PreferenceTypes.type_id("LikeDanceForm") == 11
+		and PreferenceTypes.type_name(12) == ""
+		and PreferenceTypes.type_name(-1) == "",
+		"LikeMaterial=0..LikeDanceForm=11, as genuine")
+	runner.check("preference-types-validate",
+		PreferenceTypes.validate().is_empty(),
+		"owner table self-consistent, 12 keys contiguous, "
+		+ "recorded genuine census internally consistent")
+	runner.check("non-types-absent",
+		PreferenceTypes.type_id("unit_preference_type") == -1
+		and PreferenceTypes.type_id("preference_type") == -1
+		and PreferenceTypes.sample_record("LikePlant").is_empty()
+		and PreferenceTypes.sample_record("LikeTree").is_empty(),
+		"unit_preference_type/preference_type not types; "
+		+ "LikePlant/LikeTree real keys carried by 0 of 94")
+	runner.check("genuine-census-recorded",
+		int(PreferenceTypes.GENUINE_CENSUS["total"]) == 94
+		and int(PreferenceTypes.GENUINE_CENSUS["active"]) == 94
+		and int(PreferenceTypes.GENUINE_CENSUS[
+			"distinct_types_present"]) == 10
+		and int((PreferenceTypes.GENUINE_CENSUS["by_type"]
+			as Dictionary)["LikeMaterial"]) == 34
+		and int((PreferenceTypes.GENUINE_CENSUS["by_type"]
+			as Dictionary)["LikeFood"]) == 19
+		and int((PreferenceTypes.GENUINE_CENSUS["by_type"]
+			as Dictionary)["HateCreature"]) == 7
+		and int(PreferenceTypes.GENUINE_CENSUS[
+			"prefstring_seed_distinct"]) == 94,
+		"recorded genuine 94/94 active/10 distinct, "
+		+ "LikeMaterial=34 LikeFood=19 HateCreature=7; "
+		+ "OSDF holds 10 of 94 records — PARTIAL")
+	runner.note("OSDF holds 10 of 94 genuine preference "
+		+ "records (the measured sample per distinct type); "
+		+ "no citizen preference generation, likes-string "
+		+ "rendering or satisfaction behaviour — PARTIAL")
+	# Invalid staging stages nothing.
+	runner.check("unknown-preference-rejected",
+		PreferenceTypes.make_record("LikeBogus", 1).is_empty()
+		and sim.add_citizen_preference(
+			int(cs[0]["id"]), {"type": 99}).is_empty()
+		and sim.add_citizen_preference(999999,
+			PreferenceTypes.sample_record(
+				"LikeMaterial")).is_empty()
+		and int(sim.preference_census()["total"]) == 0,
+		"unknown type, malformed record and unknown "
+		+ "citizen stage nothing")
+	# Stage the 10 held samples across the 7 citizens.
+	var sample_names: Array = PreferenceTypes.SAMPLES.keys()
+	sample_names.sort()
+	var staged := 0
+	for i in sample_names.size():
+		var record: Dictionary = sim.add_citizen_preference(
+			int(cs[i % cs.size()]["id"]),
+			PreferenceTypes.sample_record(
+				str(sample_names[i])))
+		if not record.is_empty():
+			staged += 1
+	runner.eq("sample-preferences-staged", staged, 10)
+	# Live census over the records OSDF actually holds.
+	var census: Dictionary = sim.preference_census()
+	runner.ge("preferences-total", int(census["total"]), 10)
+	runner.eq("held-preferences-total",
+		int(census["total"]), 10)
+	runner.ge("distinct-preference-types-present",
+		int(census["distinct_types_present"]), 3)
+	runner.eq("held-distinct-types",
+		int(census["distinct_types_present"]), 10)
+	runner.ge("citizens-with-preferences",
+		int(census["citizens_with_preferences"]), 6)
+	runner.eq("held-citizens-with-preferences",
+		int(census["citizens_with_preferences"]), 7)
+	runner.ge("active-preferences-present",
+		int(census["active"]), 1)
+	runner.eq("held-active-preferences",
+		int(census["active"]), 10)
+	runner.eq("held-invalid-records",
+		int(census["invalid_records"]), 0)
+	var by_type: Dictionary = census["by_type"]
+	var by_type_ok := by_type.size() == 10
+	for n in by_type:
+		if int(by_type[n]) != 1:
+			by_type_ok = false
+	runner.check("held-census-by-type", by_type_ok,
+		"held 10-sample census 1 per distinct type; "
+		+ "genuine 94-record prevalence recorded only "
+		+ "— PARTIAL")
+	var target: Dictionary = census["target_fields_set"]
+	runner.check("held-target-fields-set",
+		int(target.get("item_type", 0)) == 9
+		and int(target.get("creature_id", 0)) == 9
+		and int(target.get("color_id", 0)) == 9
+		and int(target.get("shape_id", 0)) == 9
+		and int(target.get("plant_id", 0)) == 9
+		and int(target.get("dance_form_id", 0)) == 9
+		and int(target.get("musical_form_id", 0)) == 9
+		and int(target.get("poetic_form_id", 0)) == 9
+		and int(target.get("item_subtype", 0)) == 0
+		and int(target.get("mattype", 0)) == 2
+		and int(target.get("matindex", 0)) == 2,
+		"held union fields set on 9 of 10 samples, "
+		+ "item_subtype 0, mattype 2, matindex 2; genuine "
+		+ "60/6/53/51 recorded only — PARTIAL")
+	runner.check("held-prefstring-seeds",
+		int(census["prefstring_seed_distinct"]) == 10
+		and int(census["prefstring_seed_min"]) == 165669604
+		and int(census["prefstring_seed_max"]) == 989656858,
+		"held seeds 10 distinct 165669604..989656858; "
+		+ "genuine 94 distinct 11000087..1073127944 "
+		+ "recorded only — PARTIAL")
+	# Named samples: exact record fields.
+	var want_samples := {
+		"LikeMaterial": [0, -1, 0, 193, 410268737],
+		"LikeCreature": [1, 188, -1, -1, 698827558],
+		"LikeFood": [2, 47, 20, 371, 635367098],
+		"HateCreature": [3, 537, -1, -1, 165669604],
+		"LikeItem": [4, 11, -1, -1, 446952093],
+		"LikeColor": [7, 27, -1, -1, 651978820],
+		"LikeShape": [8, 11, -1, -1, 788640703],
+		"LikePoeticForm": [9, 1, -1, -1, 553609439],
+		"LikeMusicalForm": [10, 1, -1, -1, 703852181],
+		"LikeDanceForm": [11, 0, -1, -1, 989656858],
+	}
+	var found := 0
+	for type_name_ in want_samples:
+		var record: Dictionary = \
+			PreferenceTypes.sample_record(str(type_name_))
+		var want: Array = want_samples[type_name_]
+		if not record.is_empty():
+			found += 1
+		runner.check("sample-" + str(type_name_).to_lower(),
+			not record.is_empty()
+			and int(record["type"]) == int(want[0])
+			and int(record["item_type"]) == int(want[1])
+			and int(record["creature_id"]) == int(want[1])
+			and int(record["color_id"]) == int(want[1])
+			and int(record["mattype"]) == int(want[2])
+			and int(record["matindex"]) == int(want[3])
+			and int(record["prefstring_seed"]) == int(want[4])
+			and int(record["item_subtype"]) == -1
+			and int(record["mat_state"]) == 0
+			and bool(record["active"]),
+			"type=%d union=%d mattype=%d matindex=%d "
+			% [int(want[0]), int(want[1]), int(want[2]),
+				int(want[3])]
+			+ "seed=%d as genuine" % int(want[4]))
+	runner.ge("named-preference-samples", found, 3)
+	runner.check("record-field-surface",
+		PreferenceTypes.RECORD_FIELDS.size() == 15
+		and "type" in PreferenceTypes.RECORD_FIELDS
+		and "active" in PreferenceTypes.RECORD_FIELDS
+		and "prefstring_seed" in PreferenceTypes.RECORD_FIELDS
+		and "mattype" in PreferenceTypes.RECORD_FIELDS,
+		"unit_preference record 15 fields, as genuine; "
+		+ "likes text from prefstring_seed not rendered "
+		+ "— PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z,
+		{"material_id": "GRANITE"})
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z,
+		{"material_id": "STEEL"})
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.preference_census()
+	runner.ge("preferences-after", int(recount["total"]), 10)
+	runner.eq("total-stable-across-advance",
+		int(recount["total"]), int(census["total"]))
+	runner.eq("distinct-stable-across-advance",
+		int(recount["distinct_types_present"]),
+		int(census["distinct_types_present"]))
+	runner.note("OSDF held preferences "
+		+ str(int(census["total"])) + "->"
+		+ str(int(recount["total"])) + ", distinct types "
+		+ str(int(census["distinct_types_present"])) + "->"
+		+ str(int(recount["distinct_types_present"]))
+		+ " across the advance; genuine 94->94, 10->10 "
+		+ "— PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"]))
+				.is_empty() else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"]))
+				.is_empty() else 1), 2)
+	# Save/load keeps staged preferences with their citizens.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.preference_census()
+	runner.check("preferences-survive-save-load",
+		int(loaded_census["total"]) == int(recount["total"])
+		and int(loaded_census["active"]) == 10
+		and int(loaded_census["distinct_types_present"]) == 10
+		and int(loaded_census["citizens_with_preferences"])
+			== 7
+		and int(loaded_census["invalid_records"]) == 0,
+		"held total=%d active=%d distinct=%d citizens=%d"
+		% [int(loaded_census["total"]),
+			int(loaded_census["active"]),
+			int(loaded_census["distinct_types_present"]),
+			int(loaded_census["citizens_with_preferences"])])
+	runner.note("no preference generation for OSDF citizens "
+		+ "yet (genuine 11 to 17 each, 94 total; 10 measured "
+		+ "sample records held), no LikePlant/LikeTree "
+		+ "records, no likes-string rendering from "
+		+ "prefstring_seed, and no adding, removing, "
+		+ "satisfying or mood/eating/crafting/thought "
+		+ "behaviour driven by preferences yet; type surface "
+		+ "and samples exact, generation and behaviour not "
+		+ "simulated — PARTIAL")
 
 
 func _building_flags(sim, advance: int) -> void:

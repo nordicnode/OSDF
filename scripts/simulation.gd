@@ -57,6 +57,7 @@ const HistoricalFigureFlagsOwner = preload("res://scripts/historical_figure_flag
 const ItemFlagsOwner = preload("res://scripts/item_flags.gd") # item-flags census, genuine staged 2026-12-21
 const JobFlagsOwner = preload("res://scripts/job_flags.gd") # job-flags census, genuine staged 2026-12-21
 const MaterialFlagsOwner = preload("res://scripts/material_flags.gd") # material-flags census, genuine staged 2026-12-21
+const PreferenceTypesOwner = preload("res://scripts/preference_types.gd") # preference-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -6338,6 +6339,62 @@ func material_record(material_id: String) -> Dictionary:
 ## never presented as this count.
 func material_flag_census() -> Dictionary:
 	return MaterialFlagsOwner.census(material_records())
+
+
+## Stage 1 preference record (preference_types.gd: genuine
+## 15-field unit_preference shape) on a creature, the OSDF
+## counterpart of genuine soul.preferences. Returns the
+## stored record, or {} staging nothing when the creature is
+## unknown or the record is not in the genuine shape.
+## Preferences are not generated for citizens yet and no
+## behaviour reads them yet — PARTIAL.
+func add_citizen_preference(creature_id: int,
+		record: Dictionary) -> Dictionary:
+	var creature := get_creature_by_id(creature_id)
+	if creature.is_empty() \
+			or not PreferenceTypesOwner.is_valid_record(record):
+		return {}
+	if not creature.get("preferences") is Array:
+		creature["preferences"] = []
+	(creature["preferences"] as Array).append(
+		record.duplicate(true))
+	return record
+
+
+## Preference records staged on 1 creature, or [] when it
+## holds none (every OSDF citizen until staged).
+func citizen_preferences(creature_id: int) -> Array:
+	var creature := get_creature_by_id(creature_id)
+	if creature.is_empty() \
+			or not creature.get("preferences") is Array:
+		return []
+	return (creature["preferences"] as Array).duplicate(true)
+
+
+## Live preference census in the genuine readback shape
+## (preference_types.gd census()) over the records actually
+## staged on creatures, plus citizens and
+## citizens_with_preferences. The recorded genuine
+## 94-preference census stays labelled in the owner and is
+## never presented as this count.
+func preference_census() -> Dictionary:
+	var records: Array = []
+	var citizens := 0
+	var with_preferences := 0
+	for c in creatures:
+		if str(c.get("faction", "")) in ["fortress", "citizen"] \
+				and bool(c.get("alive", true)) \
+				and str(c.get("species", "")) == "dwarf":
+			citizens += 1
+			var prefs: Variant = c.get("preferences")
+			if prefs is Array and not (prefs as Array).is_empty():
+				with_preferences += 1
+		if c.get("preferences") is Array:
+			records.append_array(c["preferences"])
+	var out := PreferenceTypesOwner.census(records)
+	out["citizens"] = citizens
+	out["citizens_with_preferences"] = with_preferences
+	return out
 
 
 func destroy_item(item_id: int) -> bool:
