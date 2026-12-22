@@ -85,8 +85,8 @@ func _init() -> void:
 		fails.append("credits left x8")
 	if _row(grid, 23).find("Designed by Tarn and Zach Adams") != 4:
 		fails.append("credits left2 x4")
-	if not _row(grid, 22).ends_with("Visit Bay 12 Games"):
-		fails.append("credits right row22")
+	if _row(grid, 22).find("Visit Bay 12 Games") != 62:
+		fails.append("credits right row22 col62 ends79: " + _row(grid, 22))
 	if _row(grid, 24).strip_edges() != "v0.47.05":
 		fails.append("version row24 exact")
 	# Load game exact, fixture-shaped entry (D1 import still BLOCKED;
