@@ -54,6 +54,7 @@ const ConversationTypesOwner = preload("res://scripts/conversation_types.gd") # 
 const CreatureFlagsOwner = preload("res://scripts/creature_flags.gd") # creature-flags census, genuine staged 2026-12-21
 const EntityFlagsOwner = preload("res://scripts/entity_flags.gd") # entity-flags census, genuine staged 2026-12-21
 const HistoricalFigureFlagsOwner = preload("res://scripts/historical_figure_flags.gd") # historical-figure-flags census, genuine staged 2026-12-21
+const ItemFlagsOwner = preload("res://scripts/item_flags.gd") # item-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2536,6 +2537,16 @@ func _step_mechanisms() -> void:
 
 
 func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: int, extra: Dictionary = {}) -> Dictionary:
+	# Genuine item.flags/flags2 records (item_flags.gd: 32 named
+	# fields dense 0..31, flags2 4 named + 28 numeric bits). An
+	# override naming an unknown flag stages nothing at all.
+	var flag_overrides: Variant = extra.get("flags", {})
+	var flag2_overrides: Variant = extra.get("flags2", {})
+	if not flag_overrides is Dictionary \
+			or not flag2_overrides is Dictionary \
+			or ItemFlagsOwner.make_flags(flag_overrides).is_empty() \
+			or ItemFlagsOwner.make_flags2(flag2_overrides).is_empty():
+		return {}
 	var iid: int = next_item_id
 	next_item_id += 1
 	var item: Dictionary = {
@@ -2550,6 +2561,14 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 	}
 	for k in extra.keys():
 		item[k] = extra[k]
+	item["flags"] = ItemFlagsOwner.make_flags(flag_overrides)
+	item["flags2"] = ItemFlagsOwner.make_flags2(flag2_overrides)
+	# The existing artifact/forbidden extras are the same state
+	# the genuine flags record; keep both readings in sync.
+	if bool(extra.get("artifact", false)):
+		(item["flags"] as Dictionary)["artifact"] = true
+	if bool(extra.get("forbidden", false)):
+		(item["flags"] as Dictionary)["forbid"] = true
 	items.append(item)
 	items_by_id[iid] = item
 	world.add_item_occupant(x, y, z, iid)
@@ -2562,6 +2581,9 @@ func pickup_item(c: Dictionary, item_id: int) -> bool:
 		return false
 	world.remove_item_occupant(int(item["x"]), int(item["y"]), int(item["z"]), item_id)
 	item["carried_by"] = int(c["id"])
+	if ItemFlagsOwner.is_valid_flags(item.get("flags")):
+		(item["flags"] as Dictionary)["on_ground"] = false
+		(item["flags"] as Dictionary)["in_inventory"] = true
 	c["carrying_item_id"] = item_id
 	return true
 
@@ -2575,6 +2597,9 @@ func drop_item(c: Dictionary, x: int, y: int, z: int) -> bool:
 	if item.is_empty():
 		return false
 	item["carried_by"] = 0
+	if ItemFlagsOwner.is_valid_flags(item.get("flags")):
+		(item["flags"] as Dictionary)["on_ground"] = true
+		(item["flags"] as Dictionary)["in_inventory"] = false
 	item["x"] = x
 	item["y"] = y
 	item["z"] = z
@@ -6078,7 +6103,50 @@ func set_item_forbidden(item_id: int, forbidden: bool) -> bool:
 	if it.is_empty():
 		return false
 	it["forbidden"] = forbidden
+	# Genuine flags.forbid is the same state (item_flags.gd).
+	if not ItemFlagsOwner.is_valid_flags(it.get("flags")):
+		it["flags"] = ItemFlagsOwner.make_flags(
+			{"on_ground": int(it.get("carried_by", 0)) == 0})
+	(it["flags"] as Dictionary)["forbid"] = forbidden
 	return true
+
+
+## Write one named genuine item flag (item_flags.gd) on a live
+## item. Returns false, changing nothing, for an unknown item
+## or flag name. Record surface only for most flags: no
+## behaviour behind hostile/removed/foreign/trader/owned/dump/
+## melt/hidden/rotten/on_fire and the rest is simulated yet.
+func set_item_flag(item_id: int, flag_name: String, value: bool) -> bool:
+	var it: Dictionary = get_item_by_id(item_id)
+	if it.is_empty() or ItemFlagsOwner.flag_bit(flag_name) < 0:
+		return false
+	if not ItemFlagsOwner.is_valid_flags(it.get("flags")):
+		it["flags"] = ItemFlagsOwner.make_flags(
+			{"on_ground": int(it.get("carried_by", 0)) == 0})
+	(it["flags"] as Dictionary)[flag_name] = value
+	if flag_name == "forbid":
+		it["forbidden"] = value
+	return true
+
+
+## Write one named genuine item flags2 field (item_flags.gd:
+## grown/has_rider/unk1/unk_book) on a live item. False,
+## changing nothing, for an unknown item or field name.
+func set_item_flag2(item_id: int, flag_name: String, value: bool) -> bool:
+	var it: Dictionary = get_item_by_id(item_id)
+	if it.is_empty() or not ItemFlagsOwner.FLAGS2.has(flag_name):
+		return false
+	if not ItemFlagsOwner.is_valid_flags2(it.get("flags2")):
+		it["flags2"] = ItemFlagsOwner.make_flags2()
+	(it["flags2"] as Dictionary)[flag_name] = value
+	return true
+
+
+## Live item census in the genuine readback shape
+## (item_flags.gd census()): total, distinct kinds, by-kind,
+## per-flag true counts, flag x kind cross-tab, nonzero count.
+func item_flag_census() -> Dictionary:
+	return ItemFlagsOwner.census(items)
 
 
 func destroy_item(item_id: int) -> bool:

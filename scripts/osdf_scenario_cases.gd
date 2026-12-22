@@ -17,6 +17,7 @@ const ConversationTypes = preload("res://scripts/conversation_types.gd")
 const CreatureFlags = preload("res://scripts/creature_flags.gd")
 const EntityFlags = preload("res://scripts/entity_flags.gd")
 const HistoricalFigureFlags = preload("res://scripts/historical_figure_flags.gd")
+const ItemFlags = preload("res://scripts/item_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -48,6 +49,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"creature-flags-census": _creature_flags(sim, advance)
 		"entity-flags-census": _entity_flags(sim, advance)
 		"historical-figure-flags-census": _historical_figure_flags(sim, advance)
+		"item-flags-census": _item_flags(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -1293,6 +1295,305 @@ func _improvement_types(sim, advance: int) -> void:
 		+ "ILLUSTRATION/IMAGE_SET record fields in OSDF yet; "
 		+ "enum and 11 field surfaces exact, behaviour behind "
 		+ "them not simulated — PARTIAL")
+
+func _item_flags(sim, advance: int) -> void:
+	# Genuine PASS 17/0 (7s advance, tick delta 164): 7 citizens,
+	# 1285 items across 35 types, item.flags 32 named fields and
+	# 0 numeric bits, df.item_flags 32 keys dense 0..31
+	# (on_ground=0 .. from_worldgen=31), flags2 4 named fields
+	# (grown, has_rider, unk1, unk_book) + 28 numeric bits, 13
+	# flags set somewhere (artifact=629 on_ground=473
+	# foreign=450 trader=272 spider_web=270 in_inventory=124
+	# forbid=75 owned=70 artifact_mood=43 container=22
+	# rotten=13 in_job=4 in_building=1), flag x type cross-tabs,
+	# samples SLAB [artifact,artifact_mood] and TOOL
+	# [artifact,foreign,trader], granite boulder + steel bar
+	# controls with the bar forbidden ([forbid,on_ground]) and
+	# the boulder not, both unchanged across the advance, items
+	# 1285->1287. OSDF stages the equivalent sample scene on the
+	# new item-flags owner; the pre-existing world population
+	# and the behaviour generating most flags are NOT simulated
+	# and are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	var before: Dictionary = sim.item_flag_census()
+	runner.ge("items-present", int(before["total"]), 100)
+	runner.note("OSDF items=" + str(int(before["total"]))
+		+ " kinds=" + str(int(before["distinct_kinds"]))
+		+ "; genuine 1285 items across 35 types at load, no "
+		+ "world population at that scale yet — PARTIAL")
+	runner.eq("item-flags-named-fields", ItemFlags.flag_count(), 32)
+	runner.check("item-flags-exact-dense",
+		ItemFlags.flag_bit("on_ground") == 0
+		and ItemFlags.flag_bit("in_job") == 1
+		and ItemFlags.flag_bit("hostile") == 2
+		and ItemFlags.flag_bit("in_inventory") == 3
+		and ItemFlags.flag_bit("removed") == 4
+		and ItemFlags.flag_bit("in_building") == 5
+		and ItemFlags.flag_bit("container") == 6
+		and ItemFlags.flag_bit("dead_dwarf") == 7
+		and ItemFlags.flag_bit("rotten") == 8
+		and ItemFlags.flag_bit("spider_web") == 9
+		and ItemFlags.flag_bit("construction") == 10
+		and ItemFlags.flag_bit("encased") == 11
+		and ItemFlags.flag_bit("unk12") == 12
+		and ItemFlags.flag_bit("murder") == 13
+		and ItemFlags.flag_bit("foreign") == 14
+		and ItemFlags.flag_bit("trader") == 15
+		and ItemFlags.flag_bit("owned") == 16
+		and ItemFlags.flag_bit("garbage_collect") == 17
+		and ItemFlags.flag_bit("artifact") == 18
+		and ItemFlags.flag_bit("forbid") == 19
+		and ItemFlags.flag_bit("already_uncategorized") == 20
+		and ItemFlags.flag_bit("dump") == 21
+		and ItemFlags.flag_bit("on_fire") == 22
+		and ItemFlags.flag_bit("melt") == 23
+		and ItemFlags.flag_bit("hidden") == 24
+		and ItemFlags.flag_bit("in_chest") == 25
+		and ItemFlags.flag_bit("use_recorded") == 26
+		and ItemFlags.flag_bit("artifact_mood") == 27
+		and ItemFlags.flag_bit("temps_computed") == 28
+		and ItemFlags.flag_bit("weight_computed") == 29
+		and ItemFlags.flag_bit("unk30") == 30
+		and ItemFlags.flag_bit("from_worldgen") == 31
+		and ItemFlags.flag_name(32) == ""
+		and ItemFlags.flag_name(-1) == ""
+		and ItemFlags.NUMERIC_BITS == 0,
+		"on_ground=0 in_job=1 hostile=2 in_inventory=3 "
+		+ "removed=4 in_building=5 container=6 dead_dwarf=7 "
+		+ "rotten=8 spider_web=9 construction=10 encased=11 "
+		+ "unk12=12 murder=13 foreign=14 trader=15 owned=16 "
+		+ "garbage_collect=17 artifact=18 forbid=19 "
+		+ "already_uncategorized=20 dump=21 on_fire=22 melt=23 "
+		+ "hidden=24 in_chest=25 use_recorded=26 "
+		+ "artifact_mood=27 temps_computed=28 "
+		+ "weight_computed=29 unk30=30 from_worldgen=31 dense, "
+		+ "0 numeric bits")
+	runner.check("item-flags2-surface-exact",
+		ItemFlags.FLAGS2 == ["grown", "has_rider", "unk1",
+			"unk_book"]
+		and ItemFlags.FLAGS2_NUMERIC_BITS == 28,
+		"grown/has_rider/unk1/unk_book + 28 numeric bits; "
+		+ "genuine recorded no flags2 true counts — PARTIAL")
+	runner.check("item-flags-validate",
+		ItemFlags.validate().is_empty(),
+		"owner tables self-consistent, 32 dense + flags2 4/28")
+	runner.eq("items-missing-flags-before-staging",
+		int(before["missing_flags"]), 0)
+	runner.ge("item-kinds-present",
+		int(before["distinct_kinds"]), 5)
+	# Invalid flag writes stage/change nothing.
+	var total_before: int = sim.items.size()
+	runner.check("unknown-flag-override-rejected",
+		sim.spawn_item("boulder", "granite", 1, camp.x + 6,
+			camp.y, camp.z, {"flags": {"bogus_flag": true}}
+			).is_empty()
+		and sim.spawn_item("boulder", "granite", 1, camp.x + 6,
+			camp.y, camp.z, {"flags2": {"bogus_flag": true}}
+			).is_empty()
+		and sim.items.size() == total_before,
+		"unknown flags/flags2 override stages no item")
+	# Genuine controls at the first citizen, bar forbidden.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.check("unknown-flag-write-rejected",
+		not sim.set_item_flag(int(bar["id"]), "bogus_flag", true)
+		and not sim.set_item_flag(999999, "forbid", true)
+		and not sim.set_item_flag2(int(bar["id"]),
+			"bogus_flag", true),
+		"unknown flag, unknown item and unknown flags2 field "
+		+ "change nothing")
+	runner.check("staged-bar-forbidden",
+		sim.set_item_forbidden(int(bar["id"]), true)
+		and bool(sim.get_item_by_id(int(bar["id"])).get(
+			"forbidden", false))
+		and ItemFlags.true_flags(sim.get_item_by_id(
+			int(bar["id"]))["flags"]) == ["forbid", "on_ground"],
+		"true flags [forbid,on_ground] as genuine")
+	runner.check("staged-boulder-not-forbidden",
+		not bool(sim.get_item_by_id(int(boulder["id"])).get(
+			"forbidden", false))
+		and ItemFlags.true_flags(sim.get_item_by_id(
+			int(boulder["id"]))["flags"]) == ["on_ground"],
+		"true flags [on_ground] only")
+	# Stage the equivalent sample scene: the genuine samples
+	# plus 1 carrier for each of the 13 genuine nonzero flags.
+	# Only on_ground/in_inventory/forbid/artifact have live
+	# generating paths in OSDF; the rest are staged record
+	# writes, named PARTIAL, not simulated behaviour.
+	var slab: Dictionary = sim.spawn_item("slab",
+		"cassiterite slab", 1, camp.x + 8, camp.y, camp.z,
+		{"artifact": true})
+	sim.set_item_flag(int(slab["id"]), "artifact_mood", true)
+	var scroll: Dictionary = sim.spawn_item("scroll",
+		"buzzard parchment scroll", 1, camp.x + 9, camp.y,
+		camp.z, {"artifact": true})
+	sim.set_item_flag(int(scroll["id"]), "foreign", true)
+	sim.set_item_flag(int(scroll["id"]), "trader", true)
+	var thread: Dictionary = sim.spawn_item("thread",
+		"spider silk thread", 1, camp.x + 10, camp.y, camp.z)
+	sim.set_item_flag(int(thread["id"]), "spider_web", true)
+	var remains: Dictionary = sim.spawn_item("remains",
+		"remains", 1, camp.x + 11, camp.y, camp.z)
+	sim.set_item_flag(int(remains["id"]), "rotten", true)
+	sim.set_item_forbidden(int(remains["id"]), true)
+	var drink: Dictionary = sim.spawn_item("drink", "ale", 1,
+		camp.x + 12, camp.y, camp.z)
+	sim.set_item_flag(int(drink["id"]), "in_job", true)
+	var log_item: Dictionary = sim.spawn_item("log", "log", 1,
+		camp.x + 13, camp.y, camp.z)
+	sim.set_item_flag(int(log_item["id"]), "in_building", true)
+	var barrel: Dictionary = sim.spawn_item("barrel", "barrel",
+		1, camp.x + 14, camp.y, camp.z)
+	sim.set_item_flag(int(barrel["id"]), "container", true)
+	var shirt: Dictionary = sim.spawn_item("shirt", "shirt", 1,
+		camp.x + 15, camp.y, camp.z)
+	sim.set_item_flag(int(shirt["id"]), "owned", true)
+	runner.check("sample-slab-true-flags",
+		ItemFlags.true_flags(sim.get_item_by_id(
+			int(slab["id"]))["flags"])
+			== ["artifact", "artifact_mood", "on_ground"],
+		"cassiterite slab [artifact,artifact_mood] as genuine, "
+		+ "plus on_ground (genuine slab was not on the ground)")
+	runner.check("sample-scroll-true-flags",
+		ItemFlags.true_flags(sim.get_item_by_id(
+			int(scroll["id"]))["flags"])
+			== ["artifact", "foreign", "on_ground", "trader"],
+		"buzzard parchment scroll [artifact,foreign,trader] "
+		+ "as genuine, plus on_ground")
+	# in_inventory through the live pickup path, then drop
+	# restores on_ground; the shirt keeps owned throughout.
+	var carrier: Dictionary = cs[0]
+	runner.check("pickup-moves-ground-to-inventory",
+		sim.pickup_item(carrier, int(shirt["id"]))
+		and ItemFlags.true_flags(sim.get_item_by_id(
+			int(shirt["id"]))["flags"])
+			== ["in_inventory", "owned"],
+		"pickup clears on_ground, sets in_inventory")
+	runner.check("drop-restores-on-ground",
+		sim.drop_item(carrier, camp.x + 15, camp.y, camp.z)
+		and ItemFlags.true_flags(sim.get_item_by_id(
+			int(shirt["id"]))["flags"]) == ["on_ground", "owned"],
+		"drop clears in_inventory, sets on_ground")
+	runner.check("repickup-restores-in-inventory",
+		sim.pickup_item(carrier, int(shirt["id"]))
+		and ItemFlags.true_flags(sim.get_item_by_id(
+			int(shirt["id"]))["flags"])
+			== ["in_inventory", "owned"],
+		"shirt carried again for the census, as genuine "
+		+ "in_inventory=124 owned=70")
+	# flags2 staged write readback; no genuine prevalence.
+	runner.check("flags2-grown-readback",
+		sim.set_item_flag2(int(thread["id"]), "grown", true)
+		and ItemFlags.true_flags2(sim.get_item_by_id(
+			int(thread["id"]))["flags2"]) == ["grown"],
+		"grown=true staged; genuine flags2 prevalence "
+		+ "unrecorded — PARTIAL")
+	var census: Dictionary = sim.item_flag_census()
+	runner.eq("world-items-scanned", int(census["total"]),
+		sim.items.size())
+	runner.ge("item-flags-set-somewhere",
+		int(census["nonzero_flags"]), 3)
+	runner.eq("nonzero-flags-staged",
+		int(census["nonzero_flags"]), 13)
+	runner.check("census-true-counts",
+		int((census["true_counts"] as Dictionary).get(
+			"artifact", 0)) >= 2
+		and int((census["true_counts"] as Dictionary).get(
+			"forbid", 0)) >= 2
+		and int((census["true_counts"] as Dictionary).get(
+			"spider_web", 0)) == 1
+		and int((census["true_counts"] as Dictionary).get(
+			"trader", 0)) == 1,
+		"artifact>=2 forbid>=2 spider_web=1 trader=1 staged; "
+		+ "genuine artifact=629 on_ground=473 foreign=450 "
+		+ "trader=272 spider_web=270 in_inventory=124 "
+		+ "forbid=75 owned=70 artifact_mood=43 container=22 "
+		+ "rotten=13 in_job=4 in_building=1 — PARTIAL")
+	runner.check("census-flag-by-kind-cross-tab",
+		int(((census["flag_by_kind"] as Dictionary).get(
+			"spider_web", {}) as Dictionary).get("thread", 0))
+			== 1
+		and int(((census["flag_by_kind"] as Dictionary).get(
+			"trader", {}) as Dictionary).get("scroll", 0)) == 1
+		and int(((census["flag_by_kind"] as Dictionary).get(
+			"artifact", {}) as Dictionary).get("slab", 0)) == 1,
+		"spider_web x thread=1, trader x scroll=1, artifact "
+		+ "x slab=1; genuine spider_web all THREAD, trader "
+		+ "all TOOL, forbid all REMAINS — PARTIAL")
+	runner.eq("items-missing-flags-after-staging",
+		int(census["missing_flags"]), 0)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.item_flag_census()
+	runner.eq("item-flag-field-count-stable",
+		ItemFlags.flag_count(), 32)
+	runner.ge("items-after", int(recount["total"]), 100)
+	runner.check("staged-bar-still-forbidden",
+		bool(sim.get_item_by_id(int(bar["id"])).get(
+			"forbidden", false))
+		and bool((sim.get_item_by_id(int(bar["id"]))["flags"]
+			as Dictionary).get("forbid", false)),
+		"forbid=true after advance as genuine")
+	runner.check("staged-boulder-still-not-forbidden",
+		not bool(sim.get_item_by_id(int(boulder["id"])).get(
+			"forbidden", false))
+		and not bool((sim.get_item_by_id(int(boulder["id"]))
+			["flags"] as Dictionary).get("forbid", true)),
+		"forbid=false after advance as genuine")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"])).is_empty()
+			else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"])).is_empty()
+			else 1), 2)
+	runner.eq("items-missing-flags-after-advance",
+		int(recount["missing_flags"]), 0)
+	# Save/load keeps the census with the items.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.item_flag_census()
+	var loaded_bar: Dictionary = loaded.get_item_by_id(
+		int(bar["id"]))
+	runner.check("item-flags-survive-save-load",
+		int(loaded_census["total"]) == int(recount["total"])
+		and int(loaded_census["missing_flags"]) == 0
+		and not loaded_bar.is_empty()
+		and bool((loaded_bar["flags"] as Dictionary).get(
+			"forbid", false)),
+		"total=%d missing=%d bar forbid kept" % [
+			int(loaded_census["total"]),
+			int(loaded_census["missing_flags"])])
+	runner.note("no pre-existing world item population at "
+		+ "genuine scale (1285 items, 35 types, 13 nonzero "
+		+ "flags with genuine prevalence), and no generating "
+		+ "behaviour for hostile/removed/in_building/container/"
+		+ "dead_dwarf/rotten/spider_web/construction/encased/"
+		+ "murder/foreign/trader/owned/garbage_collect/dump/"
+		+ "on_fire/melt/hidden/in_chest/use_recorded/"
+		+ "artifact_mood/temps_computed/weight_computed/"
+		+ "from_worldgen or in_job reservation in OSDF yet; "
+		+ "on_ground/in_inventory/forbid/artifact are wired "
+		+ "live, surfaces exact, behaviour behind the rest not "
+		+ "simulated — PARTIAL")
+
 
 func _building_flags(sim, advance: int) -> void:
 	# Genuine PASS 16/0 (7s advance, tick delta 320): 7 citizens,
