@@ -1227,7 +1227,13 @@ func _squad(sim, advance: int) -> void:
 	runner.check("squad-created", sim.squads.size() > before, "squads=%d" % sim.squads.size())
 	runner.check("squad-positions-10", (sq.get("positions", []) as Array).size() == 10, "positions=%d" % (sq.get("positions", []) as Array).size())
 	runner.check("squad-member-assigned", bool(asg.get("ok", false)) and sim.squad_member_count(int(sq["id"])) == 1, "members=%d" % sim.squad_member_count(int(sq["id"])))
-	runner.note("squad identity/membership live Phase 1; uniforms/schedules/alerts/orders/training partial — PARTIAL")
+	var pos_state: Dictionary = FortressRenderer.squad_positions_state(sim, sim.squads.size() - 1)
+	var filled_rows: int = 0
+	for pos_row in pos_state.get("positions", []):
+		if int(pos_row.get("creature_id", 0)) > 0:
+			filled_rows += 1
+	runner.check("squad-positions-state-plumbing", int(pos_state.get("soldiers", -1)) == sim.total_squad_members() and int(pos_state.get("candidate_count", -1)) == sim.squad_candidates().size() and (pos_state.get("positions", []) as Array).size() == 10 and filled_rows == int(pos_state.get("filled_count", -1)) and int(pos_state.get("active", 0)) == -1 and bool(pos_state.get("active_blocked", false)), "soldiers=%d candidates=%d filled=%d active=BLOCKED" % [int(pos_state.get("soldiers", -1)), int(pos_state.get("candidate_count", -1)), filled_rows])
+	runner.note("squad identity/membership live Phase 1; Phase 1b count/column plumbing live, selector/active BLOCKED S1-S18; uniforms/schedules/alerts/orders/training partial — PARTIAL")
 
 func _uniform(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

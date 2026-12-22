@@ -6397,6 +6397,69 @@ func _render_retire_confirm_overlay(grid: TerminalGrid, sim: Simulation, ui: Dic
 	grid.put_text(px + 3, y, " / %s: No, return to Options" % back_k, CP437.LGRAY, CP437.BLACK, maxi(0, iw - 3))
 
 
+## Squad Phase 1b ungated count/column plumbing. Reads simulation
+## truth only; no selector, keys, strings, colours, cursor, paging
+## or edge behaviour is defined here. Genuine S1-S18 evidence was
+## absent at execution (supplier nordicnode009@gmail.com, 0/18),
+## so selector/count UI stays BLOCKED. soldiers/members are the
+## assigned-member total from Phase 1 positions; active is -1
+## (BLOCKED, schedules/alerts discrimination unpinned), never a
+## guessed duty count. Existing screen text is preserved by caller.
+static func squad_positions_state(sim: Simulation, selected_index: int = 0) -> Dictionary:
+	var state: Dictionary = {
+		"squad_count": 0, "soldiers": 0, "members": 0,
+		"active": -1, "active_blocked": true,
+		"selected_index": -1, "selected_squad_id": 0,
+		"selected_squad_name": "", "selected_member_count": 0,
+		"filled_count": 0, "vacant_count": 0,
+		"squads": [], "positions": [], "candidates": [],
+		"candidate_count": 0,
+	}
+	if sim == null:
+		return state
+	var soldiers: int = sim.total_squad_members()
+	state["squad_count"] = sim.squads.size()
+	state["soldiers"] = soldiers
+	state["members"] = soldiers
+	var squad_rows: Array = []
+	for sq in sim.squads:
+		squad_rows.append({
+			"id": int(sq.get("id", 0)),
+			"name": str(sq.get("name", "Squad")),
+			"member_count": sim.squad_member_count(int(sq.get("id", 0))),
+		})
+	state["squads"] = squad_rows
+	var cand_rows: Array = []
+	for cand in sim.squad_candidates():
+		cand_rows.append({"id": int(cand.get("id", 0)), "name": str(cand.get("name", ""))})
+	state["candidates"] = cand_rows
+	state["candidate_count"] = cand_rows.size()
+	if sim.squads.is_empty():
+		return state
+	var sel: int = clampi(selected_index, 0, sim.squads.size() - 1)
+	var sel_sq: Dictionary = sim.squads[sel]
+	state["selected_index"] = sel
+	state["selected_squad_id"] = int(sel_sq.get("id", 0))
+	state["selected_squad_name"] = str(sel_sq.get("name", "Squad"))
+	state["selected_member_count"] = sim.squad_member_count(int(sel_sq.get("id", 0)))
+	var pos_rows: Array = []
+	var filled: int = 0
+	for pos in sel_sq.get("positions", []):
+		var cid: int = int(pos.get("creature_id", 0)) if pos is Dictionary else 0
+		var member_name: String = ""
+		if cid > 0:
+			filled += 1
+			member_name = str(sim.get_creature_by_id(cid).get("name", ""))
+		pos_rows.append({
+			"index": pos_rows.size(), "creature_id": cid,
+			"name": member_name, "vacant": cid <= 0,
+		})
+	state["positions"] = pos_rows
+	state["filled_count"] = filled
+	state["vacant_count"] = pos_rows.size() - filled
+	return state
+
+
 func _render_military_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary, _screen_id: String) -> void:
 	var pw: int = grid.cols
 	var ph: int = grid.rows
@@ -6521,9 +6584,12 @@ func _render_military_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 
 	else:
 		# Classic DF 0.47.05 Military Positions (Reference 27-military.png)
-		# Live soldier count from Phase 1 membership; active stays 0
-		# until schedules/alerts duty exists (PARTIAL, not hardcoded members).
-		var soldiers: int = sim.total_squad_members() if sim != null else 0
+		# Phase 1b ungated plumbing: live squads/soldiers/positions/
+		# candidates from squad_positions_state. Displayed active text
+		# is the pre-existing landed string; active definition stays
+		# BLOCKED (state active=-1) until S1-S10/schedules evidence.
+		var pos_state: Dictionary = squad_positions_state(sim, s_sel)
+		var soldiers: int = int(pos_state.get("soldiers", 0))
 		grid.put_text(col1_x, 2, "%d squads, %d soldiers, 0 active" % [sq_cnt, soldiers], CP437.WHITE, CP437.BLACK, maxi(1, right_lim - col1_x))
 		_put_key_label(grid, col1_x, 4, right_lim, "c", "Create squad", CP437.WHITE)
 
@@ -6543,20 +6609,17 @@ func _render_military_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 					var sq: Dictionary = sim.squads[i]
 					grid.put_text(col1_x, by_p, str(sq.get("name", "Squad")), CP437.LCYAN if i == s_sel else CP437.LGRAY, CP437.BLACK, col1_w)
 					by_p += 1
-				# Live Phase 1 positions + candidates for selected squad.
-				sim.normalize_squads()
-				var sel_p: Dictionary = sim.squads[clampi(s_sel, 0, sq_cnt - 1)]
+				# Live positions + candidates for selected squad, via
+				# Phase 1b plumbing state (same rows/order as before).
 				var py_p: int = body_top
-				for pos in sel_p.get("positions", []):
+				for pos in pos_state.get("positions", []):
 					if py_p >= body_bottom:
 						break
-					var cid_p: int = int(pos.get("creature_id", 0))
-					if cid_p > 0:
-						var mem_p: Dictionary = sim.get_creature_by_id(cid_p)
-						grid.put_text(col2_x, py_p, str(mem_p.get("name", "")), CP437.LGRAY, CP437.BLACK, col2_w)
+					if int(pos.get("creature_id", 0)) > 0:
+						grid.put_text(col2_x, py_p, str(pos.get("name", "")), CP437.LGRAY, CP437.BLACK, col2_w)
 					py_p += 1
 				var cy_p: int = body_top
-				for cand in sim.squad_candidates():
+				for cand in pos_state.get("candidates", []):
 					if cy_p >= body_bottom:
 						break
 					grid.put_text(col3_x, cy_p, str(cand.get("name", "")), CP437.LGRAY, CP437.BLACK, col3_w)
