@@ -364,7 +364,27 @@ func _caravan(sim, advance: int) -> void:
 
 func _trading_depot(sim, advance: int) -> void:
 	_caravan(sim, advance)
-	runner.note("trade screen/goods exchange not simulated yet — PARTIAL")
+	# Trade Phase 1 Tier A subset only: depot record container,
+	# fixture item-reference add/remove, save/reload shape,
+	# accounting duplication/loss 0. Display/move/eligibility/
+	# hauling gated TR1-TR5 BLOCKED 0 of 5, TR4 0 of 20 cells.
+	var counts0: Dictionary = sim.trade_depot_counts()
+	runner.check("trade-record-empty", int(counts0.get("depots", 0)) >= 1 and int(counts0.get("contents", -1)) == 0 and int(counts0.get("pending", -1)) == 0, "depots=%d contents=0 pending=0" % int(counts0.get("depots", 0)))
+	var depot_id: int = -1
+	for b in sim.buildings:
+		if str(b.get("kind", "")) == "trade_depot":
+			depot_id = int(b.get("id", -1))
+			break
+	var item_id: int = int(sim.items[0].get("id", -1)) if sim.items.size() > 0 else -1
+	var added: bool = depot_id > 0 and item_id > 0 and sim.add_trade_depot_item_ref(depot_id, item_id)
+	var dup_rejected: bool = added and not sim.add_trade_depot_item_ref(depot_id, item_id)
+	runner.check("trade-ref-add-duplicate", added and dup_rejected and int(sim.trade_depot_counts().get("contents", -1)) == 1, "contents=1 duplicate_rejected=1")
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	var acct: Dictionary = sim.trade_depot_accounting()
+	runner.check("trade-save-reload-accounting", JSON.stringify(sim2.trade_depot_goods) == JSON.stringify(sim.trade_depot_goods) and int(acct.get("duplication", -1)) == 0 and int(acct.get("loss", -1)) == 0, "contents=1 duplication=0 loss=0")
+	var removed: bool = sim.remove_trade_depot_item_ref(depot_id, item_id)
+	runner.check("trade-ref-remove", removed and int(sim.trade_depot_counts().get("contents", -1)) == 0, "contents=0")
+	runner.note("trade Tier A depot record/save-shape live; screen/goods exchange, move flow, eligibility and hauling gated on genuine TR1-TR5 (0/5, TR4 0/20), captures 0 — PARTIAL")
 
 func _migrants(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

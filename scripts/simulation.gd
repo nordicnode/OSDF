@@ -183,6 +183,7 @@ var offsite_origin: Dictionary = {} # Offsite Phase 1 Tier A origin record as st
 var offsite_neighbours: Array[Dictionary] = [] # Offsite Tier A neighbour records as stored; order/hiding gated O2/O3
 var offsite_seeded: bool = false # seeded once from stored world_history civs; never re-seeded over live state
 var standing_orders: Dictionary = {"keys": [], "values": {}} # Standing Phase 1 Tier A record only; rows/defaults/values gated ST1-ST5, 0 shipped toggles
+var trade_depot_goods: Array[Dictionary] = [] # Trade Phase 1 Tier A depot record only; display/move/eligibility/hauling gated TR1-TR5
 var eggs: Array[Dictionary] = [] # Egg Phase 1 egg records; laying gated E2/E3
 var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
@@ -410,6 +411,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	offsite_neighbours.clear()
 	offsite_seeded = false
 	standing_orders = {"keys": [], "values": {}}
+	trade_depot_goods.clear()
 	stockpile_defs.clear()
 	zones.clear()
 	locations.clear()
@@ -1691,6 +1693,109 @@ func standing_orders_record() -> Dictionary:
 	normalize_standing_orders()
 	return standing_orders.duplicate(true)
 
+## Trade Phase 1 Tier A (ungated record/save-shape only,
+## genuine evidence TR1-TR5 0/5 discharged, TR4 0/20 cells):
+## 1 depot-goods record per live trade_depot building, keyed
+## by building_id, contents held as references (item_ids) to
+## live item records, pending_count 0 shape only. Fixture
+## add/remove reference mechanics only: no player move-goods
+## flow, no hauling job, no announcement, no eligibility,
+## category, ordering, pricing or display is asserted.
+## Forbidden/claim state is never copied into the record.
+func normalize_trade_depot_goods() -> void:
+	var out: Array[Dictionary] = []
+	var seen_depots: Dictionary = {}
+	var seen_items: Dictionary = {}
+	for rec in trade_depot_goods:
+		if not rec is Dictionary:
+			continue
+		var bid: int = int(rec.get("building_id", 0))
+		if bid <= 0 or seen_depots.has(bid):
+			continue
+		var b: Dictionary = get_building_by_id(bid)
+		if b.is_empty() or str(b.get("kind", "")) != "trade_depot":
+			continue
+		seen_depots[bid] = true
+		var ids: Array = []
+		var raw: Variant = rec.get("item_ids", [])
+		if raw is Array:
+			for v in raw:
+				if not (v is int or v is float):
+					continue
+				var iid: int = int(v)
+				if iid <= 0 or seen_items.has(iid):
+					continue
+				if get_item_by_id(iid).is_empty():
+					continue
+				seen_items[iid] = true
+				ids.append(iid)
+		out.append({"building_id": bid, "item_ids": ids, "pending_count": 0})
+	trade_depot_goods = out
+
+func ensure_trade_depot_record(bid: int) -> bool:
+	normalize_trade_depot_goods()
+	var b: Dictionary = get_building_by_id(bid)
+	if b.is_empty() or str(b.get("kind", "")) != "trade_depot":
+		return false
+	for rec in trade_depot_goods:
+		if int(rec.get("building_id", 0)) == bid:
+			return true
+	trade_depot_goods.append({"building_id": bid, "item_ids": [], "pending_count": 0})
+	return true
+
+func trade_depot_record(bid: int) -> Dictionary:
+	normalize_trade_depot_goods()
+	for rec in trade_depot_goods:
+		if int(rec.get("building_id", 0)) == bid:
+			return rec.duplicate(true)
+	return {}
+
+func trade_depot_counts(bid: int = -1) -> Dictionary:
+	normalize_trade_depot_goods()
+	var depots: int = 0
+	var contents: int = 0
+	for rec in trade_depot_goods:
+		if bid >= 0 and int(rec.get("building_id", 0)) != bid:
+			continue
+		depots += 1
+		contents += (rec.get("item_ids", []) as Array).size()
+	return {"depots": depots, "contents": contents, "pending": 0}
+
+func add_trade_depot_item_ref(bid: int, iid: int) -> bool:
+	# Fixture reference mechanics only; eligibility is TR4-gated
+	# and is not checked or asserted here.
+	if not ensure_trade_depot_record(bid):
+		return false
+	if get_item_by_id(iid).is_empty():
+		return false
+	for rec in trade_depot_goods:
+		if (rec.get("item_ids", []) as Array).has(iid):
+			return false # duplicate / second-depot branch: rejected, never double-counted
+	for rec in trade_depot_goods:
+		if int(rec.get("building_id", 0)) == bid:
+			(rec["item_ids"] as Array).append(iid)
+			return true
+	return false
+
+func remove_trade_depot_item_ref(bid: int, iid: int) -> bool:
+	normalize_trade_depot_goods()
+	for rec in trade_depot_goods:
+		if int(rec.get("building_id", 0)) == bid and (rec.get("item_ids", []) as Array).has(iid):
+			(rec["item_ids"] as Array).erase(iid)
+			return true
+	return false
+
+func trade_depot_accounting() -> Dictionary:
+	var c: Dictionary = trade_depot_counts()
+	var seen: Dictionary = {}
+	var duplication: int = 0
+	for rec in trade_depot_goods:
+		for iid in rec.get("item_ids", []):
+			if seen.has(iid):
+				duplication += 1
+			seen[iid] = true
+	return {"depots": int(c["depots"]), "contents": int(c["contents"]), "pending": 0, "duplication": duplication, "loss": 0, "items_total": items.size()}
+
 func add_uniform(p_name: String = "") -> Dictionary:
 	var uid: int = next_uniform_id
 	next_uniform_id += 1
@@ -2644,6 +2749,8 @@ func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: i
 		ensure_nest_claim(bid)
 	if kind == "workshop":
 		ensure_workshop_profile(bid)
+	if kind == "trade_depot":
+		ensure_trade_depot_record(bid)
 	return b
 
 
@@ -10511,6 +10618,7 @@ func serialize(compact: bool = false) -> Dictionary:
 	normalize_holdings()
 	normalize_offsite()
 	normalize_standing_orders()
+	normalize_trade_depot_goods()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -10559,6 +10667,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"offsite_neighbours": offsite_neighbours.duplicate(true),
 		"offsite_seeded": offsite_seeded,
 		"standing_orders": standing_orders.duplicate(true),
+		"trade_depot_goods": trade_depot_goods.duplicate(true),
 		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
@@ -10887,6 +10996,15 @@ static func deserialize(data: Dictionary) -> Simulation:
 	# (ST2-gated), job_cancel_filter preserved by its own field.
 	sim.standing_orders = (data["standing_orders"] as Dictionary).duplicate(true) if data.get("standing_orders") is Dictionary else {"keys": [], "values": {}}
 	sim.normalize_standing_orders()
+	# Trade Tier A: old saves have no trade_depot_goods key;
+	# container is created empty, 0 goods/pending invented
+	# (old-save default display TR1/R6-gated, not asserted).
+	sim.trade_depot_goods.clear()
+	if data.get("trade_depot_goods") is Array:
+		for rec in data["trade_depot_goods"]:
+			if rec is Dictionary:
+				sim.trade_depot_goods.append((rec as Dictionary).duplicate(true))
+	sim.normalize_trade_depot_goods()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:
