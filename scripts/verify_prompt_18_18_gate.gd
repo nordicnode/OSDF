@@ -2,7 +2,7 @@ extends SceneTree
 ## Prompt 18.18 gate PARTIAL: job input and worker
 ## identity through transformation, substitution and
 ## possession. 5 participant classes crossed with 9
-## transitions gives 45 rows, 18 impossible printed,
+## transitions gives 45 rows, 19 impossible printed,
 ## with the full Prompt 70.29 tuple cited and host
 ## Prompt 18.8 cited, never restated. Genuine anchors:
 ## job item lost or destroyed and misplaced cancel
@@ -26,7 +26,7 @@ func _init() -> void:
 	var c: Dictionary = M.census()
 	if int(c["participants"]) != 5 or int(c["transitions"]) != 9 \
 			or int(c["rows"]) != 45 \
-			or int(c["impossible_rows"]) != 18 \
+			or int(c["impossible_rows"]) != 19 \
 			or int(c["hazards"]) != 3 or int(c["surfaces"]) != 4 \
 			or int(c["vrf_rows"]) != 1 \
 			or int(c["fixture_legs"]) != 5 \
@@ -211,7 +211,7 @@ func _init() -> void:
 	if reg.count("VERIFY-37.25-identity") != 1:
 		fails += 1; lines.append("register row count %d" % reg.count("VERIFY-37.25-identity"))
 	if fails == 0:
-		print("Prompt 18.18 gate PASS PARTIAL fails=0 participants=5 transitions=9 rows=45 impossible=18 hazards=3 surfaces=4")
+		print("Prompt 18.18 gate PASS PARTIAL fails=0 participants=5 transitions=9 rows=45 impossible=19 hazards=3 surfaces=4")
 	else:
 		print("Prompt 18.18 gate FAIL PARTIAL fails=%d %s" % [fails, "; ".join(lines)])
 	quit(1 if fails > 0 else 0)

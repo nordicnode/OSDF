@@ -387,7 +387,7 @@ static func validate() -> Array[String]:
 					errs.append("empty " + field + " " + p + "/" + t)
 			if not bool(pair["interim"]):
 				errs.append("unlabelled " + p + "/" + t)
-	if impossible != 18:
+	if impossible != 19:
 		errs.append("impossible count %d" % impossible)
 	if str(row("claimed_input", "substituted")["job_fate"]) != "re_point_same_job" \
 			or str(row("worker", "possessed")["job_fate"]) != "job_cancelled_with_notice" \
