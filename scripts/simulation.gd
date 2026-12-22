@@ -800,7 +800,7 @@ func add_squad(p_name: String = "") -> Dictionary:
 	next_squad_id += 1
 	var gen: String = NameGenerator.generate_squad_name(rng_names)
 	var final_name: String = TextEntry.sanitize_for_field("squad_name", p_name, gen)
-	var sq: Dictionary = {"id": sid, "name": final_name, "uniform_id": 1}
+	var sq: Dictionary = {"id": sid, "name": final_name, "uniform_id": 1, "positions": _empty_squad_positions()}
 	squads.append(sq)
 	sync_legends()
 	return sq
@@ -813,6 +813,159 @@ func rename_squad(squad_id: int, raw: String) -> Dictionary:
 			sync_legends()
 			return sq
 	return {}
+
+
+## Squad Phase 1 identity/membership. Positions are the single source
+## of truth: exactly 10 per squad, creature_id 0 means vacant.
+## Uniforms/equipment/schedules/alerts/orders/training are out of scope.
+const SQUAD_POSITION_COUNT: int = 10
+
+func _empty_squad_positions() -> Array:
+	var out: Array = []
+	for i in range(SQUAD_POSITION_COUNT):
+		out.append({"index": i, "creature_id": 0})
+	return out
+
+func get_squad(squad_id: int) -> Dictionary:
+	for sq in squads:
+		if int(sq.get("id", 0)) == squad_id:
+			return sq
+	return {}
+
+func is_squad_candidate(c: Dictionary) -> bool:
+	return not c.is_empty() and str(c.get("species", "")) == "dwarf" \
+		and str(c.get("faction", "")) == "fortress" \
+		and not bool(c.get("child", false)) and not bool(c.get("monarch", false)) \
+		and int(c.get("hp", 100)) > 0 and bool(c.get("alive", true))
+
+func normalize_squads() -> void:
+	var seen: Dictionary = {}
+	for sq in squads:
+		if not sq.has("uniform_id"):
+			sq["uniform_id"] = 1
+		var raw: Array = sq.get("positions", []) if sq.get("positions") is Array else []
+		var fixed: Array = _empty_squad_positions()
+		for i in range(mini(raw.size(), SQUAD_POSITION_COUNT)):
+			var cid: int = 0
+			if raw[i] is Dictionary:
+				cid = int((raw[i] as Dictionary).get("creature_id", 0))
+			elif raw[i] is int or raw[i] is float:
+				cid = int(raw[i])
+			if cid > 0 and not seen.has(cid):
+				var c: Dictionary = get_creature_by_id(cid)
+				if is_squad_candidate(c):
+					seen[cid] = true
+					fixed[i]["creature_id"] = cid
+					c["military"] = true
+					c["squad_id"] = int(sq.get("id", 0))
+		sq["positions"] = fixed
+	for c in creatures:
+		var cid2: int = int(c.get("id", 0))
+		if bool(c.get("military", false)) and not seen.has(cid2):
+			c["military"] = false
+			c["squad_id"] = 0
+
+func squad_member_count(squad_id: int) -> int:
+	normalize_squads()
+	var sq: Dictionary = get_squad(squad_id)
+	if sq.is_empty():
+		return 0
+	var n: int = 0
+	for pos in sq["positions"]:
+		if int(pos.get("creature_id", 0)) > 0:
+			n += 1
+	return n
+
+func total_squad_members() -> int:
+	normalize_squads()
+	var n: int = 0
+	for sq in squads:
+		for pos in sq["positions"]:
+			if int(pos.get("creature_id", 0)) > 0:
+				n += 1
+	return n
+
+func squad_of_creature(creature_id: int) -> Dictionary:
+	normalize_squads()
+	for sq in squads:
+		for pos in sq["positions"]:
+			if int(pos.get("creature_id", 0)) == creature_id and creature_id > 0:
+				return {"squad_id": int(sq["id"]), "position_index": int(pos["index"])}
+	return {}
+
+func squad_candidates() -> Array:
+	normalize_squads()
+	var out: Array = []
+	for c in creatures:
+		if is_squad_candidate(c) and squad_of_creature(int(c["id"])).is_empty():
+			out.append(c)
+	return out
+
+func assign_squad_position(squad_id: int, position_index: int, creature_id: int) -> Dictionary:
+	normalize_squads()
+	var sq: Dictionary = get_squad(squad_id)
+	if sq.is_empty():
+		return {"ok": false, "reason": "no_squad"}
+	if position_index < 0 or position_index >= SQUAD_POSITION_COUNT:
+		return {"ok": false, "reason": "bad_position"}
+	var c: Dictionary = get_creature_by_id(creature_id)
+	if not is_squad_candidate(c):
+		return {"ok": false, "reason": "ineligible"}
+	if not squad_of_creature(creature_id).is_empty():
+		return {"ok": false, "reason": "duplicate"}
+	var pos: Dictionary = sq["positions"][position_index]
+	if int(pos.get("creature_id", 0)) > 0:
+		return {"ok": false, "reason": "occupied"}
+	pos["creature_id"] = creature_id
+	c["military"] = true
+	c["squad_id"] = squad_id
+	sync_legends()
+	return {"ok": true, "reason": "", "squad_id": squad_id, "position_index": position_index, "creature_id": creature_id}
+
+func unassign_squad_position(squad_id: int, position_index: int) -> Dictionary:
+	normalize_squads()
+	var sq: Dictionary = get_squad(squad_id)
+	if sq.is_empty():
+		return {"ok": false, "reason": "no_squad"}
+	if position_index < 0 or position_index >= SQUAD_POSITION_COUNT:
+		return {"ok": false, "reason": "bad_position"}
+	var pos: Dictionary = sq["positions"][position_index]
+	var cid: int = int(pos.get("creature_id", 0))
+	if cid <= 0:
+		return {"ok": false, "reason": "vacant"}
+	pos["creature_id"] = 0
+	var c: Dictionary = get_creature_by_id(cid)
+	if not c.is_empty():
+		c["military"] = false
+		c["squad_id"] = 0
+	sync_legends()
+	return {"ok": true, "reason": "", "creature_id": cid}
+
+func _vacate_squad_creature(creature_id: int) -> int:
+	var cleared: int = 0
+	for sq in squads:
+		var raw: Array = sq.get("positions", []) if sq.get("positions") is Array else []
+		for pos in raw:
+			if pos is Dictionary and int(pos.get("creature_id", 0)) == creature_id:
+				pos["creature_id"] = 0
+				cleared += 1
+	return cleared
+
+func disband_squad(squad_id: int) -> Dictionary:
+	normalize_squads()
+	for i in range(squads.size()):
+		if int(squads[i].get("id", 0)) == squad_id:
+			var sq: Dictionary = squads[i]
+			for pos in sq["positions"]:
+				var cid: int = int(pos.get("creature_id", 0))
+				var c: Dictionary = get_creature_by_id(cid)
+				if not c.is_empty():
+					c["military"] = false
+					c["squad_id"] = 0
+			squads.remove_at(i)
+			sync_legends()
+			return {"ok": true, "reason": "", "squad": sq}
+	return {"ok": false, "reason": "no_squad"}
 
 
 func add_uniform(p_name: String = "") -> Dictionary:
@@ -1800,6 +1953,7 @@ func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
 		)
 	# Prompt 13.2 Req 5 & Prompt 13.4 Round-10: Death closes any active report for the deceased creature
 	# while preserving the record in `reports` with immutable recipient_id/recipient_name snapshot (zero orphan pointers).
+	_vacate_squad_creature(cid)
 	handle_creature_report_lifecycle(cid, "death", cname)
 	return true
 
@@ -1843,6 +1997,7 @@ func retire_creature(cid: int) -> bool:
 		if int(creatures[idx_c]["id"]) == cid:
 			creatures.remove_at(idx_c)
 			break
+	_vacate_squad_creature(cid)
 	handle_creature_report_lifecycle(cid, "retired", cname)
 	return true
 
@@ -1859,6 +2014,7 @@ func emigrate_creature(cid: int) -> bool:
 		if int(creatures[idx_c]["id"]) == cid:
 			creatures.remove_at(idx_c)
 			break
+	_vacate_squad_creature(cid)
 	handle_creature_report_lifecycle(cid, "emigrated", cname)
 	return true
 
@@ -9189,6 +9345,7 @@ func _export_announcement_queue_state() -> Dictionary:
 
 
 func serialize(compact: bool = false) -> Dictionary:
+	normalize_squads()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -9483,6 +9640,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for sq in data["squads"]:
 			if sq is Dictionary:
 				sim.squads.append((sq as Dictionary).duplicate(true))
+	sim.normalize_squads()
 	if data.get("uniforms") is Array:
 		sim.uniforms.clear()
 		for u in data["uniforms"]:
@@ -9539,7 +9697,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 	sim.next_building_id = RngInputIdContract.restore_counter(int(data.get("next_building_id", 1)), _max_live.call(sim.buildings))
 	sim.next_note_id = maxi(max_note_id + 1, int(data.get("next_note_id", max_note_id + 1)))
 	sim.next_route_id = maxi(max_route_id + 1, int(data.get("next_route_id", max_route_id + 1)))
-	sim.next_squad_id = int(data.get("next_squad_id", sim.squads.size() + 1))
+	sim.next_squad_id = RngInputIdContract.restore_counter(int(data.get("next_squad_id", 1)), _max_live.call(sim.squads))
 	sim.next_uniform_id = int(data.get("next_uniform_id", sim.uniforms.size() + 1))
 	sim.next_burrow_id = int(data.get("next_burrow_id", sim.burrows.size() + 1))
 	sim.next_zone_id = int(data.get("next_zone_id", sim.zones.size() + 1))

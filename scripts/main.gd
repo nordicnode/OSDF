@@ -3932,6 +3932,55 @@ func _run_menu_action(action_id: String) -> void:
 				var sq_idx: int = clampi(int(menu.top().get("list_index", 0)), 0, sim.squads.size() - 1)
 				var sq_sel: Dictionary = sim.squads[sq_idx]
 				_open_text_entry("squad_name", str(sq_sel["name"]), {"squad_id": int(sq_sel["id"])})
+		"squad_disband":
+			if not sim.squads.is_empty():
+				var sqd_idx: int = clampi(int(menu.top().get("list_index", 0)), 0, sim.squads.size() - 1)
+				var sqd_name: String = str(sim.squads[sqd_idx]["name"])
+				var sqd_res: Dictionary = sim.disband_squad(int(sim.squads[sqd_idx]["id"]))
+				if bool(sqd_res.get("ok", false)):
+					sim.add_announcement("Disbanded squad \"%s\"." % sqd_name, CP437.LIGHT_GREY)
+					menu.top()["list_index"] = maxi(0, mini(sqd_idx, sim.squads.size() - 1))
+				audio.play_sfx("order")
+				_refresh_screen()
+		"squad_assign_candidate":
+			if not sim.squads.is_empty():
+				var sqa_idx: int = clampi(int(menu.top().get("list_index", 0)), 0, sim.squads.size() - 1)
+				var sqa: Dictionary = sim.squads[sqa_idx]
+				sim.normalize_squads()
+				var free_pos: int = -1
+				for p_i in range(sqa["positions"].size()):
+					if int(sqa["positions"][p_i].get("creature_id", 0)) <= 0:
+						free_pos = p_i
+						break
+				var cands: Array = sim.squad_candidates()
+				if free_pos >= 0 and not cands.is_empty():
+					var cand: Dictionary = cands[0]
+					var asg: Dictionary = sim.assign_squad_position(int(sqa["id"]), free_pos, int(cand["id"]))
+					if bool(asg.get("ok", false)):
+						sim.add_announcement("%s joined \"%s\"." % [str(cand["name"]), str(sqa["name"])], CP437.LIGHT_GREEN)
+					else:
+						sim.add_announcement("Could not assign candidate (%s)." % str(asg.get("reason", "")), CP437.LIGHT_GREY)
+				else:
+					sim.add_announcement("No vacant position or candidate.", CP437.LIGHT_GREY)
+				audio.play_sfx("order")
+				_refresh_screen()
+		"squad_remove_member":
+			if not sim.squads.is_empty():
+				var sqr_idx: int = clampi(int(menu.top().get("list_index", 0)), 0, sim.squads.size() - 1)
+				var sqr: Dictionary = sim.squads[sqr_idx]
+				sim.normalize_squads()
+				var last_pos: int = -1
+				for p_j in range(sqr["positions"].size()):
+					if int(sqr["positions"][p_j].get("creature_id", 0)) > 0:
+						last_pos = p_j
+				if last_pos >= 0:
+					var rem: Dictionary = sim.unassign_squad_position(int(sqr["id"]), last_pos)
+					if bool(rem.get("ok", false)):
+						sim.add_announcement("Removed member from \"%s\"." % str(sqr["name"]), CP437.LIGHT_GREY)
+				else:
+					sim.add_announcement("Squad has no members to remove.", CP437.LIGHT_GREY)
+				audio.play_sfx("order")
+				_refresh_screen()
 		"uniform_add":
 			var un_new: Dictionary = sim.add_uniform("")
 			sim.add_announcement("Created uniform \"%s\"." % str(un_new["name"]), CP437.LIGHT_GREEN)

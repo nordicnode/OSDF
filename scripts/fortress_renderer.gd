@@ -6500,12 +6500,31 @@ func _render_military_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 					var sq: Dictionary = sim.squads[i]
 					grid.put_text(col1_x, by_e, str(sq.get("name", "Squad")), CP437.LCYAN if i == s_sel else CP437.LGRAY, CP437.BLACK, col1_w)
 					by_e += 1
-			grid.put_text(col2_x, body_top, "<no positions>", CP437.LGRAY, CP437.BLACK, col2_w)
-			grid.put_text(col3_x, body_top, "<no uniform>", CP437.LGRAY, CP437.BLACK, col3_w)
+				# Live Phase 1 positions/uniform for selected squad (PARTIAL:
+				# equipment contents still out of scope).
+				sim.normalize_squads()
+				var sel_sq: Dictionary = sim.squads[clampi(s_sel, 0, sq_cnt - 1)]
+				var py_e: int = body_top
+				for pos in sel_sq.get("positions", []):
+					if py_e >= body_bottom:
+						break
+					var cid_e: int = int(pos.get("creature_id", 0))
+					if cid_e > 0:
+						var mem_e: Dictionary = sim.get_creature_by_id(cid_e)
+						grid.put_text(col2_x, py_e, str(mem_e.get("name", "")), CP437.LGRAY, CP437.BLACK, col2_w)
+					py_e += 1
+				var uni_name: String = "<no uniform>"
+				for u in sim.uniforms:
+					if int(u.get("id", 0)) == int(sel_sq.get("uniform_id", 0)):
+						uni_name = str(u.get("name", uni_name))
+				grid.put_text(col3_x, body_top, uni_name, CP437.LGRAY, CP437.BLACK, col3_w)
 
 	else:
 		# Classic DF 0.47.05 Military Positions (Reference 27-military.png)
-		grid.put_text(col1_x, 2, "%d squads, 0 soldiers, 0 active" % sq_cnt, CP437.WHITE, CP437.BLACK, maxi(1, right_lim - col1_x))
+		# Live soldier count from Phase 1 membership; active stays 0
+		# until schedules/alerts duty exists (PARTIAL, not hardcoded members).
+		var soldiers: int = sim.total_squad_members() if sim != null else 0
+		grid.put_text(col1_x, 2, "%d squads, %d soldiers, 0 active" % [sq_cnt, soldiers], CP437.WHITE, CP437.BLACK, maxi(1, right_lim - col1_x))
 		_put_key_label(grid, col1_x, 4, right_lim, "c", "Create squad", CP437.WHITE)
 
 		if div_y < ph - 4:
@@ -6524,6 +6543,24 @@ func _render_military_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionar
 					var sq: Dictionary = sim.squads[i]
 					grid.put_text(col1_x, by_p, str(sq.get("name", "Squad")), CP437.LCYAN if i == s_sel else CP437.LGRAY, CP437.BLACK, col1_w)
 					by_p += 1
+				# Live Phase 1 positions + candidates for selected squad.
+				sim.normalize_squads()
+				var sel_p: Dictionary = sim.squads[clampi(s_sel, 0, sq_cnt - 1)]
+				var py_p: int = body_top
+				for pos in sel_p.get("positions", []):
+					if py_p >= body_bottom:
+						break
+					var cid_p: int = int(pos.get("creature_id", 0))
+					if cid_p > 0:
+						var mem_p: Dictionary = sim.get_creature_by_id(cid_p)
+						grid.put_text(col2_x, py_p, str(mem_p.get("name", "")), CP437.LGRAY, CP437.BLACK, col2_w)
+					py_p += 1
+				var cy_p: int = body_top
+				for cand in sim.squad_candidates():
+					if cy_p >= body_bottom:
+						break
+					grid.put_text(col3_x, cy_p, str(cand.get("name", "")), CP437.LGRAY, CP437.BLACK, col3_w)
+					cy_p += 1
 
 	# Shared Military Footer classic rows20-22 (audit4 genuine at 200x75)
 	var ft1_y: int = mini(20, ph - 4)

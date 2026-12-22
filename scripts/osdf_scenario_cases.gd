@@ -1216,12 +1216,18 @@ func _locations(sim, advance: int) -> void:
 func _squad(sim, advance: int) -> void:
 	runner.focus = _camp(sim)
 	var before: int = sim.squads.size()
-	sim.add_squad("The Copper Axes")
+	var sq: Dictionary = sim.add_squad("The Copper Axes")
+	var cands: Array = sim.squad_candidates()
+	var asg: Dictionary = {}
+	if not cands.is_empty():
+		asg = sim.assign_squad_position(int(sq["id"]), 0, int(cands[0]["id"]))
 	runner.shot("02-setup")
 	runner.advance(advance)
 	runner.shot("04-advanced")
 	runner.check("squad-created", sim.squads.size() > before, "squads=%d" % sim.squads.size())
-	runner.note("squad positions 10 pinned R18; orders partial — PARTIAL")
+	runner.check("squad-positions-10", (sq.get("positions", []) as Array).size() == 10, "positions=%d" % (sq.get("positions", []) as Array).size())
+	runner.check("squad-member-assigned", bool(asg.get("ok", false)) and sim.squad_member_count(int(sq["id"])) == 1, "members=%d" % sim.squad_member_count(int(sq["id"])))
+	runner.note("squad identity/membership live Phase 1; uniforms/schedules/alerts/orders/training partial — PARTIAL")
 
 func _uniform(sim, advance: int) -> void:
 	runner.focus = _camp(sim)
