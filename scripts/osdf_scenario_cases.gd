@@ -15,6 +15,7 @@ const ArtImageTypes = preload("res://scripts/art_image_types.gd")
 const BuildingFlags = preload("res://scripts/building_flags.gd")
 const ConversationTypes = preload("res://scripts/conversation_types.gd")
 const CreatureFlags = preload("res://scripts/creature_flags.gd")
+const EntityFlags = preload("res://scripts/entity_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -43,6 +44,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"art-image-types-census": _art_image_types(sim, advance)
 		"building-flags-census": _building_flags(sim, advance)
 		"creature-flags-census": _creature_flags(sim, advance)
+		"entity-flags-census": _entity_flags(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -1442,6 +1444,279 @@ func _creature_flags(sim, advance: int) -> void:
 		+ "biome placement, alcohol, moods) in OSDF yet; "
 		+ "surfaces, prevalence reference and 5 samples exact, "
 		+ "population and behaviour not simulated — PARTIAL")
+
+
+func _entity_flags(sim, advance: int) -> void:
+	# Genuine PASS 14/0 (7s advance, tick delta 268):
+	# 7 citizens, df.entity_flags and
+	# df.historical_entity_flags both 0 keys,
+	# entity_raw_flags 73 keys sparse 0..73 (46 absent),
+	# historical_entity_type 11 keys Civilization=0..
+	# Guild=10, 634 entities across 9 types (no VesselCrew
+	# or MilitaryUnit), 552 with any flag, 19 distinct
+	# instance flags (unk12=549, unk13=433, unk14=205,
+	# player_civ=1, player_government=1), per-type samples
+	# with true flags, 57 entity fields, 9 entity raws with
+	# 50 fields and sample code MOUNTAIN, granite boulder +
+	# copper bars controls surviving, entities 634->634 and
+	# types 9->9 across the advance. OSDF asserts the exact
+	# surfaces and stages the 9 measured per-type samples
+	# plus the 1 measured raw code into its new historical-
+	# entity store; the 634-entity worldgen population,
+	# founding/dissolution/alliance/war and all flag
+	# behaviour are NOT simulated and are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.eq("entity-flags-enum-empty",
+		EntityFlags.ENTITY_FLAGS_ENUM_KEYS, 0)
+	runner.eq("historical-entity-flags-enum-empty",
+		EntityFlags.HISTORICAL_ENTITY_FLAGS_ENUM_KEYS, 0)
+	runner.eq("historical-entity-type-keys",
+		EntityFlags.type_count(), 11)
+	runner.check("historical-entity-types-exact",
+		EntityFlags.type_value("Civilization") == 0
+		and EntityFlags.type_value("SiteGovernment") == 1
+		and EntityFlags.type_value("VesselCrew") == 2
+		and EntityFlags.type_value("MilitaryUnit") == 6
+		and EntityFlags.type_value("Guild") == 10
+		and EntityFlags.type_name(11) == ""
+		and EntityFlags.type_value("bogus") == -999,
+		"Civilization=0 SiteGovernment=1 VesselCrew=2 "
+		+ "MilitaryUnit=6 Guild=10, 11 keys")
+	runner.eq("entity-raw-flags", EntityFlags.raw_flag_count(), 73)
+	runner.check("entity-raw-flags-exact-sparse",
+		EntityFlags.raw_flag_bit("CIV_CONTROLLABLE") == 0
+		and EntityFlags.raw_flag_bit("SKULKING") == 45
+		and EntityFlags.raw_flag_bit("MERCHANT_NOBILITY") == 47
+		and EntityFlags.raw_flag_bit("NO_ARTIFACT_CLAIMS") == 73
+		and EntityFlags.raw_flag_name(46) == ""
+		and EntityFlags.raw_flag_bit("bogus") == -1,
+		"CIV_CONTROLLABLE=0 SKULKING=45 MERCHANT_NOBILITY=47 "
+		+ "NO_ARTIFACT_CLAIMS=73, bit 46 genuine gap")
+	runner.eq("instance-flag-surface",
+		EntityFlags.INSTANCE_FLAGS.size(), 19)
+	runner.check("entity-fields-surface",
+		EntityFlags.ENTITY_FIELDS.size() == 57
+		and EntityFlags.ENTITY_FIELDS.has("flags")
+		and EntityFlags.ENTITY_FIELDS.has("type")
+		and EntityFlags.ENTITY_FIELDS.has("entity_raw"),
+		"57 fields incl. flags/type/entity_raw; per-record "
+		+ "data not modelled — PARTIAL")
+	runner.check("entity-raw-fields-surface",
+		EntityFlags.ENTITY_RAW_FIELDS.size() == 50
+		and EntityFlags.ENTITY_RAW_FIELDS.has("code")
+		and EntityFlags.ENTITY_RAW_FIELDS.has("flags"),
+		"50 fields incl. code/flags")
+	runner.check("entity-flags-validate",
+		EntityFlags.validate().is_empty(),
+		"owner tables, cross-tabs and samples consistent")
+	runner.check("genuine-prevalence-headlines",
+		EntityFlags.GENUINE_TOTAL == 634
+		and EntityFlags.GENUINE_DISTINCT_TYPES == 9
+		and EntityFlags.GENUINE_DISTINCT_FLAGS == 19
+		and EntityFlags.GENUINE_WITH_ANY_FLAG == 552
+		and EntityFlags.GENUINE_ENTITY_RAWS == 9,
+		"634 entities / 9 types / 19 flags / 552 with any "
+		+ "flag / 9 entity raws")
+	runner.check("genuine-cross-tabs",
+		int(EntityFlags.GENUINE_BY_TYPE["SiteGovernment"]) == 260
+		and int(EntityFlags.GENUINE_BY_TYPE["Religion"]) == 139
+		and int(EntityFlags.GENUINE_BY_TYPE["Civilization"]) == 82
+		and int(EntityFlags.GENUINE_WITH_FLAGS_BY_TYPE[
+			"Civilization"]) == 13
+		and int(EntityFlags.GENUINE_BY_FLAG["unk12"]) == 549
+		and int(EntityFlags.GENUINE_BY_FLAG["unk13"]) == 433
+		and int(EntityFlags.GENUINE_BY_FLAG["player_civ"]) == 1
+		and int(EntityFlags.GENUINE_BY_FLAG[
+			"player_government"]) == 1
+		and not EntityFlags.GENUINE_BY_TYPE.has("VesselCrew")
+		and not EntityFlags.GENUINE_BY_TYPE.has("MilitaryUnit"),
+		"SiteGovernment=260 Religion=139 Civilization=82 "
+		+ "(13 with flags), unk12=549 unk13=433, "
+		+ "player_civ/government=1, no VesselCrew/MilitaryUnit")
+	# Baseline: the store exists but worldgen does not
+	# populate it yet -- stated, not papered over.
+	var base: Dictionary = sim.historical_entity_census()
+	runner.eq("store-unpopulated-at-embark",
+		int(base["total"]), 0)
+	runner.note("OSDF historical-entity store starts empty; "
+		+ "genuine loaded 634 entities from world history — "
+		+ "population generation not simulated yet, PARTIAL")
+	# Invalid staging is rejected whole, nothing half-created.
+	runner.check("unknown-type-rejected",
+		sim.add_historical_entity("Bogus", "Nowhere").is_empty()
+		and int(sim.historical_entity_census()["total"]) == 0,
+		"unknown type stages no entity")
+	runner.check("unknown-flag-rejected",
+		sim.add_historical_entity("Guild", "Bogus Guild",
+			["bogus"]).is_empty()
+		and int(sim.historical_entity_census()["total"]) == 0,
+		"unknown flag name stages no entity")
+	runner.check("unknown-raw-flag-rejected",
+		sim.add_entity_raw("BOGUS", ["bogus"]).is_empty()
+		and int(sim.entity_raw_census()["total"]) == 0,
+		"unknown raw flag stages no entity raw")
+	# Stage the 9 measured per-type samples at their genuine
+	# ids/names/true flags, plus the 1 measured raw code.
+	var staged := 0
+	for s in EntityFlags.SAMPLES:
+		if not sim.add_historical_entity(str(s["type"]),
+				str(s["name"]), s["true_flags"],
+				int(s["id"])).is_empty():
+			staged += 1
+	runner.eq("modelled-sample-entities", staged, 9)
+	runner.check("duplicate-id-rejected",
+		sim.add_historical_entity("Guild", "Copy",
+			[], 168).is_empty()
+		and int(sim.historical_entity_census()["total"]) == 9,
+		"duplicate id 168 stages nothing")
+	var census: Dictionary = sim.historical_entity_census()
+	runner.eq("entities-present", int(census["total"]), 9)
+	runner.ge("entity-types-present",
+		int(census["distinct_types"]), 2)
+	runner.eq("entity-types-modelled",
+		int(census["distinct_types"]), 9)
+	runner.ge("entity-flags-present",
+		int(census["distinct_flags_present"]), 1)
+	runner.eq("entity-flags-modelled",
+		int(census["distinct_flags_present"]), 6)
+	runner.check("by-type-one-each",
+		(census["by_type"] as Dictionary).size() == 9
+		and int((census["by_type"] as Dictionary)[
+			"Civilization"]) == 1
+		and int((census["by_type"] as Dictionary)[
+			"SiteGovernment"]) == 1,
+		"9 types x 1 sample; genuine 634 across the same 9")
+	runner.check("with-flags-by-type",
+		int(census["entities_with_any_flag"]) == 8
+		and (census["with_flags_by_type"] as Dictionary).size()
+			== 8
+		and not (census["with_flags_by_type"] as Dictionary) \
+			.has("Civilization"),
+		"8/9 samples with any flag, Civilization sample "
+		+ "flagless like genuine; genuine 552/634")
+	runner.check("per-flag-true-counts",
+		(census["by_flag"] as Dictionary) == {
+			"unk12": 8, "unk13": 7, "unk14": 3,
+			"unk22": 1, "unk24": 1, "unspecific_race": 3},
+		"unk12=8 unk13=7 unk14=3 unspecific_race=3 "
+		+ "unk22=1 unk24=1 across 9 samples")
+	runner.check("sample-records-exact",
+		str(sim.get_historical_entity(168).get("name", ""))
+			== "Sosaddomas"
+		and EntityFlags.true_flags(
+			sim.get_historical_entity(168)["flags"])
+			== ["unk12", "unk13", "unspecific_race"]
+		and EntityFlags.true_flags(
+			sim.get_historical_entity(0)["flags"]).is_empty()
+		and str(sim.get_historical_entity(68).get("name", ""))
+			== "Libash Meban"
+		and EntityFlags.true_flags(
+			sim.get_historical_entity(68)["flags"])
+			== ["unk12", "unk24"]
+		and EntityFlags.true_flags(
+			sim.get_historical_entity(230)["flags"])
+			== ["unk12", "unk13", "unk14", "unspecific_race"],
+		"Guild Sosaddomas, Civilization id=0 flagless, "
+		+ "SiteGovernment Libash Meban, troupe 4 flags, "
+		+ "like genuine samples")
+	runner.check("entity-raws-present",
+		not sim.add_entity_raw("MOUNTAIN").is_empty()
+		and int(sim.entity_raw_census()["total"]) == 1
+		and (sim.entity_raw_census()["codes"] as Array)
+			== ["MOUNTAIN"],
+		"MOUNTAIN raw staged; genuine 9 raws, other 8 codes "
+		+ "and MOUNTAIN raw flags not measured — PARTIAL")
+	# Named-flag write path: neighbor toggles the census and
+	# restores; no neighbour behaviour sits behind it yet.
+	runner.check("flag-write-and-restore",
+		sim.set_historical_entity_flag(168, "neighbor", true)
+		and int((sim.historical_entity_census()["by_flag"]
+			as Dictionary).get("neighbor", 0)) == 1
+		and sim.set_historical_entity_flag(168, "neighbor",
+			false)
+		and int(sim.historical_entity_census()[
+			"distinct_flags_present"]) == 6
+		and not sim.set_historical_entity_flag(999999,
+			"neighbor", true)
+		and not sim.set_historical_entity_flag(168, "bogus",
+			true),
+		"record surface writable, unknown entity/flag "
+		+ "rejected; neighbour behaviour not simulated "
+		+ "— PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder", "granite",
+		1, camp.x, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("copper_bar",
+		"copper bars", 1, camp.x, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.historical_entity_census()
+	runner.eq("total-stable-across-advance",
+		int(recount["total"]), 9)
+	runner.eq("distinct-stable-across-advance",
+		int(recount["distinct_types"]), 9)
+	runner.eq("flags-stable-across-advance",
+		int(recount["distinct_flags_present"]), 6)
+	runner.eq("any-flag-stable-across-advance",
+		int(recount["entities_with_any_flag"]), 8)
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-copper-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"copper bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"])).is_empty()
+			else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"])).is_empty()
+			else 1), 2)
+	runner.check("samples-intact-after-advance",
+		EntityFlags.true_flags(
+			sim.get_historical_entity(140)["flags"])
+			== ["unk12", "unk13", "unk22"]
+		and int(sim.entity_raw_census()["total"]) == 1,
+		"Religion Dasar Somlis flags and MOUNTAIN raw intact "
+		+ "after advance")
+	# Save/load keeps entities, raws and the id counter; the
+	# 2 types absent in genuine still stage on the copy.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.historical_entity_census()
+	runner.check("entity-flags-survive-save-load",
+		int(loaded_census["total"]) == 9
+		and int(loaded_census["distinct_types"]) == 9
+		and int(loaded_census["distinct_flags_present"]) == 6
+		and int(loaded.entity_raw_census()["total"]) == 1
+		and loaded.next_historical_entity_id == 616,
+		"total=9 types=9 flags=6 raws=1 next_id=616")
+	var vessel: Dictionary = loaded.add_historical_entity(
+		"VesselCrew", "Staged Crew", ["unk12"])
+	runner.check("absent-types-stageable",
+		int(vessel.get("id", -1)) == 616
+		and int(loaded.historical_entity_census()[
+			"distinct_types"]) == 10
+		and int(sim.historical_entity_census()[
+			"distinct_types"]) == 9,
+		"VesselCrew (absent in genuine scene) stages at "
+		+ "auto id 616 on the loaded copy only")
+	runner.note("no 634-entity worldgen population, founding, "
+		+ "dissolution, alliance, war, player-civ/government "
+		+ "assignment, unk* flag meanings or flag behaviour "
+		+ "in OSDF yet; surfaces, prevalence reference and "
+		+ "9 samples exact, population and behaviour not "
+		+ "simulated — PARTIAL")
 
 
 func _conversation_types(sim, advance: int) -> void:

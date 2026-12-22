@@ -52,6 +52,7 @@ const ArtImageTypesOwner = preload("res://scripts/art_image_types.gd") # art-ima
 const BuildingFlagsOwner = preload("res://scripts/building_flags.gd") # building-flags census, genuine staged 2026-12-21
 const ConversationTypesOwner = preload("res://scripts/conversation_types.gd") # conversation census, genuine staged 2026-12-21
 const CreatureFlagsOwner = preload("res://scripts/creature_flags.gd") # creature-flags census, genuine staged 2026-12-21
+const EntityFlagsOwner = preload("res://scripts/entity_flags.gd") # entity-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -186,6 +187,9 @@ var locations: Array[Dictionary] = []
 var activities: Array[Dictionary] = [] # live activity records; spontaneous generation/completion PARTIAL (activity_types.gd)
 var conversation_state: Dictionary = ConversationTypesOwner.make_conversation_state() # ui_advmode.conversation shape, 0 choices in fortress (conversation_types.gd)
 var creature_raws: Array = CreatureFlagsOwner.sample_raws() # 5 measured civilised sample raws, full flag records; 922-raw population PARTIAL (creature_flags.gd)
+var historical_entities: Array = [] # live historical-entity records, genuine type/flag shape; worldgen population not generated yet, PARTIAL (entity_flags.gd)
+var entity_raws: Array = [] # live entity-raw records validated vs 73 genuine raw flags; 9-raw population not loaded yet, PARTIAL (entity_flags.gd)
+var next_historical_entity_id: int = 1
 var work_orders: Array[Dictionary] = []
 var macros: Array[Dictionary] = []
 var legends_entries: Array[Dictionary] = []
@@ -406,6 +410,9 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	locations.clear()
 	conversation_state = ConversationTypesOwner.make_conversation_state()
 	creature_raws = CreatureFlagsOwner.sample_raws()
+	historical_entities.clear()
+	entity_raws.clear()
+	next_historical_entity_id = 1
 	work_orders.clear()
 	macros.clear()
 	legends_entries.clear()
@@ -2580,6 +2587,79 @@ func creature_flag_census() -> Dictionary:
 
 func get_creature_raw(race: String) -> Dictionary:
 	return CreatureFlagsOwner.raw_by_id(creature_raws, race)
+
+
+## Stage one historical entity in the genuine type/flag shape
+## (entity_flags.gd). An explicit id >= 0 is kept (measured
+## samples); id -1 assigns the next free id. Returns {},
+## staging nothing, for an unknown type, unknown flag name
+## or a duplicate id. Record surface only: founding,
+## dissolution, alliance, war and flag behaviour are not
+## simulated yet, and worldgen does not populate the store.
+func add_historical_entity(type_name_: String,
+		entity_name: String, true_names: Array = [],
+		entity_id: int = -1) -> Dictionary:
+	var eid := entity_id
+	if eid < 0:
+		eid = next_historical_entity_id
+	for e in historical_entities:
+		if int(e.get("id", -1)) == eid:
+			return {}
+	var record := EntityFlagsOwner.make_entity(eid, type_name_,
+		entity_name, true_names)
+	if record.is_empty():
+		return {}
+	historical_entities.append(record)
+	next_historical_entity_id = maxi(
+		next_historical_entity_id, eid + 1)
+	return record
+
+
+func get_historical_entity(entity_id: int) -> Dictionary:
+	for e in historical_entities:
+		if int(e.get("id", -1)) == entity_id:
+			return e
+	return {}
+
+
+## Write one measured instance flag on a live historical
+## entity. Returns false, changing nothing, for an unknown
+## entity or flag name. No behaviour sits behind it yet.
+func set_historical_entity_flag(entity_id: int,
+		flag_name: String, value: bool) -> bool:
+	var e := get_historical_entity(entity_id)
+	if e.is_empty() \
+			or not EntityFlagsOwner.INSTANCE_FLAGS.has(flag_name):
+		return false
+	(e["flags"] as Dictionary)[flag_name] = value
+	return true
+
+
+## Stage one entity raw validated against the 73 genuine raw
+## flags (entity_flags.gd). Returns {}, staging nothing, for
+## an empty/duplicate code or an unknown raw flag name.
+func add_entity_raw(code: String,
+		true_names: Array = []) -> Dictionary:
+	for r in entity_raws:
+		if str(r.get("code", "")) == code:
+			return {}
+	var record := EntityFlagsOwner.make_raw(code, true_names)
+	if record.is_empty():
+		return {}
+	entity_raws.append(record)
+	return record
+
+
+## Live historical-entity census in the genuine readback
+## shape (entity_flags.gd census()): total, distinct types,
+## by-type, with-flags-by-type, distinct flags, any-flag
+## count, per-flag true counts, first sample per type.
+func historical_entity_census() -> Dictionary:
+	return EntityFlagsOwner.census(historical_entities)
+
+
+func entity_raw_census() -> Dictionary:
+	return EntityFlagsOwner.raw_census(entity_raws)
 
 
 func remove_building_by_id(bid: int) -> bool:
@@ -10287,6 +10367,9 @@ func serialize(compact: bool = false) -> Dictionary:
 		"activities": activities.duplicate(true),
 		"conversation_state": conversation_state.duplicate(true),
 		"creature_raws": creature_raws.duplicate(true),
+		"historical_entities": historical_entities.duplicate(true),
+		"entity_raws": entity_raws.duplicate(true),
+		"next_historical_entity_id": next_historical_entity_id,
 		"work_orders": work_orders.duplicate(true),
 		"macros": macros.duplicate(true),
 		"next_job_id": next_job_id,
@@ -10633,6 +10716,26 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for raw in data["creature_raws"]:
 			if raw is Dictionary:
 				sim.creature_raws.append((raw as Dictionary).duplicate(true))
+	if data.get("historical_entities") is Array:
+		sim.historical_entities.clear()
+		for ent in data["historical_entities"]:
+			if ent is Dictionary \
+					and EntityFlagsOwner.is_valid_entity(ent):
+				sim.historical_entities.append(
+					(ent as Dictionary).duplicate(true))
+	if data.get("entity_raws") is Array:
+		sim.entity_raws.clear()
+		for eraw in data["entity_raws"]:
+			if eraw is Dictionary \
+					and str(eraw.get("code", "")) != "":
+				sim.entity_raws.append(
+					(eraw as Dictionary).duplicate(true))
+	sim.next_historical_entity_id = maxi(1,
+		int(data.get("next_historical_entity_id", 1)))
+	for ent in sim.historical_entities:
+		sim.next_historical_entity_id = maxi(
+			sim.next_historical_entity_id,
+			int(ent.get("id", 0)) + 1)
 	if data.get("work_orders") is Array:
 		sim.work_orders.clear()
 		for wo in data["work_orders"]:
