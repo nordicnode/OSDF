@@ -50,6 +50,7 @@ const EntityPositionsOwner = preload("res://scripts/entity_positions.gd") # nobl
 const ActivityTypesOwner = preload("res://scripts/activity_types.gd") # activity census, genuine staged 2026-12-21
 const ArtImageTypesOwner = preload("res://scripts/art_image_types.gd") # art-image census, genuine staged 2026-12-21
 const BuildingFlagsOwner = preload("res://scripts/building_flags.gd") # building-flags census, genuine staged 2026-12-21
+const ConversationTypesOwner = preload("res://scripts/conversation_types.gd") # conversation census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -182,6 +183,7 @@ var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
 var locations: Array[Dictionary] = []
 var activities: Array[Dictionary] = [] # live activity records; spontaneous generation/completion PARTIAL (activity_types.gd)
+var conversation_state: Dictionary = ConversationTypesOwner.make_conversation_state() # ui_advmode.conversation shape, 0 choices in fortress (conversation_types.gd)
 var work_orders: Array[Dictionary] = []
 var macros: Array[Dictionary] = []
 var legends_entries: Array[Dictionary] = []
@@ -400,6 +402,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	stockpile_defs.clear()
 	zones.clear()
 	locations.clear()
+	conversation_state = ConversationTypesOwner.make_conversation_state()
 	work_orders.clear()
 	macros.clear()
 	legends_entries.clear()
@@ -619,6 +622,8 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			"path": [],
 			"path_rev": 0,
 		}
+		for sk in ConversationTypesOwner.empty_social_fields():
+			c[sk] = []
 		c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
 		creatures.append(c)
 		creatures_by_id[cid] = c
@@ -1778,6 +1783,56 @@ func improvement_census() -> Dictionary:
 	return ArtImageTypesOwner.census(items)
 
 
+## Stage one histfig link on a live creature in the genuine
+## shape (conversation_types.gd: 16 link types). Returns {}
+## for an unknown creature or type, staging nothing. No
+## relationship formation generates links yet -- PARTIAL.
+func add_histfig_link(creature_id: int, type_name: String,
+		target_hf: int, link_strength: int = 0) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(creature_id)
+	var link: Dictionary = ConversationTypesOwner.make_hf_link(
+		type_name, target_hf, link_strength)
+	if c.is_empty() or link.is_empty():
+		return {}
+	var mine: Array = c.get("histfig_links", [])
+	mine.append(link)
+	c["histfig_links"] = mine
+	return link
+
+
+## Stage one entity link on a live creature in the genuine
+## shape (17 types; POSITION carries assignment_id and
+## start_year). Returns {} for an unknown creature or type.
+## No entity provenance generates links yet -- PARTIAL.
+func add_entity_link(creature_id: int, type_name: String,
+		entity_id: int, link_strength: int = 0,
+		assignment_id: int = -1,
+		start_year: int = -1) -> Dictionary:
+	var c: Dictionary = get_creature_by_id(creature_id)
+	var link: Dictionary = ConversationTypesOwner.make_entity_link(
+		type_name, entity_id, link_strength, assignment_id,
+		start_year)
+	if c.is_empty() or link.is_empty():
+		return {}
+	var mine: Array = c.get("entity_links", [])
+	mine.append(link)
+	c["entity_links"] = mine
+	return link
+
+
+## Live conversation/social census over fortress citizens in
+## the genuine readback shape (conversation_types.gd census):
+## hf/entity totals, by-type cross-tabs, distinct, total.
+func conversation_census() -> Dictionary:
+	var citizens: Array = []
+	for c in creatures:
+		if str(c.get("faction", "")) in ["fortress", "citizen"] \
+				and str(c.get("species", "")) == "dwarf" \
+				and bool(c.get("alive", true)):
+			citizens.append(c)
+	return ConversationTypesOwner.census(citizens)
+
+
 func rename_location(loc_id: int, raw: String) -> Dictionary:
 	for loc in locations:
 		if int(loc["id"]) == loc_id:
@@ -2924,6 +2979,8 @@ func spawn_creature(species_id: String, cname: String, prof: String, faction: St
 		"path": [],
 		"path_rev": 0,
 	}
+	for sk in ConversationTypesOwner.empty_social_fields():
+		c[sk] = []
 	for k in extra.keys():
 		c[k] = extra[k]
 	var vis: Dictionary = CreatureTable.resolve_creature_visual(c)
@@ -10212,6 +10269,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"zones": zones.duplicate(true),
 		"locations": locations.duplicate(true),
 		"activities": activities.duplicate(true),
+		"conversation_state": conversation_state.duplicate(true),
 		"work_orders": work_orders.duplicate(true),
 		"macros": macros.duplicate(true),
 		"next_job_id": next_job_id,
@@ -10548,6 +10606,11 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for act in data["activities"]:
 			if act is Dictionary:
 				sim.activities.append((act as Dictionary).duplicate(true))
+	if data.get("conversation_state") is Dictionary \
+			and ConversationTypesOwner.is_valid_conversation_state(
+				data["conversation_state"]):
+		sim.conversation_state = (
+			data["conversation_state"] as Dictionary).duplicate(true)
 	if data.get("work_orders") is Array:
 		sim.work_orders.clear()
 		for wo in data["work_orders"]:

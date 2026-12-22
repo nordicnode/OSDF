@@ -13,6 +13,7 @@ const R18 = preload("res://scripts/r18_pinned_constants.gd")
 const ActivityTypes = preload("res://scripts/activity_types.gd")
 const ArtImageTypes = preload("res://scripts/art_image_types.gd")
 const BuildingFlags = preload("res://scripts/building_flags.gd")
+const ConversationTypes = preload("res://scripts/conversation_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -40,6 +41,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"activity-types-census": _activity_types(sim, advance)
 		"art-image-types-census": _art_image_types(sim, advance)
 		"building-flags-census": _building_flags(sim, advance)
+		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
 		"manager-orders": _manager(sim, advance)
@@ -1203,6 +1205,236 @@ func _building_flags(sim, advance: int) -> void:
 		+ "design sub-record, planned-unbuilt exists=false "
 		+ "stage or unnamed-bit values in OSDF yet; surfaces "
 		+ "exact, behaviour behind them not simulated — PARTIAL")
+
+
+func _conversation_types(sim, advance: int) -> void:
+	# Genuine PASS 14/0 (7s advance, tick delta 620): 7
+	# citizens, talk_choice_type 196 keys Greet=0..
+	# ProvideDirectionsBuilding=200 with gaps 28/31/44/112/
+	# 183, 7 of 13 candidate types present and 6 absent,
+	# histfig_hf_link_type 16, histfig_entity_link_type 17,
+	# unit_relationship_type 49 (None=-1..47),
+	# ui_advmode.conversation 12 fields with 0 choices in
+	# fortress, citizens hf_links=7 all DEITY and
+	# entity_links=21 (MEMBER=20, POSITION=1), 1 hf + 3
+	# entity links each, distinct 3, total 28, stable across
+	# the advance, no current jobs, granite boulder + steel
+	# bars controls surviving. OSDF asserts the exact
+	# surfaces and stages the equivalent link distribution;
+	# no conversation is performed, no dialogue, talk-choice
+	# offering, relationship formation or link provenance is
+	# simulated, and those gaps are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.eq("talk-choice-type-enum-keys",
+		ConversationTypes.talk_choice_count(), 196)
+	runner.check("talk-choice-spot-values-and-gaps",
+		ConversationTypes.talk_choice_value("Greet") == 0
+		and ConversationTypes.talk_choice_value(
+			"SummarizeConflict") == 118
+		and ConversationTypes.talk_choice_value("OrderDrink") == 176
+		and ConversationTypes.talk_choice_value("RentRoom") == 177
+		and ConversationTypes.talk_choice_value(
+			"ProvideDirectionsBuilding") == 200
+		and ConversationTypes.talk_choice_name(28) == ""
+		and ConversationTypes.talk_choice_name(31) == ""
+		and ConversationTypes.talk_choice_name(44) == ""
+		and ConversationTypes.talk_choice_name(112) == ""
+		and ConversationTypes.talk_choice_name(183) == ""
+		and ConversationTypes.talk_choice_name(201) == "",
+		"Greet=0 SummarizeConflict=118 OrderDrink=176 "
+		+ "RentRoom=177 ProvideDirectionsBuilding=200, "
+		+ "gaps 28/31/44/112/183")
+	runner.check("conversation-candidate-types-found",
+		ConversationTypes.CANDIDATE_PRESENT.size() == 7
+		and ConversationTypes.CANDIDATE_ABSENT.size() == 6
+		and "talk_choice" in ConversationTypes.CANDIDATE_PRESENT
+		and "conversation" in ConversationTypes.CANDIDATE_PRESENT
+		and "conversation_type" in ConversationTypes.CANDIDATE_ABSENT
+		and "social_skill_type" in ConversationTypes.CANDIDATE_ABSENT,
+		"7 present, 6 absent of 13 probed like genuine")
+	runner.check("conversation-record-fields-exact",
+		ConversationTypes.TALK_CHOICE_FIELDS == ["type", "unk",
+			"unk_1", "unk_2", "unk_3", "unk_4"]
+		and ConversationTypes.CONVERSATION_FIELDS.size() == 25
+		and ConversationTypes.CONVERSATION_FIELDS[0] == "conv_title"
+		and ConversationTypes.HF_LINK_FIELDS == [
+			"link_strength", "target_hf"]
+		and ConversationTypes.ENTITY_LINK_FIELDS == [
+			"entity_id", "link_strength"]
+		and ConversationTypes.POSITION_LINK_FIELDS == [
+			"assignment_id", "entity_id", "link_strength",
+			"start_year"],
+		"talk_choice 6, conversation 25, hf_link 2, "
+		+ "entity_link 2, POSITION sample 4 fields exact")
+	runner.check("link-type-tables-exact",
+		ConversationTypes.HF_LINK_TYPES.size() == 16
+		and ConversationTypes.hf_link_type_value("MOTHER") == 0
+		and ConversationTypes.hf_link_type_value("DEITY") == 4
+		and ConversationTypes.hf_link_type_value(
+			"DECEASED_SPOUSE") == 15
+		and ConversationTypes.ENTITY_LINK_TYPES.size() == 17
+		and ConversationTypes.entity_link_type_value("MEMBER") == 0
+		and ConversationTypes.entity_link_type_value("POSITION") == 10
+		and ConversationTypes.entity_link_type_value(
+			"FORMER_OCCUPATION") == 16,
+		"hf 16 MOTHER=0 DEITY=4 DECEASED_SPOUSE=15; "
+		+ "entity 17 MEMBER=0 POSITION=10 FORMER_OCCUPATION=16")
+	runner.check("unit-relationship-types-exact",
+		ConversationTypes.RELATIONSHIP_TYPES.size() == 49
+		and ConversationTypes.relationship_type_value("None") == -1
+		and ConversationTypes.relationship_type_value("Pet") == 0
+		and ConversationTypes.relationship_type_value("Friend") == 13
+		and ConversationTypes.relationship_type_value(
+			"ProtectorOfTheWeak") == 47,
+		"49 keys None=-1 Pet=0 Friend=13 ProtectorOfTheWeak=47")
+	var state_fields: Array = sim.conversation_state.keys()
+	state_fields.sort()
+	var want_fields: Array = \
+		ConversationTypes.UI_CONVERSATION_FIELDS.duplicate()
+	want_fields.sort()
+	runner.check("ui-conversation-surface-exact",
+		state_fields == want_fields
+		and (sim.conversation_state.get("choices", []) as Array).is_empty(),
+		"12 fields exact, choices=0 in fortress like genuine")
+	runner.check("conversation-types-validate",
+		ConversationTypes.validate().is_empty(),
+		"owner tables self-consistent")
+	# Baseline: citizens carry the social fields empty; OSDF
+	# generates no link provenance yet, unlike genuine's
+	# worldgen-seeded links -- staged below, named PARTIAL.
+	var base: Dictionary = sim.conversation_census()
+	runner.eq("baseline-citizens-censused", int(base["citizens"]), 7)
+	runner.eq("baseline-links-none-generated", int(base["total"]), 0)
+	var social_ok := true
+	for c in cs:
+		for f in ConversationTypes.UNIT_SOCIAL_FIELDS:
+			if not (c.get(str(f)) is Array):
+				social_ok = false
+		if not (c.get("vague_relationships") is Array):
+			social_ok = false
+	runner.check("citizen-social-fields-present", social_ok,
+		"conversations/relationship_ids/social_activities + "
+		+ "vague_relationships on every citizen, empty")
+	runner.note("OSDF baseline links=0; genuine 28 from "
+		+ "worldgen provenance OSDF does not generate yet, "
+		+ "equivalent distribution staged next — PARTIAL")
+	# Invalid staging is rejected whole, nothing half-created.
+	runner.check("invalid-link-staging-rejected",
+		sim.add_histfig_link(int(cs[0]["id"]), "BOGUS", 1).is_empty()
+		and sim.add_entity_link(int(cs[0]["id"]), "BOGUS", 1).is_empty()
+		and sim.add_histfig_link(999999, "DEITY", 1).is_empty()
+		and ConversationTypes.make_talk_choice(28).is_empty()
+		and int(sim.conversation_census()["total"]) == 0,
+		"unknown type, unknown creature and gap value 28 "
+		+ "stage nothing")
+	runner.check("talk-choice-record-shape",
+		ConversationTypes.make_talk_choice(0) == {"type": 0,
+			"unk": 0, "unk_1": 0, "unk_2": 0, "unk_3": 0,
+			"unk_4": 0},
+		"Greet record 6 fields; unk values unmeasured — PARTIAL")
+	# Stage the genuine distribution: 1 DEITY hf link and 3
+	# entity links per citizen, MEMBER=20 and POSITION=1.
+	var staged := 0
+	for i in cs.size():
+		var cid := int(cs[i]["id"])
+		if not sim.add_histfig_link(cid, "DEITY", 1000 + i).is_empty():
+			staged += 1
+		for j in 3:
+			var kind := "POSITION" if i == 0 and j == 0 else "MEMBER"
+			if not sim.add_entity_link(cid, kind,
+					2000 + i * 3 + j).is_empty():
+				staged += 1
+	runner.eq("links-staged", staged, 28)
+	var census: Dictionary = sim.conversation_census()
+	runner.eq("hf-links-present", int(census["hf_total"]), 7)
+	runner.check("hf-links-all-deity",
+		(census["hf_by_type"] as Dictionary) == {"DEITY": 7},
+		"DEITY=7 like genuine")
+	runner.eq("entity-links-present", int(census["entity_total"]), 21)
+	runner.check("entity-links-by-type",
+		(census["entity_by_type"] as Dictionary) == {
+			"MEMBER": 20, "POSITION": 1},
+		"MEMBER=20 POSITION=1 like genuine")
+	runner.eq("distinct-link-types-present",
+		int(census["distinct_types"]), 3)
+	runner.eq("link-total", int(census["total"]), 28)
+	var per_ok := true
+	for pair in census["per_citizen"]:
+		if pair != [1, 3]:
+			per_ok = false
+	runner.check("per-citizen-link-counts", per_ok,
+		"1 hf + 3 entity links each like genuine")
+	var pos_link: Dictionary = (cs[0]["entity_links"] as Array)[0]
+	var pos_fields: Array = pos_link.keys()
+	pos_fields.erase("type")
+	pos_fields.sort()
+	runner.check("position-link-fields-exact",
+		pos_fields == ["assignment_id", "entity_id",
+			"link_strength", "start_year"],
+		"genuine POSITION sample fields, plus OSDF type "
+		+ "discriminator; values unmeasured — PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder", "granite",
+		1, camp.x, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar", "steel bars",
+		1, camp.x, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.conversation_census()
+	runner.eq("talk-choice-keys-stable",
+		ConversationTypes.talk_choice_count(), 196)
+	runner.eq("entity-links-after", int(recount["entity_total"]), 21)
+	runner.eq("total-stable-across-advance",
+		int(recount["total"]), int(census["total"]))
+	runner.eq("distinct-stable-across-advance",
+		int(recount["distinct_types"]), int(census["distinct_types"]))
+	runner.check("link-cross-tabs-stable",
+		(recount["hf_by_type"] as Dictionary) == {"DEITY": 7}
+		and (recount["entity_by_type"] as Dictionary) == {
+			"MEMBER": 20, "POSITION": 1},
+		"DEITY=7 MEMBER=20 POSITION=1 after advance")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("conversation-choices-still-empty",
+		(sim.conversation_state.get("choices", []) as Array).is_empty(),
+		"choices=0; no conversation performed — PARTIAL")
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	# Save/load keeps links with the citizens and the state.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.conversation_census()
+	runner.check("links-survive-save-load",
+		int(loaded_census["total"]) == 28
+		and int(loaded_census["distinct_types"]) == 3
+		and (loaded_census["hf_by_type"] as Dictionary) == {"DEITY": 7}
+		and (loaded_census["entity_by_type"] as Dictionary) == {
+			"MEMBER": 20, "POSITION": 1}
+		and ConversationTypes.is_valid_conversation_state(
+			loaded.conversation_state)
+		and (loaded.conversation_state.get("choices", [])
+			as Array).is_empty(),
+		"total=28 distinct=3, conversation state intact")
+	runner.note("no conversation performed, dialogue "
+		+ "generation, talk-choice offering, conversation "
+		+ "state machine, fortress socializing, relationship "
+		+ "formation or histfig/entity provenance generation "
+		+ "in OSDF yet; link_strength/unk/default values "
+		+ "unmeasured; surfaces exact, behaviour behind them "
+		+ "not simulated — PARTIAL")
 
 
 func _pond(sim, advance: int) -> void:
