@@ -156,6 +156,7 @@ var squads: Array[Dictionary] = []
 var uniforms: Array[Dictionary] = []
 var burrows: Array[Dictionary] = []
 var nest_claims: Array[Dictionary] = [] # Egg Phase 1 record only; claiming behaviour gated E1
+var workshop_profiles: Array[Dictionary] = [] # Profiles Phase 1 record only; UI/defaults/eligibility gated P1-P4
 var eggs: Array[Dictionary] = [] # Egg Phase 1 egg records; laying gated E2/E3
 var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
@@ -367,6 +368,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	burrows.clear()
 	nest_claims.clear()
 	eggs.clear()
+	workshop_profiles.clear()
 	stockpile_defs.clear()
 	zones.clear()
 	locations.clear()
@@ -1106,6 +1108,91 @@ func register_egg_record(species: String, nest_building_id: int, laid_tick: int 
 	eggs.append(rec)
 	normalize_nest_claims()
 	return {"ok": true, "reason": "", "egg": get_egg_record(eid)}
+
+
+## Profiles Phase 1 record/save-shape only. Genuine evidence P1-P4
+## was absent from the pinned root/shared exchange at execution
+## (supplier nordicnode009@gmail.com, 0 of 4 discharged), so the
+## P screen (P1), empty-list/default semantics (P2), skill-range
+## entry/limits/inclusivity/read-skill (P3) and eligibility/job
+## fate (P4) are NOT implemented here and no genuine strings,
+## defaults, or screens are invented. workshop_profiles is the
+## single source of truth for the stored restriction record:
+## building_id, allowed_worker_ids, minimum_skill, maximum_skill.
+## Empty allowed list and -1 bounds are PROVISIONAL stored
+## representations pending P2/P3, asserted only as round-trip
+## shape, never as genuine defaults. Setting a profile stores
+## values only; job eligibility does not read it yet (P2-P4).
+func normalize_workshop_profiles() -> void:
+	var clean: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for pr in workshop_profiles:
+		if not (pr is Dictionary):
+			continue
+		var bid: int = int(pr.get("building_id", 0))
+		if bid <= 0 or seen.has(bid):
+			continue
+		var b: Dictionary = get_building_by_id(bid)
+		if b.is_empty() or str(b.get("kind", "")) != "workshop":
+			continue # corrupt/stale/non-workshop record: drop, invent nothing
+		seen[bid] = true
+		var allowed: Array = []
+		var raw: Array = pr.get("allowed_worker_ids", []) if pr.get("allowed_worker_ids") is Array else []
+		for rid in raw:
+			var cid: int = int(rid)
+			if cid > 0 and not allowed.has(cid):
+				allowed.append(cid)
+		var mn: int = int(pr.get("minimum_skill", -1))
+		var mx: int = int(pr.get("maximum_skill", -1))
+		if mn < -1:
+			mn = -1
+		if mx < -1:
+			mx = -1
+		clean.append({
+			"building_id": bid,
+			"allowed_worker_ids": allowed,
+			"minimum_skill": mn,
+			"maximum_skill": mx,
+		})
+	workshop_profiles = clean
+	for b2 in buildings:
+		if str(b2.get("kind", "")) == "workshop" and not seen.has(int(b2.get("id", 0))):
+			workshop_profiles.append({
+				"building_id": int(b2["id"]),
+				"allowed_worker_ids": [],
+				"minimum_skill": -1,
+				"maximum_skill": -1,
+			})
+
+func ensure_workshop_profile(building_id: int) -> Dictionary:
+	var b: Dictionary = get_building_by_id(building_id)
+	if b.is_empty() or str(b.get("kind", "")) != "workshop":
+		return {}
+	normalize_workshop_profiles()
+	return get_workshop_profile(building_id)
+
+func get_workshop_profile(building_id: int) -> Dictionary:
+	for pr in workshop_profiles:
+		if int(pr.get("building_id", 0)) == building_id:
+			return pr
+	return {}
+
+## Storage only (tightening/loosening the stored record). This
+## does not change job eligibility, queued jobs, or announcements;
+## that behaviour is gated on P2-P4/draft items 5-6. Bounds are
+## stored as entered (minimum above maximum included); genuine
+## rejection/clamping is P3-gated and not invented here.
+func set_workshop_profile(building_id: int, allowed_worker_ids: Array, minimum_skill: int = -1, maximum_skill: int = -1) -> Dictionary:
+	var b: Dictionary = get_building_by_id(building_id)
+	if b.is_empty() or str(b.get("kind", "")) != "workshop":
+		return {"ok": false, "reason": "bad_workshop"}
+	ensure_workshop_profile(building_id)
+	var pr: Dictionary = get_workshop_profile(building_id)
+	pr["allowed_worker_ids"] = allowed_worker_ids.duplicate()
+	pr["minimum_skill"] = minimum_skill
+	pr["maximum_skill"] = maximum_skill
+	normalize_workshop_profiles()
+	return {"ok": true, "reason": "", "profile": get_workshop_profile(building_id)}
 
 
 func add_uniform(p_name: String = "") -> Dictionary:
@@ -1889,6 +1976,8 @@ func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: i
 				world.add_building_occupant(x + dx, y + dy, z, bid)
 	if kind == "nest_box":
 		ensure_nest_claim(bid)
+	if kind == "workshop":
+		ensure_workshop_profile(bid)
 	return b
 
 
@@ -1907,6 +1996,10 @@ func remove_building_by_id(bid: int) -> bool:
 			claim["removed"] = true
 			claim["accessible"] = false
 			claim["claim_state"] = "removed"
+	if str(b.get("kind", "")) == "workshop":
+		for i in range(workshop_profiles.size() - 1, -1, -1):
+			if int(workshop_profiles[i].get("building_id", 0)) == bid:
+				workshop_profiles.remove_at(i)
 	for dy in range(bh):
 		for dx in range(bw):
 			if world.in_bounds(bx + dx, by + dy, bz):
@@ -9495,6 +9588,7 @@ func _export_announcement_queue_state() -> Dictionary:
 func serialize(compact: bool = false) -> Dictionary:
 	normalize_squads()
 	normalize_nest_claims()
+	normalize_workshop_profiles()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -9535,6 +9629,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"uniforms": uniforms.duplicate(true),
 		"burrows": burrows.duplicate(true),
 		"nest_claims": nest_claims.duplicate(true),
+		"workshop_profiles": workshop_profiles.duplicate(true),
 		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
@@ -9816,6 +9911,15 @@ static func deserialize(data: Dictionary) -> Simulation:
 			if e is Dictionary:
 				sim.eggs.append((e as Dictionary).duplicate(true))
 	sim.normalize_nest_claims()
+	# Profiles Phase 1: old saves have no workshop_profiles key;
+	# defaults are empty/-1 provisional records normalized from
+	# live workshop buildings, no restriction invented.
+	sim.workshop_profiles.clear()
+	if data.get("workshop_profiles") is Array:
+		for pr in data["workshop_profiles"]:
+			if pr is Dictionary:
+				sim.workshop_profiles.append((pr as Dictionary).duplicate(true))
+	sim.normalize_workshop_profiles()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:

@@ -99,6 +99,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"hunting-wildlife": _hunting(sim, advance)
 		"animal-pasture-grazing": _pasture(sim, advance)
 		"nest-box-egg-laying": _nest_box(sim, advance)
+		"workshop-profile-labor-restrictions": _workshop_profile(sim, advance)
 		"pets-training", "animal-training-reversion": _pet_training(sim, advance)
 		"aquifer": _aquifer(sim, advance)
 		"doors-grates-hatches": _doors(sim, advance)
@@ -187,7 +188,6 @@ const BLOCKED := {
 	"standing-orders-flags": "no standing-orders record in OSDF yet",
 	"stockpile-links-take-from": "no stockpile pile records or take-from links in OSDF yet",
 	"trade-export-agreements": "no trade agreement entity store in OSDF yet",
-	"workshop-profile-labor-restrictions": "no workshop profiles/labour restrictions in OSDF yet",
 	"falling-object-damage": "no item gravity/falling damage in OSDF yet",
 	"fire": "no ignition/fire spread simulation in OSDF yet (temperature field exists)",
 	"gear-axle-power": "no power network/machines registry in OSDF yet (power values pinned R17)",
@@ -1371,6 +1371,28 @@ func _nest_box(sim, advance: int) -> void:
 	runner.check("nest-record-unclaimed", str(cl.get("claim_state", "")) == "unclaimed" and str(cl2.get("claim_state", "")) == "unclaimed" and int(cl.get("claimer_creature_id", -1)) == 0, "claims=%d" % sim.nest_claims.size())
 	runner.check("nest-contents-empty", sim.nest_contents_count(int(b["id"])) == 0 and sim.nest_contents_count(int(b2["id"])) == 0 and sim.eggs.size() == 0, "eggs=%d" % sim.eggs.size())
 	runner.note("egg record/save-shape live; claiming/laying/tending/UI gated on genuine E1-E5, incubation BLOCKED — PARTIAL")
+
+func _workshop_profile(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var w: Dictionary = sim.spawn_building("workshop", "Mason's Workshop", 1, camp.x + 3, camp.y, camp.z, {"workshop_type": "mason"})
+	var wid: int = int(w["id"])
+	var pr: Dictionary = sim.get_workshop_profile(wid)
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("workshop-profile-record", not pr.is_empty() and int(pr.get("building_id", 0)) == wid and (pr.get("allowed_worker_ids", []) as Array).is_empty() and int(pr.get("minimum_skill", 0)) == -1 and int(pr.get("maximum_skill", 0)) == -1, "profiles=%d provisional empty/-1 pending P2/P3" % sim.workshop_profiles.size())
+	var cits: Array = _citizens(sim)
+	var cid: int = int(cits[0]["id"]) if not cits.is_empty() else 1
+	var r: Dictionary = sim.set_workshop_profile(wid, [cid], 2, 9)
+	var pr2: Dictionary = sim.get_workshop_profile(wid)
+	runner.check("workshop-profile-stored", bool(r.get("ok", false)) and (pr2.get("allowed_worker_ids", []) as Array).size() == 1 and int((pr2["allowed_worker_ids"] as Array)[0]) == cid and int(pr2.get("minimum_skill", 0)) == 2 and int(pr2.get("maximum_skill", 0)) == 9, "allowed=1 min=2 max=9 storage only")
+	var data: Dictionary = sim.serialize(true)
+	var sim2 = Simulation.deserialize(data)
+	var pr3: Dictionary = sim2.get_workshop_profile(wid)
+	runner.check("workshop-profile-save-reload", not pr3.is_empty() and (pr3.get("allowed_worker_ids", []) as Array).size() == 1 and int(pr3.get("minimum_skill", 0)) == 2 and int(pr3.get("maximum_skill", 0)) == 9, "profiles=%d" % sim2.workshop_profiles.size())
+	runner.note("workshop profile record/save-shape live; P screen/defaults/eligibility gated on genuine P1-P4 (0/4), captures 0 — PARTIAL")
+
 
 func _pet_training(sim, advance: int) -> void:
 	_pet(sim, advance)
