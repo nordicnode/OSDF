@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/nordicnode/OSDF/blob/main/SECURITY.md
+    about: Read how to report a vulnerability without publishing sensitive details.
+  - name: Code of conduct
+    url: https://github.com/nordicnode/OSDF/blob/main/CODE_OF_CONDUCT.md
+    about: Read the expected behaviour and reporting guidance.
+  - name: Accessibility
+    url: https://github.com/nordicnode/OSDF/blob/main/ACCESSIBILITY.md
+    about: Read current support, known barriers and reporting guidance.
+  - name: Development tracker
+    url: https://nordicnode.github.io/OSDF/tracker.html
+    about: Check implemented, partial and remaining work before opening an issue.

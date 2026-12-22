@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest an improvement that fits OSDF's 0.47.05 parity goal.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        OSDF is a faithful recreation of classic Dwarf Fortress 0.47.05.
+        Requests that change the game away from that target need a clear
+        accessibility, usability or project-infrastructure reason.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the player or contributor need, not only the proposed solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the behaviour, screen or workflow you are proposing.
+    validations:
+      required: true
+  - type: textarea
+    id: parity
+    attributes:
+      label: Relationship to genuine 0.47.05
+      description: Is this genuine behaviour, an accessibility option, or a deliberate departure? Cite evidence where applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches and why they would or would not work.
+    validations:
+      required: false
