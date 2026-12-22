@@ -91,6 +91,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"military-squad": _squad(sim, advance)
 		"squad-uniform-assignment": _uniform(sim, advance)
 		"military-training-barracks": _barracks(sim, advance)
+		"training-xp-rates": _training_xp(sim, advance)
 		"bedrooms-rooms": _bedrooms(sim, advance)
 		"dining-hall-meeting": _dining(sim, advance)
 		"library-books", "library-scholar-writing": _library(sim, advance)
@@ -1512,6 +1513,124 @@ func _barracks(sim, advance: int) -> void:
 	runner.check("barracks-furniture", not sim.get_building_by_id(int(b["id"])).is_empty(), "armor stand present")
 	runner.check("barracks-zone", not z.is_empty(), "barracks zone created")
 	runner.note("training/sparring live flow partial — PARTIAL")
+
+func _training_xp(sim, advance: int) -> void:
+	# Genuine PASS 17/0 (180s, tick 101323->118400): 7 citizens,
+	# 2 armor stands + archery target built, 4 staged trainees
+	# alive, events IndividualSkillDrill 606 / Sparring 20 /
+	# SkillDemonstration 66 / RangedPractice 36 samples, spar
+	# pair AXE xp 205+ want>=100, solo drill 111 want>=30,
+	# archery CROSSBOW 150 want>=60 and a multiple of 6,
+	# citizens 7 after. OSDF has no training schedule/activity
+	# ticking and gain_skill_xp has 0 live callers (skill Tier B
+	# S1-S4 BLOCKED 0/4), so event-seen and live XP thresholds
+	# are NOT asserted here; what is asserted is the equivalent
+	# staging that exists live (citizens, stands, target, 3
+	# squads, staged skill records), the sparring gate, and the
+	# measured genuine rate ranges pinned in r18 constants.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	var stand_a: Dictionary = sim.spawn_building("armor_stand", "Armor Stand", 1, camp.x + 3, camp.y, camp.z)
+	var stand_b: Dictionary = sim.spawn_building("armor_stand", "Armor Stand", 1, camp.x + 5, camp.y, camp.z)
+	var target: Dictionary = sim.spawn_building("archery_target", "Archery Target", 1, camp.x + 7, camp.y, camp.z)
+	runner.check("standA-built", not sim.get_building_by_id(int(stand_a["id"])).is_empty(), "armor stand A present")
+	runner.check("standB-built", not sim.get_building_by_id(int(stand_b["id"])).is_empty(), "armor stand B present")
+	runner.check("target-built", not sim.get_building_by_id(int(target["id"])).is_empty(), "archery target present")
+	# Equivalent staging: spar pair AXE 6 (teacher TEACHING 6),
+	# solo driller AXE 1, archer CROSSBOW 3, xp 0 within rating.
+	var a1: Dictionary = cs[0]
+	var a2: Dictionary = cs[1]
+	var bdrill: Dictionary = cs[2]
+	var carcher: Dictionary = cs[3]
+	a1["skills"] = {"AXE": 6, "TEACHING": 6}
+	a1["skill_xp"] = {"AXE": 0}
+	a2["skills"] = {"AXE": 6}
+	a2["skill_xp"] = {"AXE": 0}
+	bdrill["skills"] = {"AXE": 1}
+	bdrill["skill_xp"] = {"AXE": 0}
+	carcher["skills"] = {"CROSSBOW": 3}
+	carcher["skill_xp"] = {"CROSSBOW": 0}
+	sim.normalize_skill_records()
+	var sq_spar: Dictionary = sim.add_squad("Training Spar Pair")
+	var sq_drill: Dictionary = sim.add_squad("Training Solo Drill")
+	var sq_arch: Dictionary = sim.add_squad("Training Archery")
+	var asg_ok: bool = bool(sim.assign_squad_position(int(sq_spar["id"]), 0, int(a1["id"])).get("ok", false)) \
+		and bool(sim.assign_squad_position(int(sq_spar["id"]), 1, int(a2["id"])).get("ok", false)) \
+		and bool(sim.assign_squad_position(int(sq_drill["id"]), 0, int(bdrill["id"])).get("ok", false)) \
+		and bool(sim.assign_squad_position(int(sq_arch["id"]), 0, int(carcher["id"])).get("ok", false))
+	runner.check("squads-staged-2-1-1", asg_ok \
+		and sim.squad_member_count(int(sq_spar["id"])) == 2 \
+		and sim.squad_member_count(int(sq_drill["id"])) == 1 \
+		and sim.squad_member_count(int(sq_arch["id"])) == 1,
+		"members spar=2 drill=1 archery=1")
+	runner.check("staged-skill-records", int((a1["skills"] as Dictionary).get("AXE", -1)) == 6 \
+		and int((a1["skills"] as Dictionary).get("TEACHING", -1)) == 6 \
+		and int((a2["skills"] as Dictionary).get("AXE", -1)) == 6 \
+		and int((bdrill["skills"] as Dictionary).get("AXE", -1)) == 1 \
+		and int((carcher["skills"] as Dictionary).get("CROSSBOW", -1)) == 3,
+		"A1 AXE=6 TEACHING=6 A2 AXE=6 B AXE=1 C CROSSBOW=3 xp=0")
+	# Sparring gate is Novice weapon skill, 2 dwarves (genuine:
+	# Novice pair drill-only, rating-6 pair sparred).
+	runner.check("sparring-gate-novice", sim.sparring_gate(1, 2) and sim.sparring_gate(6, 2),
+		"weapon 1 and 6 with 2 dwarves spar")
+	runner.check("sparring-gate-closed", not sim.sparring_gate(0, 2) and not sim.sparring_gate(6, 1),
+		"weapon 0 or solo does not spar")
+	# Measured genuine ranges, XP per 1000 ticks while live.
+	var drill: Dictionary = sim.training_xp_per_1000("drill")
+	runner.check("drill-xp-range", drill.get("weapon", []) == [5, 12] \
+		and drill.get("melee_combat", []) == [5, 12] \
+		and drill.get("dodging", []) == [0, 2],
+		"drill weapon/melee 5-12 dodging 0-2 per 1000")
+	var demo: Dictionary = sim.training_xp_per_1000("demonstration")
+	runner.check("demonstration-xp-range", demo.get("student", []) == [41, 65] \
+		and demo.get("teacher", []) == [14, 21],
+		"demo student 41-65 teacher 14-21 per 1000")
+	var spar: Dictionary = sim.training_xp_per_1000("sparring")
+	runner.check("sparring-xp-range", spar.get("weapon", []) == [188, 283] \
+		and spar.get("melee_combat", []) == [164, 269] \
+		and spar.get("wrestling", []) == [16, 60] \
+		and spar.get("dodging", []) == [7, 20],
+		"spar weapon 188-283 melee 164-269 wrestling 16-60 dodging 7-20 per 1000")
+	var arch: Dictionary = sim.training_xp_per_1000("archery")
+	runner.check("archery-xp-per-shot", int(arch.get("per_shot", -1)) == 6 \
+		and int(arch.get("ticks_per_shot", -1)) == 74,
+		"archery 6 xp/shot, about 74 ticks/shot")
+	runner.check("archery-25-bolts-150", 25 * int(arch.get("per_shot", 0)) == 150 \
+		and (25 * int(arch.get("per_shot", 0))) % 6 == 0,
+		"pinned rate: 25 bolts = 150 xp, multiple of 6 (not live firing)")
+	runner.check("rate-ordering", int((spar["weapon"] as Array)[0]) > int((demo["student"] as Array)[1]) \
+		and int((demo["student"] as Array)[0]) > int((demo["teacher"] as Array)[1]) \
+		and int((demo["teacher"] as Array)[0]) > int((drill["weapon"] as Array)[1]),
+		"sparring >> demo student > demo teacher > drill")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	for pair in [["A1spar", a1], ["A2spar", a2], ["Bdrill", bdrill], ["Carcher", carcher]]:
+		var live: Dictionary = sim.get_creature_by_id(int((pair[1] as Dictionary)["id"]))
+		runner.check("alive-" + str(pair[0]), not live.is_empty() and bool(live.get("alive", true)) and int(live.get("hp", 100)) > 0,
+			"%s alive hp=%d after %d ticks" % [str(pair[0]), int(live.get("hp", -1)), advance])
+	runner.check("buildings-held-after", not sim.get_building_by_id(int(stand_a["id"])).is_empty() \
+		and not sim.get_building_by_id(int(stand_b["id"])).is_empty() \
+		and not sim.get_building_by_id(int(target["id"])).is_empty(),
+		"stands=2 target=1 after advance")
+	runner.check("squads-held-after", sim.squad_member_count(int(sq_spar["id"])) == 2 \
+		and sim.squad_member_count(int(sq_drill["id"])) == 1 \
+		and sim.squad_member_count(int(sq_arch["id"])) == 1,
+		"members spar=2 drill=1 archery=1 after advance")
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	var a1r: Dictionary = sim2.get_creature_by_id(int(a1["id"]))
+	var cr: Dictionary = sim2.get_creature_by_id(int(carcher["id"]))
+	runner.check("skill-records-save-reload", int(((a1r.get("skills", {}) as Dictionary)).get("AXE", -1)) == 6 \
+		and int(((cr.get("skills", {}) as Dictionary)).get("CROSSBOW", -1)) == 3,
+		"A1 AXE=6 C CROSSBOW=3 after save/reload")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.note("live IndividualSkillDrill/Sparring/SkillDemonstration/RangedPractice events and live XP gains (genuine spar>=100 drill>=30 archery>=60) not simulated: no training schedules/alerts/activity ticking, gain_skill_xp 0 live callers, skill Tier B S1-S4 BLOCKED 0/4 — PARTIAL")
+	runner.note("exact per-action XP formula UNKNOWN genuine too (bursty, 50-tick sampler); shield/armor XP unmeasured genuine; archery direction/ammo load-bearing unisolated — PARTIAL")
+
 
 func _bedrooms(sim, advance: int) -> void:
 	var camp := _camp(sim)
