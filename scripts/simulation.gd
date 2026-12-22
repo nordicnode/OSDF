@@ -181,6 +181,7 @@ var holdings_seeded: bool = false # seeded once from stored world_history sites;
 var offsite_origin: Dictionary = {} # Offsite Phase 1 Tier A origin record as stored; display gated O1
 var offsite_neighbours: Array[Dictionary] = [] # Offsite Tier A neighbour records as stored; order/hiding gated O2/O3
 var offsite_seeded: bool = false # seeded once from stored world_history civs; never re-seeded over live state
+var standing_orders: Dictionary = {"keys": [], "values": {}} # Standing Phase 1 Tier A record only; rows/defaults/values gated ST1-ST5, 0 shipped toggles
 var eggs: Array[Dictionary] = [] # Egg Phase 1 egg records; laying gated E2/E3
 var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
@@ -407,6 +408,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	offsite_origin = {}
 	offsite_neighbours.clear()
 	offsite_seeded = false
+	standing_orders = {"keys": [], "values": {}}
 	stockpile_defs.clear()
 	zones.clear()
 	locations.clear()
@@ -1622,6 +1624,71 @@ func offsite_link_state() -> Dictionary:
 		"neighbours_total": int(counts["neighbours_total"]),
 		"holdings_total": int(counts["holdings_total"]),
 	}
+
+## Standing Phase 1 Tier A record/store and save shape only.
+## Genuine evidence ST1-ST5 was absent at execution (0 of 5
+## discharged), so row set/labels/keys/order (ST1), defaults
+## (ST2), main cycles (ST3), forbid submenu (ST4) and
+## refuse/workshop rows (ST5) are NOT implemented and no
+## genuine row, default, value set or screen is invented.
+## The record ships with 0 toggle keys. Keys enter only by
+## explicit registration (evidence/fixture), values are
+## opaque stored bool/int/string, unknown-key set is
+## rejected, and toggling has 0 behaviour effect in Tier A.
+## Job-cancel placement is R4-unruled: job_cancel_filter
+## stays its existing separate field, preserved exact,
+## with 0 cross-mutation either direction.
+func normalize_standing_orders() -> void:
+	var keys: Array = []
+	var values: Dictionary = {}
+	if standing_orders is Dictionary:
+		var raw_keys: Array = standing_orders.get("keys", []) if standing_orders.get("keys") is Array else []
+		var raw_values: Dictionary = standing_orders.get("values", {}) if standing_orders.get("values") is Dictionary else {}
+		for k in raw_keys:
+			var key: String = str(k).strip_edges()
+			if key.is_empty() or keys.has(key):
+				continue
+			keys.append(key)
+			if raw_values.has(key) and (raw_values[key] is bool or raw_values[key] is int or raw_values[key] is String):
+				values[key] = raw_values[key]
+	keys.sort()
+	standing_orders = {"keys": keys, "values": values}
+
+func register_standing_order_key(key: String) -> bool:
+	normalize_standing_orders()
+	var clean: String = key.strip_edges()
+	if clean.is_empty() or (standing_orders["keys"] as Array).has(clean):
+		return false
+	(standing_orders["keys"] as Array).append(clean)
+	normalize_standing_orders()
+	return true
+
+func set_standing_order(key: String, value: Variant) -> bool:
+	normalize_standing_orders()
+	if not (standing_orders["keys"] as Array).has(key):
+		return false # unknown key rejected; no toggle invented
+	if not (value is bool or value is int or value is String):
+		return false
+	(standing_orders["values"] as Dictionary)[key] = value
+	return true
+
+func get_standing_order(key: String) -> Variant:
+	normalize_standing_orders()
+	return (standing_orders["values"] as Dictionary).get(key, null)
+
+func has_standing_order(key: String) -> bool:
+	normalize_standing_orders()
+	return (standing_orders["values"] as Dictionary).has(key)
+
+func standing_order_counts() -> Dictionary:
+	normalize_standing_orders()
+	var keys: Array = standing_orders["keys"]
+	var values: Dictionary = standing_orders["values"]
+	return {"keys": keys.size(), "set": values.size(), "unset": keys.size() - values.size()}
+
+func standing_orders_record() -> Dictionary:
+	normalize_standing_orders()
+	return standing_orders.duplicate(true)
 
 func add_uniform(p_name: String = "") -> Dictionary:
 	var uid: int = next_uniform_id
@@ -10375,6 +10442,7 @@ func serialize(compact: bool = false) -> Dictionary:
 	normalize_skill_records()
 	normalize_holdings()
 	normalize_offsite()
+	normalize_standing_orders()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -10422,6 +10490,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"offsite_origin": offsite_origin.duplicate(true),
 		"offsite_neighbours": offsite_neighbours.duplicate(true),
 		"offsite_seeded": offsite_seeded,
+		"standing_orders": standing_orders.duplicate(true),
 		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
@@ -10745,6 +10814,11 @@ static func deserialize(data: Dictionary) -> Simulation:
 				sim.offsite_neighbours.append((nb as Dictionary).duplicate(true))
 	sim.offsite_seeded = bool(data.get("offsite_seeded", false))
 	sim.normalize_offsite()
+	# Standing Tier A: old saves have no standing_orders key;
+	# container is created empty, 0 toggles/defaults invented
+	# (ST2-gated), job_cancel_filter preserved by its own field.
+	sim.standing_orders = (data["standing_orders"] as Dictionary).duplicate(true) if data.get("standing_orders") is Dictionary else {"keys": [], "values": {}}
+	sim.normalize_standing_orders()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:

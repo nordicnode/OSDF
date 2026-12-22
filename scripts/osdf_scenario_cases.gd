@@ -122,6 +122,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"workshop-profile-labor-restrictions": _workshop_profile(sim, advance)
 		"holdings-tribute-barony": _holdings(sim, advance)
 		"world-civilisations": _offsite(sim, advance)
+		"standing-orders-flags": _standing(sim, advance)
 		"pets-training", "animal-training-reversion": _pet_training(sim, advance)
 		"aquifer": _aquifer(sim, advance)
 		"doors-grates-hatches": _doors(sim, advance)
@@ -206,7 +207,6 @@ const BLOCKED := {
 	"interrogation-villain-intrigue": "no histfig/intrigue entity store in OSDF yet (crime records live only)",
 	"job-labor-types-census": "no job_type/unit_labor/job_skill enum tables (241/84/138 genuine) in OSDF yet",
 	"offsite-raids-missions": "no offsite mission/squad-departure simulation in OSDF yet",
-	"standing-orders-flags": "no standing-orders record in OSDF yet",
 	"stockpile-links-take-from": "no stockpile pile records or take-from links in OSDF yet",
 	"trade-export-agreements": "no trade agreement entity store in OSDF yet",
 	"falling-object-damage": "no item gravity/falling damage in OSDF yet",
@@ -3845,6 +3845,26 @@ func _offsite(sim, advance: int) -> void:
 	var sim2 = Simulation.deserialize(sim.serialize(true))
 	runner.check("offsite-save-reload", JSON.stringify(sim2.offsite_origin) == JSON.stringify(sim.offsite_origin) and JSON.stringify(sim2.offsite_neighbours) == JSON.stringify(sim.offsite_neighbours) and sim2.offsite_seeded, "neighbours=%d origin=7" % sim2.offsite_neighbours.size())
 	runner.note("offsite Tier A record/store/save-shape live; display/order/hiding/schema gated on genuine O1-O5 (0/5), captures 0 — PARTIAL")
+
+func _standing(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	# Standing Phase 1 Tier A subset only: record container,
+	# explicit test-fixture keys (never shipped toggles),
+	# set/get isolation, save/reload shape, job-cancel
+	# non-regression. Rows/defaults/cycles/submenus gated
+	# ST1-ST5 BLOCKED 0 of 5; behaviour 0 effect.
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	var fresh_counts: Dictionary = sim.standing_order_counts()
+	var registered: bool = sim.register_standing_order_key("fixture_a") and sim.register_standing_order_key("fixture_b")
+	var set_ok: bool = sim.set_standing_order("fixture_a", true)
+	runner.check("standing-record-set-get", int(fresh_counts.get("keys", -1)) == 0 and registered and set_ok and sim.get_standing_order("fixture_a") == true and not sim.has_standing_order("fixture_b"), "fresh_keys=0 fixture_keys=2 set=1 unset=1")
+	var unknown_ok: bool = not sim.set_standing_order("unknown_key", true)
+	runner.check("standing-unknown-rejected", unknown_ok and int(sim.standing_order_counts().get("keys", -1)) == 2, "unknown_rejected=1 keys=2")
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	runner.check("standing-save-reload", JSON.stringify(sim2.standing_orders) == JSON.stringify(sim.standing_orders) and sim2.job_cancel_filter == sim.job_cancel_filter, "keys=2 job_cancel_preserved=1")
+	runner.note("standing Tier A record/save-shape live; rows/defaults/cycles/submenus gated on genuine ST1-ST5 (0/5), captures 0 — PARTIAL")
 
 func _pet_training(sim, advance: int) -> void:
 	_pet(sim, advance)
