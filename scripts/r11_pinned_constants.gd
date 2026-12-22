@@ -54,7 +54,7 @@ static func work_order_quantity_perpetual(qty: int) -> bool: return qty == 0
 static func manager_job_cap_exists() -> bool: return false # removed 0.43.01
 # Retire/reclaim/saves: 0.40.01 world activation.
 const ESC_ROWS: Array[String] = ["Return to Game", "Save Game", "Key Bindings", "Export Local Image", "Music and Sound", "Retire the Fortress (for the time being)", "Abandon the Fortress to Ruin"]
-const ESC_SIEGE_ABANDON := "Succumb to Invasion" # retire unavailable in siege
+const ESC_SIEGE_ABANDON := "Succumb to the Invasion" # retire unavailable in siege
 static func esc_rows(siege: bool) -> Array[String]:
 	if not siege: return ESC_ROWS.duplicate()
 	var rows := ESC_ROWS.duplicate()

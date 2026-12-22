@@ -6,7 +6,7 @@ extends RefCounted
 const TITLE_WITH_BOTH: Array[String] = ["Continue Playing","Start Playing","Create New World!","Design New World with Advanced Parameters","Object Testing Arena","About DF","Quit"]
 const TITLE_NO_CONTINUE: Array[String] = ["Start Playing","Create New World!","Design New World with Advanced Parameters","Object Testing Arena","About DF","Quit"]
 const ESC_HEADER := "Dwarf Fortress Options"
-const ESC_SIEGE: Array[String] = ["Return to Game","Save Game","Key Bindings","Export Local Image","Music and Sound","Succumb to Invasion"] # R11: retire unavailable in siege
+const ESC_SIEGE: Array[String] = ["Return to Game","Save Game","Key Bindings","Export Local Image","Music and Sound","Succumb to the Invasion"] # R11: retire unavailable in siege
 const ESC_PEACETIME: Array[String] = ["Return to Game","Save Game","Key Bindings","Export Local Image","Music and Sound","Retire the Fortress (for the time being)","Abandon the Fortress to Ruin"] # R11 pinned order/labels
 const INTRO_TOKEN := "[INTRO:YES|NO]"
 const INTRO_SKIP_KEYS_INTERIM: Array[String] = ["Escape","Space","Enter"]

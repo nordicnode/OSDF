@@ -425,8 +425,8 @@ func render(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			_render_announcements_overlay(grid, sim, ui)
 		elif overlay == "legends":
 			_render_legends_overlay(grid, sim, ui)
-		elif overlay == "options":
-			_render_options_overlay(grid, sim, ui)
+		elif overlay == "options" or overlay == "options_music":
+			_render_options_overlay(grid, sim, ui, overlay)
 		elif overlay == "options_keybindings":
 			_render_keybindings_overlay(grid, sim, ui)
 		elif overlay == "options_abandon_confirm":
@@ -6238,14 +6238,14 @@ func _render_help_overlay(grid: TerminalGrid, _sim: Simulation, ui: Dictionary) 
 		y += 1
 
 
-func _render_options_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
+func _render_options_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary, sid: String = "options") -> void:
 	var pw: int = grid.cols
 	var ph: int = grid.rows
 	grid.fill_rect(0, 0, pw, ph, CP437.G_SPACE, CP437.LGRAY, CP437.BLACK)
 	_draw_classic_frame(grid, pw, ph, false)
 	_draw_top_title(grid, "Dwarf Fortress Options", 0, pw)
 
-	var entries: Array[Dictionary] = MenuSystem.get_screen_entries("options", sim, ui)
+	var entries: Array[Dictionary] = MenuSystem.get_screen_entries(sid, sim, ui)
 	var frame: Dictionary = _get_active_menu_frame(ui)
 	var vis_rows: int = maxi(1, mini(entries.size(), ph - 5))
 	MenuSystem.clamp_list(frame, entries.size(), vis_rows)
@@ -6253,13 +6253,9 @@ func _render_options_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 	var off: int = int(frame.get("scroll_offset", 0))
 	var end_i: int = mini(entries.size(), off + vis_rows)
 
-	# Compute centred left-aligned column matching Screenshot 10
-	var max_lbl_w: int = 24
-	for e in entries:
-		var l_str: String = str(e.get("label", ""))
-		if l_str.length() > max_lbl_w:
-			max_lbl_w = l_str.length()
-	var col_x: int = maxi(2, (pw - max_lbl_w) / 2)
+	# Genuine entry column: centre minus 13 (col 27 at 80 wide,
+	# wave-v3b census; same offset in the wide arena capture).
+	var col_x: int = maxi(2, pw / 2 - 13)
 	var max_w: int = maxi(1, pw - col_x - 2)
 
 	var y: int = 2
@@ -6274,14 +6270,10 @@ func _render_options_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary
 		grid.put_text(col_x, y, label, row_fg, CP437.BLACK, max_w)
 		y += 1
 
-	# Optional live status / unavailable feedback below list
-	y += 2
-	var sel_entry: Dictionary = entries[sel_idx] if not entries.is_empty() else {}
-	if not sel_entry.is_empty() and not bool(sel_entry.get("available", true)):
-		var reason: String = str(sel_entry.get("reason", "Unavailable."))
-		if y < ph - 2:
-			grid.put_text(col_x, y, reason, CP437.DGRAY, CP437.BLACK, max_w)
-	else:
+	# Genuine Esc menu shows no helper/status text below the entries.
+	# The music submenu keeps its status feedback (strings PARTIAL).
+	if sid == "options_music":
+		y += 2
 		var opt_msg: String = str(ui.get("options_status_msg", ""))
 		if not opt_msg.is_empty() and y < ph - 2:
 			var opt_fg: int = int(ui.get("options_status_fg", CP437.LCYAN))
@@ -7270,9 +7262,11 @@ func _render_nobles_overlay(grid: TerminalGrid, sim: Simulation, ui: Dictionary)
 		grid.put_text(role_x, y, role, role_fg, CP437.BLACK, maxi(1, holder_x - role_x - 1))
 		if is_filled:
 			var h_fg: int = CP437.WHITE if is_sel else CP437.LGRAY
-			grid.put_text(holder_x, y, holder_name, h_fg, CP437.BLACK, holder_w)
-			var tag_x: int = holder_x + holder_name.length() + 1 # audit4 genuine tags immediately after holder text
-			if tag_x + tags_w <= pw - 2:
+			# Genuine wave-v4: holder truncates so the tags always fit
+			# inside the frame (tag col 53 at 80 wide), never dropped.
+			var tag_x: int = mini(holder_x + holder_name.length() + 1, pw - 1 - tags_w)
+			grid.put_text(holder_x, y, holder_name, h_fg, CP437.BLACK, maxi(1, tag_x - holder_x))
+			if tag_x + tags_w <= pw - 1:
 				var req_fg: int = CP437.WHITE if has_require else CP437.DGRAY
 				var dem_fg: int = CP437.LGRAY if has_require else CP437.DGRAY
 				var man_fg: int = CP437.LGRAY if has_require else CP437.DGRAY

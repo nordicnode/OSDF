@@ -21,7 +21,7 @@ func _init() -> void:
 	if R.manager_validation_travel(19) or not R.manager_validation_travel(20): fails.append("manager travel")
 	if not R.work_order_quantity_perpetual(0) or R.manager_job_cap_exists(): fails.append("work orders")
 	if R.esc_rows(false) != R.ESC_ROWS or R.esc_rows(false)[5] != "Retire the Fortress (for the time being)": fails.append("esc rows")
-	if R.esc_rows(true).size() != 6 or R.esc_rows(true)[5] != "Succumb to Invasion": fails.append("esc siege")
+	if R.esc_rows(true).size() != 6 or R.esc_rows(true)[5] != "Succumb to the Invasion": fails.append("esc siege")
 	if T.esc_rows(false) != R.esc_rows(false) or T.esc_rows(true) != R.esc_rows(true): fails.append("esc owner live")
 	if not R.unretire_skips_prepare() or R.WORLD_ADVANCE_TICKS != 16800 or not R.legends_blocked_while_active(): fails.append("retire")
 	if R.SAVE_COMPAT_FLOOR != "0.40.03" or not R.compressed_saves_default(): fails.append("saves")

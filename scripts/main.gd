@@ -460,6 +460,7 @@ func _is_options_flow_open() -> bool:
 		return false
 	return menu.current_id() in [
 		"options",
+		"options_music",
 		"options_keybindings",
 		"options_abandon_confirm",
 		"options_retire_confirm",
@@ -1111,8 +1112,8 @@ func _get_screen_list_count(sid: String) -> int:
 			return wagon_cnt + sim.buildings.size() + sim.zones.size()
 		"locations":
 			return sim.locations.size()
-		"options":
-			return MenuSystem.get_screen_entries("options", sim, ui_state).size()
+		"options", "options_music":
+			return MenuSystem.get_screen_entries(sid, sim, ui_state).size()
 		"options_keybindings":
 			return MenuSystem.KEYBINDING_CATALOGUE.size()
 		"notes_routes":
@@ -1443,8 +1444,8 @@ func _handle_key(ev: InputEventKey) -> void:
 				return
 
 		# Screen-specific Enter / Left-Right / numeric slot handling
-		if sid == "options":
-			var opt_entries: Array[Dictionary] = MenuSystem.get_screen_entries("options", sim, ui_state)
+		if sid == "options" or sid == "options_music":
+			var opt_entries: Array[Dictionary] = MenuSystem.get_screen_entries(sid, sim, ui_state)
 			var opt_idx: int = clampi(int(menu.top().get("list_index", 0)), 0, maxi(0, opt_entries.size() - 1))
 			var sel_opt: Dictionary = opt_entries[opt_idx] if not opt_entries.is_empty() else {}
 			if str(sel_opt.get("action", "")) == "options_step_music_volume":
@@ -4065,6 +4066,8 @@ func _run_menu_action(action_id: String) -> void:
 			ui_state["export_show_designations"] = not bool(ui_state.get("export_show_designations", false))
 			audio.play_sfx("select")
 			_refresh_screen()
+		"options_open_music":
+			_menu_push("options_music", {"list_index": 0})
 		"options_toggle_music":
 			_options_toggle_music()
 		"options_step_music_volume":

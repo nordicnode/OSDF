@@ -11,8 +11,8 @@ const RESERVES := {"full_screen":2,"menu":3,"two_pane_primary":2,"two_pane_secon
 const PRIMARY_KEYS := "Up/Down"
 const SECONDARY_KEYS := "-/+ step, //* page"
 const PAGE_KEYS := "//* (PgUp/PgDn inert interim)"
-const LIST_SCREENS := ["build_root","build_workshops","build_furnaces","build_furniture","build_constructions","stockpile_settings","notes_routes","notes_route_edit","view_units","building_items","units","unit_thoughts","jobs","manager_orders","reports","reports_detail","hotkeys","announcements","legends","military","squads","burrows","rooms","locations","options","options_keybindings","embark","help","stocks","stone","trade"]
-const FULLSCREEN := ["stockpile_settings","units","unit_thoughts","jobs","manager_orders","reports","reports_detail","announcements","legends","military","rooms","locations","options","options_keybindings","embark","help","stocks","stone","trade"]
+const LIST_SCREENS := ["build_root","build_workshops","build_furnaces","build_furniture","build_constructions","stockpile_settings","notes_routes","notes_route_edit","view_units","building_items","units","unit_thoughts","jobs","manager_orders","reports","reports_detail","hotkeys","announcements","legends","military","squads","burrows","rooms","locations","options","options_music","options_keybindings","embark","help","stocks","stone","trade"]
+const FULLSCREEN := ["stockpile_settings","units","unit_thoughts","jobs","manager_orders","reports","reports_detail","announcements","legends","military","rooms","locations","options","options_music","options_keybindings","embark","help","stocks","stone","trade"]
 const TWO_PANE := ["stocks","stone","trade","military"]
 static func family_for(screen:String, secondary:=false) -> String:
 	if screen in TWO_PANE: return "two_pane_secondary" if secondary else "two_pane_primary"

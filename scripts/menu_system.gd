@@ -135,6 +135,7 @@ const SCREEN_META: Dictionary = {
 	"locations": {"fullscreen": true, "cursor": false, "has_list": true, "title": "Locations and Occupations"},
 	"nobles": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Nobles and Administrators", "unbuilt": true},
 	"options": {"fullscreen": true, "cursor": false, "has_list": true, "title": "Options"},
+	"options_music": {"fullscreen": true, "cursor": false, "has_list": true, "title": "Music and Sound"},
 	"options_keybindings": {"fullscreen": true, "cursor": false, "has_list": true, "title": "Key Bindings"},
 	"options_abandon_confirm": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Abandon the Fortress to Ruin"},
 	"options_retire_confirm": {"fullscreen": true, "cursor": false, "has_list": false, "title": "Retire the Fortress (for the time being)"},
@@ -712,23 +713,30 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry(back_key, "Leave", "menu_back"))
 
 		"options":
-			# Exact pinned classic Dwarf Fortress 0.47.05 Options menu catalogue.
-			# Music-only audio controls (no SFX/ambience/master sliders); no modern wording.
+			# Genuine 0.47.05 Esc menu, wave-v3b census 2026-12-22: exactly
+			# 7 entries peacetime, 6 in siege (retire replaced by succumb,
+			# Music and Sound greyed). No invented save/music rows here.
 			var has_fort: bool = bool(ui.get("has_active_fortress", sim != null and sim.world != null))
-			var music_on: bool = bool(ui.get("music_enabled", true))
-			var music_vol: int = clampi(int(ui.get("music_volume", 255)), 0, 255)
+			var besieged: bool = bool(ui.get("siege", false)) or bool(ui.get("invasion", false))
 			entries.append(_entry(back_key, "Return to Game", "options_continue_playing"))
-			entries.append(_entry("S", "Save and Continue Playing", "options_save_and_continue", has_fort, "No active fortress", "No active fortress to save."))
-			entries.append(_entry("s", "Save and Return to Title", "options_save_and_title", has_fort, "No active fortress", "No active fortress to save."))
-			if bool(ui.get("siege", false)) or bool(ui.get("invasion", false)):
-				entries.append(_entry("x", "Succumb to Invasion", "options_open_abandon", has_fort))
-			else:
-				entries.append(_entry("a", "Abandon the Fortress to Ruin", "options_open_abandon", has_fort, "No active fortress", "Unavailable: no active fortress to abandon."))
-				entries.append(_entry("r", "Retire the Fortress (for the time being)", "options_open_retire", has_fort, "No active fortress", "Unavailable: no active fortress to retire."))
+			entries.append(_entry("S", "Save Game", "options_save_and_title", has_fort, "No active fortress", "No active fortress to save."))
 			entries.append(_entry("k", "Key Bindings", "options_open_keybindings"))
 			entries.append(_entry("e", "Export Local Image", "options_open_export_image", has_fort, "No active fortress", "Unavailable: no active fortress map to export."))
+			entries.append(_entry("m", "Music and Sound", "options_open_music", not besieged, "Siege", ""))
+			if besieged:
+				entries.append(_entry("x", "Succumb to the Invasion", "options_open_abandon", has_fort))
+			else:
+				entries.append(_entry("r", "Retire the Fortress (for the time being)", "options_open_retire", has_fort, "No active fortress", "Unavailable: no active fortress to retire."))
+				entries.append(_entry("a", "Abandon the Fortress to Ruin", "options_open_abandon", has_fort, "No active fortress", "Unavailable: no active fortress to abandon."))
+
+		"options_music":
+			# Submenu strings unverified vs genuine (PARTIAL); controls
+			# preserved here so the Esc menu itself stays exact.
+			var music_on: bool = bool(ui.get("music_enabled", true))
+			var music_vol: int = clampi(int(ui.get("music_volume", 255)), 0, 255)
 			entries.append(_entry("m", "Music: %s" % ("ON" if music_on else "OFF"), "options_toggle_music"))
 			entries.append(_entry("v", "Music Volume: %d/255" % music_vol, "options_step_music_volume"))
+			entries.append(_entry(back_key, "Done", "menu_back"))
 
 		"options_keybindings":
 			entries.append(_entry("r", "Reset Selected to Default", "keybind_reset_selected"))
