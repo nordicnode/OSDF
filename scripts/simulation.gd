@@ -48,6 +48,16 @@ const R19Owner = preload("res://scripts/r19_pinned_constants.gd") # Discharge ba
 const R20Owner = preload("res://scripts/r20_pinned_constants.gd") # Discharge batch 27 R20
 const EntityPositionsOwner = preload("res://scripts/entity_positions.gd") # nobles/assignments, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
+## Holdings Phase 1 Tier A: interim link kinds from the existing
+## world_history/territory model, named interim. Genuine field
+## categories are H1-gated; a genuine kind outside these 6 is a
+## schema blocker, never folded into the nearest kind.
+const HOLDINGS_LINK_KINDS: Array[String] = ["direct", "vassal", "occupied", "tributary", "occupied_tributary", "economic"]
+## Thresholds named only (baron 1 / count 4 / duke 9, as pinned
+## in r19/r345 constants). Which kinds count toward them is
+## H2-gated with no interim substitute; nothing here asserts
+## eligibility.
+const HOLDINGS_THRESHOLDS := {"baron": 1, "count": 4, "duke": 9}
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -158,6 +168,9 @@ var uniforms: Array[Dictionary] = []
 var burrows: Array[Dictionary] = []
 var nest_claims: Array[Dictionary] = [] # Egg Phase 1 record only; claiming behaviour gated E1
 var workshop_profiles: Array[Dictionary] = [] # Profiles Phase 1 record only; UI/defaults/eligibility gated P1-P4
+var holdings: Array[Dictionary] = [] # Holdings Phase 1 Tier A live store; counting/eligibility/offer/map gated H1-H5
+var holdings_origin_civ_id: int = -1 # origin civ the store was seeded for; -1 = not seeded
+var holdings_seeded: bool = false # seeded once from stored world_history sites; never re-seeded over live state
 var eggs: Array[Dictionary] = [] # Egg Phase 1 egg records; laying gated E2/E3
 var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
@@ -370,6 +383,9 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	nest_claims.clear()
 	eggs.clear()
 	workshop_profiles.clear()
+	holdings.clear()
+	holdings_origin_civ_id = -1
+	holdings_seeded = false
 	stockpile_defs.clear()
 	zones.clear()
 	locations.clear()
@@ -636,6 +652,11 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			break
 	entity_positions_state = EntityPositionsOwner.make_state(
 		leader_cid, "King Thob Hammerdeep")
+
+	# Holdings Tier A: seed the live store once, only from a
+	# stored world_history record already in the launch params
+	# (no history is generated here and no site is invented).
+	_seed_holdings_from_params(p_worldgen_params)
 
 	sync_legends()
 
@@ -1266,6 +1287,156 @@ func set_workshop_profile(building_id: int, allowed_worker_ids: Array, minimum_s
 	pr["maximum_skill"] = maximum_skill
 	normalize_workshop_profiles()
 	return {"ok": true, "reason": "", "profile": get_workshop_profile(building_id)}
+
+
+## Holdings Phase 1 Tier A store/save-shape only. Genuine
+## evidence H1-H5 was absent from the pinned root/shared
+## exchange at execution (supplier nordicnode009@gmail.com,
+## 0 of 5 discharged), so genuine fields/categories (H1),
+## counting rule (H2, no interim substitute), population/
+## wealth gates (H3), liaison offer/trigger text and keys
+## (H4) and holdings map/legend display (H5) are NOT
+## implemented here and no genuine rule, string, or screen
+## is invented. holdings is the single source of truth for
+## the stored record: site_id, site_name, owner_civ,
+## controller_civ, link_kind (6 interim kinds), population,
+## capital, fortress_site. Counts by kind are a pure
+## derivation of the store; which kinds count toward the
+## named thresholds 1/4/9 is not asserted. The renderer is
+## not edited in this slice; holdings_display_counts() is
+## the store-truth data a future H5-pinned display must read.
+func normalize_holdings() -> void:
+	var clean: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for h in holdings:
+		if not (h is Dictionary):
+			continue
+		var sid: int = int(h.get("site_id", 0))
+		if sid <= 0 or seen.has(sid):
+			continue # duplicate/invalid site id: first wins, no double count
+		if not h.has("owner_civ") or int(h.get("owner_civ", -1)) < 0:
+			continue # missing owner civ: drop, invent nothing
+		var kind: String = str(h.get("link_kind", ""))
+		if not HOLDINGS_LINK_KINDS.has(kind):
+			continue # unknown kind: dropped; genuine schema is H1-gated
+		seen[sid] = true
+		var owner: int = int(h["owner_civ"])
+		var controller: int = int(h.get("controller_civ", owner))
+		if controller < 0:
+			controller = owner
+		clean.append({
+			"site_id": sid,
+			"site_name": str(h.get("site_name", "")),
+			"owner_civ": owner,
+			"controller_civ": controller,
+			"link_kind": kind,
+			"population": maxi(0, int(h.get("population", 0))),
+			"capital": bool(h.get("capital", false)),
+			"fortress_site": bool(h.get("fortress_site", false)),
+		})
+	clean.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["site_id"]) < int(b["site_id"]))
+	holdings = clean
+
+## Seed the store once from world_history-shaped sites
+## ({sites: [{name, owner_civ, controller_civ, link,
+## population, capital, x, y}, ...]}). A site enters the
+## store when the origin civ owns or controls it (occupied
+## sites are owned by another civ and controlled by the
+## origin). Tributary with controller != owner is stored
+## as occupied_tributary, mirroring the territory model.
+## Unknown link kinds are skipped and counted, never folded.
+## Returns counts by kind plus skipped_unknown.
+func seed_holdings_from_history(history: Dictionary, origin_civ_id: int, fortress_site_name: String = "", fortress_reg_x: int = -9999, fortress_reg_y: int = -9999) -> Dictionary:
+	holdings.clear()
+	holdings_origin_civ_id = origin_civ_id
+	holdings_seeded = true
+	var skipped_unknown: int = 0
+	var sites: Array = history.get("sites", []) if history.get("sites") is Array else []
+	for idx in range(sites.size()):
+		var site: Variant = sites[idx]
+		if not (site is Dictionary):
+			continue
+		var owner: int = int(site.get("owner_civ", site.get("civ", -1)))
+		var controller: int = int(site.get("controller_civ", owner))
+		if owner != origin_civ_id and controller != origin_civ_id:
+			continue
+		var kind: String = str(site.get("link", "vassal"))
+		if kind == "tributary" and controller != owner:
+			kind = "occupied_tributary"
+		if not HOLDINGS_LINK_KINDS.has(kind):
+			skipped_unknown += 1
+			continue
+		var sid: int = int(site.get("id", idx + 1))
+		if sid <= 0:
+			sid = idx + 1
+		var is_fortress: bool = false
+		if not fortress_site_name.is_empty() and str(site.get("name", "")) == fortress_site_name:
+			is_fortress = true
+		if fortress_reg_x > -9999 and int(site.get("x", -9998)) == fortress_reg_x and int(site.get("y", -9998)) == fortress_reg_y:
+			is_fortress = true
+		holdings.append({
+			"site_id": sid,
+			"site_name": str(site.get("name", "")),
+			"owner_civ": owner,
+			"controller_civ": controller,
+			"link_kind": kind,
+			"population": maxi(0, int(site.get("population", 0))),
+			"capital": bool(site.get("capital", false)),
+			"fortress_site": is_fortress,
+		})
+	normalize_holdings()
+	var counts: Dictionary = holdings_counts_by_kind()
+	counts["skipped_unknown"] = skipped_unknown
+	return counts
+
+## Reset-time seeding: only from a stored history record and
+## origin civ already present in launch params. Absent
+## either, the store stays empty and unseeded; history is
+## never generated and no holding is invented here.
+func _seed_holdings_from_params(params: Dictionary) -> void:
+	var oc: Dictionary = params.get("origin_civ", {}) if params.get("origin_civ") is Dictionary else {}
+	var origin_id: int = int(oc.get("id", -1))
+	var section: Dictionary = params.get("world", {}) if params.get("world") is Dictionary else {}
+	var history: Dictionary = section.get("history", {}) if section.get("history") is Dictionary else {}
+	if origin_id < 0 or history.is_empty() or not (history.get("sites") is Array):
+		return
+	var embark: Dictionary = params.get("embark_site", {}) if params.get("embark_site") is Dictionary else {}
+	seed_holdings_from_history(history, origin_id, str(embark.get("site_name", "")), int(embark.get("reg_x", -9999)), int(embark.get("reg_y", -9999)))
+
+## Pure derivation of the store: exact counts per interim
+## kind, total, capital and fortress-site counts. This is
+## not the H2 counting rule and asserts no eligibility.
+func holdings_counts_by_kind() -> Dictionary:
+	var counts: Dictionary = {"total": 0, "capital": 0, "fortress_site": 0}
+	for kind in HOLDINGS_LINK_KINDS:
+		counts[kind] = 0
+	for h in holdings:
+		var kind2: String = str(h.get("link_kind", ""))
+		if counts.has(kind2):
+			counts[kind2] = int(counts[kind2]) + 1
+		counts["total"] = int(counts["total"]) + 1
+		if bool(h.get("capital", false)):
+			counts["capital"] = int(counts["capital"]) + 1
+		if bool(h.get("fortress_site", false)):
+			counts["fortress_site"] = int(counts["fortress_site"]) + 1
+	return counts
+
+## Display-truth data only, no screen strings: the counts a
+## holdings display must show, derived from the live store
+## and nothing else. Map/legend form is H5-gated and the
+## renderer is not edited in this slice.
+func holdings_display_counts() -> Dictionary:
+	var counts: Dictionary = holdings_counts_by_kind()
+	counts["origin_civ_id"] = holdings_origin_civ_id
+	counts["seeded"] = holdings_seeded
+	return counts
+
+func get_holding(site_id: int) -> Dictionary:
+	for h in holdings:
+		if int(h.get("site_id", 0)) == site_id:
+			return h
+	return {}
 
 
 func add_uniform(p_name: String = "") -> Dictionary:
@@ -9663,6 +9834,7 @@ func serialize(compact: bool = false) -> Dictionary:
 	normalize_nest_claims()
 	normalize_workshop_profiles()
 	normalize_skill_records()
+	normalize_holdings()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -9704,6 +9876,9 @@ func serialize(compact: bool = false) -> Dictionary:
 		"burrows": burrows.duplicate(true),
 		"nest_claims": nest_claims.duplicate(true),
 		"workshop_profiles": workshop_profiles.duplicate(true),
+		"holdings": holdings.duplicate(true),
+		"holdings_origin_civ_id": holdings_origin_civ_id,
+		"holdings_seeded": holdings_seeded,
 		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
@@ -9995,6 +10170,18 @@ static func deserialize(data: Dictionary) -> Simulation:
 				sim.workshop_profiles.append((pr as Dictionary).duplicate(true))
 	sim.normalize_workshop_profiles()
 	sim.normalize_skill_records()
+	# Holdings Phase 1 Tier A: old saves have no holdings keys;
+	# the R3 old-save default is unruled, so the branch taken
+	# here is empty store / unseeded with 0 holdings invented,
+	# reported exact, never asserted as genuine truth.
+	sim.holdings.clear()
+	sim.holdings_origin_civ_id = int(data.get("holdings_origin_civ_id", -1))
+	sim.holdings_seeded = bool(data.get("holdings_seeded", false))
+	if data.get("holdings") is Array:
+		for h in data["holdings"]:
+			if h is Dictionary:
+				sim.holdings.append((h as Dictionary).duplicate(true))
+	sim.normalize_holdings()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:

@@ -100,6 +100,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"animal-pasture-grazing": _pasture(sim, advance)
 		"nest-box-egg-laying": _nest_box(sim, advance)
 		"workshop-profile-labor-restrictions": _workshop_profile(sim, advance)
+		"holdings-tribute-barony": _holdings(sim, advance)
 		"pets-training", "animal-training-reversion": _pet_training(sim, advance)
 		"aquifer": _aquifer(sim, advance)
 		"doors-grates-hatches": _doors(sim, advance)
@@ -181,7 +182,6 @@ const CENSUS := {
 const BLOCKED := {
 	"ethics-values-civilisations": "no world-history entity store (civs/ethics/values) in OSDF yet",
 	"guild-professions-census": "no profession enum table (136 genuine) or guild entity store in OSDF yet",
-	"holdings-tribute-barony": "no holdings/tribute entity store in OSDF yet (barony announcement live only)",
 	"interrogation-villain-intrigue": "no histfig/intrigue entity store in OSDF yet (crime records live only)",
 	"job-labor-types-census": "no job_type/unit_labor/job_skill enum tables (241/84/138 genuine) in OSDF yet",
 	"offsite-raids-missions": "no offsite mission/squad-departure simulation in OSDF yet",
@@ -1419,6 +1419,36 @@ func _workshop_profile(sim, advance: int) -> void:
 	var pr3: Dictionary = sim2.get_workshop_profile(wid)
 	runner.check("workshop-profile-save-reload", not pr3.is_empty() and (pr3.get("allowed_worker_ids", []) as Array).size() == 1 and int(pr3.get("minimum_skill", 0)) == 2 and int(pr3.get("maximum_skill", 0)) == 9, "profiles=%d" % sim2.workshop_profiles.size())
 	runner.note("workshop profile record/save-shape live; P screen/defaults/eligibility gated on genuine P1-P4 (0/4), captures 0 — PARTIAL")
+
+
+func _holdings(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	# Holdings Phase 1 Tier A subset only: live store seeded
+	# from world_history-shaped sites, counts by kind, save/
+	# reload shape, tribute demanded/received separation.
+	# Counting (H2), population/wealth gates (H3), offer/
+	# trigger text (H4) and map/legend (H5) BLOCKED 0 of 5,
+	# supplier nordicnode009@gmail.com. Thresholds 1/4/9 are
+	# named only; no eligibility is asserted here.
+	var history: Dictionary = {"sites": [
+		{"id": 1, "name": "Capitalhold", "owner_civ": 7, "controller_civ": 7, "link": "direct", "population": 900, "capital": true, "x": 10, "y": 10},
+		{"id": 2, "name": "Vassalford", "owner_civ": 7, "controller_civ": 7, "link": "vassal", "population": 300, "capital": false, "x": 12, "y": 10},
+		{"id": 3, "name": "Occupiedtown", "owner_civ": 9, "controller_civ": 7, "link": "occupied", "population": 200, "capital": false, "x": 14, "y": 10},
+		{"id": 4, "name": "Tributaryham", "owner_civ": 7, "controller_civ": 7, "link": "tributary", "population": 100, "capital": false, "x": 16, "y": 10},
+		{"id": 5, "name": "Foreignsite", "owner_civ": 9, "controller_civ": 9, "link": "direct", "population": 500, "capital": true, "x": 20, "y": 20},
+	]}
+	var counts: Dictionary = sim.seed_holdings_from_history(history, 7, "Vassalford")
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("holdings-store-seeded", int(counts.get("total", -1)) == 4 and int(counts.get("direct", -1)) == 1 and int(counts.get("vassal", -1)) == 1 and int(counts.get("occupied", -1)) == 1 and int(counts.get("tributary", -1)) == 1 and int(counts.get("fortress_site", -1)) == 1, "total=4 direct=1 vassal=1 occupied=1 tributary=1 fortress=1")
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	runner.check("holdings-save-reload", JSON.stringify(sim2.holdings) == JSON.stringify(sim.holdings) and sim2.holdings_origin_civ_id == 7 and sim2.holdings_seeded, "holdings=%d origin=7" % sim2.holdings.size())
+	var items_before: int = sim.items.size()
+	var refused: Dictionary = sim.resolve_tribute_report(0, "Tributaryham", "Origin Civ", [{"name": "silver bars", "material": "silver", "qty": 4}], {"outcome": "tribute_refused", "demanded_items": [{"name": "silver bars", "qty": 4}], "total_value": 600})
+	var transferred: Array = refused.get("transferred_item_ids", []) if refused.get("transferred_item_ids") is Array else [1]
+	runner.check("holdings-tribute-refused", transferred.is_empty() and sim.items.size() == items_before, "transferred=0 items=%d demanded_separated=1" % sim.items.size())
+	runner.note("holdings Tier A store/save-shape live; counting/eligibility/offer/map gated on genuine H1-H5 (0/5), captures 0 — PARTIAL")
 
 
 func _pet_training(sim, advance: int) -> void:
