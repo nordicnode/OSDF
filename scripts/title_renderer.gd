@@ -338,7 +338,9 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 	# Genuine 0.47.05 Load Game, cell-measured from reference
 	# 10-continue-playing-list.png at 80x25: title row 0 cols
 	# 23-55 white; entry row 2 left x=2 "<fortress>, Dwarf
-	# Fortress", right "<world>, <year>" ending col 69;
+	# Fortress", right "<world>. <year>" ending col 69
+	# (Wave V1 census 2026-12-22: genuine "Ilassil. 125" period,
+	# not comma; OSDF comma was defect D3, fixed);
 	# "Folder: regionN" row 3 x=3; entries every 2 rows
 	# (genuine multi-entry staged 2026-12-19: region1,
 	# region10, region3 lexicographic); NO footer. Selected
@@ -368,7 +370,7 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 		var left_str := "%s, %s" % [str(entry.get("fortress_name", "")),
 			str(entry.get("mode_label", "Dwarf Fortress"))]
 		var world_name := str(entry.get("world_name", ""))
-		var right_str := "%s, %d" % [world_name, int(entry.get("year", 0))] 			if not world_name.is_empty() else str(int(entry.get("year", 0)))
+		var right_str := "%s. %d" % [world_name, int(entry.get("year", 0))] 			if not world_name.is_empty() else str(int(entry.get("year", 0)))
 		# Right string ends at cols-11 (col 69 at 80 wide).
 		var right_x: int = maxi(0, cols - 10 - right_str.length())
 		grid.put_text(2, y, left_str, fg, CP437.BLACK,
