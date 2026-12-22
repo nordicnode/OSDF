@@ -14,6 +14,13 @@ func _init() -> void:
 	if R.equip_score("steel", 0, 0, 306) != 1806: fails.append("steel shield score")
 	if R.equip_score("steel", 0, 0, 1000006) != 1001506: fails.append("steel greaves score")
 	if R.EQUIP_SCORE_QUALITY_PER_LEVEL != 100: fails.append("quality per level")
+	# Non-metal components measured in the same 21 trials
+	if R.equip_score("bone", 5, 0) != 701: fails.append("bone helm q5 score")
+	if R.equip_score("bone", 0, 0, 206) != 401: fails.append("bone armor score")
+	if R.equip_score("leather", 0, 0, 306) != 311: fails.append("leather shield score")
+	if R.equip_score("oak", 5, 0, 306) != 811: fails.append("oak shield q5 score")
+	if R.equip_score("cloth", 0, 0) != 11: fails.append("dyed pig-tail cap score")
+	if R.equip_score("bone", 0, 0, 58) == 206: fails.append("bone sword gap must stay named")
 	# Partial ranking + colour measured
 	if not R.partial_ranking_subtype_first(): fails.append("partial subtype first")
 	if not R.colour_dye_counts(): fails.append("dye counts")

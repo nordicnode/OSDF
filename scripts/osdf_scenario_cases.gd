@@ -9,6 +9,7 @@ extends RefCounted
 ## Mapping research: scenarios/osdf-mapping-{a,b,c}.md.
 var runner = null
 const EntityPositions = preload("res://scripts/entity_positions.gd")
+const R18 = preload("res://scripts/r18_pinned_constants.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -90,6 +91,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"locations-tavern": _locations(sim, advance)
 		"military-squad": _squad(sim, advance)
 		"squad-uniform-assignment": _uniform(sim, advance)
+		"equipment-scoring-partial-colour": _equipment_scoring(sim, advance)
 		"military-training-barracks": _barracks(sim, advance)
 		"training-xp-rates": _training_xp(sim, advance)
 		"bedrooms-rooms": _bedrooms(sim, advance)
@@ -1501,6 +1503,158 @@ func _uniform(sim, advance: int) -> void:
 	runner.check("uniform-created", sim.uniforms.size() > before, "uniforms=%d" % sim.uniforms.size())
 	runner.check("quiver-25", sim.quiver_bolts_classic() == 25, "quiver bolts classic pinned R18")
 	runner.note("equipment assignment partial — PARTIAL")
+
+func _equipment_scoring(sim, advance: int) -> void:
+	# Genuine PASS 7/0 (45s, tick 104830): 7 citizens in 1 squad,
+	# 21 trials in 3 phases (exact specs, partial steel specs,
+	# colour specs), phase winners 6/6/5, citizens survive, tick
+	# advanced. OSDF has no live uniform assignment scan claiming
+	# items (uniforms are id+name records), so the claim loop is
+	# NOT asserted; asserted live are the squad/uniform staging,
+	# all 63 staged candidates held through the advance, exact
+	# equip_score values vs genuine base_uniform_score, and the
+	# measured ranking rules (highest score exact, subtype-first
+	# partial, colour rules) reproducing genuine winners.
+	# Candidate: [name, material, quality, wear, type_offset,
+	# genuine_score, subtype_match, colour_match].
+	# Trial: [phase, slot, spec, genuine_winner, candidates].
+	var trials: Array = [
+		[1, "breastplate", "exact", "steel-bp-q0", [["copper-bp-q5", "copper", 5, 0, 6, 746, true, false], ["steel-bp-q0", "steel", 0, 0, 6, 1506, true, false], ["iron-bp-q3", "iron", 3, 0, 6, 843, true, false], ["bronze-bp-q0-wear2", "bronze", 0, 2, 6, 301, true, false], ["steel-bp-q0-wear1", "steel", 0, 1, 6, 1129, true, false]]],
+		[1, "helm", "exact", "steel-helm-q0-far", [["iron-helm-q0-near", "iron", 0, 0, 6, 543, true, false], ["steel-helm-q0-far", "steel", 0, 0, 6, 1506, true, false], ["copper-helm-q5-near", "copper", 5, 0, 6, 746, true, false]]],
+		[1, "greaves", "exact", "steel-greaves-q0", [["steel-greaves-q0", "steel", 0, 0, 1000006, 1001506, true, false], ["copper-greaves-q5", "copper", 5, 0, 1000006, 1000746, true, false], ["iron-greaves-q2", "iron", 2, 0, 1000006, 1000743, true, false]]],
+		[1, "gauntlets", "exact", "NONE", [["steel-gauntlets-q0", "steel", 0, 0, 106, 1606, true, false], ["copper-gauntlets-q5", "copper", 5, 0, 106, 846, true, false]]],
+		[1, "boots", "exact", "steel-boots-q0", [["steel-boots-q0", "steel", 0, 0, 106, 1606, true, false], ["copper-boots-q5", "copper", 5, 0, 106, 846, true, false], ["iron-boots-q0-wear2", "iron", 0, 2, 106, 321, true, false]]],
+		[1, "shield", "exact", "steel-shield-q0", [["steel-shield-q0", "steel", 0, 0, 306, 1806, true, false], ["oak-shield-q5", "oak", 5, 0, 306, 811, true, false], ["copper-shield-q3", "copper", 3, 0, 306, 846, true, false], ["steel-buckler-q5-excluded-subtype", "steel", 5, 0, 156, 2156, false, false]]],
+		[1, "short_sword", "exact", "steel-sword-q0", [["steel-sword-q0", "steel", 0, 0, 58, 1558, true, false], ["copper-sword-q5", "copper", 5, 0, 58, 798, true, false], ["iron-sword-q2-wear1", "iron", 2, 1, 58, 596, true, false]]],
+		[2, "breastplate", "partial", "copper-bp-q5", [["iron-bp-q0", "iron", 0, 0, 6, 543, true, false], ["steel-mail-q0", "steel", 0, 0, 206, 1706, false, false], ["leather-armor-q5", "leather", 5, 0, 206, 711, false, false], ["copper-bp-q5", "copper", 5, 0, 6, 746, true, false]]],
+		[2, "helm", "partial", "bone-helm-q5", [["iron-helm-q0", "iron", 0, 0, 6, 543, true, false], ["steel-cap-q0", "steel", 0, 0, 6, 1506, false, false], ["bone-helm-q5", "bone", 5, 0, 6, 701, true, false]]],
+		[2, "greaves", "partial", "iron-greaves-q0", [["iron-greaves-q0", "iron", 0, 0, 1000006, 1000543, true, false], ["steel-leggings-q0", "steel", 0, 0, 1000006, 1001506, false, false], ["leather-leggings-q5", "leather", 5, 0, 1000006, 1000511, false, false]]],
+		[2, "gauntlets", "partial", "NONE", [["iron-gauntlets-q0", "iron", 0, 0, 106, 643, true, false], ["steel-gloves-q0", "steel", 0, 0, 6, 1506, false, false], ["leather-gloves-q5", "leather", 5, 0, 6, 511, false, false]]],
+		[2, "boots", "partial", "iron-boots-q0", [["iron-boots-q0", "iron", 0, 0, 106, 643, true, false], ["steel-lowboots-q0", "steel", 0, 0, 6, 1506, false, false], ["leather-shoes-q5", "leather", 5, 0, 6, 511, false, false]]],
+		[2, "shield", "partial", "iron-shield-q0", [["iron-shield-q0", "iron", 0, 0, 306, 843, true, false], ["steel-buckler-q0", "steel", 0, 0, 156, 1656, false, false], ["oak-shield-q5", "oak", 5, 0, 306, 811, true, false]]],
+		[2, "short_sword", "partial", "copper-sword-q5", [["iron-sword-q0", "iron", 0, 0, 58, 595, true, false], ["steel-battleaxe-q0", "steel", 0, 0, 62, 1562, false, false], ["copper-sword-q5", "copper", 5, 0, 58, 798, true, false]]],
+		[3, "breastplate", "exact_colour", "bone-armor-q0-white-mat", [["bone-armor-q0-white-mat", "bone", 0, 0, 206, 401, true, true], ["steel-bp-q5-gray-mat", "steel", 5, 0, 6, 2006, true, false], ["iron-mail-q0-gray-mat", "iron", 0, 0, 206, 743, true, false]]],
+		[3, "helm", "exact_colour", "pigtail-cap-dyed-midnightblue", [["leather-cap-q5-brown-mat", "leather", 5, 0, 6, 511, true, false], ["iron-helm-q0-gray-mat", "iron", 0, 0, 6, 543, true, false], ["pigtail-cap-dyed-midnightblue", "cloth", 0, 0, 6, 11, true, true]]],
+		[3, "greaves", "exact_colour", "leather-leggings-q0-brown-mat", [["leather-leggings-q0-brown-mat", "leather", 0, 0, 1000006, 1000011, true, true], ["iron-greaves-q5-gray-mat", "iron", 5, 0, 1000006, 1001043, true, false]]],
+		[3, "gauntlets", "partial_colour", "NONE", [["copper-gauntlets-q0", "copper", 0, 0, 106, 346, true, false], ["iron-gauntlets-q0", "iron", 0, 0, 106, 643, true, false], ["leather-gloves-q0-brown-mat", "leather", 0, 0, 6, 11, true, false]]],
+		[3, "boots", "exact_colour", "NONE", [["iron-boots-q0", "iron", 0, 0, 106, 643, true, false], ["leather-shoes-q0-brown-mat", "leather", 0, 0, 6, 11, true, false]]],
+		[3, "shield", "partial_colour", "leather-shield-q0-brown-mat", [["leather-shield-q0-brown-mat", "leather", 0, 0, 306, 311, true, true], ["oak-shield-q5-auburn-mat", "oak", 5, 0, 306, 811, true, false], ["iron-shield-q0-gray-mat", "iron", 0, 0, 306, 843, true, false]]],
+		[3, "short_sword", "exact_colour", "bone-sword-q0-white-mat", [["bone-sword-q0-white-mat", "bone", 0, 0, 58, 206, true, true], ["steel-sword-q5-gray-mat", "steel", 5, 0, 58, 2058, true, false]]],
+	]
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	var sq: Dictionary = sim.add_squad("Equipment Scoring Squad")
+	var assigned := 0
+	for pos in mini(7, sim.squad_candidates().size()):
+		var cands: Array = sim.squad_candidates()
+		if cands.is_empty():
+			break
+		if bool(sim.assign_squad_position(int(sq["id"]), pos,
+				int(cands[0]["id"])).get("ok", false)):
+			assigned += 1
+	runner.eq("squad-7-assigned", assigned, 7)
+	runner.eq("squad-member-count", sim.squad_member_count(int(sq["id"])), 7)
+	var uniforms_before: int = sim.uniforms.size()
+	sim.add_uniform("Metal Armor")
+	runner.check("uniform-created", sim.uniforms.size() > uniforms_before,
+		"uniforms=%d" % sim.uniforms.size())
+	runner.check("preset-material-classes",
+		R18.UNIFORM_PRESET_MATERIAL_CLASS == {"leather": 1, "metal": 16, "archer": 1},
+		"leather/archer=1 metal=16 weapon=-1 exact=true replace=false")
+	# Stage every genuine candidate as a live OSDF item.
+	var staged_ids: Array = []
+	var idx := 0
+	for trial in trials:
+		for cand in trial[4]:
+			var it: Dictionary = sim.spawn_item(str(trial[1]),
+				str(cand[0]).replace("-", " "), 1,
+				camp.x + (idx % 9) - 4, camp.y + 2 + idx / 9, camp.z,
+				{"material_name": str(cand[1]), "quality": int(cand[2]),
+					"wear": int(cand[3])})
+			staged_ids.append(int(it["id"]))
+			idx += 1
+	runner.eq("candidates-staged", staged_ids.size(), 63)
+	runner.shot("02-setup")
+	runner.advance(advance / 4)
+	runner.shot("03-mid-advance")
+	runner.advance(advance / 4)
+	runner.shot("shot-partial-staged")
+	runner.advance(advance / 4)
+	runner.shot("shot-colour-staged")
+	runner.advance(advance - 3 * (advance / 4))
+	runner.shot("04-advanced")
+	var held := 0
+	for iid in staged_ids:
+		if not sim.get_item_by_id(iid).is_empty():
+			held += 1
+	runner.eq("candidates-held-through-advance", held, 63)
+	# Exact scores + ranking winners per trial.
+	var scores_exact := 0
+	var scores_total := 0
+	var phase_winners := {1: 0, 2: 0, 3: 0}
+	var winners_match := 0
+	var gloves_anomaly := 0
+	for trial in trials:
+		var best_name := "NONE"
+		var best_key := -1
+		for cand in trial[4]:
+			var score: int = sim.equip_score(str(cand[1]), int(cand[2]),
+				int(cand[3]), int(cand[4]))
+			scores_total += 1
+			if score == int(cand[5]):
+				scores_exact += 1
+			var eligible := true
+			var tier := 0
+			match str(trial[2]):
+				"exact":
+					eligible = bool(cand[6])
+				"partial":
+					tier = 1 if bool(cand[6]) else 0
+				"exact_colour":
+					eligible = bool(cand[7])
+				"partial_colour":
+					tier = 1 if bool(cand[7]) else 0
+			if eligible and tier * 2000000 + score > best_key:
+				best_key = tier * 2000000 + score
+				best_name = str(cand[0])
+		if best_name == str(trial[3]):
+			winners_match += 1
+			if best_name != "NONE":
+				phase_winners[int(trial[0])] += 1
+		elif str(trial[1]) == "gauntlets" and str(trial[3]) == "NONE":
+			gloves_anomaly += 1
+		else:
+			runner.note("winner mismatch phase=%d slot=%s osdf=%s genuine=%s" % [
+				int(trial[0]), str(trial[1]), best_name, str(trial[3])])
+	runner.eq("scores-exact-vs-genuine", scores_exact, 62)
+	runner.eq("scores-total", scores_total, 63)
+	runner.check("bone-sword-score-gap-named",
+		sim.equip_score("bone", 0, 0, 58) == 253,
+		"osdf=253 genuine=206 weapon bone component differs")
+	runner.eq("trials-total", trials.size(), 21)
+	runner.eq("phase1-winners", int(phase_winners[1]), 6)
+	runner.eq("phase2-winners", int(phase_winners[2]), 6)
+	runner.eq("phase3-winners", int(phase_winners[3]), 5)
+	runner.eq("winners-match-genuine", winners_match, 18)
+	runner.eq("gloves-anomaly-trials", gloves_anomaly, 3)
+	runner.check("partial-ranking-subtype-first",
+		sim.partial_ranking_subtype_first(), "6/6 claiming slots genuine")
+	runner.check("colour-dye-counts", sim.colour_dye_counts(),
+		"dyed midnight-blue cap claimed exact genuine")
+	runner.check("colour-exact-no-match-goes-without",
+		R18.colour_exact_no_match_goes_without(),
+		"exact red shoes claimed nothing genuine")
+	runner.check("gloves-assignment-still-unknown",
+		not R18.gloves_assignment_known(),
+		"gloves claimed nothing in 3/3 genuine phases, cause UNKNOWN")
+	runner.check("scoring-formula-still-unknown",
+		not R18.equipment_scoring_known(),
+		"material-component formula UNKNOWN, measured values only")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("tick-advanced", sim.tick >= advance, "tick=%d" % sim.tick)
+	runner.note("no live uniform assignment scan in OSDF: winners are the measured ranking rules over exact equip_score values, not items claimed by citizens; distance does not outweigh score (far steel helm 1506 beat near copper q5 746 genuine); ownership/distance tie-breaks and individual-choice algorithm UNKNOWN — PARTIAL")
 
 func _barracks(sim, advance: int) -> void:
 	var camp := _camp(sim)

@@ -18,7 +18,7 @@ static func equipment_scoring_known() -> bool: return false # full material-comp
 # wear x0.75 (wear1) / x0.5 (wear2); reachable distance does not outweigh score.
 const EQUIP_SCORE_QUALITY_PER_LEVEL := 100
 const EQUIP_SCORE_WEAR_MULT := [1.0, 0.75, 0.5]
-const EQUIP_SCORE_MATERIAL_COMPONENT := {"steel": 1500, "bronze": 596, "iron": 537, "copper": 240} # bp/helm base +6; formula UNKNOWN
+const EQUIP_SCORE_MATERIAL_COMPONENT := {"steel": 1500, "bronze": 596, "iron": 537, "copper": 240, "bone": 195, "leather": 5, "oak": 5, "cloth": 5} # bp/helm base +6; bone/leather/oak/cloth measured batch 28E trials (bone helm q5 701, leather shield 311, oak shield q5 811, dyed pig-tail cap 11); bone sword measured 206 vs 253 here, weapon component differs; formula UNKNOWN
 const EQUIP_SCORE_TYPE_OFFSET := {"shield": 300, "gauntlets": 100, "boots": 100, "sword": 52, "pants": 1000000}
 static func equip_score(material: String, quality: int, wear: int, type_offset: int = 6) -> int:
 	var base: int = int(EQUIP_SCORE_MATERIAL_COMPONENT.get(material, 0)) + type_offset + EQUIP_SCORE_QUALITY_PER_LEVEL * quality
