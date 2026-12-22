@@ -53,6 +53,7 @@ const BuildingFlagsOwner = preload("res://scripts/building_flags.gd") # building
 const ConversationTypesOwner = preload("res://scripts/conversation_types.gd") # conversation census, genuine staged 2026-12-21
 const CreatureFlagsOwner = preload("res://scripts/creature_flags.gd") # creature-flags census, genuine staged 2026-12-21
 const EntityFlagsOwner = preload("res://scripts/entity_flags.gd") # entity-flags census, genuine staged 2026-12-21
+const HistoricalFigureFlagsOwner = preload("res://scripts/historical_figure_flags.gd") # historical-figure-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -190,6 +191,7 @@ var creature_raws: Array = CreatureFlagsOwner.sample_raws() # 5 measured civilis
 var historical_entities: Array = [] # live historical-entity records, genuine type/flag shape; worldgen population not generated yet, PARTIAL (entity_flags.gd)
 var entity_raws: Array = [] # live entity-raw records validated vs 73 genuine raw flags; 9-raw population not loaded yet, PARTIAL (entity_flags.gd)
 var next_historical_entity_id: int = 1
+var historical_figures: Array = [] # live historical-figure records, genuine flag/race/year shape; worldgen population not generated yet, PARTIAL (historical_figure_flags.gd)
 var work_orders: Array[Dictionary] = []
 var macros: Array[Dictionary] = []
 var legends_entries: Array[Dictionary] = []
@@ -413,6 +415,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	historical_entities.clear()
 	entity_raws.clear()
 	next_historical_entity_id = 1
+	historical_figures.clear()
 	work_orders.clear()
 	macros.clear()
 	legends_entries.clear()
@@ -2660,6 +2663,65 @@ func historical_entity_census() -> Dictionary:
 
 func entity_raw_census() -> Dictionary:
 	return EntityFlagsOwner.raw_census(entity_raws)
+
+
+## Stage one historical figure in the genuine measured
+## shape (historical_figure_flags.gd): race, born/died
+## years (died_year=-1 is alive), civ_id and the 13 measured
+## present-in-scene flags. An explicit id >= 0 is kept
+## (measured samples); id -1 assigns the next free id.
+## Returns {}, staging nothing, for an empty race, a death
+## year before the birth year, an unknown flag name or a
+## duplicate id. Record surface only: worldgen does not
+## populate the store, and culling, quest, deity and every
+## other flag behaviour are not simulated yet.
+func add_historical_figure(race: String, born_year: int,
+		died_year: int, civ_id: int,
+		true_names: Array = [],
+		figure_id: int = -1) -> Dictionary:
+	var fid := figure_id
+	if fid < 0:
+		fid = next_historical_figure_id
+	for f in historical_figures:
+		if int(f.get("id", -1)) == fid:
+			return {}
+	var record := HistoricalFigureFlagsOwner.make_figure(
+		fid, race, born_year, died_year, civ_id, true_names)
+	if record.is_empty():
+		return {}
+	historical_figures.append(record)
+	next_historical_figure_id = maxi(
+		next_historical_figure_id, fid + 1)
+	return record
+
+
+func get_historical_figure(figure_id: int) -> Dictionary:
+	for f in historical_figures:
+		if int(f.get("id", -1)) == figure_id:
+			return f
+	return {}
+
+
+## Write one measured flag on a live historical figure.
+## Returns false, changing nothing, for an unknown figure or
+## flag name. No behaviour sits behind it yet.
+func set_historical_figure_flag(figure_id: int,
+		flag_name: String, value: bool) -> bool:
+	var f := get_historical_figure(figure_id)
+	if f.is_empty() or not HistoricalFigureFlagsOwner \
+			.INSTANCE_FLAGS.has(flag_name):
+		return false
+	(f["flags"] as Dictionary)[flag_name] = value
+	return true
+
+
+## Live historical-figure census in the genuine readback
+## shape (historical_figure_flags.gd census()): total,
+## alive/dead split, distinct flags, any-flag count,
+## per-flag true counts, per-race counts, first samples.
+func historical_figure_census() -> Dictionary:
+	return HistoricalFigureFlagsOwner.census(
+		historical_figures)
 
 
 func remove_building_by_id(bid: int) -> bool:
@@ -10370,6 +10432,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"historical_entities": historical_entities.duplicate(true),
 		"entity_raws": entity_raws.duplicate(true),
 		"next_historical_entity_id": next_historical_entity_id,
+		"historical_figures": historical_figures.duplicate(true),
 		"work_orders": work_orders.duplicate(true),
 		"macros": macros.duplicate(true),
 		"next_job_id": next_job_id,
@@ -10736,6 +10799,14 @@ static func deserialize(data: Dictionary) -> Simulation:
 		sim.next_historical_entity_id = maxi(
 			sim.next_historical_entity_id,
 			int(ent.get("id", 0)) + 1)
+	if data.get("historical_figures") is Array:
+		sim.historical_figures.clear()
+		for fig in data["historical_figures"]:
+			if fig is Dictionary \
+					and HistoricalFigureFlagsOwner \
+					.is_valid_figure(fig):
+				sim.historical_figures.append(
+					(fig as Dictionary).duplicate(true))
 	if data.get("work_orders") is Array:
 		sim.work_orders.clear()
 		for wo in data["work_orders"]:
@@ -10772,7 +10843,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 	sim.next_activity_id = RngInputIdContract.restore_counter(int(data.get("next_activity_id", 1)), _max_live.call(sim.activities))
 	sim.next_work_order_id = int(data.get("next_work_order_id", sim.work_orders.size() + 1))
 	sim.next_macro_id = RngInputIdContract.restore_counter(int(data.get("next_macro_id", 1)), _max_live.call(sim.macros))
-	sim.next_historical_figure_id = RngInputIdContract.restore_counter(int(data.get("next_historical_figure_id", 1)), 0)
+	sim.next_historical_figure_id = RngInputIdContract.restore_counter(int(data.get("next_historical_figure_id", 1)), _max_live.call(sim.historical_figures))
 	sim.next_site_id = RngInputIdContract.restore_counter(int(data.get("next_site_id", 1)), 0)
 	sim.next_artifact_id = RngInputIdContract.restore_counter(int(data.get("next_artifact_id", 1)), 0)
 	if data.get("macro_playback_state") is Dictionary:

@@ -16,6 +16,7 @@ const BuildingFlags = preload("res://scripts/building_flags.gd")
 const ConversationTypes = preload("res://scripts/conversation_types.gd")
 const CreatureFlags = preload("res://scripts/creature_flags.gd")
 const EntityFlags = preload("res://scripts/entity_flags.gd")
+const HistoricalFigureFlags = preload("res://scripts/historical_figure_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -45,6 +46,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"building-flags-census": _building_flags(sim, advance)
 		"creature-flags-census": _creature_flags(sim, advance)
 		"entity-flags-census": _entity_flags(sim, advance)
+		"historical-figure-flags-census": _historical_figure_flags(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -1717,6 +1719,300 @@ func _entity_flags(sim, advance: int) -> void:
 		+ "in OSDF yet; surfaces, prevalence reference and "
 		+ "9 samples exact, population and behaviour not "
 		+ "simulated — PARTIAL")
+
+
+func _historical_figure_flags(sim, advance: int) -> void:
+	# Genuine PASS 12/0 (7s advance, tick delta 310):
+	# 7 citizens, df.historical_figure_flags and
+	# df.historical_figure_type both 0 keys, 10644 figures
+	# (5808 alive died_year=-1, 4836 dead), 3536 with any
+	# flag, 13 distinct flags present (never_cull=2543,
+	# chatworthy=1785, brag_on_kill/flashes=1552,
+	# kill_quest=1536, bones/meat/skin_destroyed=1153,
+	# deity=59, force/rotting_deity/worldgen_acted=3,
+	# skeletal_deity=1), top races HUMAN=3619 GOBLIN=2796
+	# DWARF=1697 ELF=1687 KOBOLD=276, alive sample id=4
+	# FORGOTTEN_BEAST_1 born -237 and dead sample id=0
+	# BIRD_ROC born -244 died 42, both civ_id=-1 with the
+	# same 5 true flags, 41 figure fields, marble boulder +
+	# gold bars controls surviving, figures 10644->10645
+	# (1 created live) and distinct 13->13 across the
+	# advance. OSDF asserts the exact surfaces and stages
+	# the 2 measured samples into its new historical-figure
+	# store; the 10644-figure worldgen population, live
+	# figure creation during play, culling and all flag
+	# behaviour are NOT simulated and are named, not
+	# asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.eq("historical-figure-flags-enum-empty",
+		HistoricalFigureFlags \
+			.HISTORICAL_FIGURE_FLAGS_ENUM_KEYS, 0)
+	runner.eq("historical-figure-type-enum-empty",
+		HistoricalFigureFlags \
+			.HISTORICAL_FIGURE_TYPE_ENUM_KEYS, 0)
+	runner.eq("instance-flag-surface",
+		HistoricalFigureFlags.INSTANCE_FLAGS.size(), 13)
+	runner.check("figure-fields-surface",
+		HistoricalFigureFlags.FIGURE_FIELDS.size() == 41
+		and HistoricalFigureFlags.FIGURE_FIELDS.has("flags")
+		and HistoricalFigureFlags.FIGURE_FIELDS.has("race")
+		and HistoricalFigureFlags.FIGURE_FIELDS \
+			.has("born_year")
+		and HistoricalFigureFlags.FIGURE_FIELDS \
+			.has("died_year")
+		and HistoricalFigureFlags.FIGURE_FIELDS.has("civ_id"),
+		"41 fields incl. flags/race/born_year/died_year/"
+		+ "civ_id; other fields not per-record data "
+		+ "— PARTIAL")
+	runner.check("historical-figure-flags-validate",
+		HistoricalFigureFlags.validate().is_empty(),
+		"owner tables, cross-tabs and samples consistent")
+	runner.check("genuine-prevalence-headlines",
+		HistoricalFigureFlags.GENUINE_TOTAL == 10644
+		and HistoricalFigureFlags.GENUINE_ALIVE == 5808
+		and HistoricalFigureFlags.GENUINE_DEAD == 4836
+		and HistoricalFigureFlags.GENUINE_DISTINCT_FLAGS \
+			== 13
+		and HistoricalFigureFlags.GENUINE_WITH_ANY_FLAG \
+			== 3536,
+		"10644 figures, 5808 alive / 4836 dead, 13 flags, "
+		+ "3536 with any flag")
+	runner.check("genuine-by-flag",
+		int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"never_cull"]) == 2543
+		and int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"chatworthy"]) == 1785
+		and int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"brag_on_kill"]) == 1552
+		and int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"flashes"]) == 1552
+		and int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"kill_quest"]) == 1536
+		and int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"bones_destroyed"]) == 1153
+		and int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"deity"]) == 59
+		and int(HistoricalFigureFlags.GENUINE_BY_FLAG[
+			"skeletal_deity"]) == 1,
+		"never_cull=2543 chatworthy=1785 "
+		+ "brag_on_kill/flashes=1552 kill_quest=1536 "
+		+ "bones_destroyed=1153 deity=59 skeletal_deity=1")
+	runner.check("genuine-top-races",
+		int(HistoricalFigureFlags.GENUINE_TOP_RACES[
+			"HUMAN"]) == 3619
+		and int(HistoricalFigureFlags.GENUINE_TOP_RACES[
+			"GOBLIN"]) == 2796
+		and int(HistoricalFigureFlags.GENUINE_TOP_RACES[
+			"DWARF"]) == 1697
+		and int(HistoricalFigureFlags.GENUINE_TOP_RACES[
+			"ELF"]) == 1687
+		and int(HistoricalFigureFlags.GENUINE_TOP_RACES[
+			"KOBOLD"]) == 276
+		and HistoricalFigureFlags.GENUINE_TOP_RACES.size() \
+			== 10,
+		"HUMAN=3619 GOBLIN=2796 DWARF=1697 ELF=1687 "
+		+ "KOBOLD=276, top 10 itemised of 10644")
+	# Baseline: the store exists but worldgen does not
+	# populate it yet -- stated, not papered over.
+	var base: Dictionary = sim.historical_figure_census()
+	runner.eq("store-unpopulated-at-embark",
+		int(base["total"]), 0)
+	runner.note("OSDF historical-figure store starts empty; "
+		+ "genuine loaded 10644 figures from world history "
+		+ "— population generation not simulated yet, "
+		+ "PARTIAL")
+	# Invalid staging is rejected whole, nothing half-created.
+	runner.check("unknown-flag-rejected",
+		sim.add_historical_figure("DWARF", 1, -1, -1,
+			["bogus"]).is_empty()
+		and int(sim.historical_figure_census()["total"]) \
+			== 0,
+		"unknown flag name stages no figure")
+	runner.check("empty-race-rejected",
+		sim.add_historical_figure("", 1, -1, -1).is_empty()
+		and int(sim.historical_figure_census()["total"]) \
+			== 0,
+		"empty race stages no figure")
+	runner.check("death-before-birth-rejected",
+		sim.add_historical_figure("DWARF", 100, 99, -1) \
+			.is_empty()
+		and int(sim.historical_figure_census()["total"]) \
+			== 0,
+		"died_year 99 before born_year 100 stages nothing; "
+		+ "died_year=-1 is alive like genuine")
+	# Stage the 2 measured samples at their genuine ids,
+	# races, years, civ and true flags.
+	var staged := 0
+	for s in HistoricalFigureFlags.SAMPLES:
+		if not sim.add_historical_figure(str(s["race"]),
+				int(s["born_year"]),
+				int(s["died_year"]), int(s["civ_id"]),
+				s["true_flags"],
+				int(s["id"])).is_empty():
+			staged += 1
+	runner.eq("modelled-sample-figures", staged, 2)
+	runner.check("duplicate-id-rejected",
+		sim.add_historical_figure("DWARF", 1, -1, -1, [],
+			4).is_empty()
+		and int(sim.historical_figure_census()["total"]) \
+			== 2,
+		"duplicate id 4 stages nothing")
+	var census: Dictionary = sim.historical_figure_census()
+	runner.eq("historical-figures-present",
+		int(census["total"]), 2)
+	runner.ge("figure-flags-present",
+		int(census["distinct_flags_present"]), 5)
+	runner.eq("figure-flags-modelled",
+		int(census["distinct_flags_present"]), 5)
+	runner.ge("living-figures-present",
+		int(census["alive"]), 1)
+	runner.check("alive-dead-split",
+		int(census["alive"]) == 1
+		and int(census["dead"]) == 1
+		and int(census["figures_with_any_flag"]) == 2
+		and int(census["invalid"]) == 0,
+		"1 alive / 1 dead, both with any flag; genuine "
+		+ "5808/4836 and 3536/10644 with any flag")
+	runner.check("per-flag-true-counts",
+		(census["by_flag"] as Dictionary) == {
+			"brag_on_kill": 2, "chatworthy": 2,
+			"flashes": 2, "kill_quest": 2,
+			"never_cull": 2},
+		"each sample flag true on 2/2 modelled figures")
+	runner.check("per-race-counts",
+		(census["by_race"] as Dictionary) == {
+			"FORGOTTEN_BEAST_1": 1, "BIRD_ROC": 1},
+		"FORGOTTEN_BEAST_1=1 BIRD_ROC=1 modelled; genuine "
+		+ "top race HUMAN=3619")
+	runner.check("sample-records-exact",
+		str(sim.get_historical_figure(4).get("race", "")) \
+			== "FORGOTTEN_BEAST_1"
+		and int(sim.get_historical_figure(4) \
+			.get("born_year", 0)) == -237
+		and int(sim.get_historical_figure(4) \
+			.get("died_year", 0)) == -1
+		and int(sim.get_historical_figure(4) \
+			.get("civ_id", 0)) == -1
+		and HistoricalFigureFlags.true_flags(
+			sim.get_historical_figure(4)["flags"]) \
+			== ["brag_on_kill", "chatworthy", "flashes",
+				"kill_quest", "never_cull"]
+		and str(sim.get_historical_figure(0).get("race", "")) \
+			== "BIRD_ROC"
+		and int(sim.get_historical_figure(0) \
+			.get("born_year", 0)) == -244
+		and int(sim.get_historical_figure(0) \
+			.get("died_year", 0)) == 42
+		and HistoricalFigureFlags.true_flags(
+			sim.get_historical_figure(0)["flags"]) \
+			== ["brag_on_kill", "chatworthy", "flashes",
+				"kill_quest", "never_cull"],
+		"alive id=4 FORGOTTEN_BEAST_1 born -237, dead id=0 "
+		+ "BIRD_ROC born -244 died 42, same 5 flags, like "
+		+ "genuine samples; names not modelled — PARTIAL")
+	# Named-flag write path: deity toggles the census and
+	# restores; no deity behaviour sits behind it yet.
+	runner.check("flag-write-and-restore",
+		sim.set_historical_figure_flag(4, "deity", true)
+		and int((sim.historical_figure_census()["by_flag"]
+			as Dictionary).get("deity", 0)) == 1
+		and int(sim.historical_figure_census()[
+			"distinct_flags_present"]) == 6
+		and sim.set_historical_figure_flag(4, "deity",
+			false)
+		and int(sim.historical_figure_census()[
+			"distinct_flags_present"]) == 5
+		and not sim.set_historical_figure_flag(999999,
+			"deity", true)
+		and not sim.set_historical_figure_flag(4, "bogus",
+			true),
+		"record surface writable, unknown figure/flag "
+		+ "rejected; deity behaviour not simulated "
+		+ "— PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"marble", 1, camp.x, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("gold_bar",
+		"gold bars", 1, camp.x, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.historical_figure_census()
+	runner.ge("total-not-shrunk-across-advance",
+		int(recount["total"]), 2)
+	runner.eq("total-stable-across-advance",
+		int(recount["total"]), 2)
+	runner.ge("distinct-not-shrunk-across-advance",
+		int(recount["distinct_flags_present"]), 5)
+	runner.check("alive-dead-stable-across-advance",
+		int(recount["alive"]) == 1
+		and int(recount["dead"]) == 1
+		and int(recount["figures_with_any_flag"]) == 2,
+		"1 alive / 1 dead / 2 with any flag after advance; "
+		+ "genuine created 1 figure live, OSDF advance "
+		+ "creates none — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"marble")
+	runner.check("staged-gold-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"gold bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"])) \
+				.is_empty() else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"])) \
+				.is_empty() else 1), 2)
+	runner.check("samples-intact-after-advance",
+		HistoricalFigureFlags.true_flags(
+			sim.get_historical_figure(4)["flags"]) \
+			== ["brag_on_kill", "chatworthy", "flashes",
+				"kill_quest", "never_cull"]
+		and int(sim.get_historical_figure(0) \
+			.get("died_year", 0)) == 42,
+		"both samples and their 5 flags intact after advance")
+	# Save/load keeps figures and the id counter; explicit
+	# staging still works on the loaded copy only.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.historical_figure_census()
+	runner.check("historical-figures-survive-save-load",
+		int(loaded_census["total"]) == 2
+		and int(loaded_census["alive"]) == 1
+		and int(loaded_census["dead"]) == 1
+		and int(loaded_census["distinct_flags_present"]) \
+			== 5
+		and loaded.next_historical_figure_id == 5,
+		"total=2 alive=1 dead=1 flags=5 next_id=5")
+	var extra: Dictionary = loaded.add_historical_figure(
+		"DWARF", 125, -1, -1, ["never_cull"])
+	runner.check("auto-id-staging-on-loaded-copy",
+		int(extra.get("id", -1)) == 5
+		and int(loaded.historical_figure_census()["total"]) \
+			== 3
+		and int(sim.historical_figure_census()["total"]) \
+			== 2,
+		"staged DWARF figure at auto id 5 on the loaded "
+		+ "copy only; live creation during play not "
+		+ "simulated — PARTIAL")
+	runner.note("no 10644-figure worldgen population, live "
+		+ "figure creation during play, culling, quest, "
+		+ "deity, flash or legends behaviour, exhaustive "
+		+ "flag enum beyond the 13 present in 1 genuine "
+		+ "world, or sample names in OSDF yet; surfaces, "
+		+ "prevalence reference and 2 samples exact, "
+		+ "population and behaviour not simulated "
+		+ "— PARTIAL")
 
 
 func _conversation_types(sim, advance: int) -> void:
