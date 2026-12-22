@@ -45,6 +45,7 @@ extends RefCounted
 ## VERIFY-105-01-F23-17-82-petition. Owner not yet wired into
 ## the live fortress loop. No FULL claim.
 
+const Host = preload("res://scripts/petitions_genuine.gd")
 const PROMPT_OWNER := "17.82"
 const HOST_OWNER := "16.85"
 const INTERIM_LABEL := "interim, project-chosen, non-classic"
@@ -112,7 +113,7 @@ const CITIZEN_RULES := {
 	},
 }
 
-var host: PetitionsGenuine = PetitionsGenuine.new()
+var host = Host.new()
 var citizen_status: Dictionary = {}
 var thought_ledger: Array[Dictionary] = []
 
@@ -123,7 +124,7 @@ static func citizen_rule(kind: String) -> Dictionary:
 	var r: Dictionary = (CITIZEN_RULES[kind] as Dictionary).duplicate()
 	r["kind"] = kind
 	r["host_owner"] = HOST_OWNER
-	r["host_rule"] = PetitionsGenuine.kind_rule(kind)
+	r["host_rule"] = Host.kind_rule(kind)
 	r["interim"] = true
 	r["interim_label"] = INTERIM_LABEL
 	r["verify"] = [VRF_ID]
@@ -144,8 +145,8 @@ static func census() -> Dictionary:
 		if bool(r["citizen_thoughts"]):
 			thought_kinds += 1
 	return {
-		"kinds": PetitionsGenuine.KINDS.size(),
-		"states": PetitionsGenuine.STATES.size(),
+		"kinds": Host.KINDS.size(),
+		"states": Host.STATES.size(),
 		"surfaces": SURFACES.size(),
 		"citizen_petitioner_kinds": citizen_kinds,
 		"status_changing_kinds": status_kinds,
@@ -252,7 +253,7 @@ func load_state(data: Dictionary) -> void:
 
 static func fixture_legs() -> Array:
 	var legs: Array = []
-	for kind in PetitionsGenuine.KINDS:
+	for kind in Host.KINDS:
 		legs.append({
 			"leg": kind, "fixture_cited": "6.14",
 			"outside_data_save": true, "listed_in_start_playing": false,
@@ -274,9 +275,9 @@ static func fixture_legs() -> Array:
 
 static func validate() -> Array[String]:
 	var errs: Array[String] = []
-	if CITIZEN_RULES.size() != PetitionsGenuine.KINDS.size():
+	if CITIZEN_RULES.size() != Host.KINDS.size():
 		errs.append("citizen rules %d" % CITIZEN_RULES.size())
-	for kind in PetitionsGenuine.KINDS:
+	for kind in Host.KINDS:
 		var r := citizen_rule(kind)
 		if r.is_empty():
 			errs.append("missing citizen rule " + kind)
@@ -295,6 +296,6 @@ static func validate() -> Array[String]:
 	if str(citizen_rule("residency")["status_on_accept"]) != "long_term_resident" \
 			or str(citizen_rule("citizenship")["status_on_accept"]) != "citizen":
 		errs.append("status ladder")
-	if not PetitionsGenuine.validate().is_empty():
+	if not Host.validate().is_empty():
 		errs.append("host validate")
 	return errs
