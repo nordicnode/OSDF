@@ -47,6 +47,7 @@ const R18Owner = preload("res://scripts/r18_pinned_constants.gd") # Discharge ba
 const R19Owner = preload("res://scripts/r19_pinned_constants.gd") # Discharge batch 26 R19
 const R20Owner = preload("res://scripts/r20_pinned_constants.gd") # Discharge batch 27 R20
 const EntityPositionsOwner = preload("res://scripts/entity_positions.gd") # nobles/assignments, genuine staged 2026-12-21
+const ActivityTypesOwner = preload("res://scripts/activity_types.gd") # activity census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -175,6 +176,7 @@ var eggs: Array[Dictionary] = [] # Egg Phase 1 egg records; laying gated E2/E3
 var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
 var locations: Array[Dictionary] = []
+var activities: Array[Dictionary] = [] # live activity records; spontaneous generation/completion PARTIAL (activity_types.gd)
 var work_orders: Array[Dictionary] = []
 var macros: Array[Dictionary] = []
 var legends_entries: Array[Dictionary] = []
@@ -203,6 +205,7 @@ var next_burrow_id: int = 1
 var next_egg_id: int = 1
 var next_zone_id: int = 1
 var next_location_id: int = 1
+var next_activity_id: int = 1
 var next_work_order_id: int = 1
 var next_macro_id: int = 1
 var next_historical_figure_id: int = 1
@@ -1522,6 +1525,61 @@ func add_location(p_name: String = "", p_kind: String = "Tavern") -> Dictionary:
 	locations.append(loc)
 	sync_legends()
 	return loc
+
+
+## Stage a live activity record of a genuine entry type
+## (activity_types.gd: 10 sparse entry values). Record shape
+## mirrors the genuine census fields [army_controller, events,
+## id, next_event_id, type]; the first event carries
+## participants/turns/flags like the genuine sample. Returns {}
+## for a non-entry type or a participant who is not a live
+## creature, staging nothing. Spontaneous generation from dwarf
+## needs, joining/leaving, completion and expiry are not
+## simulated yet -- PARTIAL, named in activity_types.gd.
+func create_activity(entry_type: int, participant_ids: Array) -> Dictionary:
+	if not ActivityTypesOwner.is_entry_type(entry_type):
+		return {}
+	var participants: Array = []
+	for pid in participant_ids:
+		var c: Dictionary = get_creature_by_id(int(pid))
+		if c.is_empty() or not bool(c.get("alive", true)):
+			return {}
+		participants.append(int(pid))
+	var aid: int = next_activity_id
+	next_activity_id += 1
+	var activity: Dictionary = {
+		"id": aid, "type": entry_type, "army_controller": -1,
+		"next_event_id": 1,
+		"events": [{
+			"event_id": 0, "activity_id": aid,
+			"participants": participants.duplicate(),
+			"turns": 0, "flags": {}, "flags2": {},
+		}],
+	}
+	activities.append(activity)
+	for pid in participants:
+		var c2: Dictionary = get_creature_by_id(int(pid))
+		var mine: Array = c2.get("activities", [])
+		mine.append(aid)
+		c2["activities"] = mine
+	return activity
+
+
+## Live activity census in the genuine readback shape: total,
+## distinct types, event count, participant slots, by-type.
+func activity_census() -> Dictionary:
+	var by_type: Dictionary = {}
+	var events: int = 0
+	var participant_slots: int = 0
+	for a in activities:
+		var t: int = int(a.get("type", -1))
+		by_type[t] = int(by_type.get(t, 0)) + 1
+		for ev in a.get("events", []):
+			events += 1
+			participant_slots += (ev.get("participants", []) as Array).size()
+	return {"total": activities.size(), "distinct_types": by_type.size(),
+		"events": events, "participant_slots": participant_slots,
+		"by_type": by_type}
 
 
 func rename_location(loc_id: int, raw: String) -> Dictionary:
@@ -9917,6 +9975,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
 		"locations": locations.duplicate(true),
+		"activities": activities.duplicate(true),
 		"work_orders": work_orders.duplicate(true),
 		"macros": macros.duplicate(true),
 		"next_job_id": next_job_id,
@@ -9931,6 +9990,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"next_egg_id": next_egg_id,
 		"next_zone_id": next_zone_id,
 		"next_location_id": next_location_id,
+		"next_activity_id": next_activity_id,
 		"next_work_order_id": next_work_order_id,
 		"next_macro_id": next_macro_id,
 		"next_historical_figure_id": next_historical_figure_id,
@@ -10235,6 +10295,11 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for loc in data["locations"]:
 			if loc is Dictionary:
 				sim.locations.append((loc as Dictionary).duplicate(true))
+	if data.get("activities") is Array:
+		sim.activities.clear()
+		for act in data["activities"]:
+			if act is Dictionary:
+				sim.activities.append((act as Dictionary).duplicate(true))
 	if data.get("work_orders") is Array:
 		sim.work_orders.clear()
 		for wo in data["work_orders"]:
@@ -10268,6 +10333,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 	sim.next_egg_id = RngInputIdContract.restore_counter(int(data.get("next_egg_id", 1)), _max_live.call(sim.eggs))
 	sim.next_zone_id = int(data.get("next_zone_id", sim.zones.size() + 1))
 	sim.next_location_id = int(data.get("next_location_id", sim.locations.size() + 1))
+	sim.next_activity_id = RngInputIdContract.restore_counter(int(data.get("next_activity_id", 1)), _max_live.call(sim.activities))
 	sim.next_work_order_id = int(data.get("next_work_order_id", sim.work_orders.size() + 1))
 	sim.next_macro_id = RngInputIdContract.restore_counter(int(data.get("next_macro_id", 1)), _max_live.call(sim.macros))
 	sim.next_historical_figure_id = RngInputIdContract.restore_counter(int(data.get("next_historical_figure_id", 1)), 0)

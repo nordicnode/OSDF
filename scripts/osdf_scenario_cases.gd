@@ -10,6 +10,7 @@ extends RefCounted
 var runner = null
 const EntityPositions = preload("res://scripts/entity_positions.gd")
 const R18 = preload("res://scripts/r18_pinned_constants.gd")
+const ActivityTypes = preload("res://scripts/activity_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -34,6 +35,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"traffic-designations": _traffic(sim, advance)
 		"stockpiles-hauling": _stockpiles(sim, advance)
 		"activity-zones": _zones(sim, advance)
+		"activity-types-census": _activity_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
 		"manager-orders": _manager(sim, advance)
@@ -562,6 +564,163 @@ func _zones(sim, advance: int) -> void:
 	runner.check("zone-created", sim.zones.size() > before and not z.is_empty(), "zones=%d" % sim.zones.size())
 	runner.check("zone-cap-31", sim.add_zone("TooBig", 32, 32, ["meeting"]).is_empty(), "31x31 cap pinned R6")
 	runner.note("civzone enum 27 genuine; OSDF flag set smaller — PARTIAL")
+
+func _activity_types(sim, advance: int) -> void:
+	# Genuine PASS 13/0 (7s advance, tick delta 148): 7 citizens,
+	# no df.activity_type enum (0 keys), activity_event_type 28
+	# keys TrainingSession=0..StoreObject=27, activity_entry_type
+	# 10 sparse keys, 1 live activity raw_type=5 with 1 event and
+	# 0 participant slots, citizen jobs Drink2=4/Fish=1/none=2,
+	# unit fields [activities, social_activities], granite
+	# boulder + iron bar controls staged and surviving, recount
+	# 1->1 across the advance. OSDF asserts the exact surfaces
+	# and stages the equivalent live record; spontaneous
+	# generation (genuine's activity existed unprompted),
+	# completion/expiry, turns/flags/menu and social_activities
+	# are NOT simulated and are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.eq("activity-event-type-keys", ActivityTypes.event_type_count(), 28)
+	runner.check("activity-event-type-endpoints",
+		ActivityTypes.event_type_name(0) == "TrainingSession"
+		and ActivityTypes.event_type_name(27) == "StoreObject"
+		and ActivityTypes.event_type_name(28) == ""
+		and ActivityTypes.event_type_name(-1) == "",
+		"TrainingSession=0 StoreObject=27 dense, no activity_type enum")
+	runner.check("activity-event-type-spot-values",
+		ActivityTypes.event_type_value("Conversation") == 7
+		and ActivityTypes.event_type_value("Socialize") == 12
+		and ActivityTypes.event_type_value("Sparring") == 4
+		and ActivityTypes.event_type_value("Performance") == 14,
+		"Conversation=7 Socialize=12 Sparring=4 Performance=14")
+	runner.eq("activity-entry-type-keys", ActivityTypes.entry_type_count(), 10)
+	runner.check("activity-entry-type-exact-sparse",
+		ActivityTypes.ENTRY_TYPES == {"TrainingSession": 0,
+			"IndividualSkillDrill": 1, "Conflict": 2,
+			"Conversation": 5, "Prayer": 7, "Socialize": 8,
+			"Research": 9, "FillServiceOrder": 10, "Read": 11,
+			"Play": 12},
+		"10 sparse entry values exact vs genuine")
+	runner.check("activity-entry-type-gaps-empty",
+		ActivityTypes.entry_type_name(3) == ""
+		and ActivityTypes.entry_type_name(4) == ""
+		and ActivityTypes.entry_type_name(6) == ""
+		and ActivityTypes.entry_type_name(13) == "",
+		"entry gaps 3/4/6/13 unassigned genuine")
+	runner.check("activity-entry-renumbered-vs-event",
+		ActivityTypes.renumbered_entry_types() == ["Conflict",
+			"Conversation", "FillServiceOrder",
+			"IndividualSkillDrill", "Play", "Prayer", "Read",
+			"Research", "Socialize"],
+		"9 of 10 entry names renumbered vs event surface; "
+		+ "only TrainingSession=0 coincides")
+	runner.check("activity-types-validate",
+		ActivityTypes.validate().is_empty(),
+		"owner table self-consistent")
+	# Citizen current-job census equivalent: OSDF state/job_id.
+	var states := {}
+	for c in cs:
+		var k := str(c.get("state", "none"))
+		states[k] = int(states.get(k, 0)) + 1
+	var state_total := 0
+	for k in states:
+		state_total += int(states[k])
+	runner.eq("citizen-state-census-sums", state_total, 7)
+	runner.note("citizen states " + str(states)
+		+ "; genuine current jobs Drink2=4 Fish=1 none=2 — PARTIAL")
+	# No spontaneous activity in OSDF yet: genuine had 1 live.
+	runner.eq("activities-before-staging",
+		int(sim.activity_census()["total"]), 0)
+	runner.note("genuine 1 live activity unprompted at load; OSDF "
+		+ "generates none spontaneously yet — PARTIAL")
+	# Invalid staging is rejected whole, nothing half-created.
+	runner.check("invalid-entry-type-rejected",
+		sim.create_activity(3, [int(cs[0]["id"])]).is_empty()
+		and int(sim.activity_census()["total"]) == 0,
+		"entry 3 is a genuine gap")
+	runner.check("invalid-participant-rejected",
+		sim.create_activity(5, [int(cs[0]["id"]), 999999]).is_empty()
+		and int(sim.activity_census()["total"]) == 0,
+		"unknown participant stages nothing")
+	# Stage the equivalent of genuine's raw_type=5 live activity:
+	# entry Conversation=5, 1 event, 2 citizen participants
+	# (genuine event read 0 participant slots; named below).
+	var act: Dictionary = sim.create_activity(5,
+		[int(cs[0]["id"]), int(cs[1]["id"])])
+	runner.check("live-activity-staged", not act.is_empty(),
+		"id=%d type=%d" % [int(act.get("id", -1)),
+			int(act.get("type", -1))])
+	var census: Dictionary = sim.activity_census()
+	runner.ge("live-activities-found", int(census["total"]), 1)
+	runner.ge("activity-types-present", int(census["distinct_types"]), 1)
+	runner.eq("activity-events", int(census["events"]), 1)
+	runner.eq("activity-participant-slots",
+		int(census["participant_slots"]), 2)
+	var fields: Array = act.keys()
+	fields.sort()
+	runner.check("activity-record-fields",
+		fields == ["army_controller", "events", "id",
+			"next_event_id", "type"],
+		"genuine activity fields exact")
+	runner.check("participant-activities-field",
+		int(act["id"]) in (cs[0].get("activities", []) as Array)
+		and int(act["id"]) in (cs[1].get("activities", []) as Array)
+		and not cs[2].has("activities"),
+		"participants carry activities=[id]; social_activities "
+		+ "not modelled — PARTIAL")
+	runner.note("genuine raw_type=5 numbering surface unsettled "
+		+ "(entry Conversation vs event RangedPractice); OSDF "
+		+ "records staged entry type; genuine event had 0 "
+		+ "participant slots vs OSDF 2 — PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder", "granite", 1,
+		camp.x, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("iron_bar", "iron bars", 1,
+		camp.x, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.activity_census()
+	runner.eq("activities-recounted-across-advance",
+		int(recount["total"]), 1)
+	runner.eq("distinct-recounted-across-advance",
+		int(recount["distinct_types"]), 1)
+	runner.note("genuine recount transient 1->1, shrink allowed; "
+		+ "OSDF record never completes/expires yet — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"iron bars")
+	# Save/load keeps the census and never reuses the id.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.activity_census()
+	runner.check("activity-survives-save-load",
+		int(loaded_census["total"]) == 1
+		and int(loaded_census["participant_slots"]) == 2,
+		"total=%d slots=%d" % [int(loaded_census["total"]),
+			int(loaded_census["participant_slots"])])
+	var loaded_cs := _dwarf_citizens(loaded)
+	var second: Dictionary = loaded.create_activity(8,
+		[int(loaded_cs[0]["id"])])
+	runner.check("activity-id-not-reused-after-load",
+		int(second.get("id", -1)) == int(act["id"]) + 1,
+		"next id=%d" % int(second.get("id", -1)))
+	runner.note("no spontaneous generation, completion, expiry, "
+		+ "join/leave, turns/flags/menu semantics or "
+		+ "social_activities in OSDF yet; surfaces exact, "
+		+ "behaviour behind them not simulated — PARTIAL")
 
 func _pond(sim, advance: int) -> void:
 	var camp := _camp(sim)
