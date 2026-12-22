@@ -51,6 +51,7 @@ const ActivityTypesOwner = preload("res://scripts/activity_types.gd") # activity
 const ArtImageTypesOwner = preload("res://scripts/art_image_types.gd") # art-image census, genuine staged 2026-12-21
 const BuildingFlagsOwner = preload("res://scripts/building_flags.gd") # building-flags census, genuine staged 2026-12-21
 const ConversationTypesOwner = preload("res://scripts/conversation_types.gd") # conversation census, genuine staged 2026-12-21
+const CreatureFlagsOwner = preload("res://scripts/creature_flags.gd") # creature-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -184,6 +185,7 @@ var zones: Array[Dictionary] = []
 var locations: Array[Dictionary] = []
 var activities: Array[Dictionary] = [] # live activity records; spontaneous generation/completion PARTIAL (activity_types.gd)
 var conversation_state: Dictionary = ConversationTypesOwner.make_conversation_state() # ui_advmode.conversation shape, 0 choices in fortress (conversation_types.gd)
+var creature_raws: Array = CreatureFlagsOwner.sample_raws() # 5 measured civilised sample raws, full flag records; 922-raw population PARTIAL (creature_flags.gd)
 var work_orders: Array[Dictionary] = []
 var macros: Array[Dictionary] = []
 var legends_entries: Array[Dictionary] = []
@@ -403,6 +405,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	zones.clear()
 	locations.clear()
 	conversation_state = ConversationTypesOwner.make_conversation_state()
+	creature_raws = CreatureFlagsOwner.sample_raws()
 	work_orders.clear()
 	macros.clear()
 	legends_entries.clear()
@@ -2564,6 +2567,19 @@ func set_building_flag(bid: int, flag_name: String, value: bool) -> bool:
 ## types, by-type, exists_true, per-flag true counts.
 func building_flag_census() -> Dictionary:
 	return BuildingFlagsOwner.census(buildings)
+
+
+## Live creature-raw census in the genuine readback shape
+## (creature_flags.gd census()): total raws, total castes,
+## per-flag true counts both banks, nonzero flag counts.
+## Registry holds the 5 measured civilised samples; the
+## full 922-raw / 1673-caste population is not loaded yet.
+func creature_flag_census() -> Dictionary:
+	return CreatureFlagsOwner.census(creature_raws)
+
+
+func get_creature_raw(race: String) -> Dictionary:
+	return CreatureFlagsOwner.raw_by_id(creature_raws, race)
 
 
 func remove_building_by_id(bid: int) -> bool:
@@ -10270,6 +10286,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"locations": locations.duplicate(true),
 		"activities": activities.duplicate(true),
 		"conversation_state": conversation_state.duplicate(true),
+		"creature_raws": creature_raws.duplicate(true),
 		"work_orders": work_orders.duplicate(true),
 		"macros": macros.duplicate(true),
 		"next_job_id": next_job_id,
@@ -10611,6 +10628,11 @@ static func deserialize(data: Dictionary) -> Simulation:
 				data["conversation_state"]):
 		sim.conversation_state = (
 			data["conversation_state"] as Dictionary).duplicate(true)
+	if data.get("creature_raws") is Array:
+		sim.creature_raws.clear()
+		for raw in data["creature_raws"]:
+			if raw is Dictionary:
+				sim.creature_raws.append((raw as Dictionary).duplicate(true))
 	if data.get("work_orders") is Array:
 		sim.work_orders.clear()
 		for wo in data["work_orders"]:

@@ -14,6 +14,7 @@ const ActivityTypes = preload("res://scripts/activity_types.gd")
 const ArtImageTypes = preload("res://scripts/art_image_types.gd")
 const BuildingFlags = preload("res://scripts/building_flags.gd")
 const ConversationTypes = preload("res://scripts/conversation_types.gd")
+const CreatureFlags = preload("res://scripts/creature_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -41,6 +42,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"activity-types-census": _activity_types(sim, advance)
 		"art-image-types-census": _art_image_types(sim, advance)
 		"building-flags-census": _building_flags(sim, advance)
+		"creature-flags-census": _creature_flags(sim, advance)
 		"conversation-types-census": _conversation_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
@@ -1205,6 +1207,241 @@ func _building_flags(sim, advance: int) -> void:
 		+ "design sub-record, planned-unbuilt exists=false "
 		+ "stage or unnamed-bit values in OSDF yet; surfaces "
 		+ "exact, behaviour behind them not simulated — PARTIAL")
+
+
+func _creature_flags(sim, advance: int) -> void:
+	# Genuine PASS 18/0 (7s advance, tick delta 689): 7
+	# citizens, 922 creature raws, 1673 castes, DWARF raw
+	# present, creature_raw.flags 119 named fields + 17
+	# numeric bits (df.creature_raw_flags 119 keys dense
+	# 0..118), caste_raw.flags 179 named + 5 numeric
+	# (df.caste_raw_flags 179 keys dense 0..178), nonzero
+	# 116/119 creature and 160/179 caste flags set
+	# somewhere, generated-prefix 145 vs remainder 777 with
+	# GENERATED flag 155 (144+11), civilised samples DWARF
+	# 15/34, HUMAN 17/31, ELF 15/31, GOBLIN 16/32, KOBOLD
+	# 15/31 true flags, granite boulder + steel bars
+	# controls surviving, raw/caste/flag-field counts
+	# stable across the advance. OSDF asserts both surfaces
+	# exact, the genuine prevalence/splits as reference
+	# data, and censuses its live registry of the 5 measured
+	# sample raws; the full 922/1673 population, caste
+	# splits beyond caste 0, numeric-bit values, HAS_ANY
+	# derivation and flag behaviour are NOT simulated and
+	# are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.eq("creature-flags-named-fields",
+		CreatureFlags.creature_flag_count(), 119)
+	runner.eq("caste-flags-named-fields",
+		CreatureFlags.caste_flag_count(), 179)
+	runner.check("creature-flag-bits-dense-exact",
+		CreatureFlags.flag_bit("creature", "EQUIPMENT") == 0
+		and CreatureFlags.flag_bit("creature", "GENERATED") == 91
+		and CreatureFlags.flag_bit("creature",
+			"HAS_ANY_NIGHT_CREATURE_EXPERIMENTER") == 118
+		and CreatureFlags.flag_name("creature", 119) == ""
+		and CreatureFlags.flag_bit("creature", "bogus") == -1,
+		"119 names dense 0..118, GENERATED=91")
+	runner.check("caste-flag-bits-dense-exact",
+		CreatureFlags.flag_bit("caste", "CAN_BREATHE_WATER") == 0
+		and CreatureFlags.flag_bit("caste", "CAN_LEARN") >= 0
+		and CreatureFlags.flag_bit("caste",
+			"SPREAD_EVIL_SPHERES_IF_RULER") == 178
+		and CreatureFlags.flag_name("caste", 179) == ""
+		and CreatureFlags.flag_bit("caste", "bogus") == -1,
+		"179 names dense 0..178")
+	runner.eq("creature-flags-numeric-bits",
+		CreatureFlags.CREATURE_NUMERIC_BITS, 17)
+	runner.eq("caste-flags-numeric-bits",
+		CreatureFlags.CASTE_NUMERIC_BITS, 5)
+	runner.check("creature-flags-validate",
+		CreatureFlags.validate().is_empty(),
+		"owner tables, counts, splits and samples consistent")
+	# Genuine prevalence as exact reference data (not an
+	# OSDF population: see NOTE below).
+	runner.check("genuine-prevalence-headlines",
+		int(CreatureFlags.GENUINE_CREATURE_TRUE_COUNTS[
+			"HAS_ANY_NOT_FIREIMMUNE"]) == 886
+		and int(CreatureFlags.GENUINE_CREATURE_TRUE_COUNTS[
+			"ALL_CASTES_ALIVE"]) == 881
+		and int(CreatureFlags.GENUINE_CREATURE_TRUE_COUNTS[
+			"EVIL"]) == 90
+		and int(CreatureFlags.GENUINE_CREATURE_TRUE_COUNTS[
+			"GOOD"]) == 8
+		and int(CreatureFlags.GENUINE_CREATURE_TRUE_COUNTS[
+			"DOES_NOT_EXIST"]) == 3
+		and int(CreatureFlags.GENUINE_CASTE_TRUE_COUNTS[
+			"HAS_ROTTABLE"]) == 1618
+		and int(CreatureFlags.GENUINE_CASTE_TRUE_COUNTS[
+			"BLOODSUCKER"]) == 0,
+		"922 raws / 1673 castes, nonzero 116/119 and 160/179")
+	runner.check("genuine-generated-remainder-split",
+		CreatureFlags.GENUINE_GENERATED_PREFIX == 145
+		and CreatureFlags.GENUINE_REMAINDER == 777
+		and CreatureFlags.GENUINE_CREATURE_SPLITS["GENERATED"]
+			== [144, 11]
+		and int(CreatureFlags.GENUINE_CREATURE_TRUE_COUNTS[
+			"GENERATED"]) == 155,
+		"prefix 145+777=922, GENERATED flag 155=144+11")
+	# Live OSDF registry: the 5 measured civilised samples.
+	var census: Dictionary = sim.creature_flag_census()
+	runner.eq("modelled-sample-raws", int(census["total"]), 5)
+	runner.note("OSDF registry holds 5 measured civilised sample "
+		+ "raws; genuine loaded 922 raws / 1673 castes — full "
+		+ "population not loaded yet, PARTIAL")
+	runner.check("dwarf-raw-present",
+		not sim.get_creature_raw("DWARF").is_empty(),
+		"DWARF in live registry like genuine")
+	runner.ge("castes-present", int(census["castes"]),
+		int(census["total"]))
+	runner.eq("all-sample-records-valid",
+		int(census["missing_flags"]), 0)
+	runner.ge("creature-flags-set-somewhere",
+		int(census["creature_nonzero_flags"]), 3)
+	runner.ge("caste-flags-set-somewhere",
+		int(census["caste_nonzero_flags"]), 20)
+	runner.check("modelled-nonzero-exact",
+		int(census["creature_nonzero_flags"]) == 20
+		and int(census["caste_nonzero_flags"]) == 46,
+		"20/119 creature and 46/179 caste flags across 5 samples")
+	runner.check("modelled-per-flag-counts",
+		int((census["creature_true_counts"] as Dictionary)[
+			"ALL_CASTES_ALIVE"]) == 5
+		and int((census["creature_true_counts"] as Dictionary)[
+			"EVIL"]) == 1
+		and int((census["caste_true_counts"] as Dictionary)[
+			"CAN_LEARN"]) == 5
+		and int((census["caste_true_counts"] as Dictionary)[
+			"CAN_SPEAK"]) == 4
+		and int((census["caste_true_counts"] as Dictionary)[
+			"ALCOHOL_DEPENDENT"]) == 1,
+		"EVIL goblin only, CAN_SPEAK 4/5, alcohol dwarf only")
+	# Sample readbacks, both banks.
+	var dwarf: Dictionary = sim.get_creature_raw("DWARF")
+	var dwarf_creature: Array = CreatureFlags.true_flags(
+		"creature", dwarf["flags"])
+	var dwarf_caste: Array = CreatureFlags.true_flags(
+		"caste", (dwarf["caste"][0] as Dictionary)["flags"])
+	runner.check("dwarf-sample-true-flags",
+		dwarf_creature.size() == 15 and dwarf_caste.size() == 34
+		and dwarf_creature.has("OCCURS_AS_ENTITY_RACE")
+		and dwarf_creature.has("TWO_GENDERS")
+		and dwarf_caste.has("ALCOHOL_DEPENDENT")
+		and dwarf_caste.has("CAVE_ADAPT")
+		and dwarf_caste.has("STRANGE_MOODS")
+		and dwarf_caste.has("TRANCES"),
+		"creature 15 true, caste0 34 true like genuine")
+	var goblin: Dictionary = sim.get_creature_raw("GOBLIN")
+	var goblin_caste: Array = CreatureFlags.true_flags(
+		"caste", (goblin["caste"][0] as Dictionary)["flags"])
+	runner.check("goblin-sample-true-flags",
+		CreatureFlags.true_flags("creature",
+			goblin["flags"]).has("EVIL")
+		and goblin_caste.has("NO_DRINK")
+		and goblin_caste.has("NO_EAT")
+		and goblin_caste.has("NOCTURNAL")
+		and goblin_caste.has("BONECARN"),
+		"EVIL creature, NO_DRINK/NO_EAT caste0 like genuine")
+	var kobold: Dictionary = sim.get_creature_raw("KOBOLD")
+	var kobold_caste: Array = CreatureFlags.true_flags(
+		"caste", (kobold["caste"][0] as Dictionary)["flags"])
+	runner.check("kobold-sample-true-flags",
+		kobold_caste.has("LAYS_EGGS")
+		and kobold_caste.has("LOCKPICKER")
+		and kobold_caste.has("TRAPAVOID")
+		and kobold_caste.has("UTTERANCES")
+		and not kobold_caste.has("CAN_SPEAK"),
+		"egg-laying lockpicker, no CAN_SPEAK like genuine")
+	var human: Dictionary = sim.get_creature_raw("HUMAN")
+	var elf: Dictionary = sim.get_creature_raw("ELF")
+	runner.check("human-elf-sample-true-flags",
+		CreatureFlags.true_flags("creature",
+			human["flags"]).has("MUNDANE")
+		and CreatureFlags.true_flags("caste",
+			(human["caste"][0] as Dictionary)["flags"])
+			.has("OUTSIDER_CONTROLLABLE")
+		and CreatureFlags.true_flags("caste",
+			(elf["caste"][0] as Dictionary)["flags"])
+			.has("NO_VEGETATION_PERTURB"),
+		"human MUNDANE/outsider, elf no-vegetation-perturb")
+	runner.check("unknown-flag-record-rejected",
+		CreatureFlags.make_record("creature", ["bogus"]).is_empty()
+		and CreatureFlags.make_record("caste",
+			["ALL_CASTES_ALIVE"]).is_empty()
+		and sim.get_creature_raw("DRAGON").is_empty(),
+		"unknown flag, wrong bank and unmeasured race stage nothing")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder", "granite",
+		1, camp.x, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar", "steel bars",
+		1, camp.x, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.creature_flag_census()
+	runner.eq("creature-raw-count-stable",
+		int(recount["total"]), int(census["total"]))
+	runner.eq("caste-count-stable",
+		int(recount["castes"]), int(census["castes"]))
+	runner.eq("creature-flag-field-count-stable",
+		CreatureFlags.creature_flag_count(), 119)
+	runner.eq("caste-flag-field-count-stable",
+		CreatureFlags.caste_flag_count(), 179)
+	runner.check("census-recounted-across-advance",
+		int(recount["creature_nonzero_flags"])
+			== int(census["creature_nonzero_flags"])
+		and int(recount["caste_nonzero_flags"])
+			== int(census["caste_nonzero_flags"])
+		and int(recount["missing_flags"]) == 0,
+		"nonzero 20/46 stable across advance")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"])).is_empty()
+			else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"])).is_empty()
+			else 1), 2)
+	var held: Dictionary = sim.get_creature_raw("DWARF")
+	runner.check("dwarf-flags-intact-after-advance",
+		CreatureFlags.true_flags("creature", held["flags"]).size()
+			== 15
+		and CreatureFlags.true_flags("caste",
+			(held["caste"][0] as Dictionary)["flags"]).size() == 34,
+		"DWARF 15/34 true flags after advance")
+	# Save/load keeps the registry and its flag records.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.creature_flag_census()
+	runner.check("creature-flags-survive-save-load",
+		int(loaded_census["total"]) == int(recount["total"])
+		and int(loaded_census["castes"]) == int(recount["castes"])
+		and int(loaded_census["creature_nonzero_flags"]) == 20
+		and int(loaded_census["caste_nonzero_flags"]) == 46
+		and int(loaded_census["missing_flags"]) == 0
+		and not loaded.get_creature_raw("DWARF").is_empty(),
+		"total=%d castes=%d nonzero 20/46"
+			% [int(loaded_census["total"]),
+				int(loaded_census["castes"])])
+	runner.note("no full 922-raw/1673-caste population, caste "
+		+ "split beyond caste 0, numeric-bit values, HAS_ANY "
+		+ "derivation or flag behaviour (breeding, combat, "
+		+ "biome placement, alcohol, moods) in OSDF yet; "
+		+ "surfaces, prevalence reference and 5 samples exact, "
+		+ "population and behaviour not simulated — PARTIAL")
 
 
 func _conversation_types(sim, advance: int) -> void:
