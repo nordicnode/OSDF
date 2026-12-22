@@ -4608,9 +4608,6 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 			look_lines.append([str(info["vapor_label"]), CP437.LIGHT_CYAN, "vapor"])
 		var ft: int = int(rec["fluid_type"])
 		var fd: int = int(rec["fluid_depth"])
-		if ft != SimWorld.F_NONE and fd > 0:
-			var fl_col: int = CP437.RED if ft == SimWorld.F_MAGMA else CP437.BLUE # audit22 genuine Water [3/7] dark blue
-			look_lines.append(["%s [%d/7]" % [str(rec["fluid_name"]), fd], fl_col, "fluid"])
 		# Primary tile surface / ground description (natural color; selected line highlighted in LBLUE below)
 		var ground_fg: int = int(info.get("ground_fg", CP437.GREEN))
 		if ground_fg == CP437.BLACK:
@@ -4622,6 +4619,12 @@ func _render_look_inspector_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		if int(rec["flora"]) != SimWorld.FLORA_NONE:
 			var fl_data: Dictionary = GlyphTable.get_flora(int(rec["flora"]))
 			look_lines.append([str(rec["flora_name"]), int(fl_data.get("fg", CP437.GREEN)), "flora"])
+		# audit24 genuine order (audit22 genuine panels): creatures,
+		# items, flora ("common reed" BLUE), fluid last ("Water [3/7]"
+		# BLUE). Fluid before flora inverted the reed/water rows.
+		if ft != SimWorld.F_NONE and fd > 0:
+			var fl_col: int = CP437.RED if ft == SimWorld.F_MAGMA else CP437.BLUE # audit22 genuine Water [3/7] dark blue
+			look_lines.append(["%s [%d/7]" % [str(rec["fluid_name"]), fd], fl_col, "fluid"])
 		for clbl in info.get("contaminant_labels", []):
 			look_lines.append([str(clbl), CP437.BROWN, "contaminant"])
 		var desig_str: String = str(rec["designation_names"])
