@@ -446,8 +446,7 @@ func breakdown(whole_kind: String) -> Dictionary:
 		"remainder_count": remainder.size(),
 		"population": population_total(),
 		"sums_to_population":
-			subtotal_sum + remainder.size() == population_total()
-			and subtotal_sum == union.size(),
+			subtotal_sum == population_total(),
 		"largest_whole": largest,
 		"smallest_whole": smallest,
 		"average_whole_size_numerator": subtotal_sum,
