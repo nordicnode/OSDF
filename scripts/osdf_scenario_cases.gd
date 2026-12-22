@@ -1057,8 +1057,29 @@ func _skills(sim, advance: int) -> void:
 	runner.shot("02-setup")
 	runner.advance(advance)
 	runner.shot("04-advanced")
-	runner.check("citizens-present", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
-	runner.note("XP curve pinned R7; live XP gain partial — PARTIAL")
+	var cits: Array = _citizens(sim)
+	runner.check("citizens-present", cits.size() >= 7, "citizens=%d" % cits.size())
+	# Skill Phase 1 Tier A subset only: table 19+4=23, record
+	# normalization, save/reload shape. XP award (S1), cancel
+	# (S2), screen/fabricated lines (S3), level-up (S4) BLOCKED
+	# 0 of 4, supplier nordicnode009@gmail.com.
+	sim.normalize_skill_records()
+	var dicts_ok: bool = true
+	var entries: int = 0
+	for c in cits:
+		if not (c.get("skills") is Dictionary) or not (c.get("skill_xp") is Dictionary):
+			dicts_ok = false
+		else:
+			entries += (c["skills"] as Dictionary).size()
+	runner.check("skill-record-normalized", dicts_ok and entries > 0, "citizens=%d entries=%d table=23" % [cits.size(), entries])
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	var roundtrip_ok: bool = sim2.creatures.size() == sim.creatures.size()
+	if roundtrip_ok:
+		for i in range(sim.creatures.size()):
+			if JSON.stringify([sim.creatures[i].get("skills", null), sim.creatures[i].get("skill_xp", null)]) != JSON.stringify([sim2.creatures[i].get("skills", null), sim2.creatures[i].get("skill_xp", null)]):
+				roundtrip_ok = false
+	runner.check("skill-save-reload", roundtrip_ok, "creatures=%d" % sim.creatures.size())
+	runner.note("Tier A record/table/save-shape only; XP/screen/level-up BLOCKED S1-S4 0/4 — PARTIAL")
 
 func _calendar(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

@@ -47,6 +47,7 @@ const R18Owner = preload("res://scripts/r18_pinned_constants.gd") # Discharge ba
 const R19Owner = preload("res://scripts/r19_pinned_constants.gd") # Discharge batch 26 R19
 const R20Owner = preload("res://scripts/r20_pinned_constants.gd") # Discharge batch 27 R20
 const EntityPositionsOwner = preload("res://scripts/entity_positions.gd") # nobles/assignments, genuine staged 2026-12-21
+const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Calendar constants/months/date grammar owned by Prompt 14.15
 ## TickPhaseCalendar (1200 ticks/day exact); cited, never restated rival.
 const TICKS_PER_HOUR := TickPhaseCalendar.TICKS_PER_HOUR
@@ -563,6 +564,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			"custom_profession": "",
 			"profession": prof_name,
 			"skills": pskills,
+			"skill_xp": {},
 			"age": rng_creatures.next_int(20, 60),
 			"faction": "fortress",
 			"glyph": CP437.G_SMILE_WHITE,
@@ -1163,6 +1165,77 @@ func normalize_workshop_profiles() -> void:
 				"minimum_skill": -1,
 				"maximum_skill": -1,
 			})
+
+## Skill Phase 1 Tier A record/table/save-shape only. Genuine
+## evidence S1-S4 was absent from the pinned root/shared
+## exchange at execution (supplier nordicnode009@gmail.com,
+## 0 of 4 discharged), so XP award/rates/classes (S1), cancel
+## handling (S2), skill screen strings/sort/empty/child/
+## threshold states and fabricated renderer lines (S3),
+## level-up presentation (S4), rust, decay, thresholds and
+## labour effects are NOT implemented here and no genuine
+## rate, string, or screen is invented. gain_skill_xp keeps
+## 0 live callers; jobs award no XP in this slice. The table
+## (skill_table.gd) is embark 19 + 4 job IDs = 23 entries,
+## no 138-skill entry invented. Normalization guarantees
+## every creature has skills and skill_xp Dictionaries:
+## missing fields default to empty Dictionaries, unknown
+## keys are preserved, no skill entry is invented, Array
+## legacy skills convert by name (dictionary entries keep
+## their level exact; bare string entries get PROVISIONAL
+## level 0, genuine meaning S3-gated), wrong-type fields
+## default empty, non-numeric XP values are dropped and
+## numeric XP values are stored as ints.
+func normalize_skill_records() -> void:
+	for c in creatures:
+		normalize_creature_skills(c)
+
+static func normalize_creature_skills(c: Dictionary) -> void:
+	var skills: Dictionary = {}
+	var raw_skills: Variant = c.get("skills", null)
+	if raw_skills is Dictionary:
+		for k in (raw_skills as Dictionary).keys():
+			skills[k] = (raw_skills as Dictionary)[k]
+	elif raw_skills is Array:
+		for entry in (raw_skills as Array):
+			if entry is Dictionary:
+				var nm: String = str((entry as Dictionary).get("name", (entry as Dictionary).get("skill", "")))
+				if not nm.is_empty():
+					skills[nm] = int((entry as Dictionary).get("level", 0))
+			elif entry is String and not (entry as String).is_empty():
+				if not skills.has(entry):
+					skills[entry] = 0 # provisional, S3-gated meaning
+	c["skills"] = skills
+	var xp: Dictionary = {}
+	var raw_xp: Variant = c.get("skill_xp", null)
+	if raw_xp is Dictionary:
+		for k in (raw_xp as Dictionary).keys():
+			var v: Variant = (raw_xp as Dictionary)[k]
+			if v is int or v is float:
+				xp[k] = int(v)
+	c["skill_xp"] = xp
+
+## Record-truth data only, no screen strings: stored skill
+## entries sorted level-descending then name, with stored XP
+## (0 where no XP entry exists). Fabricated entries are
+## never added. Genuine screen form/sort is S3-gated; this
+## ordering is internal record truth, not a genuine claim.
+static func skill_record_entries(c: Dictionary) -> Array:
+	var probe: Dictionary = c.duplicate(true)
+	normalize_creature_skills(probe)
+	var out: Array = []
+	for k in (probe["skills"] as Dictionary).keys():
+		var lvl_v: Variant = (probe["skills"] as Dictionary)[k]
+		out.append({
+			"skill": str(k),
+			"level": int(lvl_v) if (lvl_v is int or lvl_v is float) else 0,
+			"xp": int((probe["skill_xp"] as Dictionary).get(k, 0)),
+		})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["level"]) != int(b["level"]):
+			return int(a["level"]) > int(b["level"])
+		return str(a["skill"]) < str(b["skill"]))
+	return out
 
 func ensure_workshop_profile(building_id: int) -> Dictionary:
 	var b: Dictionary = get_building_by_id(building_id)
@@ -9589,6 +9662,7 @@ func serialize(compact: bool = false) -> Dictionary:
 	normalize_squads()
 	normalize_nest_claims()
 	normalize_workshop_profiles()
+	normalize_skill_records()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -9920,6 +9994,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 			if pr is Dictionary:
 				sim.workshop_profiles.append((pr as Dictionary).duplicate(true))
 	sim.normalize_workshop_profiles()
+	sim.normalize_skill_records()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:
