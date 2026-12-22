@@ -298,6 +298,13 @@ func _category_ids(category: String,
 	return ids
 
 
+func _any_fate(ids: Array, fate: String) -> bool:
+	for id in ids:
+		if str(members[id]["fate"]) == fate:
+			return true
+	return false
+
+
 ## The category surface. Counts print an explicit zero,
 ## never blank, matching the genuine visible per-screen
 ## counts. Zero population, an empty category beside
@@ -326,13 +333,11 @@ func category_view(category: String,
 		else:
 			form = "empty_category"
 			text = "No %s recorded." % category
-	elif category in ["missing", "dead_missing"] and ids.any(
-			func(id): return str(members[id]["fate"])
-				== "missing_unknown_fate"):
+	elif category in ["missing", "dead_missing"] \
+			and _any_fate(ids, "missing_unknown_fate"):
 		form = "unknown_fate"
-	elif category in ["dead", "dead_missing"] and ids.any(
-			func(id): return str(members[id]["fate"])
-				== "known_dead_no_corpse"):
+	elif category in ["dead", "dead_missing"] \
+			and _any_fate(ids, "known_dead_no_corpse"):
 		form = "known_dead_no_corpse"
 	return {
 		"standing": "viewed",
