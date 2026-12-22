@@ -21,6 +21,7 @@ const ItemFlags = preload("res://scripts/item_flags.gd")
 const JobFlags = preload("res://scripts/job_flags.gd")
 const MaterialFlags = preload("res://scripts/material_flags.gd")
 const PreferenceTypes = preload("res://scripts/preference_types.gd")
+const SquadOrderTypes = preload("res://scripts/squad_order_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -112,6 +113,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"language-words": _language(sim, advance)
 		"guild-temple-petition": _petition(sim, advance)
 		"locations-tavern": _locations(sim, advance)
+		"squad-order-types-census": _squad_order_types(sim, advance)
 		"military-squad": _squad(sim, advance)
 		"squad-uniform-assignment": _uniform(sim, advance)
 		"equipment-scoring-partial-colour": _equipment_scoring(sim, advance)
@@ -4528,6 +4530,323 @@ func _locations(sim, advance: int) -> void:
 	runner.shot("04-advanced")
 	runner.check("tavern-created", sim.locations.size() > before and not loc.is_empty(), "locations=%d" % sim.locations.size())
 	runner.note("tavern keeper/visitors flow partial — PARTIAL")
+
+func _squad_order_types(sim, advance: int) -> void:
+	# Genuine PASS 18/0 (7s advance, tick delta 206): 7
+	# citizens, squad_order_type 12 keys MOVE=0..RESCUE_HF=11,
+	# nested squad_order.T_type empty, all 15 order/schedule
+	# subclasses present with measured field surfaces, world
+	# squads 63 (fort 0, orders 0, schedule entries 0,
+	# positions 1260, occupied 286), staged fort squad id 63
+	# with 10 positions and the first citizen assigned,
+	# carrying 1 MOVE order to citizen+5x (102,95,175) year
+	# 125 year_tick 101323, granite boulder + steel bars
+	# controls survive, squads 64->64 and distinct types
+	# 1->1 across the advance, citizens 7. OSDF holds the
+	# exact type/subclass surfaces on the new squad-order
+	# owner, stages the same MOVE order on its own fort squad
+	# and censuses what it holds; the 63 world squads are
+	# recorded only, and no order is executed.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("squad-order-type-enum-keys",
+		SquadOrderTypes.type_count(), 10)
+	runner.eq("squad-order-type-enum-keys-exact",
+		SquadOrderTypes.type_count(), 12)
+	runner.check("squad-order-types-exact",
+		SquadOrderTypes.type_id("MOVE") == 0
+		and SquadOrderTypes.type_id("KILL_LIST") == 1
+		and SquadOrderTypes.type_id("DEFEND_BURROWS") == 2
+		and SquadOrderTypes.type_id("PATROL_ROUTE") == 3
+		and SquadOrderTypes.type_id("TRAIN") == 4
+		and SquadOrderTypes.type_id(
+			"DRIVE_ENTITY_OFF_SITE") == 5
+		and SquadOrderTypes.type_id(
+			"CAUSE_TROUBLE_FOR_ENTITY") == 6
+		and SquadOrderTypes.type_id("KILL_HF") == 7
+		and SquadOrderTypes.type_id(
+			"DRIVE_ARMIES_FROM_SITE") == 8
+		and SquadOrderTypes.type_id("RETRIEVE_ARTIFACT") == 9
+		and SquadOrderTypes.type_id("RAID_SITE") == 10
+		and SquadOrderTypes.type_id("RESCUE_HF") == 11
+		and SquadOrderTypes.type_name(12) == ""
+		and SquadOrderTypes.type_name(-1) == "",
+		"MOVE=0..RESCUE_HF=11, as genuine")
+	runner.check("nested-type-surface-empty",
+		SquadOrderTypes.type_id("T_type") == -1
+		and SquadOrderTypes.type_id("squad_order.T_type") == -1,
+		"genuine squad_order.T_type keys=[]; no nested "
+		+ "surface held, as genuine")
+	runner.ge("squad-order-subclasses-found",
+		SquadOrderTypes.subclass_count(), 5)
+	runner.eq("squad-order-subclasses-exact",
+		SquadOrderTypes.subclass_count(), 15)
+	runner.check("order-subclass-field-surfaces",
+		SquadOrderTypes.subclass_fields("squad_order")
+			== ["unk_1", "unk_v40_1", "unk_v40_2",
+				"unk_v40_3", "year", "year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_movest")
+			== ["point_id", "pos", "unk_1", "unk_v40_1",
+				"unk_v40_2", "unk_v40_3", "year",
+				"year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_kill_listst")
+			== ["histfigs", "title", "units", "unk_1",
+				"unk_v40_1", "unk_v40_2", "unk_v40_3",
+				"year", "year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_defend_burrowsst")
+			== ["burrows", "unk_1", "unk_v40_1",
+				"unk_v40_2", "unk_v40_3", "year",
+				"year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_patrol_routest")
+			== ["route_id", "unk_1", "unk_v40_1",
+				"unk_v40_2", "unk_v40_3", "year",
+				"year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_trainst")
+			== SquadOrderTypes.subclass_fields(
+				"squad_order"),
+		"base/movest/kill_list/defend/patrol/train field "
+		+ "surfaces exact vs genuine, train adds none")
+	runner.check("offsite-subclass-field-surfaces",
+		SquadOrderTypes.subclass_fields(
+				"squad_order_cause_trouble_for_entityst")
+			== ["entity_id", "override_name", "unk_1",
+				"unk_v40_1", "unk_v40_2", "unk_v40_3",
+				"year", "year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_kill_hfst")
+			== ["histfig_id", "title", "unk_1",
+				"unk_v40_1", "unk_v40_2", "unk_v40_3",
+				"year", "year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_retrieve_artifactst")
+			== ["artifact_id", "unk_1", "unk_2",
+				"unk_v40_1", "unk_v40_2", "unk_v40_3",
+				"year", "year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_drive_entity_off_sitest")
+			== ["unk_1", "unk_2", "unk_3", "unk_4",
+				"unk_v40_1", "unk_v40_2", "unk_v40_3",
+				"year", "year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_drive_armies_from_sitest")
+			== SquadOrderTypes.subclass_fields(
+				"squad_order_drive_entity_off_sitest")
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_raid_sitest")
+			== ["unk_1", "unk_2", "unk_3", "unk_v40_1",
+				"unk_v40_2", "unk_v40_3", "year",
+				"year_tick"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_order_rescue_hfst")
+			== SquadOrderTypes.subclass_fields(
+				"squad_order_raid_sitest"),
+		"cause-trouble/kill-hf/retrieve/drive/raid/rescue "
+		+ "field surfaces exact vs genuine")
+	runner.check("schedule-field-surfaces",
+		SquadOrderTypes.subclass_fields(
+				"squad_schedule_order")
+			== ["min_count", "order", "positions"]
+		and SquadOrderTypes.subclass_fields(
+				"squad_schedule_entry")
+			== ["name", "order_assignments", "orders",
+				"sleep_mode", "uniform_mode"],
+		"schedule order/entry surfaces exact vs genuine; "
+		+ "schedules/alerts not simulated — PARTIAL")
+	runner.check("squad-order-types-validate",
+		SquadOrderTypes.validate().is_empty(),
+		"owner tables self-consistent, 12 keys contiguous, "
+		+ "15 subclasses carry the base surface, recorded "
+		+ "genuine census internally consistent")
+	runner.check("genuine-census-recorded",
+		int(SquadOrderTypes.GENUINE_CENSUS[
+			"world_squads_before"]) == 63
+		and int(SquadOrderTypes.GENUINE_CENSUS[
+			"fort_squads_before"]) == 0
+		and int(SquadOrderTypes.GENUINE_CENSUS[
+			"orders_before"]) == 0
+		and int(SquadOrderTypes.GENUINE_CENSUS[
+			"positions_before"]) == 1260
+		and int(SquadOrderTypes.GENUINE_CENSUS[
+			"occupied_before"]) == 286
+		and int(SquadOrderTypes.GENUINE_CENSUS[
+			"squads_after"]) == 64
+		and str(SquadOrderTypes.GENUINE_CENSUS[
+			"staged_order_type"]) == "MOVE",
+		"recorded genuine world 63/fort 0/orders 0/"
+		+ "positions 1260/occupied 286, staged MOVE, "
+		+ "64 after; OSDF holds no world squads — PARTIAL")
+	# Before staging OSDF matches the genuine fort count
+	# exactly (0); the 63 world squads are not held.
+	var before: Dictionary = sim.squad_order_census()
+	runner.eq("fort-squads-before-staging",
+		int(before["fort_squads"]), 0)
+	runner.eq("orders-before-staging",
+		int(before["orders"]), 0)
+	runner.note("genuine world squads=63 positions=1260 "
+		+ "occupied=286 schedule_entries=0 before staging; "
+		+ "OSDF holds 0 world squads, fort squads 0 as "
+		+ "genuine — PARTIAL")
+	# Invalid staging stages nothing.
+	runner.check("invalid-order-rejected",
+		SquadOrderTypes.make_order("BOGUS", {}, 0, 0)
+			.is_empty()
+		and SquadOrderTypes.make_order("MOVE",
+			{"bogus": 1}, 0, 0).is_empty()
+		and sim.add_squad_order(999999, "MOVE",
+			{"pos": [camp.x + 5, camp.y, camp.z]}).is_empty()
+		and int(sim.squad_order_census()["orders"]) == 0,
+		"unknown type, field outside the movest surface "
+		+ "and unknown squad stage nothing")
+	# Stage the fort squad exactly as genuine staged it:
+	# 10 positions, first citizen in position 0, 1 MOVE
+	# order to citizen+5x.
+	var sq: Dictionary = sim.add_squad(
+		"OSDF Order Census Squad")
+	var cands: Array = sim.squad_candidates()
+	var asg: Dictionary = {}
+	if not cands.is_empty():
+		asg = sim.assign_squad_position(int(sq["id"]), 0,
+			int(cands[0]["id"]))
+	runner.check("staged-squad-positions-10",
+		(sq.get("positions", []) as Array).size() == 10
+		and bool(asg.get("ok", false))
+		and sim.squad_member_count(int(sq["id"])) == 1,
+		"positions=10 occupied=1, as genuine staged squad")
+	var order: Dictionary = sim.add_squad_order(
+		int(sq["id"]), "MOVE",
+		{"pos": [camp.x + 5, camp.y, camp.z]})
+	runner.check("staged-order-is-move",
+		not order.is_empty()
+		and SquadOrderTypes.type_name(
+			int(order.get("type", -1))) == "MOVE",
+		"got=MOVE want=MOVE")
+	runner.check("staged-move-order-fields",
+		str(order.get("subclass", ""))
+			== "squad_order_movest"
+		and SquadOrderTypes.is_valid_order(order)
+		and int((order.get("pos", {}) as Dictionary)
+			.get("x", -1)) == camp.x + 5
+		and int((order.get("pos", {}) as Dictionary)
+			.get("y", -1)) == camp.y
+		and int((order.get("pos", {}) as Dictionary)
+			.get("z", -1)) == camp.z
+		and int(order.get("year", -1)) == sim.start_year
+		and int(order.get("year_tick", -1)) == sim.tick,
+		"movest surface exact, target citizen+5x, year/"
+		+ "year_tick stamped at staging as genuine; "
+		+ "point_id/unk defaults are OSDF staging "
+		+ "defaults, unmeasured — PARTIAL")
+	var census: Dictionary = sim.squad_order_census()
+	runner.ge("orders-present-after-staging",
+		int(census["orders"]), 1)
+	runner.eq("held-orders-after-staging",
+		int(census["orders"]), 1)
+	runner.ge("distinct-order-types-present",
+		int(census["distinct_order_types"]), 1)
+	runner.eq("held-distinct-order-types",
+		int(census["distinct_order_types"]), 1)
+	runner.check("held-census-by-type",
+		int((census["by_type"] as Dictionary)
+			.get("MOVE", 0)) == 1
+		and (census["by_type"] as Dictionary).size() == 1
+		and int(census["invalid_orders"]) == 0
+		and int(census["positions"]) == 10
+		and int(census["occupied"]) == 1
+		and int(census["schedule_entries"]) == 0,
+		"held census MOVE=1 positions=10 occupied=1 "
+		+ "schedule_entries=0; genuine 64 squads/1260 "
+		+ "positions recorded only — PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z,
+		{"material_id": "GRANITE"})
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z,
+		{"material_id": "STEEL"})
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("staged-squad-survives-advance",
+		not sim.get_squad(int(sq["id"])).is_empty(),
+		"squad id=%d held" % int(sq["id"]))
+	var held_orders: Array = sim.squad_orders(int(sq["id"]))
+	runner.ge("staged-squad-orders-survive",
+		held_orders.size(), 1)
+	runner.check("staged-order-type-still-move",
+		held_orders.size() == 1
+		and SquadOrderTypes.type_name(
+			int((held_orders[0] as Dictionary)
+				.get("type", -1))) == "MOVE",
+		"got=MOVE want=MOVE")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.squad_order_census()
+	runner.eq("total-stable-across-advance",
+		int(recount["squads"]), int(census["squads"]))
+	runner.eq("distinct-stable-across-advance",
+		int(recount["distinct_order_types"]),
+		int(census["distinct_order_types"]))
+	runner.note("OSDF held squads "
+		+ str(int(census["squads"])) + "->"
+		+ str(int(recount["squads"])) + ", distinct types "
+		+ str(int(census["distinct_order_types"])) + "->"
+		+ str(int(recount["distinct_order_types"]))
+		+ " across the advance; genuine 64->64, 1->1 "
+		+ "— PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
+		"granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(int(bar["id"])).is_empty(),
+		"steel bars")
+	runner.ge("control-fixtures-survive",
+		(0 if sim.get_item_by_id(int(boulder["id"]))
+				.is_empty() else 1)
+		+ (0 if sim.get_item_by_id(int(bar["id"]))
+				.is_empty() else 1), 2)
+	# Save/load keeps the staged order with its squad.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.squad_order_census()
+	var loaded_orders: Array = loaded.squad_orders(
+		int(sq["id"]))
+	runner.check("orders-survive-save-load",
+		int(loaded_census["orders"]) == 1
+		and int(loaded_census["distinct_order_types"]) == 1
+		and int(loaded_census["positions"]) == 10
+		and int(loaded_census["occupied"]) == 1
+		and int(loaded_census["invalid_orders"]) == 0
+		and loaded_orders.size() == 1
+		and SquadOrderTypes.is_valid_order(loaded_orders[0])
+		and loaded.next_squad_id > int(sq["id"]),
+		"held orders=%d distinct=%d positions=%d occupied=%d"
+		% [int(loaded_census["orders"]),
+			int(loaded_census["distinct_order_types"]),
+			int(loaded_census["positions"]),
+			int(loaded_census["occupied"])])
+	runner.note("only the MOVE order is staged live, as "
+		+ "genuine staged it; the other 11 order types are "
+		+ "enum/subclass-surface evidence only and no order "
+		+ "is executed — the squad does not move to the "
+		+ "target, and kill/patrol/train/raid/rescue, "
+		+ "schedules/alerts and the selector/active UI "
+		+ "(S1-S18 gated) are not simulated; surfaces and "
+		+ "the staged MOVE record exact, execution and "
+		+ "world squads not here yet — PARTIAL")
+
 
 func _squad(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

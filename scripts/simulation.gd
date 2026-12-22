@@ -58,6 +58,7 @@ const ItemFlagsOwner = preload("res://scripts/item_flags.gd") # item-flags censu
 const JobFlagsOwner = preload("res://scripts/job_flags.gd") # job-flags census, genuine staged 2026-12-21
 const MaterialFlagsOwner = preload("res://scripts/material_flags.gd") # material-flags census, genuine staged 2026-12-21
 const PreferenceTypesOwner = preload("res://scripts/preference_types.gd") # preference-types census, genuine staged 2026-12-21
+const SquadOrderTypesOwner = preload("res://scripts/squad_order_types.gd") # squad-order-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -869,7 +870,7 @@ func add_squad(p_name: String = "") -> Dictionary:
 	next_squad_id += 1
 	var gen: String = NameGenerator.generate_squad_name(rng_names)
 	var final_name: String = TextEntry.sanitize_for_field("squad_name", p_name, gen)
-	var sq: Dictionary = {"id": sid, "name": final_name, "uniform_id": 1, "positions": _empty_squad_positions()}
+	var sq: Dictionary = {"id": sid, "name": final_name, "uniform_id": 1, "positions": _empty_squad_positions(), "orders": [], "schedule": []}
 	squads.append(sq)
 	sync_legends()
 	return sq
@@ -912,6 +913,10 @@ func normalize_squads() -> void:
 	for sq in squads:
 		if not sq.has("uniform_id"):
 			sq["uniform_id"] = 1
+		if not sq.get("orders") is Array:
+			sq["orders"] = []
+		if not sq.get("schedule") is Array:
+			sq["schedule"] = []
 		var raw: Array = sq.get("positions", []) if sq.get("positions") is Array else []
 		var fixed: Array = _empty_squad_positions()
 		for i in range(mini(raw.size(), SQUAD_POSITION_COUNT)):
@@ -1035,6 +1040,51 @@ func disband_squad(squad_id: int) -> Dictionary:
 			sync_legends()
 			return {"ok": true, "reason": "", "squad": sq}
 	return {"ok": false, "reason": "no_squad"}
+
+
+## Stage 1 squad order record (squad_order_types.gd: genuine
+## 12-key squad_order_type surface, 15 subclass field
+## surfaces) on a squad, the OSDF counterpart of a genuine
+## squad.orders entry. Returns the staged record, or {} for
+## an unknown squad, unknown order type or a field outside
+## the subclass surface, so a bad staging stages nothing.
+## Orders are held, not executed yet: a MOVE order does not
+## move its squad, and schedules/alerts are not simulated
+## -- PARTIAL, named in squad_order_types.gd.
+func add_squad_order(squad_id: int, type_name: String,
+		fields: Dictionary = {}) -> Dictionary:
+	normalize_squads()
+	var sq: Dictionary = get_squad(squad_id)
+	if sq.is_empty():
+		return {}
+	var order: Dictionary = SquadOrderTypesOwner.make_order(
+		type_name, fields,
+		start_year + tick / TickPhaseCalendar.TICKS_PER_YEAR,
+		tick % TickPhaseCalendar.TICKS_PER_YEAR)
+	if order.is_empty():
+		return {}
+	(sq["orders"] as Array).append(order)
+	return order
+
+
+func squad_orders(squad_id: int) -> Array:
+	normalize_squads()
+	var sq: Dictionary = get_squad(squad_id)
+	if sq.is_empty() or not sq.get("orders") is Array:
+		return []
+	return (sq["orders"] as Array).duplicate(true)
+
+
+## Live squad-order census in the genuine readback shape
+## (squad_order_types.gd census()) over the squads OSDF
+## actually holds. Every OSDF squad is a fort squad; the
+## recorded genuine 63 world squads stay labelled in the
+## owner and are never presented as this census.
+func squad_order_census() -> Dictionary:
+	normalize_squads()
+	var out: Dictionary = SquadOrderTypesOwner.census(squads)
+	out["fort_squads"] = squads.size()
+	return out
 
 
 ## Egg Phase 1 record/save-shape only. Genuine evidence E1-E5 was
