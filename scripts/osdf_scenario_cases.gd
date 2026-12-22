@@ -113,6 +113,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"nest-box-egg-laying": _nest_box(sim, advance)
 		"workshop-profile-labor-restrictions": _workshop_profile(sim, advance)
 		"holdings-tribute-barony": _holdings(sim, advance)
+		"world-civilisations": _offsite(sim, advance)
 		"pets-training", "animal-training-reversion": _pet_training(sim, advance)
 		"aquifer": _aquifer(sim, advance)
 		"doors-grates-hatches": _doors(sim, advance)
@@ -236,7 +237,6 @@ const BLOCKED := {
 	"magma-sea-hell-census": "no magma sea/hell layer generation in OSDF yet (magma fluid live)",
 	"night-creatures-census": "no night-creature census tables in OSDF yet",
 	"region-biomes-geography": "region biome census not equivalent in OSDF worldgen yet",
-	"world-civilisations": "no world-history civilisation store in OSDF yet (coarse civs in worldgen only)",
 	"world-sites-structures": "no world site/structure entity store in OSDF yet",
 	"body-parts-census": "no body-part table in OSDF yet",
 	"creature-raws-census": "no creature raws census in OSDF data yet",
@@ -2781,6 +2781,30 @@ func _holdings(sim, advance: int) -> void:
 	runner.check("holdings-tribute-refused", transferred.is_empty() and sim.items.size() == items_before, "transferred=0 items=%d demanded_separated=1" % sim.items.size())
 	runner.note("holdings Tier A store/save-shape live; counting/eligibility/offer/map gated on genuine H1-H5 (0/5), captures 0 — PARTIAL")
 
+
+func _offsite(sim, advance: int) -> void:
+	runner.focus = _camp(sim)
+	# Offsite Phase 1 Tier A subset only: origin/neighbour
+	# record as stored, stored counts, link state, save/
+	# reload shape. Origin display (O1), membership/order
+	# (O2), hiding (O3), holdings display (O4) and schema
+	# (O5) BLOCKED 0 of 5; missions/raids stay BLOCKED.
+	var history: Dictionary = {"civs": [
+		{"id": 7, "name": "Originhold", "type": "Mountain"},
+		{"id": 8, "name": "Neighbourford", "type": "Plains", "contact_state": "stored_a", "reachable": true},
+		{"id": 9, "name": "Farreach", "type": "Forest", "contact_state": "stored_b", "reachable": false},
+		{"id": 10, "name": "Quietdeep", "type": "Evil"},
+	]}
+	var counts: Dictionary = sim.seed_offsite_from_history(history, {"id": 7, "name": "Originhold", "type": "Mountain"})
+	runner.shot("02-setup")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.check("offsite-record-seeded", int(counts.get("origin_present", -1)) == 1 and int(counts.get("origin_civ_id", -1)) == 7 and int(counts.get("neighbours_total", -1)) == 3 and int(counts.get("contact_absent", -1)) == 1 and sim.offsite_seeded, "origin=7 neighbours=3 contact_absent=1")
+	var link: Dictionary = sim.offsite_link_state()
+	runner.check("offsite-link-state", int(link.get("origin_civ_id", -1)) == 7 and bool(link.get("seeded", false)) and int(link.get("neighbours_total", -1)) == 3, "origin=7 seeded=1 neighbours=3")
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	runner.check("offsite-save-reload", JSON.stringify(sim2.offsite_origin) == JSON.stringify(sim.offsite_origin) and JSON.stringify(sim2.offsite_neighbours) == JSON.stringify(sim.offsite_neighbours) and sim2.offsite_seeded, "neighbours=%d origin=7" % sim2.offsite_neighbours.size())
+	runner.note("offsite Tier A record/store/save-shape live; display/order/hiding/schema gated on genuine O1-O5 (0/5), captures 0 — PARTIAL")
 
 func _pet_training(sim, advance: int) -> void:
 	_pet(sim, advance)

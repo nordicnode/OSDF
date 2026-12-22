@@ -174,6 +174,9 @@ var workshop_profiles: Array[Dictionary] = [] # Profiles Phase 1 record only; UI
 var holdings: Array[Dictionary] = [] # Holdings Phase 1 Tier A live store; counting/eligibility/offer/map gated H1-H5
 var holdings_origin_civ_id: int = -1 # origin civ the store was seeded for; -1 = not seeded
 var holdings_seeded: bool = false # seeded once from stored world_history sites; never re-seeded over live state
+var offsite_origin: Dictionary = {} # Offsite Phase 1 Tier A origin record as stored; display gated O1
+var offsite_neighbours: Array[Dictionary] = [] # Offsite Tier A neighbour records as stored; order/hiding gated O2/O3
+var offsite_seeded: bool = false # seeded once from stored world_history civs; never re-seeded over live state
 var eggs: Array[Dictionary] = [] # Egg Phase 1 egg records; laying gated E2/E3
 var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
@@ -391,6 +394,9 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	holdings.clear()
 	holdings_origin_civ_id = -1
 	holdings_seeded = false
+	offsite_origin = {}
+	offsite_neighbours.clear()
+	offsite_seeded = false
 	stockpile_defs.clear()
 	zones.clear()
 	locations.clear()
@@ -662,6 +668,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	# stored world_history record already in the launch params
 	# (no history is generated here and no site is invented).
 	_seed_holdings_from_params(p_worldgen_params)
+	_seed_offsite_from_params(p_worldgen_params)
 
 	sync_legends()
 
@@ -1443,6 +1450,160 @@ func get_holding(site_id: int) -> Dictionary:
 			return h
 	return {}
 
+
+## Offsite Phase 1 Tier A record/store and save shape only.
+## Genuine evidence O1-O5 was absent from the pinned root
+## and shared exchange at execution (0 of 5 discharged), so
+## origin display (O1), neighbour membership/order (O2),
+## hiding (O3, no interim substitute), holdings display
+## (O4) and field schema (O5) are NOT implemented here and
+## no genuine string, order, hiding rule, empty state, or
+## screen is invented. offsite_origin/offsite_neighbours
+## are the single stored record: civ_id, name and type
+## exact as stored, contact_state and relations exact as
+## stored (empty string = absent in the source record,
+## never a genuine category), reachable only when the
+## source record carried it. Holdings counts read the
+## live holdings store (holdings Tier A landed first);
+## divergence from any WorldHistory sites record is not
+## harmonised here. The renderer and world_history.gd are
+## not edited in this slice; accessors return copies so
+## viewing/reading mutates 0 stored fields.
+func normalize_offsite() -> void:
+	if not (offsite_origin is Dictionary) or int(offsite_origin.get("civ_id", -1)) < 0:
+		offsite_origin = {}
+	else:
+		offsite_origin = {
+			"civ_id": int(offsite_origin["civ_id"]),
+			"name": str(offsite_origin.get("name", "")),
+			"type": str(offsite_origin.get("type", "")),
+		}
+	var origin_id: int = int(offsite_origin.get("civ_id", -1))
+	var clean: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for nb in offsite_neighbours:
+		if not (nb is Dictionary):
+			continue
+		var cid: int = int(nb.get("civ_id", -1))
+		if cid < 0 or cid == origin_id or seen.has(cid):
+			continue # invalid/origin/duplicate: first wins, no double listing
+		seen[cid] = true
+		clean.append({
+			"civ_id": cid,
+			"name": str(nb.get("name", "")),
+			"type": str(nb.get("type", "")),
+			"contact_state": str(nb.get("contact_state", "")),
+			"relations": str(nb.get("relations", "")),
+			"reachable": bool(nb.get("reachable", false)),
+			"reachable_known": bool(nb.get("reachable_known", false)),
+		})
+	clean.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["civ_id"]) < int(b["civ_id"]))
+	offsite_neighbours = clean
+
+## Seed the record once from a world_history-shaped civs
+## list ({civs: [{id, name, type, contact_state, relations,
+## reachable}, ...]}) and the origin civ as stored. Every
+## non-origin civ is stored; which neighbours genuine
+## shows or hides is O2/O3-gated and not asserted here.
+func seed_offsite_from_history(history: Dictionary, origin_civ: Dictionary) -> Dictionary:
+	var origin_id: int = int(origin_civ.get("id", origin_civ.get("civ_id", -1)))
+	offsite_origin = {}
+	offsite_neighbours.clear()
+	offsite_seeded = false
+	if origin_id < 0:
+		return offsite_counts()
+	offsite_origin = {"civ_id": origin_id, "name": str(origin_civ.get("name", "")), "type": str(origin_civ.get("type", ""))}
+	var civs: Array = history.get("civs", []) if history.get("civs") is Array else []
+	for civ in civs:
+		if not (civ is Dictionary):
+			continue
+		var cid: int = int(civ.get("id", civ.get("civ_id", -1)))
+		if cid < 0 or cid == origin_id:
+			continue
+		var rel: String = ""
+		if civ.get("relations") is Dictionary:
+			rel = str((civ["relations"] as Dictionary).get(str(origin_id), ""))
+		elif civ.has("relations"):
+			rel = str(civ.get("relations", ""))
+		offsite_neighbours.append({
+			"civ_id": cid,
+			"name": str(civ.get("name", "")),
+			"type": str(civ.get("type", "")),
+			"contact_state": str(civ.get("contact_state", civ.get("contact", ""))),
+			"relations": rel,
+			"reachable": bool(civ.get("reachable", false)),
+			"reachable_known": civ.has("reachable"),
+		})
+	offsite_seeded = true
+	normalize_offsite()
+	return offsite_counts()
+
+## Reset-time seeding: only from a stored history record
+## and origin civ already present in launch params.
+## Absent either, the record stays empty and unseeded;
+## history is never generated and no civ is invented here.
+func _seed_offsite_from_params(params: Dictionary) -> void:
+	var oc: Dictionary = params.get("origin_civ", {}) if params.get("origin_civ") is Dictionary else {}
+	var section: Dictionary = params.get("world", {}) if params.get("world") is Dictionary else {}
+	var history: Dictionary = section.get("history", {}) if section.get("history") is Dictionary else {}
+	if oc.is_empty() or history.is_empty() or not (history.get("civs") is Array):
+		return
+	seed_offsite_from_history(history, oc)
+
+## Pure derivation of the stored record in digits: origin
+## presence, neighbour total, contact states exactly as
+## stored (absent counted separately), reachable known/
+## true, and holdings totals from the live holdings
+## store. No shown/hidden count is asserted (O3-gated).
+func offsite_counts() -> Dictionary:
+	var by_state: Dictionary = {}
+	var absent: int = 0
+	var reach_known: int = 0
+	var reach_true: int = 0
+	for nb in offsite_neighbours:
+		var state: String = str(nb.get("contact_state", ""))
+		if state.is_empty():
+			absent += 1
+		else:
+			by_state[state] = int(by_state.get(state, 0)) + 1
+		if bool(nb.get("reachable_known", false)):
+			reach_known += 1
+			if bool(nb.get("reachable", false)):
+				reach_true += 1
+	var hc: Dictionary = holdings_counts_by_kind()
+	return {
+		"origin_present": 0 if offsite_origin.is_empty() else 1,
+		"origin_civ_id": int(offsite_origin.get("civ_id", -1)),
+		"seeded": offsite_seeded,
+		"neighbours_total": offsite_neighbours.size(),
+		"contact_absent": absent,
+		"contact_by_state": by_state,
+		"reachable_known": reach_known,
+		"reachable_true": reach_true,
+		"holdings_total": int(hc.get("total", 0)),
+		"holdings_fortress_site": int(hc.get("fortress_site", 0)),
+		"holdings_beyond_fortress": int(hc.get("total", 0)) - int(hc.get("fortress_site", 0)),
+	}
+
+func offsite_origin_record() -> Dictionary:
+	return offsite_origin.duplicate(true)
+
+func offsite_neighbour_records() -> Array:
+	return offsite_neighbours.duplicate(true)
+
+## World-to-fortress link state as stored: origin civ id,
+## seeded flag, neighbour and holdings totals. A missing
+## link is the empty/unseeded state; nothing is invented
+## to fill it. Display wording is O1/R5-gated.
+func offsite_link_state() -> Dictionary:
+	var counts: Dictionary = offsite_counts()
+	return {
+		"origin_civ_id": int(counts["origin_civ_id"]),
+		"seeded": offsite_seeded,
+		"neighbours_total": int(counts["neighbours_total"]),
+		"holdings_total": int(counts["holdings_total"]),
+	}
 
 func add_uniform(p_name: String = "") -> Dictionary:
 	var uid: int = next_uniform_id
@@ -9998,6 +10159,7 @@ func serialize(compact: bool = false) -> Dictionary:
 	normalize_workshop_profiles()
 	normalize_skill_records()
 	normalize_holdings()
+	normalize_offsite()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -10042,6 +10204,9 @@ func serialize(compact: bool = false) -> Dictionary:
 		"holdings": holdings.duplicate(true),
 		"holdings_origin_civ_id": holdings_origin_civ_id,
 		"holdings_seeded": holdings_seeded,
+		"offsite_origin": offsite_origin.duplicate(true),
+		"offsite_neighbours": offsite_neighbours.duplicate(true),
+		"offsite_seeded": offsite_seeded,
 		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
@@ -10347,6 +10512,18 @@ static func deserialize(data: Dictionary) -> Simulation:
 			if h is Dictionary:
 				sim.holdings.append((h as Dictionary).duplicate(true))
 	sim.normalize_holdings()
+	# Offsite Phase 1 Tier A: old saves have no offsite keys;
+	# the branch taken here is empty record / unseeded with
+	# 0 civs invented, reported exact, never asserted as
+	# genuine empty/unknown wording (O1/R5-gated).
+	sim.offsite_origin = (data["offsite_origin"] as Dictionary).duplicate(true) if data.get("offsite_origin") is Dictionary else {}
+	sim.offsite_neighbours.clear()
+	if data.get("offsite_neighbours") is Array:
+		for nb in data["offsite_neighbours"]:
+			if nb is Dictionary:
+				sim.offsite_neighbours.append((nb as Dictionary).duplicate(true))
+	sim.offsite_seeded = bool(data.get("offsite_seeded", false))
+	sim.normalize_offsite()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:
