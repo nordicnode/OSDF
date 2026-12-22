@@ -36,6 +36,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
 		"manager-orders": _manager(sim, advance)
+		"manager-validation-frequency-idlers": _manager_validation(sim, advance)
 		"nobles-positions": _nobles_positions(sim, advance)
 		"bookkeeper-records": _bookkeeper_records(sim, advance)
 		"monarch-succession": _monarch_succession(sim, advance)
@@ -588,6 +589,101 @@ func _manager(sim, advance: int) -> void:
 	runner.shot("04-advanced")
 	runner.check("work-order-created", sim.work_orders.size() > before, "orders=%d" % sim.work_orders.size())
 	runner.note("condition evaluation/denominator unproven — PARTIAL")
+
+func _manager_validation(sim, advance: int) -> void:
+	# Genuine PASS 15/0: base 7 citizens, manager appointed, order
+	# frequency OneTime -> Daily on condition add, validation
+	# denominator threshold 20 (citizens incl. children/babies, any
+	# species, excl. visitors; 19 validates, 20 does not), idlers =
+	# adult citizens with No Job only.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	var appointee: Dictionary = cs[2]
+	var res: Dictionary = sim.appoint_position("MANAGER", int(appointee["id"]))
+	runner.check("manager-appointed", bool(res.get("ok", false)),
+		"assignment_id=%d" % int(res.get("assignment_id", -1)))
+	var wo: Dictionary = sim.add_work_order("Make rock blocks")
+	runner.eq("frequency-onetime-before-condition", int(wo.get("frequency", -1)), 0)
+	wo = sim.add_work_order_condition(int(wo["id"]))
+	runner.eq("frequency-daily-after-condition", int(wo.get("frequency", -1)), 1)
+	runner.eq("item-conditions-count", int(wo.get("item_conditions", -1)), 1)
+	runner.eq("validation-denominator-base",
+		sim.manager_validation_population_count(), 7)
+	runner.check("instant-validation-below-20",
+		sim.manager_instant_validation_now(),
+		"denominator=%d threshold=20" % sim.manager_validation_population_count())
+	runner.check("order-unvalidated-before-cycle",
+		not bool(wo.get("validated", true)))
+	runner.shot("02-setup")
+	# Cross the ~1645-tick manager check cycle at population < 20.
+	runner.advance(maxi(advance, 1700))
+	runner.shot("04-advanced")
+	runner.check("order-validated-after-cycle",
+		bool(sim.work_orders[0].get("validated", false)),
+		"tick=%d denominator=%d" % [sim.tick,
+			sim.manager_validation_population_count()])
+	runner.check("appointment-persists",
+		not sim.position_holder("MANAGER").is_empty())
+	# Denominator/idler compositions, no advance between reads so
+	# deltas are exact. Baseline may include migrants from advance.
+	var d0: int = sim.manager_validation_population_count()
+	var i0: int = sim.get_idle_citizen_count()
+	runner.check("denominator-still-below-20", d0 >= 7 and d0 < 20,
+		"denominator=%d" % d0)
+	var prof: String = str(cs[0].get("profession", "Peasant"))
+	var spawned := 0
+	while sim.manager_validation_population_count() < 19:
+		sim.spawn_creature("dwarf", "Staged Citizen %d" % spawned, prof,
+			"fortress", "worker",
+			Vector3i(camp.x + (spawned % 5) - 2, camp.y + 3 + spawned / 5, camp.z))
+		spawned += 1
+	runner.eq("validation-denominator-19",
+		sim.manager_validation_population_count(), 19)
+	runner.check("instant-validation-at-19", sim.manager_instant_validation_now())
+	runner.eq("idlers-adult-citizens-count",
+		sim.get_idle_citizen_count(), i0 + spawned)
+	var child: Dictionary = sim.spawn_creature("dwarf", "Staged Child",
+		"Dwarven Child", "fortress", "worker", camp,
+		{"child": true, "age_stage": "child"})
+	runner.eq("child-counts-in-denominator-20",
+		sim.manager_validation_population_count(), 20)
+	runner.check("no-instant-validation-at-20",
+		not sim.manager_instant_validation_now())
+	runner.eq("child-not-idler", sim.get_idle_citizen_count(), i0 + spawned)
+	child["alive"] = false
+	child["deceased"] = true
+	var baby: Dictionary = sim.spawn_creature("dwarf", "Staged Baby",
+		"Dwarven Baby", "fortress", "worker", camp,
+		{"child": true, "baby": true, "age_stage": "baby"})
+	runner.eq("baby-counts-in-denominator-20",
+		sim.manager_validation_population_count(), 20)
+	runner.eq("baby-not-idler", sim.get_idle_citizen_count(), i0 + spawned)
+	baby["alive"] = false
+	baby["deceased"] = true
+	var visitor: Dictionary = sim.spawn_creature("dwarf", "Staged Visitor",
+		prof, "visitor", "wildlife_roam", camp)
+	runner.eq("visitor-excluded-from-denominator-19",
+		sim.manager_validation_population_count(), 19)
+	runner.check("instant-validation-19-plus-visitor",
+		sim.manager_instant_validation_now())
+	runner.eq("visitor-not-idler", sim.get_idle_citizen_count(), i0 + spawned)
+	var human: Dictionary = sim.spawn_creature("human", "Staged Human Citizen",
+		prof, "fortress", "worker", camp)
+	runner.eq("human-citizen-counts-in-denominator-20",
+		sim.manager_validation_population_count(), 20)
+	runner.eq("human-adult-citizen-is-idler",
+		sim.get_idle_citizen_count(), i0 + spawned + 1)
+	# At denominator 20 a new order must not validate on the cycle.
+	var wo2: Dictionary = sim.add_work_order("Make rock blocks")
+	runner.advance(1700)
+	runner.shot("05-verify")
+	runner.check("no-cycle-validation-at-20",
+		not bool(wo2.get("validated", true)),
+		"tick=%d denominator=%d" % [sim.tick,
+			sim.manager_validation_population_count()])
+	runner.note("office-visit validation at/above 20 not simulated (genuine path unobserved in staging); condition evaluation after validation not simulated; manager job/office travel not modelled — PARTIAL")
 
 func _dwarf_citizens(sim) -> Array:
 	var out: Array = []

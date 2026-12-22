@@ -8174,6 +8174,30 @@ func citizen_population() -> int:
 	return n
 
 
+## Manager-validation denominator, measured genuine (batch 28C):
+## citizens total including children and babies, any sapient
+## species (a human citizen counts); non-citizen visitors do not
+## count. Distinct from citizen_population() above (adult dwarves,
+## position gates). Instant validation below threshold 20.
+func manager_validation_population_count() -> int:
+	var n := 0
+	for c in creatures:
+		if not bool(c.get("alive", true)):
+			continue
+		var citizen: bool = bool(c.get("citizen", false)) \
+				or (str(c.get("faction", "")) in ["fortress", "citizen"] \
+				and str(c.get("species", "")) \
+				in UnitListPrecedenceOwner.CITIZEN_SPECIES)
+		if citizen:
+			n += 1
+	return R16Owner.manager_validation_population(n)
+
+
+func manager_instant_validation_now() -> bool:
+	return R16Owner.manager_instant_validation(
+		manager_validation_population_count())
+
+
 func position_holder(code: String, scope: String = "group") -> Dictionary:
 	_ensure_entity_positions()
 	var asg := EntityPositionsOwner.assignment_for_code(
@@ -8276,6 +8300,16 @@ func _step_entity_positions() -> void:
 	elif current > desired:
 		bk["current_precision"] = desired
 		bk["precision_work_ticks"] = 0
+	# Manager validation cycle (~1645 ticks, batch 28C measured):
+	# below population 20 orders validate with no manager job and
+	# no office travel; at/above 20 there is no instant validation
+	# and the office-visit path is not simulated yet (PARTIAL).
+	if tick > 0 and tick % R16Owner.MANAGER_VALIDATION_CYCLE_TICKS_APPROX == 0 \
+			and manager_instant_validation_now() \
+			and not position_holder("MANAGER").is_empty():
+		for wo in work_orders:
+			if not bool(wo.get("validated", false)):
+				wo["validated"] = true
 
 
 ## Real simulation events: Elections, Succession, Barony Elevation, Petitions, and Rumours.
