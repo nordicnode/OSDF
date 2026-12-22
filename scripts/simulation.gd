@@ -60,6 +60,7 @@ const MaterialFlagsOwner = preload("res://scripts/material_flags.gd") # material
 const PreferenceTypesOwner = preload("res://scripts/preference_types.gd") # preference-types census, genuine staged 2026-12-21
 const SquadOrderTypesOwner = preload("res://scripts/squad_order_types.gd") # squad-order-types census, genuine staged 2026-12-21
 const TrapComponentTypesOwner = preload("res://scripts/trap_component_types.gd") # trap-component-types census, genuine staged 2026-12-21
+const UnitFlagsOwner = preload("res://scripts/unit_flags.gd") # unit-flags census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -648,6 +649,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 		for sk in ConversationTypesOwner.empty_social_fields():
 			c[sk] = []
 		c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
+		_sync_unit_flags(c)
 		creatures.append(c)
 		creatures_by_id[cid] = c
 		world.add_creature_occupant(sx, sy, sz, cid)
@@ -3413,6 +3415,7 @@ func spawn_creature(species_id: String, cname: String, prof: String, faction: St
 	var vis: Dictionary = CreatureTable.resolve_creature_visual(c)
 	c["glyph"] = int(vis["glyph"])
 	c["color"] = int(vis["fg"])
+	_sync_unit_flags(c)
 	creatures.append(c)
 	creatures_by_id[cid] = c
 	world.add_creature_occupant(pos.x, pos.y, pos.z, cid)
@@ -6734,6 +6737,84 @@ func set_job_flag(job_id: int, flag_name: String, value: bool) -> bool:
 ## count, over active (not done) jobs.
 func job_flag_census() -> Dictionary:
 	return JobFlagsOwner.census(get_active_jobs())
+
+
+## Stamp/sync the genuine unit flag banks (unit_flags.gd:
+## flags1/2/3 32 named fields each, flags4 4 named plus 28
+## numeric bits) on a creature record in place. The derived
+## subset is recomputed from live creature state (faction,
+## species, tame, state, legacy markers); flags outside it
+## keep whatever was written. A missing or malformed bank
+## (old save, direct record construction) is rebuilt in
+## the genuine shape. No flag semantics beyond the derived
+## subset are simulated yet — PARTIAL (unit_flags.gd).
+func _sync_unit_flags(c: Dictionary) -> void:
+	var derived: Dictionary = \
+		UnitFlagsOwner.derived_flags(c)
+	for bank in UnitFlagsOwner.BANKS:
+		if not UnitFlagsOwner.is_valid_flags(
+				bank, c.get(bank)):
+			c[bank] = UnitFlagsOwner.make_flags(bank)
+		var record: Dictionary = c[bank]
+		var bank_derived: Dictionary = derived[bank]
+		for flag_name in bank_derived:
+			record[str(flag_name)] = \
+				bool(bank_derived[flag_name])
+
+
+## Write one named genuine unit flag on a live creature.
+## Returns false, changing nothing, for an unknown creature,
+## bank or flag name, and for derived flags: those are
+## computed from live state, so change the state (the
+## legacy-marker flags tame/caged/chained/slaughter/
+## gelded/marked_for_gelding write their legacy field and
+## re-sync). Non-derived flags are record surface only:
+## no behaviour behind them is simulated yet — PARTIAL.
+func set_unit_flag(creature_id: int, bank: String,
+		flag_name: String, value: bool) -> bool:
+	var c: Dictionary = get_creature_by_id(creature_id)
+	if c.is_empty() \
+			or UnitFlagsOwner.flag_bit(bank, flag_name) < 0:
+		return false
+	var legacy := {
+		"tame": "tame", "caged": "caged",
+		"chained": "chained", "slaughter": "slaughter",
+		"gelded": "gelded",
+		"marked_for_gelding": "marked_for_gelding",
+	}
+	if legacy.has(flag_name):
+		c[str(legacy[flag_name])] = value
+		_sync_unit_flags(c)
+		return true
+	if UnitFlagsOwner.is_derived(bank, flag_name):
+		return false
+	_sync_unit_flags(c)
+	(c[bank] as Dictionary)[flag_name] = value
+	return true
+
+
+## Live unit census in the genuine readback shape
+## (unit_flags.gd census()): active/citizen/non-citizen
+## totals and per-bank per-flag true counts cross-tabbed
+## citizens vs all active units. Every held creature is
+## re-synced from live state first, so the counts are what
+## OSDF actually holds now; missing_before counts records
+## that arrived without valid banks (old saves) before
+## that sync rebuilt them. The recorded genuine 37 active
+## / 7 citizens stays labelled in the owner and is never
+## presented as this count — PARTIAL.
+func unit_flag_census() -> Dictionary:
+	var missing_before := 0
+	for c in creatures:
+		for bank in UnitFlagsOwner.BANKS:
+			if not UnitFlagsOwner.is_valid_flags(
+					bank, c.get(bank)):
+				missing_before += 1
+				break
+		_sync_unit_flags(c)
+	var out := UnitFlagsOwner.census(creatures)
+	out["missing_before"] = missing_before
+	return out
 
 
 func _is_tile_dangerous(x: int, y: int, z: int) -> bool:

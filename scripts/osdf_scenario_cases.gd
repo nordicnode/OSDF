@@ -23,6 +23,7 @@ const MaterialFlags = preload("res://scripts/material_flags.gd")
 const PreferenceTypes = preload("res://scripts/preference_types.gd")
 const SquadOrderTypes = preload("res://scripts/squad_order_types.gd")
 const TrapComponentTypes = preload("res://scripts/trap_component_types.gd")
+const UnitFlags = preload("res://scripts/unit_flags.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -56,6 +57,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"historical-figure-flags-census": _historical_figure_flags(sim, advance)
 		"item-flags-census": _item_flags(sim, advance)
 		"job-flags-census": _job_flags(sim, advance)
+		"unit-flags-census": _unit_flags(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
 		"preference-types-census": _preference_types(sim, advance)
 		"trap-component-types-census": _trap_component_types(sim, advance)
@@ -1855,6 +1857,361 @@ func _job_flags(sim, advance: int) -> void:
 		+ "yet; repeat/suspend/by_manager are wired live, "
 		+ "the 241-key df.job_type enum is not reproduced, "
 		+ "surface exact, behaviour behind the rest not "
+		+ "simulated — PARTIAL")
+
+
+func _unit_flags(sim, advance: int) -> void:
+	# Genuine PASS 16/0 (7s advance, tick delta 147): 37
+	# active units, 7 citizens, 30 non-citizens, flags1/2/3
+	# each 32 named fields 0 numeric bits, flags4 4 named
+	# (unk0..unk3) + 28 numeric bits, citizen nonzero flags
+	# 4/32 + 5/32 + 2/32 = 11 (can_swap, move_state,
+	# important_historical_figure, breathing_good,
+	# vision_good, body_temp_in_range,
+	# size_modifier_computed all 7, on_ground 2,
+	# calculated_bodyparts/nerves 2), active extras
+	# check_flows=4, tame=6, swimming=2, roaming
+	# wilderness source=24, vision_cone_set=1, citizen
+	# sample flags1=[can_swap,
+	# important_historical_figure, move_state] flags3=
+	# [body_temp_in_range, size_modifier_computed], dog/cat
+	# flags1=[can_swap, move_state, tame], granite boulder
+	# + steel bars controls survive, active 37->37 and
+	# field counts 32/32/32 across the advance. OSDF holds
+	# the exact 4-bank surface on the new unit-flags owner,
+	# stamps/syncs it on live creatures and censuses what
+	# it actually holds; the genuine 37-unit population and
+	# the flags nothing sets from play yet (on_ground,
+	# check_flows, calculated_*, vision_cone_set, roaming
+	# population, swimming from water, mood/ghost/restraint
+	# transitions) are recorded/named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	# Stage 1 tame dog as the non-citizen sample, as
+	# genuine sampled its embark dog/cat.
+	var dog: Dictionary = sim.spawn_creature("dog", "Dog",
+		"Animal", "fortress", "livestock",
+		Vector3i(camp.x + 2, camp.y + 2, camp.z),
+		{"tame": true, "state": "Grazing"})
+	var census: Dictionary = sim.unit_flag_census()
+	runner.ge("active-units-present",
+		int(census["active"]), 7)
+	runner.eq("citizens-censused",
+		int(census["citizens"]), 7)
+	runner.eq("active-split",
+		int(census["active"]),
+		int(census["citizens"])
+			+ int(census["noncitizens"]))
+	runner.note("OSDF active units="
+		+ str(int(census["active"])) + " citizens="
+		+ str(int(census["citizens"])) + " noncitizens="
+		+ str(int(census["noncitizens"]))
+		+ "; genuine 37/7/30 recorded only, OSDF holds "
+		+ "its own smaller population — PARTIAL")
+	runner.eq("units-missing-flags",
+		int(census["missing_flags"]), 0)
+	runner.eq("units-missing-flags-before-sync",
+		int(census["missing_before"]), 0)
+	# Exact bank surfaces, genuine check names kept.
+	for bank in ["flags1", "flags2", "flags3"]:
+		runner.ge("unit-" + bank + "-named-fields",
+			UnitFlags.flag_count(bank), 8)
+		runner.eq("unit-" + bank + "-named-fields-exact",
+			UnitFlags.flag_count(bank), 32)
+		runner.eq("unit-" + bank + "-numeric-bits",
+			int(UnitFlags.NUMERIC_BITS[bank]), 0)
+	runner.check("unit-flags4-surface",
+		UnitFlags.flag_count("flags4") == 4
+		and UnitFlags.flag_bit("flags4", "unk0") == 0
+		and UnitFlags.flag_bit("flags4", "unk3") == 3
+		and int(UnitFlags.NUMERIC_BITS["flags4"]) == 28,
+		"flags4 unk0=0..unk3=3 + 28 numeric bits, as "
+		+ "genuine; numeric bits carry no values — PARTIAL")
+	runner.check("unit-flags1-exact-bits",
+		UnitFlags.flag_bit("flags1", "move_state") == 0
+		and UnitFlags.flag_bit("flags1", "has_mood") == 2
+		and UnitFlags.flag_bit("flags1", "merchant") == 6
+		and UnitFlags.flag_bit("flags1", "diplomat") == 11
+		and UnitFlags.flag_bit("flags1", "can_swap") == 14
+		and UnitFlags.flag_bit("flags1", "on_ground") == 15
+		and UnitFlags.flag_bit("flags1",
+			"active_invader") == 17
+		and UnitFlags.flag_bit("flags1", "check_flows") == 23
+		and UnitFlags.flag_bit("flags1", "tame") == 26
+		and UnitFlags.flag_bit("flags1",
+			"important_historical_figure") == 31
+		and UnitFlags.flag_name("flags1", 32) == ""
+		and UnitFlags.flag_name("flags1", -1) == "",
+		"move_state=0 has_mood=2 merchant=6 diplomat=11 "
+		+ "can_swap=14 on_ground=15 active_invader=17 "
+		+ "check_flows=23 tame=26 "
+		+ "important_historical_figure=31, as genuine")
+	runner.check("unit-flags2-exact-bits",
+		UnitFlags.flag_bit("flags2", "swimming") == 0
+		and UnitFlags.flag_bit("flags2",
+			"calculated_nerves") == 4
+		and UnitFlags.flag_bit("flags2",
+			"calculated_bodyparts") == 5
+		and UnitFlags.flag_bit("flags2",
+			"important_historical_figure") == 6
+		and UnitFlags.flag_bit("flags2", "slaughter") == 17
+		and UnitFlags.flag_bit("flags2", "visitor") == 23
+		and UnitFlags.flag_bit("flags2", "vision_good") == 25
+		and UnitFlags.flag_bit("flags2",
+			"breathing_good") == 28
+		and UnitFlags.flag_bit("flags2",
+			"roaming_wilderness_population_source") == 30
+		and UnitFlags.flag_name("flags2", 32) == "",
+		"swimming=0 calculated_nerves=4 "
+		+ "calculated_bodyparts=5 "
+		+ "important_historical_figure=6 slaughter=17 "
+		+ "visitor=23 vision_good=25 breathing_good=28 "
+		+ "roaming_wilderness_population_source=30, as "
+		+ "genuine")
+	runner.check("unit-flags3-exact-bits",
+		UnitFlags.flag_bit("flags3",
+			"body_part_relsize_computed") == 0
+		and UnitFlags.flag_bit("flags3",
+			"size_modifier_computed") == 1
+		and UnitFlags.flag_bit("flags3",
+			"body_temp_in_range") == 8
+		and UnitFlags.flag_bit("flags3", "ghostly") == 12
+		and UnitFlags.flag_bit("flags3",
+			"vision_cone_set") == 23
+		and UnitFlags.flag_bit("flags3", "gelded") == 28
+		and UnitFlags.flag_bit("flags3", "unk31") == 31
+		and UnitFlags.flag_name("flags3", 32) == "",
+		"body_part_relsize_computed=0 "
+		+ "size_modifier_computed=1 body_temp_in_range=8 "
+		+ "ghostly=12 vision_cone_set=23 gelded=28 "
+		+ "unk31=31, as genuine")
+	runner.check("unit-flags-validate",
+		UnitFlags.validate().is_empty(),
+		"owner tables self-consistent, banks contiguous "
+		+ "0..31/0..31/0..31/0..3, recorded genuine "
+		+ "census internally consistent")
+	runner.check("genuine-census-recorded",
+		int(UnitFlags.GENUINE_CENSUS["active"]) == 37
+		and int(UnitFlags.GENUINE_CENSUS["citizens"]) == 7
+		and int(UnitFlags.GENUINE_CENSUS["noncitizens"]) == 30
+		and int(UnitFlags.GENUINE_CENSUS[
+			"citizen_true"]["flags1"]["on_ground"]) == 2
+		and int(UnitFlags.GENUINE_CENSUS[
+			"active_true"]["flags1"]["tame"]) == 6
+		and int(UnitFlags.GENUINE_CENSUS[
+			"active_true"]["flags2"][
+			"roaming_wilderness_population_source"]) == 24,
+		"recorded genuine 37 active/7 citizens/30 "
+		+ "non-citizens, on_ground=2, tame=6, roaming "
+		+ "source=24; recorded only — PARTIAL")
+	# Citizen cross-tab: the derived flags genuine saw on
+	# all 7 citizens, and the named gaps.
+	var banks: Dictionary = census["banks"]
+	var cit1: Dictionary = banks["flags1"]["citizen_true"]
+	var cit2: Dictionary = banks["flags2"]["citizen_true"]
+	var cit3: Dictionary = banks["flags3"]["citizen_true"]
+	runner.ge("citizen-flags-set-somewhere",
+		int(census["citizen_nonzero_total"]), 3)
+	runner.eq("citizen-nonzero-total",
+		int(census["citizen_nonzero_total"]), 8)
+	runner.check("citizen-flags1-true-counts",
+		int(cit1["can_swap"]) == 7
+		and int(cit1["move_state"]) == 7
+		and int(cit1["important_historical_figure"]) == 7
+		and int(banks["flags1"]["citizen_nonzero"]) == 3,
+		"can_swap=7 move_state=7 "
+		+ "important_historical_figure=7 as genuine; "
+		+ "genuine on_ground=2 not set from play yet, "
+		+ "citizen nonzero 3/32 vs genuine 4/32 — PARTIAL")
+	runner.check("citizen-flags2-true-counts",
+		int(cit2["breathing_good"]) == 7
+		and int(cit2["vision_good"]) == 7
+		and int(cit2["important_historical_figure"]) == 7
+		and int(banks["flags2"]["citizen_nonzero"]) == 3,
+		"breathing_good=7 vision_good=7 "
+		+ "important_historical_figure=7 as genuine; "
+		+ "genuine calculated_bodyparts/nerves=2 not set "
+		+ "from play yet, citizen nonzero 3/32 vs genuine "
+		+ "5/32 — PARTIAL")
+	runner.check("citizen-flags3-true-counts",
+		int(cit3["body_temp_in_range"]) == 7
+		and int(cit3["size_modifier_computed"]) == 7
+		and int(banks["flags3"]["citizen_nonzero"]) == 2,
+		"body_temp_in_range=7 size_modifier_computed=7, "
+		+ "citizen nonzero 2/32, as genuine")
+	# Per-citizen sample in the genuine shape.
+	var first: Dictionary = cs[0]
+	runner.check("citizen-sample-true-flags",
+		UnitFlags.true_flags("flags1", first["flags1"])
+			== ["can_swap",
+				"important_historical_figure",
+				"move_state"]
+		and UnitFlags.true_flags("flags2", first["flags2"])
+			== ["breathing_good",
+				"important_historical_figure",
+				"vision_good"]
+		and UnitFlags.true_flags("flags3", first["flags3"])
+			== ["body_temp_in_range",
+				"size_modifier_computed"]
+		and UnitFlags.true_flags("flags4", first["flags4"])
+			== [],
+		"citizen flags1/flags3 exactly as genuine sample; "
+		+ "flags2 lacks genuine calculated_bodyparts/"
+		+ "nerves — PARTIAL")
+	runner.check("noncitizen-sample-true-flags",
+		UnitFlags.true_flags("flags1", dog["flags1"])
+			== ["can_swap", "move_state", "tame"],
+		"staged tame dog flags1=[can_swap, move_state, "
+		+ "tame] as genuine dog/cat samples")
+	# Active cross-tab internal consistency over held units.
+	var act1: Dictionary = banks["flags1"]["active_true"]
+	var act2: Dictionary = banks["flags2"]["active_true"]
+	var held_tame := 0
+	for c in sim.creatures:
+		if bool(c.get("alive", true)) \
+				and bool(c.get("tame", false)):
+			held_tame += 1
+	runner.check("active-flags-cross-tab",
+		int(act1["can_swap"]) == int(census["active"])
+		and int(act1["tame"]) == held_tame
+		and int(act1["important_historical_figure"]) >= 7
+		and int(act2["vision_good"])
+			== int(census["active"])
+		and int(act2["breathing_good"]) >= 7
+		and int(act2["breathing_good"])
+			<= int(census["active"]),
+		"can_swap and vision_good on every held active "
+		+ "unit, tame=%d held tame units, "
+		% held_tame
+		+ "important_historical_figure>=7; genuine "
+		+ "can_swap=37/37 vision_good=37/37 tame=6 "
+		+ "check_flows=4 swimming=2 roaming=24 "
+		+ "vision_cone_set=1 recorded, the last 4 not set "
+		+ "from play yet — PARTIAL")
+	# Live-path writes: legacy tame syncs, derived flags
+	# reject direct writes, unknown names change nothing,
+	# non-derived flags are record surface only.
+	var tame_before := int(act1["tame"])
+	runner.check("tame-flag-syncs-legacy-field",
+		sim.set_unit_flag(int(dog["id"]), "flags1",
+			"tame", false)
+		and not bool(dog.get("tame", true))
+		and int(sim.unit_flag_census()["banks"]["flags1"]
+			["active_true"]["tame"]) == tame_before - 1
+		and sim.set_unit_flag(int(dog["id"]), "flags1",
+			"tame", true)
+		and bool(dog.get("tame", false))
+		and int(sim.unit_flag_census()["banks"]["flags1"]
+			["active_true"]["tame"]) == tame_before,
+		"set_unit_flag tame mirrors the legacy tame field "
+		+ "and the census count moves with it")
+	runner.check("derived-and-unknown-writes-rejected",
+		not sim.set_unit_flag(int(first["id"]), "flags1",
+			"can_swap", false)
+		and bool((first["flags1"] as Dictionary)[
+			"can_swap"])
+		and not sim.set_unit_flag(int(first["id"]),
+			"flags1", "bogus_flag", true)
+		and not sim.set_unit_flag(int(first["id"]),
+			"flags9", "can_swap", true)
+		and not sim.set_unit_flag(999999, "flags1",
+			"coward", true),
+		"derived can_swap, unknown flag, unknown bank and "
+		+ "unknown creature change nothing")
+	runner.check("manual-flag-record-surface",
+		sim.set_unit_flag(int(first["id"]), "flags1",
+			"coward", true)
+		and int(sim.unit_flag_census()["banks"]["flags1"]
+			["citizen_true"]["coward"]) == 1
+		and sim.set_unit_flag(int(first["id"]), "flags1",
+			"coward", false)
+		and int(sim.unit_flag_census()["banks"]["flags1"]
+			["citizen_true"]["coward"]) == 0,
+		"non-derived coward writes the live record and "
+		+ "censuses; no coward behaviour simulated — "
+		+ "PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.unit_flag_census()
+	for bank in ["flags1", "flags2", "flags3"]:
+		runner.eq(bank + "-field-count-stable",
+			UnitFlags.flag_count(bank), 32)
+	runner.ge("active-units-after",
+		int(recount["active"]), 7)
+	runner.ge("citizens-after",
+		_dwarf_citizens(sim).size(), 6)
+	runner.ge("citizens-after-no-loss",
+		int(recount["citizens"]), 7)
+	runner.eq("units-missing-flags-after-advance",
+		int(recount["missing_flags"]), 0)
+	runner.note("OSDF active units "
+		+ str(int(census["active"])) + "->"
+		+ str(int(recount["active"])) + ", citizens 7->"
+		+ str(int(recount["citizens"]))
+		+ " (migrants can arrive in the longer OSDF "
+		+ "advance), field counts 32/32/32 across the "
+		+ "advance; genuine active 37->37, citizens 7 "
+		+ "over 147 ticks — PARTIAL")
+	var alive := 0
+	for item in [boulder, bar]:
+		if not sim.get_item_by_id(
+				int(item["id"])).is_empty():
+			alive += 1
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(
+			int(boulder["id"])).is_empty(), "granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(
+			int(bar["id"])).is_empty(), "steel bars")
+	runner.ge("control-fixtures-survive", alive, 2)
+	# Save/load keeps the banks with the creature.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.unit_flag_census()
+	var loaded_first: Dictionary = \
+		loaded.get_creature_by_id(int(first["id"]))
+	runner.check("unit-flags-survive-save-load",
+		not loaded_first.is_empty()
+		and UnitFlags.true_flags("flags1",
+			loaded_first["flags1"])
+			== ["can_swap",
+				"important_historical_figure",
+				"move_state"]
+		and int(loaded_census["citizens"])
+			== int(recount["citizens"])
+		and int(loaded_census["missing_flags"]) == 0
+		and int(loaded_census["citizen_nonzero_total"])
+			== int(recount["citizen_nonzero_total"]),
+		"citizen sample flags kept, citizens=%d, "
+		% int(loaded_census["citizens"])
+		+ "missing=%d" % int(loaded_census[
+			"missing_flags"]))
+	runner.note("no flag semantics or transitions beyond "
+		+ "the derived subset in OSDF yet: nothing sets "
+		+ "has_mood/had_mood from a mood, on_ground, "
+		+ "check_flows, calculated_bodyparts/nerves, "
+		+ "vision_cone_set, swimming from water, roaming "
+		+ "wilderness population membership, ghostly, or "
+		+ "caged/chained from restraint from play, and "
+		+ "the 28 flags4 numeric bits carry no values; "
+		+ "genuine scene toggled no flag either, surface "
+		+ "exact, behaviour behind most flags not "
 		+ "simulated — PARTIAL")
 
 
