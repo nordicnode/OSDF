@@ -1360,12 +1360,17 @@ func _nest_box(sim, advance: int) -> void:
 	var camp := _camp(sim)
 	runner.focus = camp
 	var b: Dictionary = sim.spawn_building("nest_box", "Nest Box", 1, camp.x + 3, camp.y, camp.z)
+	var b2: Dictionary = sim.spawn_building("nest_box", "Nest Box", 1, camp.x + 5, camp.y, camp.z)
 	sim.spawn_creature("hen", "Hen", "Animal", "animal", "wild", Vector3i(camp.x + 3, camp.y + 1, camp.z))
 	runner.shot("02-setup")
 	runner.advance(advance)
 	runner.shot("04-advanced")
 	runner.check("nest-box-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "nest box present")
-	runner.note("egg laying/incubation not simulated — PARTIAL")
+	var cl: Dictionary = sim.get_nest_claim(int(b["id"]))
+	var cl2: Dictionary = sim.get_nest_claim(int(b2["id"]))
+	runner.check("nest-record-unclaimed", str(cl.get("claim_state", "")) == "unclaimed" and str(cl2.get("claim_state", "")) == "unclaimed" and int(cl.get("claimer_creature_id", -1)) == 0, "claims=%d" % sim.nest_claims.size())
+	runner.check("nest-contents-empty", sim.nest_contents_count(int(b["id"])) == 0 and sim.nest_contents_count(int(b2["id"])) == 0 and sim.eggs.size() == 0, "eggs=%d" % sim.eggs.size())
+	runner.note("egg record/save-shape live; claiming/laying/tending/UI gated on genuine E1-E5, incubation BLOCKED — PARTIAL")
 
 func _pet_training(sim, advance: int) -> void:
 	_pet(sim, advance)

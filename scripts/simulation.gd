@@ -155,6 +155,8 @@ var patrol_routes: Array[Dictionary] = []
 var squads: Array[Dictionary] = []
 var uniforms: Array[Dictionary] = []
 var burrows: Array[Dictionary] = []
+var nest_claims: Array[Dictionary] = [] # Egg Phase 1 record only; claiming behaviour gated E1
+var eggs: Array[Dictionary] = [] # Egg Phase 1 egg records; laying gated E2/E3
 var stockpile_defs: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
 var locations: Array[Dictionary] = []
@@ -183,6 +185,7 @@ var next_route_id: int = 1
 var next_squad_id: int = 1
 var next_uniform_id: int = 1
 var next_burrow_id: int = 1
+var next_egg_id: int = 1
 var next_zone_id: int = 1
 var next_location_id: int = 1
 var next_work_order_id: int = 1
@@ -362,6 +365,8 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	squads.clear()
 	uniforms.clear()
 	burrows.clear()
+	nest_claims.clear()
+	eggs.clear()
 	stockpile_defs.clear()
 	zones.clear()
 	locations.clear()
@@ -424,6 +429,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	next_squad_id = 1
 	next_uniform_id = 1
 	next_burrow_id = 1
+	next_egg_id = 1
 	next_zone_id = 1
 	next_location_id = 1
 	next_work_order_id = 1
@@ -966,6 +972,140 @@ func disband_squad(squad_id: int) -> Dictionary:
 			sync_legends()
 			return {"ok": true, "reason": "", "squad": sq}
 	return {"ok": false, "reason": "no_squad"}
+
+
+## Egg Phase 1 record/save-shape only. Genuine evidence E1-E5 was
+## absent from the pinned root/shared exchange at execution, so
+## claiming trigger/competition/release (E1), laying timing (E2),
+## clutch size (E3), tending (E4) and contents UI (E5) are NOT
+## implemented here and no genuine numbers/screens are invented.
+## nest_claims is the single source of truth for claim/contents;
+## eggs is the single source of truth for egg records. Forbidden
+## uses -1 = genuine default not yet pinned, 0/1 once evidence pins
+## it. Fertilisation/incubation/freshness fields are inert defaults.
+func normalize_nest_claims() -> void:
+	var clean_eggs: Array[Dictionary] = []
+	var seen_egg: Dictionary = {}
+	for e in eggs:
+		if not (e is Dictionary):
+			continue
+		var eid: int = int(e.get("id", 0))
+		if eid <= 0 or seen_egg.has(eid):
+			continue
+		seen_egg[eid] = true
+		clean_eggs.append({
+			"id": eid,
+			"item_id": int(e.get("item_id", 0)),
+			"species": str(e.get("species", "")),
+			"nest_building_id": int(e.get("nest_building_id", 0)),
+			"forbidden": clampi(int(e.get("forbidden", -1)), -1, 1),
+			"laid_tick": int(e.get("laid_tick", -1)),
+			"fertilised": bool(e.get("fertilised", false)),
+			"incubation_progress": int(e.get("incubation_progress", 0)),
+			"freshness": int(e.get("freshness", -1)),
+		})
+	eggs = clean_eggs
+	var clean_claims: Array[Dictionary] = []
+	var seen_box: Dictionary = {}
+	for cl in nest_claims:
+		if not (cl is Dictionary):
+			continue
+		var bid: int = int(cl.get("building_id", 0))
+		if bid <= 0 or seen_box.has(bid):
+			continue
+		var b: Dictionary = get_building_by_id(bid)
+		var removed: bool = bool(cl.get("removed", false))
+		if b.is_empty() and not removed:
+			continue # corrupt/stale claim with no building: drop, invent nothing
+		if not b.is_empty() and str(b.get("kind", "")) != "nest_box":
+			continue
+		seen_box[bid] = true
+		var claimer: int = int(cl.get("claimer_creature_id", 0))
+		if claimer > 0 and get_creature_by_id(claimer).is_empty():
+			claimer = 0 # no stale claimer reference survives normalization
+		var egg_ids: Array = []
+		var raw_ids: Array = cl.get("egg_ids", []) if cl.get("egg_ids") is Array else []
+		for rid in raw_ids:
+			var reid: int = int(rid)
+			if seen_egg.has(reid) and not egg_ids.has(reid):
+				for e2 in eggs:
+					if int(e2["id"]) == reid and int(e2["nest_building_id"]) == bid:
+						egg_ids.append(reid)
+		for e3 in eggs:
+			if int(e3["nest_building_id"]) == bid and not egg_ids.has(int(e3["id"])):
+				egg_ids.append(int(e3["id"]))
+		clean_claims.append({
+			"building_id": bid,
+			"claimer_creature_id": claimer,
+			"claim_state": "removed" if removed else ("claimed" if claimer > 0 else "unclaimed"),
+			"egg_ids": egg_ids,
+			"accessible": bool(cl.get("accessible", true)) and not removed,
+			"removed": removed,
+		})
+	nest_claims = clean_claims
+	for b2 in buildings:
+		if str(b2.get("kind", "")) == "nest_box" and not seen_box.has(int(b2.get("id", 0))):
+			nest_claims.append({
+				"building_id": int(b2["id"]),
+				"claimer_creature_id": 0,
+				"claim_state": "unclaimed",
+				"egg_ids": [],
+				"accessible": true,
+				"removed": false,
+			})
+
+func ensure_nest_claim(building_id: int) -> Dictionary:
+	var b: Dictionary = get_building_by_id(building_id)
+	if b.is_empty() or str(b.get("kind", "")) != "nest_box":
+		return {}
+	normalize_nest_claims()
+	return get_nest_claim(building_id)
+
+func get_nest_claim(building_id: int) -> Dictionary:
+	for cl in nest_claims:
+		if int(cl.get("building_id", 0)) == building_id:
+			return cl
+	return {}
+
+func get_egg_record(egg_id: int) -> Dictionary:
+	for e in eggs:
+		if int(e.get("id", 0)) == egg_id:
+			return e
+	return {}
+
+func nest_contents_count(building_id: int) -> int:
+	var cl: Dictionary = get_nest_claim(building_id)
+	if cl.is_empty():
+		return 0
+	return (cl.get("egg_ids", []) as Array).size()
+
+## Record creation for a future evidence-pinned laying step. This is
+## not laying behaviour: nothing calls it from the tick loop, and it
+## pins no timing, clutch size, species, or forbidden default.
+func register_egg_record(species: String, nest_building_id: int, laid_tick: int = -1) -> Dictionary:
+	var b: Dictionary = get_building_by_id(nest_building_id)
+	if b.is_empty() or str(b.get("kind", "")) != "nest_box" or species.strip_edges().is_empty():
+		return {"ok": false, "reason": "bad_nest_or_species"}
+	ensure_nest_claim(nest_building_id)
+	var eid: int = next_egg_id
+	next_egg_id += 1
+	var item: Dictionary = spawn_item("egg", "egg", SimWorld.M_LIMESTONE,
+		int(b["x"]), int(b["y"]), int(b["z"]),
+		{"egg_record_id": eid, "species": species, "nest_building_id": nest_building_id})
+	var rec: Dictionary = {
+		"id": eid,
+		"item_id": int(item["id"]),
+		"species": species,
+		"nest_building_id": nest_building_id,
+		"forbidden": -1,
+		"laid_tick": laid_tick,
+		"fertilised": false,
+		"incubation_progress": 0,
+		"freshness": -1,
+	}
+	eggs.append(rec)
+	normalize_nest_claims()
+	return {"ok": true, "reason": "", "egg": get_egg_record(eid)}
 
 
 func add_uniform(p_name: String = "") -> Dictionary:
@@ -1747,6 +1887,8 @@ func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: i
 		for dx in range(fp.x):
 			if world.in_bounds(x + dx, y + dy, z):
 				world.add_building_occupant(x + dx, y + dy, z, bid)
+	if kind == "nest_box":
+		ensure_nest_claim(bid)
 	return b
 
 
@@ -1759,6 +1901,12 @@ func remove_building_by_id(bid: int) -> bool:
 	var bz: int = int(b["z"])
 	var bw: int = maxi(1, int(b.get("w", 1)))
 	var bh: int = maxi(1, int(b.get("h", 1)))
+	if str(b.get("kind", "")) == "nest_box":
+		var claim: Dictionary = get_nest_claim(bid)
+		if not claim.is_empty():
+			claim["removed"] = true
+			claim["accessible"] = false
+			claim["claim_state"] = "removed"
 	for dy in range(bh):
 		for dx in range(bw):
 			if world.in_bounds(bx + dx, by + dy, bz):
@@ -9346,6 +9494,7 @@ func _export_announcement_queue_state() -> Dictionary:
 
 func serialize(compact: bool = false) -> Dictionary:
 	normalize_squads()
+	normalize_nest_claims()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -9385,6 +9534,8 @@ func serialize(compact: bool = false) -> Dictionary:
 		"squads": squads.duplicate(true),
 		"uniforms": uniforms.duplicate(true),
 		"burrows": burrows.duplicate(true),
+		"nest_claims": nest_claims.duplicate(true),
+		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
 		"locations": locations.duplicate(true),
@@ -9399,6 +9550,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"next_squad_id": next_squad_id,
 		"next_uniform_id": next_uniform_id,
 		"next_burrow_id": next_burrow_id,
+		"next_egg_id": next_egg_id,
 		"next_zone_id": next_zone_id,
 		"next_location_id": next_location_id,
 		"next_work_order_id": next_work_order_id,
@@ -9651,6 +9803,19 @@ static func deserialize(data: Dictionary) -> Simulation:
 		for b in data["burrows"]:
 			if b is Dictionary:
 				sim.burrows.append((b as Dictionary).duplicate(true))
+	# Egg Phase 1: old saves have neither key; defaults are empty
+	# records normalized from live nest_box buildings, no egg invented.
+	sim.nest_claims.clear()
+	if data.get("nest_claims") is Array:
+		for cl in data["nest_claims"]:
+			if cl is Dictionary:
+				sim.nest_claims.append((cl as Dictionary).duplicate(true))
+	sim.eggs.clear()
+	if data.get("eggs") is Array:
+		for e in data["eggs"]:
+			if e is Dictionary:
+				sim.eggs.append((e as Dictionary).duplicate(true))
+	sim.normalize_nest_claims()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:
@@ -9700,6 +9865,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 	sim.next_squad_id = RngInputIdContract.restore_counter(int(data.get("next_squad_id", 1)), _max_live.call(sim.squads))
 	sim.next_uniform_id = int(data.get("next_uniform_id", sim.uniforms.size() + 1))
 	sim.next_burrow_id = int(data.get("next_burrow_id", sim.burrows.size() + 1))
+	sim.next_egg_id = RngInputIdContract.restore_counter(int(data.get("next_egg_id", 1)), _max_live.call(sim.eggs))
 	sim.next_zone_id = int(data.get("next_zone_id", sim.zones.size() + 1))
 	sim.next_location_id = int(data.get("next_location_id", sim.locations.size() + 1))
 	sim.next_work_order_id = int(data.get("next_work_order_id", sim.work_orders.size() + 1))
