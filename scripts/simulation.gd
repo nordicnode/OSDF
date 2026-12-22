@@ -48,6 +48,7 @@ const R19Owner = preload("res://scripts/r19_pinned_constants.gd") # Discharge ba
 const R20Owner = preload("res://scripts/r20_pinned_constants.gd") # Discharge batch 27 R20
 const EntityPositionsOwner = preload("res://scripts/entity_positions.gd") # nobles/assignments, genuine staged 2026-12-21
 const ActivityTypesOwner = preload("res://scripts/activity_types.gd") # activity census, genuine staged 2026-12-21
+const ArtImageTypesOwner = preload("res://scripts/art_image_types.gd") # art-image census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -1580,6 +1581,39 @@ func activity_census() -> Dictionary:
 	return {"total": activities.size(), "distinct_types": by_type.size(),
 		"events": events, "participant_slots": participant_slots,
 		"by_type": by_type}
+
+
+## Attach one improvement record of a genuine improvement type
+## (art_image_types.gd: 14 dense types) to a live item, in the
+## item's "improvements" list exactly where genuine DF keeps
+## them, so serialize/deserialize carries them with the item.
+## Art improvements must carry a valid art_image_ref and a
+## maker of -1 or a live creature. Returns {} for an unknown
+## item, type, ref, maker or quality, staging nothing. No
+## decoration job creates improvements and no art image is
+## authored/composed yet -- PARTIAL, named in art_image_types.gd.
+func add_item_improvement(item_id: int, improvement_type: int,
+		opts: Dictionary = {}) -> Dictionary:
+	var item: Dictionary = get_item_by_id(item_id)
+	if item.is_empty():
+		return {}
+	var maker := int(opts.get("maker", -1))
+	if maker >= 0 and get_creature_by_id(maker).is_empty():
+		return {}
+	var improvement: Dictionary = ArtImageTypesOwner.make_improvement(
+		improvement_type, opts)
+	if improvement.is_empty():
+		return {}
+	var mine: Array = item.get("improvements", [])
+	mine.append(improvement)
+	item["improvements"] = mine
+	return improvement
+
+
+## Live improvement census over all items in the genuine
+## readback shape (art_image_types.gd census()).
+func improvement_census() -> Dictionary:
+	return ArtImageTypesOwner.census(items)
 
 
 func rename_location(loc_id: int, raw: String) -> Dictionary:

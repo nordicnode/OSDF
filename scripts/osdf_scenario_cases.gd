@@ -11,6 +11,7 @@ var runner = null
 const EntityPositions = preload("res://scripts/entity_positions.gd")
 const R18 = preload("res://scripts/r18_pinned_constants.gd")
 const ActivityTypes = preload("res://scripts/activity_types.gd")
+const ArtImageTypes = preload("res://scripts/art_image_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -36,6 +37,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"stockpiles-hauling": _stockpiles(sim, advance)
 		"activity-zones": _zones(sim, advance)
 		"activity-types-census": _activity_types(sim, advance)
+		"art-image-types-census": _art_image_types(sim, advance)
 		"pond-water-zone": _pond(sim, advance)
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
 		"manager-orders": _manager(sim, advance)
@@ -720,6 +722,277 @@ func _activity_types(sim, advance: int) -> void:
 	runner.note("no spontaneous generation, completion, expiry, "
 		+ "join/leave, turns/flags/menu semantics or "
 		+ "social_activities in OSDF yet; surfaces exact, "
+		+ "behaviour behind them not simulated — PARTIAL")
+
+func _art_image_types(sim, advance: int) -> void:
+	# Genuine PASS 16/0 (7s advance, tick delta 248): 7 citizens,
+	# element types 5, property types 2 lowercase, facet types 4,
+	# improvement types 14, 12 of 14 candidate record types found
+	# (improvement_art_imagest/illustrationst ABSENT), 1285 world
+	# items with 1054 improvements of 11 distinct types, 23 art
+	# improvements all quality=5 maker=-1 skill_rating=15,
+	# marble statue + steel chain controls staged and surviving,
+	# art 23->23 and distinct 11->11 across the advance. OSDF
+	# asserts the exact surfaces and stages the equivalent
+	# records; the pre-existing world improvement population,
+	# decoration jobs and art composition are NOT simulated and
+	# are named, not asserted.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.eq("art-image-element-type-keys",
+		ArtImageTypes.element_type_count(), 5)
+	runner.check("art-image-element-types-exact",
+		ArtImageTypes.ELEMENT_TYPES == ["CREATURE", "PLANT", "TREE",
+			"SHAPE", "ITEM"]
+		and ArtImageTypes.element_type_name(5) == ""
+		and ArtImageTypes.element_type_name(-1) == "",
+		"CREATURE=0 PLANT=1 TREE=2 SHAPE=3 ITEM=4 dense")
+	runner.eq("art-image-property-type-keys",
+		ArtImageTypes.property_type_count(), 2)
+	runner.check("art-image-property-types-exact-lowercase",
+		ArtImageTypes.PROPERTY_TYPES == ["transitive_verb",
+			"intransitive_verb"]
+		and ArtImageTypes.property_type_value("transitive_verb") == 0
+		and ArtImageTypes.property_type_value("TRANSITIVE_VERB") == -1,
+		"transitive_verb=0 intransitive_verb=1, lowercase genuine")
+	runner.eq("art-facet-type-keys", ArtImageTypes.facet_type_count(), 4)
+	runner.check("art-facet-types-exact",
+		ArtImageTypes.FACET_TYPES == ["OWN_RACE", "FANCIFUL", "GOOD",
+			"EVIL"],
+		"OWN_RACE=0 FANCIFUL=1 GOOD=2 EVIL=3")
+	runner.eq("improvement-type-keys",
+		ArtImageTypes.improvement_type_count(), 14)
+	runner.check("improvement-types-exact",
+		ArtImageTypes.IMPROVEMENT_TYPES == ["ART_IMAGE", "COVERED",
+			"RINGS_HANGING", "BANDS", "SPIKES", "ITEMSPECIFIC",
+			"THREAD", "CLOTH", "SEWN_IMAGE", "PAGES", "ILLUSTRATION",
+			"INSTRUMENT_PIECE", "WRITING", "IMAGE_SET"]
+		and ArtImageTypes.improvement_type_name(14) == "",
+		"ART_IMAGE=0..IMAGE_SET=13 dense, SEWN_IMAGE=8 "
+		+ "ILLUSTRATION=10")
+	runner.eq("art-image-record-types-found",
+		ArtImageTypes.record_type_count(), 12)
+	runner.check("absent-record-types-not-invented",
+		ArtImageTypes.ABSENT_RECORD_TYPES == ["improvement_art_imagest",
+			"improvement_illustrationst"]
+		and ArtImageTypes.record_fields("improvement_art_imagest").is_empty()
+		and ArtImageTypes.record_fields("improvement_illustrationst").is_empty(),
+		"both ABSENT genuine, reached via item.improvements")
+	runner.check("art-image-record-fields-exact",
+		ArtImageTypes.record_fields("art_image") == ["artist",
+			"elements", "event", "id", "mat_index", "mat_type", "name",
+			"properties", "quality", "ref", "site", "spec_ref_type",
+			"subid", "unk_1", "year"]
+		and ArtImageTypes.record_fields("art_image_chunk") == ["id",
+			"images"]
+		and ArtImageTypes.record_fields("art_image_ref") == ["civ_id",
+			"id", "site_id", "subid"],
+		"art_image 15 fields, chunk [id,images], ref 4 fields")
+	runner.check("element-subclass-fields-exact",
+		ArtImageTypes.record_fields("art_image_element_creaturest")
+			== ["caste", "count", "histfig", "race"]
+		and ArtImageTypes.record_fields("art_image_element_plantst")
+			== ["count", "plant_id"]
+		and ArtImageTypes.record_fields("art_image_element_treest")
+			== ["count", "plant_id"]
+		and ArtImageTypes.record_fields("art_image_element_shapest")
+			== ["count", "shape_adj", "shape_id"]
+		and ArtImageTypes.record_fields("art_image_element_itemst")
+			== ["count", "flags", "item_id", "item_subtype",
+				"item_type", "mat_index", "mat_type"],
+		"5 element subclasses exact vs genuine")
+	runner.check("property-subclass-fields-exact",
+		ArtImageTypes.record_fields(
+			"art_image_property_transitive_verbst")
+			== ["flags", "object", "subject", "verb"]
+		and ArtImageTypes.record_fields(
+			"art_image_property_intransitive_verbst")
+			== ["flags", "subject", "verb"],
+		"transitive carries object, intransitive does not")
+	runner.check("art-image-types-validate",
+		ArtImageTypes.validate().is_empty(),
+		"owner tables self-consistent")
+	# Element/property records validate against the genuine
+	# subclass surfaces; composition rules stay unasserted.
+	var creature_el: Dictionary = ArtImageTypes.make_element(0, 3,
+		{"caste": 0, "histfig": -1, "race": 0})
+	runner.check("creature-element-record",
+		int(creature_el.get("count", 0)) == 3
+		and int(creature_el.get("element_type", -1)) == 0,
+		"CREATURE element, count=3")
+	runner.check("invalid-element-rejected",
+		ArtImageTypes.make_element(5, 1, {}).is_empty()
+		and ArtImageTypes.make_element(0, 0,
+			{"caste": 0, "histfig": -1, "race": 0}).is_empty()
+		and ArtImageTypes.make_element(0, 1, {"caste": 0}).is_empty(),
+		"unknown type, count 0 and missing fields stage nothing")
+	var transitive: Dictionary = ArtImageTypes.make_property(0,
+		{"flags": 0, "object": 1, "subject": 0, "verb": 0})
+	runner.check("transitive-property-record",
+		int(transitive.get("property_type", -1)) == 0
+		and transitive.has("object"),
+		"transitive_verb with subject/object")
+	runner.check("invalid-property-rejected",
+		ArtImageTypes.make_property(2, {}).is_empty()
+		and ArtImageTypes.make_property(1,
+			{"flags": 0, "object": 1, "subject": 0,
+				"verb": 0}).is_empty(),
+		"unknown type and object on intransitive stage nothing")
+	# No pre-existing improvement population in OSDF yet:
+	# genuine read 1054 improvements over 1285 items unprompted.
+	var before: Dictionary = sim.improvement_census()
+	runner.eq("improvements-before-staging",
+		int(before["improvements"]), 0)
+	runner.note("genuine 1285 items, 1054 improvements, 11 distinct, "
+		+ "23 art at load; OSDF items=" + str(int(before["items"]))
+		+ " improvements=0, no world population yet — PARTIAL")
+	# Genuine controls at the first citizen.
+	var statue: Dictionary = sim.spawn_item("statue", "marble statue",
+		1, camp.x + 6, camp.y, camp.z)
+	var chain: Dictionary = sim.spawn_item("chain", "steel chain",
+		1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if statue.is_empty() else 1)
+		+ (0 if chain.is_empty() else 1), 2)
+	# Invalid improvements are rejected whole, nothing staged.
+	runner.check("invalid-improvement-type-rejected",
+		sim.add_item_improvement(int(chain["id"]), 14).is_empty()
+		and int(sim.improvement_census()["improvements"]) == 0,
+		"type 14 past IMAGE_SET=13")
+	runner.check("art-improvement-needs-valid-ref",
+		sim.add_item_improvement(int(chain["id"]), 0,
+			{"quality": 5}).is_empty()
+		and sim.add_item_improvement(int(chain["id"]), 0,
+			{"image": {"civ_id": 84, "id": 0, "site_id": -1},
+				"quality": 5}).is_empty()
+		and int(sim.improvement_census()["improvements"]) == 0,
+		"missing ref and ref without subid stage nothing")
+	runner.check("unknown-item-improvement-rejected",
+		sim.add_item_improvement(999999, 3).is_empty()
+		and int(sim.improvement_census()["improvements"]) == 0,
+		"unknown item stages nothing")
+	runner.check("unknown-maker-rejected",
+		sim.add_item_improvement(int(chain["id"]), 0,
+			{"image": {"civ_id": 84, "id": 0, "site_id": -1,
+				"subid": 98}, "maker": 999999,
+				"quality": 5, "skill_rating": 15}).is_empty()
+		and int(sim.improvement_census()["improvements"]) == 0,
+		"maker must be -1 (genuine sample) or a live creature")
+	# Stage the equivalent art-bearing scene: the genuine sample
+	# (dingo bone chain, quality=5, maker=-1, skill_rating=15,
+	# ref civ_id=84 id=0 site_id=-1 subid=98), a second art
+	# improvement on a weapon (genuine's largest art item class,
+	# WEAPON=13), and PAGES/WRITING/CLOTH improvements (genuine
+	# present types) for the distinct-type census.
+	var bone_chain: Dictionary = sim.spawn_item("chain",
+		"dingo bone chain", 1, camp.x + 8, camp.y, camp.z)
+	var art: Dictionary = sim.add_item_improvement(
+		int(bone_chain["id"]),
+		ArtImageTypes.improvement_type_value("ART_IMAGE"),
+		{"image": {"civ_id": 84, "id": 0, "site_id": -1, "subid": 98},
+			"maker": -1, "quality": 5, "skill_rating": 15})
+	runner.check("art-improvement-staged", not art.is_empty(),
+		"dingo bone chain, genuine sample values")
+	var art_fields: Array = art.keys()
+	art_fields.erase("type")
+	art_fields.sort()
+	runner.check("art-improvement-fields-exact",
+		art_fields == ["image", "maker", "masterpiece_event",
+			"mat_index", "mat_type", "quality", "skill_rating",
+			"unk_1"],
+		"genuine sample fields exact, plus OSDF type discriminator")
+	runner.check("art-improvement-sample-values",
+		int(art.get("quality", -1)) == 5
+		and int(art.get("maker", 0)) == -1
+		and int(art.get("skill_rating", -1)) == 15
+		and (art.get("image", {}) as Dictionary) == {"civ_id": 84,
+			"id": 0, "site_id": -1, "subid": 98},
+		"quality=5 maker=-1 skill_rating=15 ref 84/0/-1/98")
+	var sword: Dictionary = sim.spawn_item("short_sword",
+		"steel short sword", 1, camp.x + 9, camp.y, camp.z)
+	sim.add_item_improvement(int(sword["id"]), 0,
+		{"image": {"civ_id": 84, "id": 1, "site_id": -1, "subid": 3},
+			"maker": -1, "quality": 5, "skill_rating": 15})
+	var book: Dictionary = sim.spawn_item("book", "book",
+		1, camp.x + 10, camp.y, camp.z)
+	sim.add_item_improvement(int(book["id"]),
+		ArtImageTypes.improvement_type_value("PAGES"))
+	sim.add_item_improvement(int(book["id"]),
+		ArtImageTypes.improvement_type_value("WRITING"))
+	var cloth: Dictionary = sim.spawn_item("cloth", "cloth",
+		1, camp.x + 11, camp.y, camp.z)
+	sim.add_item_improvement(int(cloth["id"]),
+		ArtImageTypes.improvement_type_value("CLOTH"))
+	var census: Dictionary = sim.improvement_census()
+	runner.eq("world-items-scanned", int(census["items"]),
+		sim.items.size())
+	runner.note("OSDF items scanned=" + str(int(census["items"]))
+		+ "; genuine 1285 — scale PARTIAL, census shape equivalent")
+	runner.ge("art-improvements-present", int(census["art_total"]), 1)
+	runner.eq("art-improvements-staged-count",
+		int(census["art_total"]), 2)
+	runner.ge("distinct-improvement-types-present",
+		int(census["distinct_types"]), 3)
+	runner.check("improvement-census-by-type",
+		(census["by_type"] as Dictionary) == {"ART_IMAGE": 2,
+			"PAGES": 1, "WRITING": 1, "CLOTH": 1}
+		and int(census["improvements"]) == 5,
+		"ART_IMAGE=2 PAGES=1 WRITING=1 CLOTH=1 of 5 staged; "
+		+ "genuine 1054 of 11 distinct — PARTIAL")
+	runner.check("art-census-cross-tabs",
+		(census["art_by_quality"] as Dictionary) == {"5": 2}
+		and (census["art_by_item"] as Dictionary) == {"chain": 1,
+			"short_sword": 1}
+		and (census["art_maker"] as Dictionary) == {"maker--1": 2}
+		and (census["art_skill"] as Dictionary) == {"15": 2},
+		"quality/maker/skill match genuine census shape and values")
+	runner.note("genuine absent types ILLUSTRATION/SEWN_IMAGE/"
+		+ "IMAGE_SET present in enum, absent in world; OSDF staged "
+		+ "scene likewise carries none — PARTIAL")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.improvement_census()
+	runner.ge("art-improvements-after", int(recount["art_total"]), 1)
+	runner.ge("total-not-decreased-across-advance",
+		int(recount["art_total"]), int(census["art_total"]))
+	runner.ge("distinct-not-decreased-across-advance",
+		int(recount["distinct_types"]), int(census["distinct_types"]))
+	runner.eq("improvements-recounted-across-advance",
+		int(recount["improvements"]), 5)
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.check("staged-statue-survives-advance",
+		not sim.get_item_by_id(int(statue["id"])).is_empty(),
+		"marble statue")
+	runner.check("staged-chain-survives-advance",
+		not sim.get_item_by_id(int(chain["id"])).is_empty(),
+		"steel chain")
+	var held: Dictionary = sim.get_item_by_id(int(bone_chain["id"]))
+	runner.check("art-improvement-survives-advance",
+		(held.get("improvements", []) as Array).size() == 1
+		and int(((held["improvements"] as Array)[0]
+			as Dictionary).get("quality", -1)) == 5,
+		"dingo bone chain art intact")
+	# Save/load keeps the census with the items.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.improvement_census()
+	runner.check("improvements-survive-save-load",
+		int(loaded_census["improvements"]) == 5
+		and int(loaded_census["art_total"]) == 2
+		and int(loaded_census["distinct_types"]) == 4,
+		"improvements=%d art=%d distinct=%d" % [
+			int(loaded_census["improvements"]),
+			int(loaded_census["art_total"]),
+			int(loaded_census["distinct_types"])])
+	runner.note("no pre-existing world improvement population, "
+		+ "decoration/encrusting job, art authoring/composition or "
+		+ "engraving art images in OSDF yet; surfaces exact, "
 		+ "behaviour behind them not simulated — PARTIAL")
 
 func _pond(sim, advance: int) -> void:
