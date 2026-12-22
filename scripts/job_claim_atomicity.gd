@@ -4,7 +4,7 @@ extends RefCounted
 ## Prompt 18.19 sole owner: job and item claim
 ## atomicity, compare-and-set claim, loser re-scan
 ## and scan-order independence. Host Prompt 18
-## (jobs list shell) is cited and delegated to, never
+## (jobs list shell) is cited, never
 ## restated. Neighbours 18.11 (blocked-job
 ## arbitration), 18.14 (claim stealing) and 14.36
 ## are cited only, and operate only after an initial
@@ -49,10 +49,9 @@ extends RefCounted
 ## VERIFY-39.24-18-19-concurrency. Owner not yet
 ## wired into the live fortress loop. No FULL claim.
 
-const Host = preload("res://scripts/jobs_list_shell.gd")
-const Arbitration = preload(
-	"res://scripts/blocked_job_arbitration.gd")
-const Stealing = preload("res://scripts/claim_stealing.gd")
+# Host and neighbours are cited by owner id only:
+# preloading the jobs list shell drags in global
+# class names an archive staging copy cannot resolve.
 const PROMPT_OWNER := "18.19"
 const HOST_OWNER := "18"
 const TEMPLATE_OWNER := "70.31"
