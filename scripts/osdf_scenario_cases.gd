@@ -92,6 +92,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"military-squad": _squad(sim, advance)
 		"squad-uniform-assignment": _uniform(sim, advance)
 		"equipment-scoring-partial-colour": _equipment_scoring(sim, advance)
+		"block-parry-rates": _block_parry(sim, advance)
 		"military-training-barracks": _barracks(sim, advance)
 		"training-xp-rates": _training_xp(sim, advance)
 		"bedrooms-rooms": _bedrooms(sim, advance)
@@ -1655,6 +1656,187 @@ func _equipment_scoring(sim, advance: int) -> void:
 	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
 	runner.check("tick-advanced", sim.tick >= advance, "tick=%d" % sim.tick)
 	runner.note("no live uniform assignment scan in OSDF: winners are the measured ranking rules over exact equip_score values, not items claimed by citizens; distance does not outweigh score (far steel helm 1506 beat near copper q5 746 genuine); ownership/distance tie-breaks and individual-choice algorithm UNKNOWN — PARTIAL")
+
+func _block_parry(sim, advance: int) -> void:
+	# Genuine PASS 7/0 (40s, tick 102510): 7 citizens in 1 squad
+	# under a station order, steel armour, skill groups shield
+	# 0/5/10, buckler 15, training-sword parry 0/10/15 (ARMOR 10,
+	# DODGING 0, MELEE_COMBAT 0), 1 goblin training-axe attacker
+	# each (AXE 5, MELEE_COMBAT 5), periodic heal; defenders
+	# alive 4, block evidence shield XP 443 / block reports 5,
+	# parry evidence sword XP 385 / deflect reports 5, tick
+	# advanced. OSDF has no live melee block/parry roll, combat
+	# XP award or combat-report text generation
+	# (resolve_combat_exchange takes hit_result as an input, so
+	# feeding it a blocked/deflected outcome would fake the
+	# evidence), so live block/parry events are NOT asserted
+	# here; asserted live are the equivalent staging (citizens,
+	# squad, skill records, gear, attackers) held through the
+	# advance, the pinned BLOCKCHANCE values, and the measured
+	# genuine census/XP record in r18 constants, with the
+	# formula/probability still UNKNOWN on both sides.
+	# Group: [label, held kind, held name, skill, rating].
+	var groups: Array = [
+		["shield0", "shield", "steel shield", "SHIELD", 0],
+		["shield5", "shield", "steel shield", "SHIELD", 5],
+		["shield10", "shield", "steel shield", "SHIELD", 10],
+		["buckler15", "buckler", "steel buckler", "SHIELD", 15],
+		["parry-sword0", "training_sword", "oaken training sword", "SWORD", 0],
+		["parry-sword10", "training_sword", "oaken training sword", "SWORD", 10],
+		["parry-sword15", "training_sword", "oaken training sword", "SWORD", 15],
+	]
+	var armour: Array = [
+		["breastplate", "steel breastplate"], ["helm", "steel helm"],
+		["greaves", "steel greaves"], ["boots", "steel boots"],
+	]
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	var sq: Dictionary = sim.add_squad("OSDF Block Parry Squad")
+	var assigned := 0
+	for pos in mini(7, sim.squad_candidates().size()):
+		var cands: Array = sim.squad_candidates()
+		if cands.is_empty():
+			break
+		if bool(sim.assign_squad_position(int(sq["id"]), pos,
+				int(cands[0]["id"])).get("ok", false)):
+			assigned += 1
+	runner.eq("squad-7-assigned", assigned, 7)
+	# Stage defenders in a line at camp, 2 tiles apart as genuine,
+	# with exact skill records and gear items at their tiles.
+	var gear_ids: Array = []
+	var defenders_staged := 0
+	for i in groups.size():
+		var d: Dictionary = cs[i]
+		var px: int = camp.x + (i - 3) * 2
+		sim.world.move_creature_occupant(int(d["x"]), int(d["y"]), int(d["z"]),
+			px, camp.y, camp.z, int(d["id"]))
+		d["x"] = px
+		d["y"] = camp.y
+		d["z"] = camp.z
+		var skills: Dictionary = {"ARMOR": 10, "DODGING": 0, "MELEE_COMBAT": 0}
+		skills[str(groups[i][3])] = int(groups[i][4])
+		d["skills"] = skills
+		d["skill_xp"] = {str(groups[i][3]): 0, "DODGING": 0}
+		for piece in armour:
+			var it: Dictionary = sim.spawn_item(str(piece[0]), str(piece[1]), 1,
+				px, camp.y, camp.z, {"material_name": "steel"})
+			gear_ids.append(int(it["id"]))
+		var held: Dictionary = sim.spawn_item(str(groups[i][1]),
+			str(groups[i][2]), 1, px, camp.y, camp.z,
+			{"material_name": "oak" if str(groups[i][1]) == "training_sword" else "steel"})
+		gear_ids.append(int(held["id"]))
+		defenders_staged += 1
+	sim.normalize_skill_records()
+	runner.ge("defenders-staged", defenders_staged, 6)
+	runner.eq("defender-gear-staged", gear_ids.size(), 35)
+	var skills_ok := true
+	for i in groups.size():
+		var sk: Dictionary = cs[i].get("skills", {})
+		if int(sk.get(str(groups[i][3]), -1)) != int(groups[i][4]) \
+				or int(sk.get("ARMOR", -1)) != 10 \
+				or int(sk.get("DODGING", -1)) != 0 \
+				or int(sk.get("MELEE_COMBAT", -1)) != 0:
+			skills_ok = false
+	runner.check("defender-skill-records", skills_ok,
+		"shield 0/5/10 buckler 15 sword 0/10/15, ARMOR 10 DODGING 0 MELEE 0")
+	# 1 goblin attacker per defender, adjacent as genuine.
+	var attacker_ids: Array = []
+	var axe_ids: Array = []
+	for i in groups.size():
+		var px2: int = camp.x + (i - 3) * 2 + 1
+		var g: Dictionary = sim.spawn_creature("goblin",
+			"Block Parry Goblin %d" % (i + 1), "Invader", "invader",
+			"invader_raid", Vector3i(px2, camp.y + 1, camp.z),
+			{"hostile": true, "stay_ticks": 100000,
+				"skills": {"AXE": 5, "MELEE_COMBAT": 5},
+				"skill_xp": {"AXE": 0}})
+		attacker_ids.append(int(g["id"]))
+		var axe: Dictionary = sim.spawn_item("training_axe",
+			"oaken training axe", 1, px2, camp.y + 1, camp.z,
+			{"material_name": "oak"})
+		axe_ids.append(int(axe["id"]))
+	sim.normalize_skill_records()
+	runner.ge("attackers-staged", attacker_ids.size(), 6)
+	var atk_skills_ok := true
+	for aid in attacker_ids:
+		var g2: Dictionary = sim.get_creature_by_id(aid)
+		var sk2: Dictionary = g2.get("skills", {})
+		if int(sk2.get("AXE", -1)) != 5 or int(sk2.get("MELEE_COMBAT", -1)) != 5:
+			atk_skills_ok = false
+	runner.check("attacker-skill-records", atk_skills_ok,
+		"7 goblins AXE 5 MELEE_COMBAT 5")
+	# Pinned chances + measured genuine evidence record.
+	runner.eq("shield-blockchance-pinned", R18.SHIELD_BLOCKCHANCE, 20)
+	runner.eq("buckler-blockchance-pinned", R18.BUCKLER_BLOCKCHANCE, 10)
+	runner.check("shield-blockchance-above-buckler",
+		R18.SHIELD_BLOCKCHANCE > R18.BUCKLER_BLOCKCHANCE, "20 > 10")
+	var census: Dictionary = R18.BLOCK_PARRY_GENUINE_CENSUS
+	runner.check("genuine-block-evidence-recorded",
+		int(census.get("block", 0)) == 5
+		and R18.BLOCK_PARRY_SHIELD_XP_DELTAS == [367, 0, 76, 0],
+		"genuine block reports=5 shield xp deltas 367/0/76/0 total=443")
+	runner.check("genuine-parry-evidence-recorded",
+		int(census.get("parry", 0)) == 5
+		and R18.BLOCK_PARRY_SWORD_XP_DELTAS == [171, 214, 0],
+		"genuine deflect reports=5 sword xp deltas 171/214/0 total=385")
+	runner.check("genuine-report-census-recorded",
+		int(census.get("new_reports", 0)) == 2996
+		and int(census.get("dodge", 0)) == 21
+		and int(census.get("miss", 0)) == 44
+		and int(census.get("hit", 0)) == 278,
+		"genuine new=2996 dodge=21 miss=44 hit=278")
+	var deltas: Array = R18.BLOCK_PARRY_SHIELD_XP_DELTAS
+	var monotonic := true
+	var all_mult30 := true
+	for i in deltas.size():
+		if i > 0 and int(deltas[i]) < int(deltas[i - 1]):
+			monotonic = false
+		if int(deltas[i]) % 30 != 0:
+			all_mult30 = false
+	runner.check("shield-xp-nonmonotonic-genuine", not monotonic,
+		"367/0/76/0 does not rise with shield skill 0/5/10/15")
+	runner.check("block-xp-30-claim-unsupported",
+		not all_mult30 and not R18.block_xp_per_block_known(),
+		"deltas not multiples of 30; xp per block UNKNOWN")
+	runner.check("block-roll-formula-unknown",
+		not R18.block_roll_formula_known(),
+		"Shield User scaling UNKNOWN genuine and OSDF")
+	runner.check("parry-probability-unknown",
+		not R18.parry_probability_known(),
+		"parry probability UNKNOWN genuine and OSDF")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	var defenders_alive := 0
+	for d2 in cs:
+		var live: Dictionary = sim.get_creature_by_id(int(d2["id"]))
+		if not live.is_empty() and bool(live.get("alive", true)):
+			defenders_alive += 1
+	runner.ge("defenders-alive", defenders_alive, 4)
+	var attackers_present := 0
+	for aid2 in attacker_ids:
+		if not sim.get_creature_by_id(aid2).is_empty():
+			attackers_present += 1
+	runner.ge("attackers-present-after", attackers_present, 6)
+	var gear_held := 0
+	for iid in gear_ids + axe_ids:
+		if not sim.get_item_by_id(iid).is_empty():
+			gear_held += 1
+	runner.eq("gear-held-through-advance", gear_held, 42)
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	var buckler_r: Dictionary = sim2.get_creature_by_id(int(cs[3]["id"]))
+	var sword_r: Dictionary = sim2.get_creature_by_id(int(cs[6]["id"]))
+	runner.check("skill-records-save-reload",
+		int(((buckler_r.get("skills", {}) as Dictionary)).get("SHIELD", -1)) == 15
+		and int(((sword_r.get("skills", {}) as Dictionary)).get("SWORD", -1)) == 15,
+		"buckler SHIELD=15 parry SWORD=15 after save/reload")
+	runner.check("tick-advanced", sim.tick >= advance, "tick=%d" % sim.tick)
+	runner.note("live block/parry rolls, Shield User scaling, parry probability, combat XP award, combat-report text (genuine: shot is blocked with the steel shield / narrowly and effortlessly deflected), wounds/blood and the periodic heal are not simulated in OSDF; gear is staged at defender tiles, not held/worn, and there is no station order, so defenders may flee instead of holding the line — PARTIAL")
+	runner.note("rates per swing unmeasured genuine too (target switching, deaths despite heal, report rotation at 2996); sword XP includes attacking XP; dodge XP gained in every genuine group 243/168/306/147/18/156/234, attacker axe XP total 2600 — PARTIAL")
 
 func _barracks(sim, advance: int) -> void:
 	var camp := _camp(sim)

@@ -40,6 +40,19 @@ static func assignment_priority() -> String: return "squad_order_p_screen" # gre
 const SHIELD_BLOCKCHANCE := 20
 const BUCKLER_BLOCKCHANCE := 10
 static func block_roll_formula_known() -> bool: return false # batch 28E staged: block events/XP real, shield XP non-monotonic (0:+367 5:+0 10:+76 buckler15:+0), 30-XP/block unsupported; formula UNKNOWN
+# Measured genuine 0.47.05, scenario block-parry-rates (2026-12-21,
+# PASS 7/0, 40s, tick 102510): 7 stationed defenders (shield skill
+# 0/5/10, buckler 15, training-sword 0/10/15) vs 7 goblin training-axe
+# attackers, periodic heal. Report census over 2996 new reports;
+# defenders alive 4, attackers alive 6. Rates per swing NOT measured
+# (melee-cluster confounds, report rotation); sword XP includes
+# attacking XP, not parry alone.
+const BLOCK_PARRY_GENUINE_CENSUS := {"new_reports": 2996, "block": 5, "parry": 5, "dodge": 21, "miss": 44, "hit": 278}
+const BLOCK_PARRY_SHIELD_XP_DELTAS := [367, 0, 76, 0] # shield0/5/10, buckler15
+const BLOCK_PARRY_SWORD_XP_DELTAS := [171, 214, 0] # sword0/10/15, incl. attacking
+const BLOCK_PARRY_DODGE_XP_DELTAS := [243, 168, 306, 147, 18, 156, 234]
+const BLOCK_PARRY_ATTACKER_AXE_XP_TOTAL := 2600
+static func block_xp_per_block_known() -> bool: return false # claimed 30 XP/block unsupported by deltas above
 static func armour_user_multiplier_known() -> bool: return false
 static func supplies_drink_states() -> int: return 3 # 3-state order; food is a count
 const QUIVER_BOLTS_CLASSIC := 25 # count 25; observed 25-49 by stack, v50 25-49 rule trap

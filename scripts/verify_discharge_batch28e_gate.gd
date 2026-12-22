@@ -31,6 +31,12 @@ func _init() -> void:
 	# Block/parry: base chances pinned, scaling/formula still unknown
 	if R.SHIELD_BLOCKCHANCE != 20 or R.BUCKLER_BLOCKCHANCE != 10: fails.append("blockchance")
 	if R.block_roll_formula_known() or R.parry_probability_known(): fails.append("block/parry formula must stay unknown")
+	if R.BLOCK_PARRY_GENUINE_CENSUS != {"new_reports": 2996, "block": 5, "parry": 5, "dodge": 21, "miss": 44, "hit": 278}: fails.append("block/parry genuine census")
+	if R.BLOCK_PARRY_SHIELD_XP_DELTAS != [367, 0, 76, 0]: fails.append("shield xp deltas")
+	if R.BLOCK_PARRY_SWORD_XP_DELTAS != [171, 214, 0]: fails.append("sword xp deltas")
+	if R.BLOCK_PARRY_DODGE_XP_DELTAS != [243, 168, 306, 147, 18, 156, 234]: fails.append("dodge xp deltas")
+	if R.BLOCK_PARRY_ATTACKER_AXE_XP_TOTAL != 2600: fails.append("attacker axe xp total")
+	if R.block_xp_per_block_known(): fails.append("30 xp/block claim must stay unsupported")
 	var sim := FileAccess.get_file_as_string("res://scripts/simulation.gd")
 	if "R18Owner.equip_score" not in sim or "R18Owner.partial_ranking_subtype_first" not in sim or "R18Owner.colour_dye_counts" not in sim: fails.append("live wiring")
 	if fails.is_empty(): print("verify_discharge_batch28e_gate PASS PARTIAL equipment scoring partial colour block parry"); quit(0)
