@@ -11,7 +11,8 @@ func _init() -> void:
 	if not Owner.selection_steady(0) or not Owner.selection_steady(50): fails.append("steady")
 	if Owner.page_size(25) != 22 or Owner.page_size(3) != 1 or Owner.page_size(0) != 1: fails.append("page size")
 	if Owner.page_move(0,"*",100,25) != 22 or Owner.page_move(90,"*",100,25) != 99 or Owner.page_move(5,"/",100,25) != 0: fails.append("paging clamp")
-	if Owner.page_move(0,"+",9,25) != 1 or Owner.page_move(0,"-",9,25) != 0: fails.append("browse")
+	# Genuine look-precision-identity: single-step wraps both ways.
+	if Owner.page_move(0,"+",9,25) != 1 or Owner.page_move(8,"+",9,25) != 0 or Owner.page_move(0,"-",9,25) != 8: fails.append("browse wrap")
 	if Owner.move(Vector3i(5,5,5),1,-1,1,false,100,100,20) != Vector3i(6,4,6): fails.append("move diag z")
 	if Owner.move(Vector3i(5,5,5),1,0,0,true,100,100,20) != Vector3i(15,5,5): fails.append("shift10")
 	if Owner.enter_look(true)["paused"] != true or Owner.enter_look(false)["pause_changed"]: fails.append("enter pause")

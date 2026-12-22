@@ -29,6 +29,12 @@ static func page_move(sel: int, key: String, count: int, visible_rows: int) -> i
 		"-": d = -1
 		"*": d = page_size(visible_rows)
 		"/": d = -page_size(visible_rows)
+	# Genuine look-precision-identity (PASS 26/0): single-step
+	# selection wraps past the last row back to the first (and
+	# above the first to the last); page moves clamp (PARTIAL,
+	# page wrap unproven). Matches LookPanel.browse.
+	if absi(d) == 1:
+		return posmod(sel + d, count)
 	return clampi(sel + d, 0, count - 1)
 static func move(pos: Vector3i, dx: int, dy: int, dz: int, fast: bool, w: int, h: int, depth: int) -> Vector3i:
 	var step := 10 if fast else 1

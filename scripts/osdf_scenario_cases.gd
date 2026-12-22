@@ -37,6 +37,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"sand-clay-collection-zones": _sand_clay(sim, advance)
 		"manager-orders": _manager(sim, advance)
 		"manager-validation-frequency-idlers": _manager_validation(sim, advance)
+		"look-precision-identity": _look_precision(sim, advance)
 		"nobles-positions": _nobles_positions(sim, advance)
 		"bookkeeper-records": _bookkeeper_records(sim, advance)
 		"monarch-succession": _monarch_succession(sim, advance)
@@ -684,6 +685,143 @@ func _manager_validation(sim, advance: int) -> void:
 		"tick=%d denominator=%d" % [sim.tick,
 			sim.manager_validation_population_count()])
 	runner.note("office-visit validation at/above 20 not simulated (genuine path unobserved in staging); condition evaluation after validation not simulated; manager job/office travel not modelled — PARTIAL")
+
+func _look_precision(sim, advance: int) -> void:
+	# Genuine PASS 26/0 (paused, tick frozen): 3 citizens, 3 granite
+	# boulders, masterful improved steel short sword and water on
+	# 1 tile. Panel rows creature x3, granite x3, sword, reed,
+	# "Water [n/7]" exact at depths 1/2/3/7 with SHOW_FLOW_AMOUNTS
+	# off AND on (0 = no row); imp-on outer quality marks; footer
+	# by row class; selection wraps; removal/death stale until
+	# cursor move, then rebuild + selection reset; citizens 7 -> 6.
+	var LookPrecisionO = preload("res://scripts/look_precision.gd")
+	var LookModeO = preload("res://scripts/look_mode.gd")
+	var LookPanelO = preload("res://scripts/look_panel.gd")
+	var LookActionKeysO = preload("res://scripts/look_action_keys.gd")
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.eq("citizens-base", cs.size(), 7)
+	# Config defaults pinned from genuine d_init (owner table;
+	# only the flow toggle is wired live in OSDF ui_state).
+	var dfl: Dictionary = LookPrecisionO.CONFIG_DEFAULTS
+	runner.check("default-show-flow-amounts-no", not bool(dfl["show_flow_amounts"]))
+	runner.check("default-show-imp-quality-yes", bool(dfl["show_imp_quality"]))
+	runner.check("default-engravings-start-obscured-no",
+		not bool(dfl["engravings_start_obscured"]))
+	runner.check("default-show-all-history-yes", bool(dfl["show_all_history"]))
+	# Stage the genuine tile: 3 citizens on it (teleport 2 of the 7,
+	# occupant index moved with them), sword spawned before the
+	# boulders so the live reverse item order reads granite x3,
+	# sword, as genuine.
+	for ci in [1, 2]:
+		var c: Dictionary = cs[ci]
+		sim.world.move_creature_occupant(int(c["x"]), int(c["y"]), int(c["z"]),
+			camp.x, camp.y, camp.z, int(c["id"]))
+		c["x"] = camp.x
+		c["y"] = camp.y
+		c["z"] = camp.z
+	var sword: Dictionary = sim.spawn_item("short_sword", "steel short sword",
+		SimWorld.M_STEEL, camp.x, camp.y, camp.z,
+		{"quality": 5, "decoration": "gold bands", "decoration_quality": 5})
+	var boulders: Array = []
+	for i in 3:
+		boulders.append(sim.spawn_item("boulder", "granite",
+			SimWorld.M_GRANITE, camp.x, camp.y, camp.z))
+	sim.world.set_fluid(camp.x, camp.y, camp.z, SimWorld.F_WATER, 3)
+	runner.shot("02-setup")
+	var renderer = FortressRenderer.new()
+	var ents: Array = LookModeO.entries(sim, renderer, camp.x, camp.y, camp.z)
+	var kinds: Array = []
+	var labels: Array = []
+	for e in ents:
+		kinds.append(str(e["kind"]))
+		labels.append(str(e["label"]))
+	runner.note("entries kinds=%s labels=%s" % [str(kinds), str(labels)])
+	runner.eq("creature-rows-first-3", kinds.slice(0, 3),
+		["creature", "creature", "creature"])
+	runner.eq("granite-rows-3-identical", labels.count("granite"), 3)
+	runner.check("item-rows-after-creatures",
+		kinds.slice(3, 7) == ["item", "item", "item", "item"],
+		"kinds=%s" % str(kinds))
+	runner.eq("imp-on-outer-quality-marks", labels[6],
+		"☼«☼steel short sword☼»☼")
+	runner.check("panel-water-exact-depth3-flow-off",
+		"Water [3/7]" in labels, "labels=%s" % str(labels))
+	# Flow amounts on: panel text unchanged (map glyph only).
+	var info_on: Dictionary = renderer.describe_tile_for_look(
+		sim, camp.x, camp.y, camp.z, true)
+	var rec_on: Dictionary = info_on.get("record", {})
+	runner.eq("panel-water-exact-depth3-flow-on",
+		"%s [%d/7]" % [str(rec_on.get("fluid_name", "")),
+			int(rec_on.get("fluid_depth", 0))], "Water [3/7]")
+	# Depth bands exact, depth 0 removes the row.
+	for depth in [1, 2, 7]:
+		sim.world.set_fluid(camp.x, camp.y, camp.z, SimWorld.F_WATER, depth)
+		var dl: Array = []
+		for e in LookModeO.entries(sim, renderer, camp.x, camp.y, camp.z):
+			dl.append(str(e["label"]))
+		runner.check("panel-water-exact-depth%d-flow-off" % depth,
+			"Water [%d/7]" % depth in dl, "labels=%s" % str(dl))
+	sim.world.set_fluid(camp.x, camp.y, camp.z, SimWorld.F_WATER, 7)
+	var info7: Dictionary = renderer.describe_tile_for_look(
+		sim, camp.x, camp.y, camp.z, true)
+	runner.eq("panel-water-exact-depth7-flow-on",
+		int(info7.get("record", {}).get("fluid_depth", 0)), 7)
+	sim.world.set_fluid(camp.x, camp.y, camp.z, SimWorld.F_NONE, 0)
+	var kinds0: Array = []
+	for e in LookModeO.entries(sim, renderer, camp.x, camp.y, camp.z):
+		kinds0.append(str(e["kind"]))
+	runner.check("panel-no-water-row-depth0", "fluid" not in kinds0,
+		"kinds=%s" % str(kinds0))
+	sim.world.set_fluid(camp.x, camp.y, camp.z, SimWorld.F_WATER, 3)
+	# Footer by row class + flag/follow gating (live owners).
+	runner.eq("footer-creature-class", LookPanelO.CREATURE_FOOTER,
+		"Enter: View  F: Follow")
+	runner.eq("footer-item-class-on-granite", LookPanelO.ITEM_FOOTER,
+		"f: Forbid  d: Dump  m: Melt")
+	runner.check("flag-keys-item-only",
+		LookActionKeysO.action_allowed("f", "item", false, false)
+		and not LookActionKeysO.action_allowed("f", "creature", false, false))
+	runner.check("follow-creature-only",
+		LookActionKeysO.action_allowed("F", "creature", false, false)
+		and not LookActionKeysO.action_allowed("F", "item", false, false))
+	# Selection wraps past last row to first and above first to
+	# last, in the live input path (page_move) and panel browse.
+	var n: int = ents.size()
+	runner.eq("selection-wraps-to-creature",
+		LookActionKeysO.page_move(n - 1, "+", n, 25), 0)
+	runner.eq("selection-wraps-up-to-last",
+		LookActionKeysO.page_move(0, "-", n, 25), n - 1)
+	runner.eq("panel-browse-wraps", LookPanelO.browse(n - 1, "+", n), 0)
+	# Removal of the middle boulder: genuine list stays stale
+	# until cursor move, then granite rows drop to 2. OSDF
+	# rebuilds entries on every read, so the drop is immediate.
+	runner.check("middle-boulder-removed",
+		sim.destroy_item(int(boulders[1]["id"])))
+	var labels2: Array = []
+	for e in LookModeO.entries(sim, renderer, camp.x, camp.y, camp.z):
+		labels2.append(str(e["label"]))
+	runner.eq("granite-rows-2-after-removal-rebuild",
+		labels2.count("granite"), 2)
+	# Death under open look: citizens 7 -> 6.
+	runner.check("first-citizen-killed",
+		sim.kill_creature(int(cs[0]["id"]), "staged look death"))
+	runner.eq("citizens-drop-to-6-after-death", _dwarf_citizens(sim).size(), 6)
+	var kinds3: Array = []
+	for e in LookModeO.entries(sim, renderer, camp.x, camp.y, camp.z):
+		kinds3.append(str(e["kind"]))
+	runner.eq("creature-rows-2-after-death", kinds3.count("creature"), 2)
+	runner.note("stale list until cursor move + selection reset to first on rebuild not modelled: OSDF entries rebuild on every read and list_index persists clamped; dead row drops immediately and a corpse item forms at once (genuine: stale row, no corpse while paused) — PARTIAL")
+	runner.note("SHOW_IMP_QUALITY off form (inner marks only), ENGRAVINGS_START_OBSCURED and SHOW_ALL_HISTORY panel text not wired live (no engraving fixture either side, as genuine); entries order creature/item/building/fluid/terrain vs panel creature/building/item/flora/fluid — PARTIAL")
+	# Genuine stayed paused; OSDF tail advance only proves the sim
+	# continues past the staged tile.
+	var tick0: int = sim.tick
+	runner.advance(mini(advance, 120))
+	runner.shot("04-advanced")
+	runner.check("sim-continues-after-look", sim.tick > tick0,
+		"tick=%d" % sim.tick)
+	renderer.free()
 
 func _dwarf_citizens(sim) -> Array:
 	var out: Array = []

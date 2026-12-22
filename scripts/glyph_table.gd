@@ -1302,6 +1302,16 @@ static func format_item_name(item: Dictionary) -> String:
 		out = "%s%s%s" % [qtag, out, qtag]
 	if not deco.is_empty():
 		out = "«%s»" % out
+		# Genuine look-precision-identity (PASS 26/0): with
+		# SHOW_IMP_QUALITY on (d_init default YES) the improvement
+		# quality adds outer marks, e.g. ☼«☼steel short sword☼»☼;
+		# off leaves inner marks only. No live off-toggle yet, so
+		# the default-on form is rendered when the improvement
+		# quality is recorded — PARTIAL.
+		var deco_quality: int = clampi(int(item.get("decoration_quality", 0)), 0, 5)
+		if deco_quality > 0:
+			var dtag: String = QUALITY_TAGS[deco_quality]
+			out = "%s%s%s" % [dtag, out, dtag]
 	if wear > 0:
 		var wtag: String = WEAR_TAGS[wear]
 		out = "%s%s%s" % [wtag, out, wtag]
