@@ -30,6 +30,30 @@ extends RefCounted
 ## citizen survived the advance; art total 23->23 and distinct
 ## types 11->11 across it.
 ##
+## Improvement-types census (genuine PASS 13/0, 7s advance,
+## tick delta 817) read the same world from the improvement
+## side: 1285 items, 674 improved items, 1054 improvements,
+## 11 distinct types, cross-tabbed by item type (TOOL=544,
+## BOOK=313, SHOES=48, WEAPON=48, GLOVES=25, ARMOR=15,
+## PANTS=12, TRAPCOMP=9, BOX=8, HELM=8, INSTRUMENT=4, BED=3,
+## CHAIN=3, CROWN=3, EARRING=3, TOY=3, COFFIN=2, DOOR=2,
+## SCEPTER=1) with one sample per present type. The sample
+## field surfaces are IMPROVEMENT_FIELDS below: a shared base
+## (maker, masterpiece_event, mat_index, mat_type, quality,
+## skill_rating, unk_1) plus image (ART_IMAGE), shape (BANDS,
+## COVERED), cover_flags (COVERED), dye (THREAD), contents
+## (PAGES, WRITING), count (PAGES), type (ITEMSPECIFIC),
+## unk_2 (INSTRUMENT_PIECE). Sample items: dingo bone chain
+## carried ART_IMAGE+BANDS+SPIKES, llama wool trousers
+## CLOTH+THREAD, silver maces COVERED and RINGS_HANGING,
+## sphalerite gex INSTRUMENT_PIECE, buzzard parchment scroll
+## ITEMSPECIFIC+WRITING, a stibnite-bound codex PAGES with
+## maker=723 (every other sample maker=-1). Marble boulder
+## and steel bar controls survived; total 1054->1054 and
+## distinct 11->11 across the advance. SEWN_IMAGE,
+## ILLUSTRATION and IMAGE_SET were absent from the world, so
+## their record fields are unmeasured and never invented.
+##
 ## PARTIAL, named: OSDF stages improvement records through
 ## Simulation.add_item_improvement and censuses them over its
 ## live items, but it has no pre-existing world improvement
@@ -40,7 +64,9 @@ extends RefCounted
 ## and engraving art images are a separate census
 ## (engraving-art-images-census, still BLOCKED). The enum and
 ## record surfaces above are exact; the behaviour behind them
-## is not simulated yet.
+## is not simulated yet. Field values beyond the surfaces
+## (shape/cover_flags/dye/contents/count/itemspecific type
+## semantics) are staged integers only, not simulated.
 
 # Genuine df.art_image_element_type, dense 0..4 in measured order.
 const ELEMENT_TYPES: Array[String] = [
@@ -113,6 +139,48 @@ const ART_IMPROVEMENT_FIELDS: Array[String] = [
 	"quality", "skill_rating", "unk_1",
 ]
 
+# Genuine per-type improvement sample fields (improvement-
+# types-census), sorted as read back, for the 11 types present
+# in the genuine world. ITEMSPECIFIC genuinely carries a field
+# named "type"; OSDF's discriminator is also "type" (the
+# improvement type value), so the itemspecific subtype is
+# staged as "itemspecific_type" — named deviation, PARTIAL.
+const IMPROVEMENT_FIELDS := {
+	"ART_IMAGE": ["image", "maker", "masterpiece_event",
+		"mat_index", "mat_type", "quality", "skill_rating",
+		"unk_1"],
+	"COVERED": ["cover_flags", "maker", "masterpiece_event",
+		"mat_index", "mat_type", "quality", "shape",
+		"skill_rating", "unk_1"],
+	"RINGS_HANGING": ["maker", "masterpiece_event", "mat_index",
+		"mat_type", "quality", "skill_rating", "unk_1"],
+	"BANDS": ["maker", "masterpiece_event", "mat_index",
+		"mat_type", "quality", "shape", "skill_rating", "unk_1"],
+	"SPIKES": ["maker", "masterpiece_event", "mat_index",
+		"mat_type", "quality", "skill_rating", "unk_1"],
+	"ITEMSPECIFIC": ["maker", "masterpiece_event", "mat_index",
+		"mat_type", "quality", "skill_rating", "type", "unk_1"],
+	"THREAD": ["dye", "maker", "masterpiece_event", "mat_index",
+		"mat_type", "quality", "skill_rating", "unk_1"],
+	"CLOTH": ["maker", "masterpiece_event", "mat_index",
+		"mat_type", "quality", "skill_rating", "unk_1"],
+	"PAGES": ["contents", "count", "maker", "masterpiece_event",
+		"mat_index", "mat_type", "quality", "skill_rating",
+		"unk_1"],
+	"INSTRUMENT_PIECE": ["maker", "masterpiece_event",
+		"mat_index", "mat_type", "quality", "skill_rating",
+		"unk_1", "unk_2"],
+	"WRITING": ["contents", "maker", "masterpiece_event",
+		"mat_index", "mat_type", "quality", "skill_rating",
+		"unk_1"],
+}
+
+# In the genuine enum but absent from the genuine world: their
+# record fields were not measured and must not be invented.
+const ABSENT_IMPROVEMENT_TYPES: Array[String] = [
+	"SEWN_IMAGE", "ILLUSTRATION", "IMAGE_SET",
+]
+
 
 static func _name_of(table: Array, value: int) -> String:
 	if value < 0 or value >= table.size():
@@ -170,6 +238,16 @@ static func improvement_type_value(type_name: String) -> int:
 
 static func is_improvement_type(value: int) -> bool:
 	return improvement_type_name(value) != ""
+
+
+## Measured genuine field surface for an improvement type, or
+## [] for the 3 types absent from the genuine world (fields
+## unmeasured) and for unknown types.
+static func improvement_fields(value: int) -> Array:
+	var type_name := improvement_type_name(value)
+	if type_name == "" or not IMPROVEMENT_FIELDS.has(type_name):
+		return []
+	return (IMPROVEMENT_FIELDS[type_name] as Array).duplicate()
 
 
 static func is_art_improvement(value: int) -> bool:
@@ -246,17 +324,47 @@ static func make_property(property_type: int,
 ## Build one improvement record. Art improvements (ART_IMAGE /
 ## ILLUSTRATION) must carry a valid image ref and take the
 ## genuine sample field shape; quality is the classic 0..5
-## scale, maker -1 (genuine sample) or a creature id the caller
-## has checked, skill_rating >= 0. Other improvement types
-## record only the type discriminator: their genuine subclass
-## fields were not read in this census and are not invented.
+## scale, maker -1 (genuine samples) or a creature id the
+## caller has checked, skill_rating >= 0. The other 10
+## measured types take their IMPROVEMENT_FIELDS shape with
+## integer opts only (unknown opt keys reject the record);
+## ITEMSPECIFIC's genuine "type" field is staged as
+## "itemspecific_type" beside the discriminator. SEWN_IMAGE
+## and IMAGE_SET were absent genuine: they record only the
+## discriminator, fields unmeasured and not invented.
+## ILLUSTRATION likewise was absent; its art shape here is
+## the ART_IMAGE shape assumed, not measured — PARTIAL.
 ## Returns {} for anything invalid, staging nothing.
 static func make_improvement(improvement_type: int,
 		opts: Dictionary = {}) -> Dictionary:
 	if not is_improvement_type(improvement_type):
 		return {}
 	if not is_art_improvement(improvement_type):
-		return {"type": improvement_type}
+		var fields := improvement_fields(improvement_type)
+		if fields.is_empty():
+			return {"type": improvement_type}
+		for k in opts:
+			var key := str(k)
+			var allowed := fields.duplicate()
+			allowed.erase("type")
+			if fields.has("type"):
+				allowed.append("itemspecific_type")
+			if not allowed.has(key) or not (opts[k] is int):
+				return {}
+		var quality := int(opts.get("quality", 0))
+		var skill_rating := int(opts.get("skill_rating", 0))
+		var maker := int(opts.get("maker", -1))
+		if quality < 0 or quality > 5 or skill_rating < 0 \
+				or maker < -1:
+			return {}
+		var out := {"type": improvement_type}
+		for f in fields:
+			var key := "itemspecific_type" if f == "type" else str(f)
+			out[key] = int(opts.get(key, -1 if key in [
+				"maker", "masterpiece_event", "mat_index",
+				"mat_type", "shape", "dye", "contents",
+				"itemspecific_type"] else 0))
+		return out
 	if not is_valid_image_ref(opts.get("image")):
 		return {}
 	var quality := int(opts.get("quality", 0))
@@ -278,20 +386,23 @@ static func make_improvement(improvement_type: int,
 
 
 ## Census over live items in the genuine readback shape: items
-## scanned, improvements by type name, distinct types, and art
-## improvements cross-tabbed by quality, item kind, maker and
-## skill rating.
+## scanned, improved items, improvements by type name and by
+## item kind, distinct types, and art improvements cross-tabbed
+## by quality, item kind, maker and skill rating.
 static func census(items: Array) -> Dictionary:
 	var by_type: Dictionary = {}
+	var by_item: Dictionary = {}
 	var art_by_quality: Dictionary = {}
 	var art_by_item: Dictionary = {}
 	var art_maker: Dictionary = {}
 	var art_skill: Dictionary = {}
 	var improvements := 0
+	var improved_items := 0
 	var art_total := 0
 	for it in items:
 		if not (it is Dictionary):
 			continue
+		var item_improvements := 0
 		for im in (it as Dictionary).get("improvements", []):
 			if not (im is Dictionary):
 				continue
@@ -300,7 +411,10 @@ static func census(items: Array) -> Dictionary:
 			if type_name == "":
 				continue
 			improvements += 1
+			item_improvements += 1
 			by_type[type_name] = int(by_type.get(type_name, 0)) + 1
+			var item_kind := str((it as Dictionary).get("kind", ""))
+			by_item[item_kind] = int(by_item.get(item_kind, 0)) + 1
 			if is_art_improvement(t):
 				art_total += 1
 				var q := str(int((im as Dictionary).get("quality", 0)))
@@ -313,10 +427,14 @@ static func census(items: Array) -> Dictionary:
 				art_maker[mk] = int(art_maker.get(mk, 0)) + 1
 				var sr := str(int((im as Dictionary).get("skill_rating", 0)))
 				art_skill[sr] = int(art_skill.get(sr, 0)) + 1
+		if item_improvements > 0:
+			improved_items += 1
 	return {
 		"items": items.size(),
+		"improved_items": improved_items,
 		"improvements": improvements,
 		"by_type": by_type,
+		"by_item": by_item,
 		"distinct_types": by_type.size(),
 		"art_total": art_total,
 		"art_by_quality": art_by_quality,
@@ -359,4 +477,30 @@ static func validate() -> Array[String]:
 			errors.append("property record for unknown type %d" % int(value))
 		if not RECORD_FIELDS.has(PROPERTY_RECORDS[value]):
 			errors.append("property record missing: " + str(PROPERTY_RECORDS[value]))
+	if IMPROVEMENT_FIELDS.size() != 11:
+		errors.append("improvement field surfaces %d want 11"
+			% IMPROVEMENT_FIELDS.size())
+	if ABSENT_IMPROVEMENT_TYPES.size() != 3:
+		errors.append("absent improvement types %d want 3"
+			% ABSENT_IMPROVEMENT_TYPES.size())
+	for type_name in IMPROVEMENT_TYPES:
+		var measured: bool = IMPROVEMENT_FIELDS.has(type_name)
+		var absent: bool = ABSENT_IMPROVEMENT_TYPES.has(type_name)
+		if measured == absent:
+			errors.append("improvement type %s measured=%s absent=%s"
+				% [type_name, str(measured), str(absent)])
+	for type_name in IMPROVEMENT_FIELDS:
+		var fields: Array = IMPROVEMENT_FIELDS[type_name]
+		var sorted_fields := fields.duplicate()
+		sorted_fields.sort()
+		if fields != sorted_fields:
+			errors.append("improvement fields unsorted: " + str(type_name))
+		for base in ["maker", "masterpiece_event", "mat_index",
+				"mat_type", "quality", "skill_rating", "unk_1"]:
+			if not fields.has(base):
+				errors.append("improvement %s missing base %s"
+					% [type_name, base])
+	if IMPROVEMENT_FIELDS.get("ART_IMAGE", []) \
+			!= ART_IMPROVEMENT_FIELDS:
+		errors.append("ART_IMAGE fields differ from art sample")
 	return errors
