@@ -483,15 +483,15 @@ func measure(budget: String, situation: String,
 		values.append(float(s))
 	var sorted := values.duplicate()
 	sorted.sort()
-	var median := sorted[2]
-	var maximum := sorted[4]
+	var median: float = sorted[2]
+	var maximum: float = sorted[4]
 	var total := 0.0
 	for v in values:
 		total += v
 	var mean := total / float(SAMPLE_COUNT)
 	var statistic_name := str(ROWS[budget]["statistic"]) \
 		if ROWS.has(budget) else "median"
-	var statistic := maximum \
+	var statistic: float = maximum \
 		if statistic_name == "maximum" else median
 	var unit := "bytes" if kind_of(budget) == "size" \
 		else "milliseconds"
@@ -506,7 +506,7 @@ func measure(budget: String, situation: String,
 		<= BORDERLINE_PERCENT
 	if borderline:
 		verdict = "borderline_" + verdict
-	var reported := statistic
+	var reported: float = statistic
 	if unit == "milliseconds":
 		reported = snappedf(statistic, 0.1)
 	var report := "%s %s: %s %s, statistic %s, samples %d, median %.1f, mean %.1f, maximum %.1f, budget %.1f %s, verdict %s" % [
