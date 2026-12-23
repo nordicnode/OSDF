@@ -670,8 +670,11 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			# Stress field (VERIFY-35.17): genuine founder
 			# baseline stresses 0 to 296, witness 286;
 			# default 0, below distress threshold 10000.
-			# Accumulation mechanics PARTIAL/unproven.
+			# Accumulation: witnessed citizen death only,
+			# measured jumps/windows, PARTIAL internals.
 			"stress": 0,
+			"stress_pending": 0,
+			"founder": true,
 			"state": "Idle",
 			"ai_mode": "worker",
 			"stay_ticks": 0,
@@ -3529,6 +3532,99 @@ func _set_creature_pos(c: Dictionary, nx: int, ny: int, nz: int) -> void:
 		_reveal_from_action(nx, ny, nz, see_below, see_above, c)
 
 
+## VERIFY-35.17 stress accumulation, measured genuine
+## sequential-48 v15/v22 plus earlier probes, PARTIAL:
+## founder jump means 588.2 to 602.5, window means
+## 594.5 to 617.3; supplied jump means 139.8 to 156.9,
+## window means 158.4 to 206.2; crossing death 37 to 44
+## at spacing 3000; uninduced 286 to final 167 over
+## 20000 ticks (max 302 rise unmodelled). Model: a
+## witnessed discovered citizen death adds the jump at
+## once plus a smaller accrual released 1 per 60 ticks,
+## so window exceeds jump as measured; decay is 1 per
+## 168 ticks, giving 286 to 167 in 20000 ticks. Known
+## scale needs live relationship data (spouse_id,
+## relationship_ids, or both embark founders); every
+## other citizen death is stranger scale, because
+## friendship/tenure formation is not live yet, PARTIAL.
+## Sight, sleep, distance, simultaneity discount
+## (6 simultaneous max 2981, 431.5 per death), pet and
+## non-dwarf deaths (mixed implied negative), thought
+## identity and expiry internals stay PARTIAL.
+const STRESS_KNOWN_JUMP := 590
+const STRESS_KNOWN_ACCRUAL := 15
+const STRESS_STRANGER_JUMP := 150
+const STRESS_STRANGER_ACCRUAL := 40
+const STRESS_DECAY_TICKS := 168
+const STRESS_ACCRUAL_TICKS := 60
+const STRESS_MAX := 100000 # interim safety clamp, unmeasured
+
+
+static func clamp_stress(v: int) -> int:
+	return clampi(v, 0, STRESS_MAX)
+
+
+func stress_death_known(witness: Dictionary,
+		deceased: Dictionary) -> bool:
+	var did: int = int(deceased.get("id", 0))
+	if did > 0 and int(witness.get("spouse_id", 0)) == did:
+		return true
+	var rel: Array = witness.get("relationship_ids", [])
+	if did > 0 and rel.has(did):
+		return true
+	return bool(witness.get("founder", false)) \
+		and bool(deceased.get("founder", false))
+
+
+## Every living fortress dwarf learns of a discovered
+## citizen death through the announcement path and
+## accumulates measured-scale stress. Returns the
+## witness count. Undiscovered deaths add nothing
+## until discover_corpse announces them.
+func apply_witnessed_citizen_death_stress(
+		deceased: Dictionary) -> int:
+	var did: int = int(deceased.get("id", 0))
+	var witnesses := 0
+	for c in creatures:
+		if int(c.get("id", 0)) == did:
+			continue
+		if not is_citizen_hint(c):
+			continue
+		var known: bool = stress_death_known(c, deceased)
+		var jump: int = STRESS_KNOWN_JUMP if known \
+			else STRESS_STRANGER_JUMP
+		var accrual: int = STRESS_KNOWN_ACCRUAL if known \
+			else STRESS_STRANGER_ACCRUAL
+		c["stress"] = clamp_stress(
+			int(c.get("stress", 0)) + jump)
+		c["stress_pending"] = maxi(0,
+			int(c.get("stress_pending", 0)) + accrual)
+		witnesses += 1
+	return witnesses
+
+
+## One tick of stress accrual release and decay.
+## Called from step_tick; gates drive it directly to
+## simulate measured spacing without full sim steps.
+func _step_stress_tick() -> void:
+	var release: bool = tick % STRESS_ACCRUAL_TICKS == 0
+	var decay: bool = tick % STRESS_DECAY_TICKS == 0
+	if not release and not decay:
+		return
+	for c in creatures:
+		if not is_citizen_hint(c):
+			continue
+		var stress: int = int(c.get("stress", 0))
+		var pending: int = int(c.get("stress_pending", 0))
+		if release and pending > 0:
+			pending -= 1
+			stress += 1
+		if decay and stress > 0:
+			stress -= 1
+		c["stress"] = clamp_stress(stress)
+		c["stress_pending"] = maxi(0, pending)
+
+
 func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
 	var c: Dictionary = get_creature_by_id(cid)
 	if c.is_empty():
@@ -3593,6 +3689,7 @@ func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
 			var msg: String = AnnouncementCatalogue.format_citizen_death_text(cname, prof, false)
 			var col_slot: int = AnnouncementCatalogue.get_label_color_slot("CITIZEN_DEATH", CP437.LRED)
 			add_announcement(msg, col_slot, "CITIZEN_DEATH", loc_v, ents)
+			apply_witnessed_citizen_death_stress(c)
 			notify_pets_of_dead_owner(cid, cname, prof)
 	elif is_pet:
 		if discovered:
@@ -3709,6 +3806,12 @@ func discover_corpse(corpse_item_id: int) -> Dictionary:
 	var msg: String = AnnouncementCatalogue.format_citizen_death_text(dname, dprof, true)
 	var col_slot: int = AnnouncementCatalogue.get_label_color_slot("CITIZEN_DEATH", CP437.LRED)
 	var rec: Dictionary = add_announcement(msg, col_slot, "CITIZEN_DEATH", loc_v, ents)
+	var deceased_rec: Dictionary = {"id": did}
+	for drec2 in deceased_units:
+		if int(drec2.get("id", -1)) == did:
+			deceased_rec = drec2
+			break
+	apply_witnessed_citizen_death_stress(deceased_rec)
 	notify_pets_of_dead_owner(did, dname, dprof)
 	return rec
 
@@ -3798,6 +3901,7 @@ func spawn_creature(species_id: String, cname: String, prof: String, faction: St
 		"energy": 95,
 		"mood": 75,
 		"stress": 0,
+		"stress_pending": 0,
 		"state": "Idle",
 		"ai_mode": ai_mode,
 		"stay_ticks": 0,
@@ -6238,6 +6342,7 @@ func step_tick() -> void:
 	_step_4_update_fluids()
 	_step_5_update_temperature()
 	_step_6_update_events()
+	_step_stress_tick()
 	_step_entity_positions()
 	_in_tick_phase = false
 	_step_7_commit_tick_announcements()
@@ -11875,6 +11980,10 @@ static func deserialize(data: Dictionary) -> Simulation:
 					cd["custom_profession"] = ""
 				if not cd.has("stress"):
 					cd["stress"] = 0
+				if not cd.has("stress_pending"):
+					cd["stress_pending"] = 0
+				if not cd.has("founder"):
+					cd["founder"] = false
 				cd["color"] = CP437.clamp_slot(int(cd.get("color", CP437.LIGHT_GREY)))
 				sim.creatures.append(cd)
 				sim.creatures_by_id[int(cd["id"])] = cd

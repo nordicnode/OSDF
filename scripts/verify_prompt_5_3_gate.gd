@@ -67,6 +67,12 @@ func _init() -> void:
  if CreatureTable.resolve_creature_visual(calm.merged({"notable":true,"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence notable calm")
  if CreatureTable.resolve_creature_visual(calm.merged({"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence undead calm")
  if FlashingStatePrecedence.DISTRESS_FG != 4 or FlashingStatePrecedence.DISTRESS_BG != 0 or not FlashingStatePrecedence.DISTRESS_BOLD or FlashingStatePrecedence.DISTRESS_DISPLAY_FG != 12: f.append("pinned ch25 colour")
+ # stress accumulation constants in measured ranges
+ if Simulation.STRESS_KNOWN_JUMP < 588 or Simulation.STRESS_KNOWN_JUMP > 603: f.append("known jump range")
+ if Simulation.STRESS_STRANGER_JUMP < 140 or Simulation.STRESS_STRANGER_JUMP > 157: f.append("stranger jump range")
+ if Simulation.STRESS_KNOWN_JUMP + Simulation.STRESS_KNOWN_ACCRUAL < 595: f.append("known window range")
+ if Simulation.STRESS_STRANGER_JUMP + Simulation.STRESS_STRANGER_ACCRUAL > 206: f.append("stranger window range")
+ if Simulation.clamp_stress(-1) != 0: f.append("stress clamp low")
  var reg := FileAccess.get_file_as_string("res://data/init/verify_register.txt")
  var ids := 0; var discharged := 0
  for line in reg.split("\n"):

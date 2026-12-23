@@ -428,6 +428,153 @@ func _init() -> void:
 		== TerminalGrid.FLASH_COLOR
 		and v_und["alt_glyph"] == 1,
 		"precedence undead last calm")
+	# Stress accumulation live path (VERIFY-35.17):
+	# measured founder jump means 588.2 to 602.5,
+	# window means 594.5 to 617.3; supplied jump
+	# means 139.8 to 156.9, window means 158.4 to
+	# 206.2; crossing death 37 to 44 spacing 3000;
+	# uninduced 286 max 302 final 167 over 20000.
+	check(Simulation.STRESS_KNOWN_JUMP >= 588
+		and Simulation.STRESS_KNOWN_JUMP <= 603,
+		"known jump in founder jump mean range")
+	check(Simulation.STRESS_KNOWN_JUMP
+		+ Simulation.STRESS_KNOWN_ACCRUAL >= 595
+		and Simulation.STRESS_KNOWN_JUMP
+		+ Simulation.STRESS_KNOWN_ACCRUAL <= 617,
+		"known window in founder window mean range")
+	check(Simulation.STRESS_STRANGER_JUMP >= 140
+		and Simulation.STRESS_STRANGER_JUMP <= 157,
+		"stranger jump in supplied jump mean range")
+	check(Simulation.STRESS_STRANGER_JUMP
+		+ Simulation.STRESS_STRANGER_ACCRUAL >= 159
+		and Simulation.STRESS_STRANGER_JUMP
+		+ Simulation.STRESS_STRANGER_ACCRUAL <= 206,
+		"stranger window in supplied window range")
+	check(Simulation.clamp_stress(-50) == 0
+		and Simulation.clamp_stress(286) == 286
+		and Simulation.clamp_stress(999999)
+		== Simulation.STRESS_MAX, "stress clamp")
+	# Live-path simulation: witness founder at the
+	# measured baseline 286 (staging setup only, no
+	# direct stress write after this), 6 fellow
+	# founders then supplied strangers, spacing
+	# 3000, deaths through kill_creature, accrual
+	# and decay through _step_stress_tick.
+	var sim := Simulation.new(1337)
+	var witness: Dictionary = {}
+	var founders: Array = []
+	for c in sim.creatures:
+		if sim.is_citizen_hint(c):
+			if witness.is_empty():
+				witness = c
+			else:
+				founders.append(c)
+	check(founders.size() == 6, "6 fellow founders")
+	check(bool(witness.get("founder", false)),
+		"witness founder flag live")
+	witness["stress"] = 286
+	var deaths := 0
+	var crossing_death := 0
+	var pre_crossing_stress := 0
+	var first_jump := 0
+	var first_window := 0
+	var supplied_jump := 0
+	var queue: Array = founders.duplicate()
+	while crossing_death == 0 and deaths < 60:
+		var victim: Dictionary
+		if not queue.is_empty():
+			victim = queue.pop_front()
+		else:
+			victim = sim.spawn_creature("dwarf",
+				"Supplied Stranger", "Peasant",
+				"fortress", "worker",
+				Vector3i(int(witness["x"]) + 1,
+					int(witness["y"]),
+					int(witness["z"])))
+		var before: int = int(witness["stress"])
+		sim.kill_creature(int(victim["id"]),
+			"witnessed death probe", true)
+		deaths += 1
+		var jumped: int = int(witness["stress"]) - before
+		if deaths == 1:
+			first_jump = jumped
+		if deaths == 7:
+			supplied_jump = jumped
+		var peak: int = int(witness["stress"])
+		for t in 3000:
+			sim.tick += 1
+			sim._step_stress_tick()
+			peak = maxi(peak, int(witness["stress"]))
+		if deaths == 1:
+			first_window = peak - before
+		if peak >= 10000 and crossing_death == 0:
+			crossing_death = deaths
+			pre_crossing_stress = before
+	check(first_jump >= 588 and first_jump <= 603,
+		"live founder jump " + str(first_jump))
+	check(first_window >= 595 and first_window <= 617,
+		"live founder window " + str(first_window))
+	check(supplied_jump >= 140 and supplied_jump <= 157,
+		"live supplied jump " + str(supplied_jump))
+	check(crossing_death >= 37 and crossing_death <= 44,
+		"live crossing death " + str(crossing_death)
+		+ " in measured 37 to 44")
+	check(pre_crossing_stress < 10000,
+		"below threshold before crossing death")
+	check(int(witness["stress"]) >= 10000,
+		"accumulated stress at/above 10000")
+	# Distress renders from accumulated stress alone.
+	var wvis: Dictionary = CreatureTable\
+		.resolve_creature_visual(witness)
+	check(wvis["alt_glyph"] == 25
+		and wvis["alt_fg"] == 12
+		and wvis["flash_mode"] == TerminalGrid.FLASH_BOTH,
+		"accumulated stress renders ch25")
+	# Uninduced drift: baseline 286, 20000 ticks,
+	# no deaths; final inside measured bounds
+	# (genuine max 302, final 167, ch25 0).
+	var calm_sim := Simulation.new(1337)
+	var calm_w: Dictionary = {}
+	for c in calm_sim.creatures:
+		if calm_sim.is_citizen_hint(c):
+			calm_w = c
+			break
+	calm_w["stress"] = 286
+	var calm_max := 286
+	for t in 20000:
+		calm_sim.tick += 1
+		calm_sim._step_stress_tick()
+		calm_max = maxi(calm_max, int(calm_w["stress"]))
+	check(calm_max <= 302, "uninduced max bound")
+	check(int(calm_w["stress"]) >= 167
+		and int(calm_w["stress"]) <= 286,
+		"uninduced final " + str(calm_w["stress"]))
+	check(not Owner.distress_entitled(
+		int(calm_w["stress"])),
+		"uninduced never distress entitled")
+	# Persistence: accumulated stress, pending and
+	# founder survive serialize/deserialize; legacy
+	# records missing the keys default 0/0/false.
+	var saved: Dictionary = sim.serialize()
+	var loaded := Simulation.deserialize(saved)
+	var lw: Dictionary = loaded.get_creature_by_id(
+		int(witness["id"]))
+	check(int(lw.get("stress", -1))
+		== int(witness["stress"])
+		and bool(lw.get("founder", false)),
+		"stress and founder persist save/load")
+	var legacy: Dictionary = saved.duplicate(true)
+	for c in legacy["creatures"]:
+		c.erase("stress")
+		c.erase("stress_pending")
+		c.erase("founder")
+	var legacy_sim := Simulation.deserialize(legacy)
+	var leg: Dictionary = legacy_sim.get_creature_by_id(
+		int(witness["id"]))
+	check(int(leg.get("stress", -1)) == 0
+		and int(leg.get("stress_pending", -1)) == 0
+		and bool(leg.get("founder", true)) == false,
+		"legacy load defaults stress 0")
 	if fails == 0:
 		print("verify_prompt_5_8_gate PASS PARTIAL ",
 			Owner.VERIFY_ROW, " pairs=", rows.size(),
