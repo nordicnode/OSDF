@@ -868,6 +868,27 @@ func _m1_soak(sim, advance: int) -> void:
 				str(j4.get("last_cancel_reason", "")),
 				int(j4.get("claimed_item_id", 0))] + " wait=%s" % str(j4.get("wait_reason", ""))
 	runner.note("SOAK build_need_jobs=%s" % jdiag)
+	var pdiag := ""
+	for j5 in sim.jobs:
+		if str(j5.get("type", "")).begins_with("build_"):
+			for c5 in _soak_alive_dwarves(sim):
+				var pp: Array = sim.find_path(int(c5["x"]), int(c5["y"]),
+					int(c5["z"]), int(j5["x"]), int(j5["y"]), int(j5["z"]),
+					true, 8192)
+				pdiag += " %s d%d@%d,%d,%d path=%d" % [str(j5.get("type", "")),
+					int(c5.get("id", 0)), int(c5["x"]), int(c5["y"]),
+					int(c5["z"]), pp.size()]
+	runner.note("SOAK build_paths=%s" % pdiag)
+	var ldiag := ""
+	for it4 in sim.items:
+		if str(it4.get("kind", "")) in ["log", "stone", "boulder"]:
+			ldiag += " %s%d@%d,%d,%d claim=%d forb=%s carried=%d" % [
+				str(it4.get("kind", "")), int(it4.get("id", 0)),
+				int(it4.get("x", 0)), int(it4.get("y", 0)), int(it4.get("z", 0)),
+				int(it4.get("claimed_by_job_id", 0)),
+				str(bool(it4.get("forbidden", false))),
+				int(it4.get("carried_by", 0))]
+	runner.note("SOAK log_stone=%s" % ldiag)
 	runner.note("M1 soak PARTIAL: player-surrogate management every 600 ticks, interim daily food supply/caravan/siege schedules and production rates unproven vs genuine 0.47.05; PASS is not parity, FULL 0")
 
 
