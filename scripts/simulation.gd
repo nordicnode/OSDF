@@ -70,6 +70,7 @@ const LocationTypesOwner = preload("res://scripts/location_types.gd") # location
 const AgreementTypesOwner = preload("res://scripts/agreement_types.gd") # agreement-types census, genuine staged 2026-12-21
 const ArmorClothingTypesOwner = preload("res://scripts/armor_clothing_types.gd") # armor-clothing-types census, genuine staged 2026-12-20
 const BuildingTypesOwner = preload("res://scripts/building_types.gd") # building-types census, genuine staged 2026-12-21
+const MagmaSeaHellOwner = preload("res://scripts/magma_sea_hell.gd") # magma-sea-hell census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -3058,6 +3059,31 @@ func building_type_census() -> Dictionary:
 		"held_by_subtype": held["by_subtype"],
 		"held_bad": int(held["bad"]),
 	}
+
+
+## Live magma-sea / hell census (magma_sea_hell.gd): held
+## tiles by stratum band (underworld, magma sea, cavern,
+## stone, soil, surface, sky) with magma-liquid, deep-open,
+## slade, obsidian and adamantine held counts, plus the
+## recorded genuine feature/band totals labelled recorded.
+## OSDF holds no map-feature records, no raw-adamantine
+## tubes/veins and no magma-material tiles, and its depth
+## is compressed against genuine 197 -- PARTIAL, named in
+## the owner; nothing is staged by this surface.
+func magma_sea_hell_census() -> Dictionary:
+	var held := MagmaSeaHellOwner.held_census(world)
+	held["genuine_features_total"] = int(
+		MagmaSeaHellOwner.GENUINE_CENSUS["features_total"])
+	held["genuine_deep_tubes"] = int(
+		MagmaSeaHellOwner.GENUINE_CENSUS["deep_tubes"])
+	held["genuine_magma_material_sampled"] = int(
+		MagmaSeaHellOwner.GENUINE_CENSUS[
+			"magma_material_sampled"])
+	held["genuine_map_depth"] = int(
+		MagmaSeaHellOwner.GENUINE_CENSUS["map_depth"])
+	held["genuine_surface_z"] = int(
+		MagmaSeaHellOwner.GENUINE_CENSUS["surface_z"])
+	return held
 
 
 ## Live creature-raw census in the genuine readback shape

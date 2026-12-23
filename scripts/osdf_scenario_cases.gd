@@ -33,6 +33,7 @@ const LocationTypes = preload("res://scripts/location_types.gd")
 const AgreementTypes = preload("res://scripts/agreement_types.gd")
 const ArmorClothingTypes = preload("res://scripts/armor_clothing_types.gd")
 const BuildingTypes = preload("res://scripts/building_types.gd")
+const MagmaSeaHell = preload("res://scripts/magma_sea_hell.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -76,6 +77,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"agreement-types-census": _agreement_types(sim, advance)
 		"armor-clothing-types-census": _armor_clothing_types(sim, advance)
 		"building-types-census": _building_types(sim, advance)
+		"magma-sea-hell-census": _magma_sea_hell(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -277,7 +279,6 @@ const BLOCKED := {
 	"deities-religions": "no deity/religion entity store in OSDF yet",
 	"divine-metal-vault-census": "no vault/divine-metal worldgen in OSDF yet (strength pinned R20)",
 	"init-options-census": "init token census partial in OSDF (d_init 198 pinned, not all live)",
-	"magma-sea-hell-census": "no magma sea/hell layer generation in OSDF yet (magma fluid live)",
 	"night-creatures-census": "no night-creature census tables in OSDF yet",
 	"body-parts-census": "no body-part table in OSDF yet",
 	"creature-raws-census": "no creature raws census in OSDF data yet",
@@ -7992,6 +7993,242 @@ func _building_types(sim, advance: int) -> void:
 		+ "construction/shop behaviour simulated, and the "
 		+ "genuine 1-building base population is not "
 		+ "reproduced; type/subtype surfaces exact — PARTIAL")
+
+
+func _magma_sea_hell(sim, advance: int) -> void:
+	# Genuine PASS 10/0 (7s advance): 7 citizens, map
+	# 192x192x197 surface z=175, features 13 none
+	# discovered (subterranean 3, magma_core 1,
+	# underworld 1, deep_special_tube 6, cave 1, pit 1),
+	# ADAMANTINE 0/25 RAW_ADAMANTINE 0/242, sampled
+	# magma-material 188736 z=5..14 densest z=5 stable,
+	# magma-liquid 66848, water 6384, deep open 169328,
+	# vein probe 0. OSDF generates a compressed deep
+	# stack and censuses only tiles it actually holds;
+	# genuine feature/band counts stay labelled recorded.
+	# No map-feature records, adamantine tubes/veins,
+	# magma-material tiles or hell inhabitants -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census: Dictionary = sim.magma_sea_hell_census()
+	var bands: Dictionary = census["bands"]
+	runner.eq("map-width", int(census["width"]), 192)
+	runner.eq("map-height", int(census["height"]), 192)
+	runner.check("depth-compressed-named",
+		int(census["depth"]) == 29
+		and int(census["genuine_map_depth"]) == 197
+		and int(census["surface_z"]) == 13
+		and int(census["genuine_surface_z"]) == 175,
+		"held 192x192x29 surface z=13; recorded genuine "
+		+ "192x192x197 surface z=175 -- PARTIAL")
+	runner.check("strata-order-exact",
+		int(census["z_underworld_min"]) == 0
+		and int(census["z_underworld_max"]) == 1
+		and int(census["z_magma_min"]) == 2
+		and int(census["z_magma_max"]) == 3
+		and int(census["z_cavern_min"]) == 4
+		and int(census["z_cavern_max"]) == 6
+		and int(census["z_cavern_max"])
+			< int(census["surface_z"]),
+		"underworld z=0..1 magma z=2..3 cavern z=4..6 "
+		+ "surface z=13")
+	runner.eq("underworld-levels",
+		int(census["underworld_levels"]), 2)
+	runner.eq("magma-levels", int(census["magma_levels"]), 2)
+	runner.eq("cavern-levels", int(census["cavern_levels"]), 3)
+	runner.check("genuine-census-recorded-valid",
+		MagmaSeaHell.validate().is_empty()
+		and MagmaSeaHell.GENUINE_FEATURES.size() == 13
+		and MagmaSeaHell.GENUINE_BANDS.size() == 7,
+		"recorded features=13 bands=7 internally "
+		+ "consistent; recorded only -- PARTIAL")
+	runner.ge("map-features-recorded",
+		int(census["genuine_features_total"]), 5)
+	runner.eq("map-features-recorded-exact",
+		int(census["genuine_features_total"]), 13)
+	runner.check("feature-types-recorded-exact",
+		MagmaSeaHell.genuine_feature_count(
+			"subterranean_from_layer") == 3
+		and MagmaSeaHell.genuine_feature_count(
+			"magma_core_from_layer") == 1
+		and MagmaSeaHell.genuine_feature_count(
+			"underworld_from_layer") == 1
+		and MagmaSeaHell.genuine_feature_count(
+			"deep_special_tube") == 6
+		and MagmaSeaHell.genuine_feature_count("cave") == 1
+		and MagmaSeaHell.genuine_feature_count("pit") == 1,
+		"recorded subterranean=3 magma_core=1 "
+		+ "underworld=1 deep_tube=6 cave=1 pit=1")
+	runner.ge("raw-adamantine-deep-tubes-recorded",
+		int(census["genuine_deep_tubes"]), 1)
+	runner.eq("raw-adamantine-deep-tubes-recorded-exact",
+		int(census["genuine_deep_tubes"]), 6)
+	runner.ge("underworld-feature-recorded",
+		MagmaSeaHell.genuine_feature_count(
+			"underworld_from_layer"), 1)
+	runner.eq("map-feature-records-held-gap",
+		int(census["map_feature_records"]), 0)
+	runner.note("held map-feature records=0; recorded "
+		+ "genuine features=13 stay recorded, no feature "
+		+ "entity store in OSDF -- PARTIAL")
+	runner.check("adamantine-materials-resolve",
+		SimWorld.M_RAW_ADAMANTINE == 18
+		and SimWorld.M_ADAMANTINE == 47
+		and Array(MagmaSeaHell.GENUINE_CENSUS[
+			"raw_adamantine_mat"]) == [0, 242]
+		and Array(MagmaSeaHell.GENUINE_CENSUS[
+			"adamantine_mat"]) == [0, 25],
+		"held material ids raw=18 adamantine=47; "
+		+ "recorded genuine 0/242 and 0/25 -- PARTIAL")
+	runner.eq("raw-adamantine-held-tiles-gap",
+		int(census["raw_adamantine_tiles"]), 0)
+	runner.eq("adamantine-held-tiles-gap",
+		int(census["adamantine_tiles"]), 0)
+	runner.note("held raw-adamantine tiles=0 adamantine "
+		+ "tiles=0; no tubes/veins generated, recorded "
+		+ "genuine deep tubes=6 vein blocks=0 -- PARTIAL")
+	runner.ge("magma-liquid-tiles-held",
+		int(census["magma_liquid_tiles"]), 1000)
+	runner.eq("magma-liquid-tiles-held-exact",
+		int(census["magma_liquid_tiles"]), 19990)
+	runner.check("magma-by-z-exact",
+		int((census["magma_by_z"] as Dictionary).get(0, 0))
+			== 2090
+		and int((census["magma_by_z"] as Dictionary)
+			.get(2, 0)) == 17900
+		and (census["magma_by_z"] as Dictionary).size() == 2,
+		"held magma by z: z=0 vents 2090, z=2 sea 17900")
+	runner.eq("magma-sea-band-magma-exact",
+		int(bands["magma_sea"]["magma_liquid"]), 17900)
+	runner.eq("underworld-band-magma-exact",
+		int(bands["underworld"]["magma_liquid"]), 2090)
+	runner.eq("magma-depth-total-exact",
+		int(census["magma_depth_total"]), 137840)
+	runner.check("magma-is-deep",
+		int(census["magma_z_max"]) == 2
+		and int(census["magma_z_max"])
+			< int(census["surface_z"])
+		and int(census["magma_above_band"]) == 0,
+		"max_magma_z=2 surf_z=13 magma above band=0; "
+		+ "recorded genuine max z=14 surf_z=175")
+	runner.eq("magma-densest-z", int(census["magma_densest_z"]), 2)
+	runner.eq("magma-densest-tiles-exact",
+		int(census["magma_densest_tiles"]), 17900)
+	runner.check("magma-temperature-exact",
+		int(census["magma_temp_min"]) == 12000
+		and int(census["magma_temp_max"]) == 12000,
+		"held magma temperature=12000 U on every magma tile")
+	runner.eq("magma-material-held-gap",
+		int(census["magma_material_tiles"]), 0)
+	runner.ge("magma-material-recorded",
+		int(census["genuine_magma_material_sampled"]), 1000)
+	runner.eq("magma-material-recorded-exact",
+		int(census["genuine_magma_material_sampled"]), 188736)
+	runner.note("held magma-material tiles=0 (magma is "
+		+ "fluid over obsidian); recorded genuine sampled "
+		+ "magma-material=188736 -- PARTIAL")
+	runner.ge("deep-open-tiles-held",
+		int(census["deep_open_tiles"]), 100)
+	runner.eq("deep-open-tiles-held-exact",
+		int(census["deep_open_tiles"]), 36127)
+	runner.eq("deep-revealed-tiles",
+		int(census["deep_revealed_tiles"]), 0)
+	runner.eq("slade-tiles-held-exact",
+		int(census["slade_tiles"]), 51611)
+	runner.eq("slade-confined-underworld",
+		int(census["slade_outside_underworld"]), 0)
+	runner.eq("obsidian-tiles-held-exact",
+		int(census["obsidian_tiles"]), 59718)
+	runner.eq("obsidian-confined-magma-sea",
+		int(census["obsidian_outside_magma_sea"]), 0)
+	runner.eq("biome-magma-sea-tiles-exact",
+		int(census["biome_magma_sea_tiles"]), 73728)
+	runner.eq("biome-underworld-tiles-exact",
+		int(census["biome_underworld_tiles"]), 73728)
+	runner.eq("water-tiles-held-exact",
+		int(census["water_tiles"]), 7071)
+	runner.check("bands-consistent",
+		bool(census["bands_consistent"])
+		and int(bands["underworld"]["tiles"]) == 73728
+		and int(bands["magma_sea"]["tiles"]) == 73728
+		and int(bands["cavern"]["tiles"]) == 110592
+		and int(bands["surface"]["tiles"]) == 36864,
+		"band tiles underworld=73728 magma=73728 "
+		+ "cavern=110592 surface=36864, shapes sum exact")
+	runner.note(("OSDF baseline held magma=%d deep_open=%d "
+		+ "slade=%d obsidian=%d water=%d bands=%s; "
+		+ "recorded genuine sampled magma-material=188736 "
+		+ "magma-liquid=66848 deep open=169328 -- "
+		+ "compressed stack, census shape equivalent, "
+		+ "PARTIAL") % [int(census["magma_liquid_tiles"]),
+		int(census["deep_open_tiles"]),
+		int(census["slade_tiles"]),
+		int(census["obsidian_tiles"]),
+		int(census["water_tiles"]), str(bands)])
+	# Stage shots at the held magma sea, then the held
+	# underworld floor, as genuine shot densest magma z
+	# and z=2. Focus only; nothing is revealed or staged.
+	runner.focus = Vector3i(camp.x, camp.y,
+		int(census["magma_densest_z"]))
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.focus = Vector3i(camp.x, camp.y,
+		int(census["z_underworld_min"]))
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.focus = Vector3i(camp.x, camp.y,
+		int(census["magma_densest_z"]))
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.magma_sea_hell_census()
+	runner.eq("magma-census-stable-across-advance",
+		int(recount["magma_liquid_tiles"]),
+		int(census["magma_liquid_tiles"]))
+	runner.eq("magma-depth-stable-across-advance",
+		int(recount["magma_depth_total"]),
+		int(census["magma_depth_total"]))
+	runner.eq("deep-open-stable-across-advance",
+		int(recount["deep_open_tiles"]),
+		int(census["deep_open_tiles"]))
+	runner.eq("slade-obsidian-stable-across-advance",
+		int(recount["slade_tiles"])
+			+ int(recount["obsidian_tiles"]),
+		int(census["slade_tiles"])
+			+ int(census["obsidian_tiles"]))
+	runner.eq("deep-still-unrevealed",
+		int(recount["deep_revealed_tiles"]), 0)
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.ge("citizens-after-no-loss",
+		_dwarf_citizens(sim).size(), 7)
+	# Save/load keeps the held deep census and strata.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.magma_sea_hell_census()
+	runner.check("magma-sea-hell-survives-save-load",
+		int(loaded_census["depth"]) == 29
+		and int(loaded_census["surface_z"]) == 13
+		and int(loaded_census["magma_liquid_tiles"])
+			== int(recount["magma_liquid_tiles"])
+		and int(loaded_census["deep_open_tiles"])
+			== int(recount["deep_open_tiles"])
+		and int(loaded_census["slade_tiles"])
+			== int(recount["slade_tiles"])
+		and int(loaded_census["obsidian_tiles"])
+			== int(recount["obsidian_tiles"])
+		and int(loaded_census["z_magma_min"]) == 2
+		and int(loaded_census["z_underworld_max"]) == 1,
+		"depth=29 surface=13 magma/deep-open/slade/"
+		+ "obsidian kept, strata kept")
+	runner.note("no map-feature records, raw-adamantine "
+		+ "tubes/veins, magma-material tiles, hell "
+		+ "inhabitants, descent/breach behaviour or "
+		+ "genuine 197-level depth reproduced; held "
+		+ "magma/underworld tile census exact for seed "
+		+ "1337 -- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:
