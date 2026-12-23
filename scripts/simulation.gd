@@ -9571,7 +9571,7 @@ func _seek_drink_source(c: Dictionary, job: Dictionary) -> bool:
 		# sources 15+ tiles away through terrain, leaving need
 		# jobs waiting forever beside stocked camp (soak probe).
 		if dist > 1 and find_path(int(c["x"]), int(c["y"]), int(c["z"]), \
-				ix, iy, iz, true, 8192).is_empty():
+				ix, iy, iz, true, 1024).is_empty():
 			continue
 		best = it
 		best_key = key
@@ -10192,7 +10192,7 @@ func _seek_food_source(c: Dictionary, job: Dictionary) -> bool:
 		# sources 15+ tiles away through terrain, leaving need
 		# jobs waiting forever beside stocked camp (soak probe).
 		if dist > 1 and find_path(int(c["x"]), int(c["y"]), int(c["z"]), \
-				ix, iy, iz, true, 8192).is_empty():
+				ix, iy, iz, true, 1024).is_empty():
 			continue
 		best = it
 		best_key = key
