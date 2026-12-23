@@ -28,6 +28,7 @@ const FlowTypes = preload("res://scripts/flow_types.gd")
 const CrimeTypes = preload("res://scripts/crime_types.gd")
 const BiomeTypes = preload("res://scripts/biome_types.gd")
 const WrittenContentTypes = preload("res://scripts/written_content_types.gd")
+const SiteTypes = preload("res://scripts/site_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -66,6 +67,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"crime-types-census": _crime_types(sim, advance)
 		"biome-types-census": _biome_types(sim, advance)
 		"written-content-types-census": _written_content_types(sim, advance)
+		"site-types-census": _site_types(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
 		"preference-types-census": _preference_types(sim, advance)
@@ -289,7 +291,6 @@ const BLOCKED := {
 	"gem-types-census": "no gem material table (127 genuine) in OSDF yet (gem items live only)",
 	"wood-types-census": "no wood species/material table (70 genuine) in OSDF yet (logs/trees live only)",
 	"historical-events-census": "no historical event store (74955 genuine, 134 types) in OSDF yet",
-	"site-types-census": "no world site entity store (436 genuine, 11 types) in OSDF yet",
 }
 
 func _citizens(sim) -> Array:
@@ -3107,6 +3108,375 @@ func _written_content_types(sim, advance: int) -> void:
 		+ "is not modelled; type/style surface and store "
 		+ "exact, writing behaviour behind them not "
 		+ "simulated — PARTIAL")
+
+
+func _site_types(sim, advance: int) -> void:
+	# Genuine PASS 14/0 (7s advance, tick delta 467): 7
+	# citizens, world_site_type 11 keys dense 0..10
+	# (PlayerFortress=0 DarkFortress=1 Cave=2
+	# MountainHalls=3 ForestRetreat=4 Town=5
+	# ImportantLocation=6 LairShrine=7 Fortress=8 Camp=9
+	# Monument=10), abstract_building_type 13 keys dense
+	# 0..12 (MEAD_HALL=0 .. TOWER=12), 436 sites across
+	# 10 distinct types, 436 named, absent
+	# [ImportantLocation], 215 buildings, 2262 entity
+	# links (LairShrine=112 Town=87 DarkFortress=77
+	# Camp=55 MountainHalls=35 ForestRetreat=30
+	# Fortress=27 Monument=7 Cave=5 PlayerFortress=1),
+	# 84-field site record surface, embark site id=436
+	# PlayerFortress "Erushtathtat" pos 51,48 civ_id=-1
+	# cur_owner_id=-1 buildings=0 entity_links=2 created
+	# 125, granite boulder + steel bars controls survive,
+	# total/distinct stable 436->436 and 10->10,
+	# citizens 7.
+	# OSDF holds the exact type tables and 84-field record
+	# shape on the site owner, a live world-site store
+	# seeded with the embark PlayerFortress and a
+	# genuine-shape census; it does NOT generate the
+	# 436-site world population, so the base census below
+	# is honestly 1 site / 1 type and the genuine >=100
+	# sites / >=8 types / >=50 named thresholds are named,
+	# not asserted. Census mechanics are proven on a
+	# staged fixture (the embark site plus 1 staged record
+	# per other genuine-present type, 10 total) on a loaded
+	# copy, never presented as the genuine population.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("site-type-enum-keys",
+		SiteTypes.site_type_count(), 10)
+	runner.eq("site-type-enum-keys-exact",
+		SiteTypes.site_type_count(), 11)
+	runner.check("site-type-exact-values",
+		SiteTypes.site_type_value("PlayerFortress") == 0
+		and SiteTypes.site_type_value("DarkFortress") == 1
+		and SiteTypes.site_type_value("Cave") == 2
+		and SiteTypes.site_type_value("MountainHalls") == 3
+		and SiteTypes.site_type_value("ForestRetreat") == 4
+		and SiteTypes.site_type_value("Town") == 5
+		and SiteTypes.site_type_value(
+			"ImportantLocation") == 6
+		and SiteTypes.site_type_value("LairShrine") == 7
+		and SiteTypes.site_type_value("Fortress") == 8
+		and SiteTypes.site_type_value("Camp") == 9
+		and SiteTypes.site_type_value("Monument") == 10
+		and SiteTypes.site_type_name(11) == ""
+		and SiteTypes.site_type_name(-1) == ""
+		and SiteTypes.site_type_value("Hillocks") == -1
+		and SiteTypes.site_type_value("Bogus") == -1,
+		"PlayerFortress=0 DarkFortress=1 Cave=2 "
+		+ "MountainHalls=3 ForestRetreat=4 Town=5 "
+		+ "ImportantLocation=6 LairShrine=7 Fortress=8 "
+		+ "Camp=9 Monument=10 dense, as genuine; "
+		+ "interim display names are not site types")
+	runner.eq("abstract-building-type-enum-keys-exact",
+		SiteTypes.abstract_building_type_count(), 13)
+	runner.check("abstract-building-type-exact-values",
+		SiteTypes.abstract_building_type_value(
+			"MEAD_HALL") == 0
+		and SiteTypes.abstract_building_type_value(
+			"KEEP") == 1
+		and SiteTypes.abstract_building_type_value(
+			"TEMPLE") == 2
+		and SiteTypes.abstract_building_type_value(
+			"DARK_TOWER") == 3
+		and SiteTypes.abstract_building_type_value(
+			"MARKET") == 4
+		and SiteTypes.abstract_building_type_value(
+			"TOMB") == 5
+		and SiteTypes.abstract_building_type_value(
+			"DUNGEON") == 6
+		and SiteTypes.abstract_building_type_value(
+			"UNDERWORLD_SPIRE") == 7
+		and SiteTypes.abstract_building_type_value(
+			"INN_TAVERN") == 8
+		and SiteTypes.abstract_building_type_value(
+			"LIBRARY") == 9
+		and SiteTypes.abstract_building_type_value(
+			"COUNTING_HOUSE") == 10
+		and SiteTypes.abstract_building_type_value(
+			"GUILDHALL") == 11
+		and SiteTypes.abstract_building_type_value(
+			"TOWER") == 12
+		and SiteTypes.abstract_building_type_name(13) == ""
+		and SiteTypes.abstract_building_type_value(
+			"Bogus") == -1,
+		"MEAD_HALL=0 KEEP=1 TEMPLE=2 DARK_TOWER=3 "
+		+ "MARKET=4 TOMB=5 DUNGEON=6 UNDERWORLD_SPIRE=7 "
+		+ "INN_TAVERN=8 LIBRARY=9 COUNTING_HOUSE=10 "
+		+ "GUILDHALL=11 TOWER=12 dense, as genuine")
+	runner.check("site-types-validate",
+		SiteTypes.validate().is_empty(),
+		"owner tables dense 11/13, fresh record 84 "
+		+ "fields, recorded genuine by-type sums to 436, "
+		+ "named/buildings/entity_links 436/215/2262, "
+		+ "10 present + 1 absent = 11")
+	runner.check("genuine-census-recorded",
+		int(SiteTypes.GENUINE_CENSUS["type_keys"]) == 11
+		and int(SiteTypes.GENUINE_CENSUS[
+			"abstract_building_type_keys"]) == 13
+		and int(SiteTypes.GENUINE_CENSUS["total"]) == 436
+		and int(SiteTypes.GENUINE_CENSUS[
+			"distinct_types"]) == 10
+		and int(SiteTypes.GENUINE_CENSUS["named"]) == 436
+		and int(SiteTypes.GENUINE_CENSUS["buildings"]) == 215
+		and int(SiteTypes.GENUINE_CENSUS[
+			"entity_links"]) == 2262
+		and int(SiteTypes.GENUINE_CENSUS["tick_delta"]) == 467,
+		"recorded genuine keys=11/13 total=436 "
+		+ "distinct=10 named=436 buildings=215 "
+		+ "entity_links=2262 tick delta=467; recorded "
+		+ "only — PARTIAL")
+	# Base census before staging, as genuine read it. OSDF
+	# generates no world site population yet, so this is
+	# honestly the 1 embark site, not the genuine 436.
+	var base: Dictionary = sim.world_site_census()
+	runner.eq("world-sites-in-base-save",
+		int(base["total"]), 1)
+	runner.eq("site-types-in-base-save",
+		int(base["distinct_types"]), 1)
+	runner.eq("named-sites-in-base-save",
+		int(base["named"]), 1)
+	runner.eq("site-absent-in-base-save",
+		(base["absent_types"] as Array).size(), 10)
+	runner.note("OSDF base sites=1 distinct=1 named=1 "
+		+ "buildings=0 entity_links=0; genuine base "
+		+ "total=436 distinct=10 named=436 buildings=215 "
+		+ "entity_links=2262 absent=[ImportantLocation] — "
+		+ "no worldgen/history population generated yet, "
+		+ "genuine >=100 sites, >=8 types and >=50 named "
+		+ "thresholds not met and not asserted — PARTIAL")
+	# Embark site found, as genuine read ui.site_id.
+	var embark: Dictionary = sim.embark_world_site()
+	runner.check("embark-site-found",
+		not embark.is_empty()
+		and int(embark["id"]) == sim.embark_site_id
+		and int(embark["type"]) == 0
+		and str(embark["name"]) == sim.fortress_native_name
+		and int(embark["civ_id"]) == -1
+		and int(embark["cur_owner_id"]) == -1
+		and (embark["buildings"] as Array).is_empty()
+		and int(embark["created_year"]) == sim.start_year
+		and SiteTypes.is_valid_record(embark),
+		"embark site id=%d type=PlayerFortress name=\"%s\" "
+		% [sim.embark_site_id, sim.fortress_native_name]
+		+ "civ_id=-1 cur_owner_id=-1 buildings=0 "
+		+ "created_year=%d; genuine id=436 " % sim.start_year
+		+ "name=\"Erushtathtat\" pos=51,48 created=125 — "
+		+ "PARTIAL")
+	runner.note("OSDF embark pos=%s entity_links=%d; "
+		% [str(embark.get("pos", {})),
+			(embark.get("entity_links", []) as Array).size()]
+		+ "genuine pos=51,48 entity_links=2 — pos is "
+		+ "-1,-1 unless embark region coordinates were "
+		+ "supplied and link records are interim ids only, "
+		+ "embark links not staged — PARTIAL")
+	# Record shape: exactly the 84 genuine fields.
+	var fresh := SiteTypes.make_record(
+		1, 0, "", -1, -1, -1, -1, 1)
+	var fresh_keys: Array = fresh.keys()
+	fresh_keys.sort()
+	runner.check("site-field-surface",
+		fresh_keys == Array(SiteTypes.FIELD_SURFACE)
+		and fresh_keys.size() == 84
+		and SiteTypes.is_valid_record(fresh),
+		"record exactly the 84 genuine fields "
+		+ "[buildings, civ_id, created_tick, "
+		+ "created_year, cultural_identities, "
+		+ "cur_owner_id, deaths, entity_links, flags, "
+		+ "global bounds, id, index, is_fortress, "
+		+ "is_mountain_halls, name, next counters, pos, "
+		+ "property_ownership, realization, "
+		+ "resident_count, rgn bounds, seeds, "
+		+ "subtype_info, type, unk_*]; name/buildings/"
+		+ "entity_links interim shapes and unk defaults "
+		+ "interim — PARTIAL")
+	runner.check("invalid-sites-rejected",
+		SiteTypes.make_record(
+			1, 11, "x", 0, 0, -1, -1, 1).is_empty()
+		and SiteTypes.make_record(
+			1, -1, "x", 0, 0, -1, -1, 1).is_empty()
+		and SiteTypes.make_record(
+			0, 5, "x", 0, 0, -1, -1, 1).is_empty()
+		and SiteTypes.make_record(
+			1, 5, "x", 0, 0, -1, -1, 1,
+			["Bogus"]).is_empty()
+		and SiteTypes.make_record(
+			1, 5, "x", 0, 0, -1, -1, 1, [13]).is_empty(),
+		"type 11/-1, id 0 and unknown abstract-building "
+		+ "type stage nothing")
+	# Census mechanics on a loaded copy: the embark
+	# PlayerFortress plus 1 staged record per other
+	# genuine-present type (9), all 13 abstract-building
+	# types covered, created years at genuine span edges.
+	# Staged fixture only.
+	var probe = Simulation.deserialize(sim.serialize())
+	var staged_specs: Array = [
+		["DarkFortress", 3, 50, 75, 76, 1,
+			["DARK_TOWER", "KEEP"], [11, 12]],
+		["Cave", 23, 46, -1, -1, -1, ["TEMPLE"], []],
+		["MountainHalls", 44, 43, 67, 68, 1,
+			["MEAD_HALL", "GUILDHALL", "LIBRARY"],
+			[21, 22, 23]],
+		["ForestRetreat", 36, 11, 71, 72, 1,
+			["TEMPLE"], [31]],
+		["Town", 11, 42, 69, 70, 1,
+			["MARKET", "INN_TAVERN", "COUNTING_HOUSE",
+				"TOMB", "DUNGEON"], [41, 42, 43, 44]],
+		["LairShrine", 26, 41, -1, -1, -10000, [], []],
+		["Fortress", 38, 24, 174, 174, 31,
+			["KEEP", "TOWER"], [51]],
+		["Camp", 19, 23, 585, -1, -1, [], [61]],
+		["Monument", 20, 50, -1, 95, -1,
+			["UNDERWORLD_SPIRE"], []],
+	]
+	var staged := 0
+	for spec in staged_specs:
+		var rec: Dictionary = probe.record_world_site(
+			str(spec[0]), "Staged " + str(spec[0]),
+			int(spec[1]), int(spec[2]), int(spec[3]),
+			int(spec[4]), int(spec[5]), spec[6], spec[7])
+		if not rec.is_empty() \
+				and SiteTypes.is_valid_record(rec):
+			staged += 1
+	runner.eq("staged-world-sites", staged, 9)
+	var probe_census: Dictionary = probe.world_site_census()
+	runner.ge("site-types-present",
+		int(probe_census["distinct_types"]), 8)
+	runner.ge("named-sites", int(probe_census["named"]), 10)
+	runner.check("staged-site-census",
+		int(probe_census["total"]) == 10
+		and int(probe_census["bad"]) == 0
+		and int(probe_census["distinct_types"]) == 10
+		and int(probe_census["named"]) == 10
+		and int(probe_census["buildings"]) == 15
+		and int(probe_census["entity_links"]) == 12
+		and (probe_census["samples"] as Dictionary).size() == 10,
+		"staged census total=10 bad=0 distinct=10 "
+		+ "named=10 buildings=15 entity_links=12 "
+		+ "samples=10; fixture only, genuine population "
+		+ "436/215 buildings/2262 links not reproduced "
+		+ "— PARTIAL")
+	runner.check("staged-absent-types-match-genuine",
+		Array(probe_census["absent_types"]) == Array(
+			SiteTypes.GENUINE_CENSUS["absent_types"]),
+		"absent=[ImportantLocation], the genuine 1")
+	var by_type: Dictionary = probe_census["by_type"]
+	runner.check("staged-per-type-aggregates",
+		int(by_type["Town"]["count"]) == 1
+		and int(by_type["Town"]["buildings"]) == 5
+		and int(by_type["Town"]["entity_links"]) == 4
+		and int(by_type["LairShrine"]["created_min"]) == -10000
+		and int(by_type["LairShrine"]["buildings"]) == 0
+		and int(by_type["Camp"]["created_min"]) == -1
+		and int(by_type["Camp"]["entity_links"]) == 1
+		and int(by_type["PlayerFortress"]["count"]) == 1,
+		"per-type count/named/buildings/entity_links/"
+		+ "created_year aggregates in genuine shape; "
+		+ "genuine Town=87 buildings=114 links=1523, "
+		+ "LairShrine=112 created -10000..123 — PARTIAL")
+	var building_types_seen: Dictionary = {}
+	for rec in probe.world_sites:
+		for building_v in rec["buildings"]:
+			building_types_seen[int(building_v)] = true
+	runner.eq("staged-abstract-building-types-covered",
+		building_types_seen.size(), 13)
+	runner.note("staged samples="
+		+ str(probe_census["samples"])
+		+ "; genuine samples e.g. Town id=7 pos=11,42 "
+		+ "civ_id=69 cur_owner_id=70, Cave id=1 pos=23,46, "
+		+ "embark id=436 — staged names are fixtures, "
+		+ "buildings are type values only, no location "
+		+ "entity store yet")
+	runner.check("invalid-live-site-stages-nothing",
+		probe.record_world_site(
+			"Bogus", "x", 0, 0, -1, -1, 1).is_empty()
+		and probe.record_world_site(
+			"Town", "x", 0, 0, -1, -1, 1,
+			["Bogus"]).is_empty()
+		and int(probe.world_site_census()["total"]) == 10
+		and probe.next_world_site_id == 11,
+		"unknown type/building record nothing, total "
+		+ "stays 10, id counter not consumed")
+	# Save/load keeps the staged records, embark id and
+	# id counter.
+	var reloaded = Simulation.deserialize(probe.serialize())
+	var reloaded_census: Dictionary = \
+		reloaded.world_site_census()
+	runner.check("world-sites-survive-save-load",
+		int(reloaded_census["total"]) == 10
+		and int(reloaded_census["distinct_types"]) == 10
+		and int(reloaded_census["bad"]) == 0
+		and reloaded_census["by_type"] \
+			== probe_census["by_type"]
+		and reloaded_census["absent_types"] \
+			== probe_census["absent_types"]
+		and reloaded.next_world_site_id == 11
+		and reloaded.embark_site_id == probe.embark_site_id
+		and not reloaded.embark_world_site().is_empty()
+		and reloaded.get_world_site(11).is_empty(),
+		"10 sites / 10 types / 0 bad after save/load, "
+		+ "by-type and absent unchanged, embark id kept, "
+		+ "id counter not reissued")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	var tick0: int = sim.tick
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick > tick0,
+		"delta=%d" % (sim.tick - tick0))
+	var recount: Dictionary = sim.world_site_census()
+	runner.eq("total-stable-across-advance",
+		int(recount["total"]), int(base["total"]))
+	runner.eq("distinct-stable-across-advance",
+		int(recount["distinct_types"]),
+		int(base["distinct_types"]))
+	runner.note("OSDF sites "
+		+ str(int(base["total"])) + "->"
+		+ str(int(recount["total"])) + " distinct "
+		+ str(int(base["distinct_types"])) + "->"
+		+ str(int(recount["distinct_types"])) + " across "
+		+ str(sim.tick - tick0) + " ticks; genuine "
+		+ "436->436 distinct 10->10 across 467 ticks — "
+		+ "no site visited, founded or generated in "
+		+ "either scene — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for item in [boulder, bar]:
+		if not sim.get_item_by_id(
+				int(item["id"])).is_empty():
+			alive += 1
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(
+			int(boulder["id"])).is_empty(), "granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(
+			int(bar["id"])).is_empty(), "steel bars")
+	runner.ge("control-fixtures-survive", alive, 2)
+	runner.note("no worldgen/history generator produces "
+		+ "the genuine 436 sites (LairShrine=112, Town=87, "
+		+ "DarkFortress=77, Camp=55, MountainHalls=35, "
+		+ "ForestRetreat=30, Fortress=27, Monument=7, "
+		+ "Cave=5, PlayerFortress=1; 215 buildings, 2262 "
+		+ "entity links) and no site is visited, founded, "
+		+ "grown or conquered live; name is an interim "
+		+ "string, buildings are abstract-building type "
+		+ "values only (location-types-census stays "
+		+ "BLOCKED), entity_links are interim ids and "
+		+ "unloaded-site populations are not modelled; "
+		+ "type surface and store exact, world population "
+		+ "behind them not simulated — PARTIAL")
 
 
 func _biome_types(sim, advance: int) -> void:

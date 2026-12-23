@@ -65,6 +65,7 @@ const FlowTypesOwner = preload("res://scripts/flow_types.gd") # flow-types censu
 const CrimeTypesOwner = preload("res://scripts/crime_types.gd") # crime-types census, genuine staged 2026-12-21
 const BiomeTypesOwner = preload("res://scripts/biome_types.gd") # biome-types census, genuine staged 2026-12-21
 const WrittenContentTypesOwner = preload("res://scripts/written_content_types.gd") # written-content-types census, genuine staged 2026-12-21
+const SiteTypesOwner = preload("res://scripts/site_types.gd") # site-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -300,6 +301,9 @@ var crimes: Array[Dictionary] = [] # Prompt 14.48 genuine crime records, no deca
 var next_crime_id: int = 1
 var written_contents: Array[Dictionary] = [] # live written-content records, genuine 14-field shape; worldgen population/writing chain PARTIAL (written_content_types.gd)
 var next_written_content_id: int = 0 # genuine ids start at 0 (MusicalComposition id=0 sample)
+var world_sites: Array[Dictionary] = [] # live world-site records, genuine 84-field shape; worldgen population PARTIAL (site_types.gd)
+var next_world_site_id: int = 1 # genuine sample ids ran 1..436 (Cave id=1, embark id=436)
+var embark_site_id: int = -1 # genuine ui.site_id; the seeded PlayerFortress record
 var petitions: Array[Dictionary] = []
 var next_petition_id: int = 1
 var known_trained_species: Dictionary = {}
@@ -478,6 +482,9 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	next_crime_id = 1
 	written_contents.clear()
 	next_written_content_id = 0
+	world_sites.clear()
+	next_world_site_id = 1
+	embark_site_id = -1
 	petitions.clear()
 	next_petition_id = 1
 	known_trained_species.clear()
@@ -709,6 +716,24 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	# (no history is generated here and no site is invented).
 	_seed_holdings_from_params(p_worldgen_params)
 	_seed_offsite_from_params(p_worldgen_params)
+
+	# World-site store: the embark fort is a genuine
+	# PlayerFortress site record (site_types.gd). No other
+	# world site is invented here -- the genuine 436-site
+	# worldgen population is not generated yet, PARTIAL.
+	# pos comes from embark region coordinates when the
+	# launch supplied them, else -1,-1; entity_links stay
+	# empty against the genuine embark 2 (link record shape
+	# unmeasured).
+	var embark_site: Dictionary = p_worldgen_params.get(
+		"embark_site", {}) if p_worldgen_params.get(
+		"embark_site") is Dictionary else {}
+	var embark_rec := record_world_site("PlayerFortress",
+		fortress_native_name,
+		int(embark_site.get("reg_x", -1)),
+		int(embark_site.get("reg_y", -1)), -1, -1, start_year)
+	if not embark_rec.is_empty():
+		embark_site_id = int(embark_rec["id"])
 
 	sync_legends()
 
@@ -10158,6 +10183,54 @@ func get_written_content(record_id: int) -> Dictionary:
 func written_content_census() -> Dictionary:
 	return WrittenContentTypesOwner.census(written_contents)
 
+
+## Record one world site in the genuine 84-field shape
+## (site_types.gd): type by genuine name, buildings as
+## abstract-building type names/values, entity_links as
+## entity ids. Invalid type/building stages nothing and
+## returns {}. No worldgen/history generator produces the
+## genuine 436-site population yet and no site is visited,
+## founded or conquered live -- PARTIAL.
+func record_world_site(type_name: String, site_name: String,
+		pos_x: int, pos_y: int, civ_id: int,
+		cur_owner_id: int, created_year: int,
+		building_types: Array = [],
+		entity_link_ids: Array = []) -> Dictionary:
+	var rec := SiteTypesOwner.make_record(
+		next_world_site_id,
+		SiteTypesOwner.site_type_value(type_name),
+		site_name, pos_x, pos_y, civ_id, cur_owner_id,
+		created_year, building_types, entity_link_ids)
+	if rec.is_empty():
+		return {}
+	next_world_site_id += 1
+	world_sites.append(rec)
+	return rec
+
+
+func get_world_site(record_id: int) -> Dictionary:
+	for rec in world_sites:
+		if int(rec.get("id", -1)) == record_id:
+			return rec
+	return {}
+
+
+## The embark site record (genuine ui.site_id lookup):
+## the seeded PlayerFortress, or {} if none is held.
+func embark_world_site() -> Dictionary:
+	return get_world_site(embark_site_id)
+
+
+## Live world-site census in the genuine readback shape
+## (site_types.gd census()): total, bad, distinct types,
+## named, buildings/entity_links totals, per-type
+## aggregates, absent types, one sample per type present.
+## The recorded genuine base 436 sites / 10 types / 436
+## named stays labelled in the owner and is never
+## presented as this count -- PARTIAL.
+func world_site_census() -> Dictionary:
+	return SiteTypesOwner.census(world_sites)
+
 func _sentence_mandate_violation(m: Dictionary) -> void:
 	# Staged genuine 2026-12-20: expiry sentencing is gated on
 	# justice_active. Inactive: no crime at mayor/baron/count/
@@ -11181,6 +11254,9 @@ func serialize(compact: bool = false) -> Dictionary:
 		"next_crime_id": next_crime_id,
 		"written_contents": written_contents.duplicate(true),
 		"next_written_content_id": next_written_content_id,
+		"world_sites": world_sites.duplicate(true),
+		"next_world_site_id": next_world_site_id,
+		"embark_site_id": embark_site_id,
 		"conversation_state": conversation_state.duplicate(true),
 		"creature_raws": creature_raws.duplicate(true),
 		"historical_entities": historical_entities.duplicate(true),
@@ -11579,6 +11655,36 @@ static func deserialize(data: Dictionary) -> Simulation:
 		sim.next_written_content_id = maxi(
 			sim.next_written_content_id,
 			int(rec.get("id", -1)) + 1)
+	# World sites persist (genuine world records do not
+	# lapse): only records in the genuine 84-field shape
+	# with measured type/buildings load, and the id counter
+	# never reissues a live id. Old saves have no key: the
+	# reset-seeded embark PlayerFortress stands, renamed to
+	# the saved fortress, and no other site is invented.
+	if data.get("world_sites") is Array:
+		sim.world_sites.clear()
+		for rec in data["world_sites"]:
+			if SiteTypesOwner.is_valid_record(rec):
+				sim.world_sites.append(
+					(rec as Dictionary).duplicate(true))
+		sim.next_world_site_id = maxi(1,
+			int(data.get("next_world_site_id", 1)))
+		for rec in sim.world_sites:
+			sim.next_world_site_id = maxi(
+				sim.next_world_site_id,
+				int(rec.get("id", 0)) + 1)
+		sim.embark_site_id = int(data.get("embark_site_id", -1))
+		if sim.get_world_site(sim.embark_site_id).is_empty():
+			sim.embark_site_id = -1
+			for rec in sim.world_sites:
+				if int(rec.get("type", -1)) == 0:
+					sim.embark_site_id = int(rec["id"])
+					break
+	else:
+		var seeded := sim.embark_world_site()
+		if not seeded.is_empty():
+			seeded["name"] = sim.fortress_native_name
+			seeded["created_year"] = sim.start_year
 	if data.get("conversation_state") is Dictionary \
 			and ConversationTypesOwner.is_valid_conversation_state(
 				data["conversation_state"]):
