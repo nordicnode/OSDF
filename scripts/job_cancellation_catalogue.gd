@@ -600,6 +600,8 @@ const JOB_DISPLAY_NAMES: Dictionary = {
 	"build_floodgate": "Construct Floodgate",
 	"build_hatch": "Construct Hatch Cover",
 	"build_workshop": "Construct Workshop",
+	"build_farm_plot": "Construct Farm Plot",
+	"harvest_crop": "Harvest Plants",
 	"build_trade_depot": "Construct Trade Depot",
 	"build_furniture": "Construct Building",
 	"construct_building": "Construct Building",

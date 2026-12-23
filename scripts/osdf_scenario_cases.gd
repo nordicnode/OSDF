@@ -805,6 +805,51 @@ func _m1_soak(sim, advance: int) -> void:
 				int(j2.get("x", 0)), int(j2.get("y", 0)), int(j2.get("z", 0)),
 				int(j2.get("assigned_id", 0))]
 	runner.note("SOAK dig_diag=%s live_dig_jobs=%s" % [dig_diag, mine_jobs])
+	var diag := ""
+	for c3 in sim.creatures:
+		if str(c3.get("species", "")) != "dwarf":
+			continue
+		var jj: Dictionary = {}
+		for j3 in sim.jobs:
+			if int(j3.get("id", 0)) == int(c3.get("job_id", 0)):
+				jj = j3
+		diag += " d%d:%s@%d,%d,%d alive=%s state=%s job=%s thirst=%d hunger=%d drowsy=%d" % [
+			int(c3.get("id", 0)), str(c3.get("faction", "")),
+			int(c3.get("x", 0)), int(c3.get("y", 0)), int(c3.get("z", 0)),
+			str(bool(c3.get("alive", true))), str(c3.get("state", "")),
+			str(jj.get("type", "-")), int(c3.get("thirst_counter", 0)),
+			int(c3.get("hunger_counter", 0)),
+			int(c3.get("drowsiness_counter", 0))]
+	runner.note("SOAK dwarves=%s" % diag)
+	var ddiag := ""
+	for it3 in sim.items:
+		if str(it3.get("kind", "")) == "drink":
+			ddiag += " i%d q%d@%d,%d,%d claim=%d forb=%s cont=%d" % [
+				int(it3.get("id", 0)), maxi(1, int(it3.get("quantity", 1))),
+				int(it3.get("x", 0)), int(it3.get("y", 0)), int(it3.get("z", 0)),
+				int(it3.get("claimed_by_job_id", 0)),
+				str(bool(it3.get("forbidden", false))),
+				int(it3.get("container_id", 0))]
+	runner.note("SOAK drink_items=%s" % ddiag)
+	var bdiag := ""
+	for b3 in sim.buildings:
+		bdiag += " %s/%s@%d,%d,%d" % [str(b3.get("kind", "")),
+			str(b3.get("workshop_type", "")), int(b3.get("x", 0)),
+			int(b3.get("y", 0)), int(b3.get("z", 0))]
+	runner.note("SOAK buildings=%s" % bdiag)
+	var jdiag := ""
+	for j4 in sim.jobs:
+		if str(j4.get("type", "")).begins_with("build_") \
+				or str(j4.get("type", "")) in ["drink", "eat", "sleep"]:
+			jdiag += " %s@%d,%d,%d a=%d susp=%s cancel=%d/%s item=%d" % [
+				str(j4.get("type", "")), int(j4.get("x", 0)),
+				int(j4.get("y", 0)), int(j4.get("z", 0)),
+				int(j4.get("assigned_id", 0)),
+				str(bool(j4.get("suspended", false))),
+				int(j4.get("cancel_count", 0)),
+				str(j4.get("last_cancel_reason", "")),
+				int(j4.get("claimed_item_id", 0))]
+	runner.note("SOAK build_need_jobs=%s" % jdiag)
 	runner.note("M1 soak PARTIAL: player-surrogate management every 600 ticks, interim daily food supply/caravan/siege schedules and production rates unproven vs genuine 0.47.05; PASS is not parity, FULL 0")
 
 
