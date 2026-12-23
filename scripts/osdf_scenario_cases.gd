@@ -771,6 +771,21 @@ func _m1_soak(sim, advance: int) -> void:
 		runner.check("soak-save-load-twin-deterministic", twin_done and twin_equal,
 			twin_detail)
 	runner.note("SOAK jobs_seen=%s jobs_total=%d items=%d stair_shape=%d" % [str(job_seen), sim.jobs.size(), sim.items.size(), sim.world.shape[sim.world.idx(stair.x, stair.y, camp.z)] if stair.x >= 0 else -1])
+	var dig_diag := ""
+	for dz2 in range(0, 6):
+		var lz2: int = camp.z - dz2
+		if stair.x >= 0 and lz2 >= 0:
+			var di: int = sim.world.idx(stair.x, stair.y, lz2)
+			dig_diag += " z%d:shape%d/mat%d/rev%d" % [lz2,
+				sim.world.shape[di], sim.world.material[di],
+				1 if sim.world.is_revealed(stair.x, stair.y, lz2) else 0]
+	var mine_jobs := ""
+	for j2 in sim.jobs:
+		if str(j2.get("type", "")) in ["mine", "dig_down_stair", "channel"]:
+			mine_jobs += " %s@%d,%d,%d/a%d" % [str(j2.get("type", "")),
+				int(j2.get("x", 0)), int(j2.get("y", 0)), int(j2.get("z", 0)),
+				int(j2.get("assigned_id", 0))]
+	runner.note("SOAK dig_diag=%s live_dig_jobs=%s" % [dig_diag, mine_jobs])
 	runner.note("M1 soak PARTIAL: player-surrogate management every 600 ticks, interim daily food supply/caravan/siege schedules and production rates unproven vs genuine 0.47.05; PASS is not parity, FULL 0")
 
 
