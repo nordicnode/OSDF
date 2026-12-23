@@ -51,6 +51,7 @@ var selected_world_record: Dictionary = {}
 var mode_sel_idx: int = 0
 var mode_status_msg: String = ""
 var title_legends_sel_idx: int = 0
+var title_options_sel_idx: int = 0
 var title_legends_state: Dictionary = {}
 var embark_site_state: Dictionary = {}
 var adv_create_state: Dictionary = {}
@@ -703,6 +704,10 @@ func _refresh_screen() -> void:
 	elif app_screen == "title_mode_select":
 		var modes: Array[Dictionary] = WorldSaveStore.get_world_modes(selected_world_record)
 		TitleRenderer.render_mode_select(terminal, selected_world_folder, modes, mode_sel_idx, mode_status_msg, str(selected_world_record.get("world_name", "")))
+		terminal.commit()
+		return
+	elif app_screen == "title_options":
+		TitleRenderer.render_title_options(terminal, title_options_sel_idx)
 		terminal.commit()
 		return
 	elif app_screen == "title_legends":
@@ -4862,6 +4867,8 @@ func _handle_non_fortress_key(_ev: InputEventKey, kc: int, shift: bool, hk: Stri
 			_handle_world_list_key(kc, hk)
 		"title_mode_select":
 			_handle_mode_select_key(kc, hk)
+		"title_options":
+			_handle_title_options_key(kc, hk)
 		"title_legends":
 			_handle_title_legends_key(kc, hk)
 		"title_embark_site":
@@ -4982,7 +4989,29 @@ func _handle_worldgen_progress_key(kc: int, hk: String) -> void:
 		_refresh_screen()
 
 
+func _handle_title_options_key(kc: int, hk: String) -> void:
+	if kc == KEY_ESCAPE:
+		_return_to_title()
+		return
+	if _is_nav_up(kc, hk):
+		title_options_sel_idx = clampi(title_options_sel_idx - 1, 0, 5)
+		_refresh_screen()
+		return
+	if _is_nav_down(kc, hk):
+		title_options_sel_idx = clampi(title_options_sel_idx + 1, 0, 5)
+		_refresh_screen()
+		return
+	if _is_enter(kc) and title_options_sel_idx == 0:
+		_return_to_title()
+	# Greyed Save/Export/Abort and unstaged Key Bindings/Music: no-op, never confirm Abort.
+
 func _handle_title_key(kc: int, hk: String) -> void:
+	if kc == KEY_ESCAPE:
+		title_options_sel_idx = 0
+		app_screen = "title_options"
+		audio.play_sfx("select")
+		_refresh_screen()
+		return
 	var entries: Array[Dictionary] = get_title_entries()
 	if entries.is_empty():
 		return
@@ -5022,8 +5051,16 @@ func _handle_title_key(kc: int, hk: String) -> void:
 				audio.play_sfx("select")
 				_refresh_screen()
 			"start_playing":
-				world_list_sel_idx = 0
-				app_screen = "title_world_list"
+				var folders: Array[String] = world_store.list_world_folders()
+				if folders.size() == 1:
+					selected_world_folder = folders[0]
+					selected_world_record = world_store.load_world(selected_world_folder)
+					mode_sel_idx = 0
+					mode_status_msg = ""
+					app_screen = "title_mode_select"
+				else:
+					world_list_sel_idx = 0
+					app_screen = "title_world_list"
 				audio.play_sfx("select")
 				_refresh_screen()
 			"create_world":
@@ -5080,7 +5117,7 @@ func _handle_world_list_key(kc: int, hk: String) -> void:
 
 func _handle_mode_select_key(kc: int, hk: String) -> void:
 	if kc == KEY_ESCAPE:
-		app_screen = "title_world_list"
+		_return_to_title()
 		mode_status_msg = ""
 		audio.play_sfx("select")
 		_refresh_screen()
@@ -5181,7 +5218,7 @@ func _handle_title_legends_key(kc: int, hk: String) -> void:
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
-		app_screen = "title_mode_select"
+		_return_to_title()
 		audio.play_sfx("select")
 		_refresh_screen()
 		return
@@ -5228,7 +5265,7 @@ func _handle_title_legends_key(kc: int, hk: String) -> void:
 			title_legends_state["status_msg"] = ""
 			title_legends_state["filter_str"] = ""
 			title_legends_state["sub_idx"] = 0
-			if cid in ["figures", "sites", "codices", "regions", "ug_regions", "civs", "structures", "age"]:
+			if cid in ["figures", "sites", "artifacts", "codices", "regions", "ug_regions", "civs", "structures", "age"]:
 				title_legends_state["subview"] = cid
 			else:
 				title_legends_state["prev_subview"] = "main"

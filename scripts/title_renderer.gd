@@ -601,7 +601,7 @@ static func render_world_list(grid: TerminalGrid, folders: Array[String], sel_id
 			var folder_name: String = folders[i]
 			var is_sel: bool = (i == clamped)
 			var fg: int = CP437.WHITE if is_sel else CP437.LGRAY
-			var bg: int = CP437.BLUE if is_sel else CP437.BLACK
+			var bg: int = CP437.BLACK
 			if is_sel:
 				grid.fill_rect(px, y, pw, 1, CP437.G_SPACE, fg, bg)
 				grid.put_text(px + 1, y, ">", CP437.YELLOW, bg, 1)
@@ -653,18 +653,27 @@ static func _render_title_credits(grid: TerminalGrid) -> void:
 	grid.put_text(vx, rows - 1, ver_str, CP437.LGRAY, CP437.BLACK, ver_str.length(), TerminalGrid.JUSTIFY_RIGHT)
 
 
+static func render_title_options(grid: TerminalGrid, sel_idx: int) -> void:
+	grid.clear(CP437.BLACK)
+	_put_centered(grid, 0, "Dwarf Fortress Options", CP437.WHITE)
+	var labels: Array[String] = ["Return to Title Screen", "Save Game", "Key Bindings", "Export Local Image", "Music and Sound", "Abort Game"]
+	var fgs: Array[int] = [CP437.WHITE, CP437.DGRAY, CP437.LGRAY, CP437.DGRAY, CP437.LGRAY, CP437.DGRAY]
+	for i in range(labels.size()):
+		var fg: int = CP437.WHITE if i == sel_idx and i in [0, 2, 4] else fgs[i]
+		grid.put_text(27, 2 + i, labels[i], fg, CP437.BLACK, labels[i].length())
+
 static func render_mode_select(grid: TerminalGrid, folder: String, modes: Array[Dictionary], sel_idx: int, status_msg: String, world_name: String = "") -> void:
 	# Exact Classic DF 0.47.05 Mode Select Screen (Reference 71-mode-select.png)
 	grid.clear(CP437.BLACK)
 	var rows: int = grid.rows
 
-	var top_y: int = clampi((rows - 18) / 4, 2, maxi(2, rows - 21))
+	var top_y: int = 2 if rows == 25 else clampi((rows - 18) / 4, 2, maxi(2, rows - 21))
 	_put_centered(grid, top_y, "Slaves to Armok:  God of Blood", CP437.LRED)
 	_put_centered(grid, top_y + 1, "Chapter II: Dwarf Fortress", CP437.WHITE)
-	_put_centered(grid, top_y + 3, "Histories of Jealousy and Diligence", CP437.LGRAY)
+	_put_centered(grid, top_y + 3, _subtitle(), CP437.LGRAY)
 
-	var disp_world: String = world_name if not world_name.is_empty() else "Inalacamade"
-	var world_y: int = mini(rows - 13, top_y + 6)
+	var disp_world: String = world_name
+	var world_y: int = 9 if rows == 25 else mini(rows - 13, top_y + 6)
 	_put_centered(grid, world_y, "%s, Folder: %s" % [disp_world, folder], CP437.WHITE)
 
 	var mode_y: int = world_y + 2
@@ -683,7 +692,7 @@ static func render_mode_select(grid: TerminalGrid, folder: String, modes: Array[
 
 	# Classic 3-line footer instructions (Enter / ESC / ?) above credits
 	var inst_y: int = clampi(mode_y + modes.size() + 2, mode_y + modes.size() + 1, maxi(mode_y + modes.size() + 1, rows - 8))
-	if inst_y + 2 < rows - 3:
+	if rows != 25 and inst_y + 2 < rows - 3:
 		_put_rich_centered(grid, inst_y, [
 			["Press ", CP437.LGRAY],
 			["Enter", CP437.LGREEN],
@@ -785,6 +794,7 @@ static func _legends_from_history(record: Dictionary,
 			"count": "%d/%d" % [figures.size(), figures.size()]},
 		{"id": "sites", "label": "Sites",
 			"count": "%d/%d" % [sites.size(), sites.size()]},
+		{"id": "artifacts", "label": "Artifacts", "count": "0/0"},
 		{"id": "codices", "label": "Codices, scrolls, etc.",
 			"count": "0/0"},
 		{"id": "regions", "label": "Regions",
@@ -803,7 +813,7 @@ static func _legends_from_history(record: Dictionary,
 	return {"age_name": age_name,
 		"events_left": 0 if reveal == 1 else age_events.size(),
 		"categories": categories, "figures": figures,
-		"sites": sites, "codices": [], "structures": [],
+		"sites": sites, "artifacts": [], "codices": [], "structures": [],
 		"regions": regions, "ug_regions": [], "civs": civs,
 		"age": age_events}
 
@@ -919,6 +929,7 @@ static func build_legends_data(record: Dictionary) -> Dictionary:
 	var categories: Array[Dictionary] = [
 		{"id": "figures", "label": "Historical Figures", "count": "%d/%d" % [fig_shown, fig_total]},
 		{"id": "sites", "label": "Sites", "count": "%d/%d" % [site_shown, site_total]},
+		{"id": "artifacts", "label": "Artifacts", "count": "0/0"},
 		{"id": "codices", "label": "Codices, scrolls, etc.", "count": "%d/%d" % [codices.size(), codices.size()]},
 		{"id": "regions", "label": "Regions", "count": "13/25"},
 		{"id": "ug_regions", "label": "Underground Regions", "count": "12/20"},
@@ -934,6 +945,7 @@ static func build_legends_data(record: Dictionary) -> Dictionary:
 		"categories": categories,
 		"figures": figures,
 		"sites": sites,
+		"artifacts": [],
 		"codices": codices,
 		"structures": structures,
 		"regions": regions,
@@ -955,10 +967,10 @@ static func render_title_legends(grid: TerminalGrid, record: Dictionary, sel_idx
 	var filter_editing: bool = bool(legends_state.get("filter_editing", false))
 	var status_msg: String = str(legends_state.get("status_msg", ""))
 
-	var col_mid: int = clampi(int(round(float(cols) * 0.37)), 28, 44)
-	var col_right: int = clampi(int(round(float(cols) * 0.68)), 52, maxi(52, cols - 26))
+	var col_mid: int = 30 if cols == 80 else clampi(int(round(float(cols) * 0.37)), 28, 44)
+	var col_right: int = 55 if cols == 80 else clampi(int(round(float(cols) * 0.68)), 52, maxi(52, cols - 26))
 
-	if subview == "figures" or subview == "codices" or subview == "regions" or subview == "ug_regions" or subview == "civs" or subview == "structures" or subview == "age":
+	if subview == "figures" or subview == "artifacts" or subview == "codices" or subview == "regions" or subview == "ug_regions" or subview == "civs" or subview == "structures" or subview == "age":
 		var title_map: Dictionary = {
 			"figures": "Historical Figures",
 			"codices": "Codices, scrolls, etc.",
@@ -990,7 +1002,7 @@ static func render_title_legends(grid: TerminalGrid, record: Dictionary, sel_idx
 			for i in range(off, end_i):
 				var is_sel: bool = (i == clamped)
 				var fg: int = CP437.WHITE if is_sel else CP437.LGRAY
-				var bg: int = CP437.BLUE if is_sel else CP437.BLACK
+				var bg: int = CP437.BLACK
 				if is_sel:
 					grid.fill_rect(1, y, maxi(1, cols - 2), 1, CP437.G_SPACE, fg, bg)
 				grid.put_text(1, y, str(items[i].get("display", "")), fg, bg, cols - 2)
@@ -1033,7 +1045,7 @@ static func render_title_legends(grid: TerminalGrid, record: Dictionary, sel_idx
 				var sdict: Dictionary = sites[i]
 				var is_sel2: bool = (i == clamped2)
 				var fg2: int = CP437.WHITE if is_sel2 else CP437.LGRAY
-				var bg2: int = CP437.BLUE if is_sel2 else CP437.BLACK
+				var bg2: int = CP437.BLACK
 				if is_sel2:
 					grid.fill_rect(1, y2, maxi(1, cols - 2), 1, CP437.G_SPACE, fg2, bg2)
 				var left_s: String = "%s, \"%s\"" % [str(sdict.get("name", "")), str(sdict.get("translated", ""))]
@@ -1075,7 +1087,7 @@ static func render_title_legends(grid: TerminalGrid, record: Dictionary, sel_idx
 		var cdict: Dictionary = cats[i]
 		var is_sel_c: bool = (i == main_sel)
 		var c_fg: int = CP437.WHITE if is_sel_c else CP437.LGRAY
-		var c_bg: int = CP437.BLUE if is_sel_c else CP437.BLACK
+		var c_bg: int = CP437.BLACK
 		if is_sel_c:
 			grid.fill_rect(1, cy, maxi(1, cols - 2), 1, CP437.G_SPACE, c_fg, c_bg)
 		grid.put_text(1, cy, str(cdict.get("label", "")), c_fg, c_bg, maxi(1, count_x - 2))
@@ -2903,7 +2915,7 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 			var cd: Dictionary = crits[i]
 			var is_sel: bool = (i == fidx)
 			var fg: int = CP437.WHITE if is_sel else CP437.LGRAY
-			var bg: int = CP437.BLUE if is_sel else CP437.BLACK
+			var bg: int = CP437.BLACK
 			if is_sel:
 				grid.fill_rect(info_x, cy, info_actual_w, 1, CP437.G_SPACE, fg, bg)
 			grid.put_text(info_x, cy, str(cd.get("label", "")), fg, bg, maxi(1, val_x - info_x - 1))
