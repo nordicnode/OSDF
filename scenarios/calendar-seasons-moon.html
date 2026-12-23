@@ -1,0 +1,262 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Calendar Seasons Moon</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Calendar Seasons Moon</h1>
+<div class="sub">World Adventure · genuine pass · genuine 13 passed / 0 failed · OSDF pass 1 passed / 0 failed · calendar-seasons-moon</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (13 assertions) and <b>OSDF equivalent passing its own 1 assertions</b> (the genuine scene recorded 13; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Calendar readback — year/tick decomposition into day/month/season, genuine cur_season/cur_season_tick storage, season enum, moon-phase storage probes, date advance over ticks.</p></div>
+<div class="figures"><figure><img src="../scenarios-img/calendar-seasons-moon.png" data-cap="Calendar Seasons Moon — genuine Dwarf Fortress 0.47.05" alt="Calendar Seasons Moon in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/calendar-seasons-moon-osdf-04-advanced.png" data-cap="Calendar Seasons Moon — OSDF" alt="Calendar Seasons Moon in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/calendar-seasons-moon-01-loaded.png" data-cap="Calendar Seasons Moon — stage 1: Loaded (genuine DF)" alt="Calendar Seasons Moon stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/calendar-seasons-moon-osdf-01-loaded.png" data-cap="Calendar Seasons Moon — stage 1: Loaded (OSDF)" alt="Calendar Seasons Moon stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/calendar-seasons-moon-02-setup.png" data-cap="Calendar Seasons Moon — stage 2: Setup (genuine DF)" alt="Calendar Seasons Moon stage 2 in genuine Dwarf Fortress"><figcaption>2. Setup — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/calendar-seasons-moon-03-mid-advance.png" data-cap="Calendar Seasons Moon — stage 3: Mid Advance (genuine DF)" alt="Calendar Seasons Moon stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/calendar-seasons-moon-04-advanced.png" data-cap="Calendar Seasons Moon — stage 4: Advanced (genuine DF)" alt="Calendar Seasons Moon stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/calendar-seasons-moon-osdf-04-advanced.png" data-cap="Calendar Seasons Moon — stage 4: Advanced (OSDF)" alt="Calendar Seasons Moon stage 4 in OSDF"><figcaption>4. Advanced — OSDF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">13 passed</b> · <b class="f">4 failed probes</b> · 22 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Year is 125</span><span class="raw">year-is-125</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">125</span></span><span class="kv"><span class="k">want</span><span class="v">125</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick in year range</span><span class="raw">tick-in-year-range</span><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">101323</span></span><span class="kv"><span class="k">year_ticks</span><span class="v">403200</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Month in range</span><span class="raw">month-in-range</span><div class="dt lead">Hematite</div><div class="kvs"><span class="kv"><span class="k">month</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Day in range</span><span class="raw">day-in-range</span><div class="kvs"><span class="kv"><span class="k">day</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Base month hematite</span><span class="raw">base-month-hematite</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">Hematite</span></span><span class="kv"><span class="k">want</span><span class="v">Hematite</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Base season summer</span><span class="raw">base-season-summer</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">summer</span></span><span class="kv"><span class="k">want</span><span class="v">summer</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Cur season is summer</span><span class="raw">cur-season-is-summer</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1</span></span><span class="kv"><span class="k">want</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Cur season tick in range</span><span class="raw">cur-season-tick-in-range</span><div class="kvs"><span class="kv"><span class="k">cur_season_tick</span><span class="v">52</span></span><span class="kv"><span class="k">season_ticks</span><span class="v">100800</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Season enum census</span><span class="raw">season-enum-census</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">5</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">4</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">delta</span><span class="v">856</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick delta bounded</span><span class="raw">tick-delta-bounded</span><div class="dt lead">(&lt;1 month, ~100 ticks/s wall clock)</div><div class="kvs"><span class="kv"><span class="k">delta</span><span class="v">856</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Year unchanged</span><span class="raw">year-unchanged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">125</span></span><span class="kv"><span class="k">want</span><span class="v">125</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Date not backwards</span><span class="raw">date-not-backwards</span><div class="dt">day 2 Hematite</div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Date</h4><ul class="rblist"><li><div class="dt lead">= day 1 Hematite</div><div class="kvs"><span class="kv"><span class="k">year</span><span class="v">125</span></span><span class="kv"><span class="k">tick</span><span class="v">101323</span></span><span class="kv"><span class="k">month_idx</span><span class="v">3</span></span><span class="kv"><span class="k">season</span><span class="v">summer</span></span><span class="kv"><span class="k">tick_of_day</span><span class="v">523/1200</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="dt">df.global.cur_season = 1</div></li><li><div class="dt">df.global.cur_season_tick = 52</div></li><li><div class="dt">dfhack.world.ReadCurrentWeather = Rain</div></li><li><div class="dt">df.moon_phase enum: absent</div></li><li><div class="dt lead">df.season enum: -</div><div class="kvs"><span class="kv"><span class="k">1</span><span class="v">None</span></span><span class="kv"><span class="k">0</span><span class="v">Spring</span></span><span class="kv"><span class="k">1</span><span class="v">Summer</span></span><span class="kv"><span class="k">2</span><span class="v">Autumn</span></span><span class="kv"><span class="k">3</span><span class="v">Winter</span></span></div></li><li><div class="dt">dfhack.world Moon/Season/Weather keys: ReadCurrentWeather,SetCurrentWeather</div></li></ul></div>
+<div class="rbgroup probe-fails" data-kind="note"><h4>Field probes</h4><ul class="rblist"><li class="probe-fail"><span class="pfail">FAILED PROBE</span> <div class="dt">df.global.season_tick — absent in genuine structures</div></li><li class="probe-fail"><span class="pfail">FAILED PROBE</span> <div class="dt">df.global.moon_phase — absent in genuine structures</div></li><li class="probe-fail"><span class="pfail">FAILED PROBE</span> <div class="dt">df.global.cur_moon_phase — absent in genuine structures</div></li><li class="probe-fail"><span class="pfail">FAILED PROBE</span> <div class="dt">df.global.current_moon_phase — absent in genuine structures</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Probe</h4><ul class="rblist"><li><div class="dt lead">dfhack.world.ReadCurrentMoonPhase   module:44: attempt to call a nil value (field &#x27;ReadCurrentMoonPhase&#x27;)</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">false</span></span><span class="kv"><span class="k">value</span><span class="v">osdf-scenario</span></span></div></li><li><div class="dt lead">df.global.cur_season (assert)</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">true</span></span><span class="kv"><span class="k">value</span><span class="v">1</span></span></div></li><li><div class="dt lead">df.global.cur_season_tick (assert)</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">true</span></span><span class="kv"><span class="k">value</span><span class="v">52</span></span></div></li><li><div class="dt lead">world history year   module:65: world_history.year absent</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">false</span></span><span class="kv"><span class="k">value</span><span class="v">osdf-scenario</span></span></div></li><li><div class="dt lead">world history last_tick   module:66: world_history.last_tick absent</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">false</span></span><span class="kv"><span class="k">value</span><span class="v">osdf-scenario</span></span></div></li><li><div class="dt lead">moon phase after   module:91: attempt to call a nil value (field &#x27;ReadCurrentMoonPhase&#x27;)</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">false</span></span><span class="kv"><span class="k">value</span><span class="v">osdf-scenario</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>After</h4><ul class="rblist"><li><div class="dt lead">= day 2 Hematite</div><div class="kvs"><span class="kv"><span class="k">year</span><span class="v">125</span></span><span class="kv"><span class="k">tick</span><span class="v">102179</span></span><span class="kv"><span class="k">season</span><span class="v">summer</span></span><span class="kv"><span class="k">tick_of_day</span><span class="v">179</span></span><span class="kv"><span class="k">delta</span><span class="v">856</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Ann</h4><ul class="rblist"><li><div class="dt">There is nothing to catch in the eastern swamps.</div></li><li><div class="dt">The weather has cleared.</div></li><li><div class="dt">It has started raining.</div></li><li><div class="dt">It is now summer.</div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">1 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Date readable</span><span class="raw">date-readable</span><div class="dt">1st Granite, 251 -&gt; 1st Granite, 251</div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="dt">336-day year pinned R12; moon phase partial — PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>decompose df.global.cur_year_tick (1200 ticks/day, 33600/month, 403200/year); probe df.global.cur_season, cur_season_tick, season_tick, moon_phase, cur_moon_phase, current_moon_phase, dfhack.world.ReadCurrentMoonPhase/ReadCurrentWeather, df.moon_phase and df.season enums, dfhack.world Moon/Season/Weather keys. Advance 7s, then re-decompose and compare.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>year ==125; tick in [0,403200); month 0..11; day 1..28; base date is Hematite/summer; cur_season == df.season.Summer; cur_season_tick in [0,100800); season enum census &gt;=4; tick advances by &lt;1 month; year unchanged; date not backwards. Genuine values: see Observed + results log notes.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>moon phase was NOT read — df.moon_phase enum absent, dfhack.world has no ReadCurrentMoonPhase in r8 (only ReadCurrentWeather/ SetCurrentWeather), and no moon_phase/cur_moon_phase/current_moon_phase global exists; moon storage/display remains unproven and needs another route (e.g. adventure-mode sky or binary structure research). Season transition itself not crossed (advance stays inside Hematite); the &quot;It is now summer.&quot; announcement was already in history at load. OSDF use: tick-&gt;date arithmetic constants, cur_season/cur_season_tick storage, df.season values for calendar/season display parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/04-advanced/05-verify plus named shots calendar-loaded-summer (loaded fort), calendar-citizen-view (cursor on citizen), verify-calendar-advanced (post-advance).</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 13/0, 8 screenshots, no black shots excluded. Load: year 125, tick 101323 = day 1 Hematite, month_idx 3, summer, tick_of_day 523/1200. df.global.cur_season=1, cur_season_tick=52; df.season -1=None,0=Spring, 1=Summer,2=Autumn,3=Winter. ReadCurrentWeather=Rain. Moon probes all absent (above). After 7s advance tick 102179, day 2 Hematite, summer, year unchanged; announcements included &quot;It is now summer.&quot; and rain start/clear.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

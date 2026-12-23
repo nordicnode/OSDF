@@ -1,0 +1,266 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Art Image Types Census</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Art Image Types Census</h1>
+<div class="sub">World Adventure · genuine pass · genuine 16 passed / 0 failed · OSDF pass 44 passed / 0 failed · art-image-types-census</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (16 assertions) and <b>OSDF equivalent passing its own 44 assertions</b> (the genuine scene recorded 16; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Art image types census — art_image_element_type / art_image_property_type / art_facet_type / improvement_type enum surfaces, art_image/chunk/element/property subclass field surfaces, and every world item improvement cross-tabbed by improvement type, with art/illustration improvements by quality, item type, maker and skill rating. Distinct from engraving-art-images-census (engravings/chunks presence) and art-forms-poetry-music. Genuine DF 0.47.05 + DFHack r8, base save region2-00125-04-01 (7 citizens).</p></div>
+<div class="figures"><figure><img src="../scenarios-img/art-image-types-census.png" data-cap="Art Image Types Census — genuine Dwarf Fortress 0.47.05" alt="Art Image Types Census in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/art-image-types-census-osdf-04-advanced.png" data-cap="Art Image Types Census — OSDF" alt="Art Image Types Census in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-01-loaded.png" data-cap="Art Image Types Census — stage 1: Loaded (genuine DF)" alt="Art Image Types Census stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-osdf-01-loaded.png" data-cap="Art Image Types Census — stage 1: Loaded (OSDF)" alt="Art Image Types Census stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-shot-fort-reference.png" data-cap="Art Image Types Census — stage 2: Fort Reference (genuine DF)" alt="Art Image Types Census stage 2 in genuine Dwarf Fortress"><figcaption>2. Fort Reference — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-03-mid-advance.png" data-cap="Art Image Types Census — stage 3: Mid Advance (genuine DF)" alt="Art Image Types Census stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-osdf-03-mid-advance.png" data-cap="Art Image Types Census — stage 3: Mid Advance (OSDF)" alt="Art Image Types Census stage 3 in OSDF"><figcaption>3. Mid Advance — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-04-advanced.png" data-cap="Art Image Types Census — stage 4: Advanced (genuine DF)" alt="Art Image Types Census stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-osdf-04-advanced.png" data-cap="Art Image Types Census — stage 4: Advanced (OSDF)" alt="Art Image Types Census stage 4 in OSDF"><figcaption>4. Advanced — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/art-image-types-census-osdf-02-setup.png" data-cap="Art Image Types Census — Setup (OSDF)" alt="Art Image Types Census Setup in OSDF"><figcaption>Setup — OSDF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">16 passed</b> · 26 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image element type keys</span><span class="raw">art-image-element-type-keys</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">5</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Improvement type keys</span><span class="raw">improvement-type-keys</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">14</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">10</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image record types found</span><span class="raw">art-image-record-types-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">12</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">World items scanned</span><span class="raw">world-items-scanned</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1285</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">100</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvements present</span><span class="raw">art-improvements-present</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">23</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Distinct improvement types present</span><span class="raw">distinct-improvement-types-present</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">11</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures staged</span><span class="raw">control-fixtures-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvements after</span><span class="raw">art-improvements-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">23</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">delta</span><span class="v">248</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Total not decreased across advance</span><span class="raw">total-not-decreased-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">23</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">23</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Distinct not decreased across advance</span><span class="raw">distinct-not-decreased-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">11</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">11</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1378 survives advance</span><span class="raw">staged-item-1378-survives-advance</span><div class="dt">marble statue of king cobras</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1379 survives advance</span><span class="raw">staged-item-1379-survives-advance</span><div class="dt">steel chain</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures survive</span><span class="raw">control-fixtures-survive</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Art image element type</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">keys</span><span class="v">[CREATURE=0 PLANT=1 TREE=2 SHAPE=3 ITEM=4]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Art image property type</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">keys</span><span class="v">[transitive_verb=0 intransitive_verb=1]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Art facet type</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">keys</span><span class="v">[OWN_RACE=0 FANCIFUL=1 GOOD=2 EVIL=3]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Improvement type</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">keys</span><span class="v">[ART_IMAGE=0 COVERED=1 RINGS_HANGING=2 BANDS=3 SPIKES=4 ITEMSPECIFIC=5 THREAD=6 CLOTH=7 SEWN_IMAGE=8 PAGES=9 ILLUSTRATION=10 INSTRUMENT_PIECE=11 WRITING=12 IMAGE_SET=13]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Art</h4><ul class="rblist"><li><div class="dt lead">type art_image exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[artist, elements, event, id, mat_index, mat_type, name, properties, quality, ref, site, spec_ref_type, subid, unk_1, year]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_chunk exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[id, images]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_element exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[count]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_element_creaturest exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[caste, count, histfig, race]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_element_plantst exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[count, plant_id]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_element_treest exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[count, plant_id]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_element_shapest exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[count, shape_adj, shape_id]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_element_itemst exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[count, flags, item_id, item_subtype, item_type, mat_index, mat_type]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_property exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[flags]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_property_transitive_verbst exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[flags, object, subject, verb]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt lead">type art_image_property_intransitive_verbst exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[flags, subject, verb]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="dt">type improvement_art_imagest ABSENT</div></li><li><div class="dt">type improvement_illustrationst ABSENT</div></li><li><div class="dt lead">type art_image_ref exists</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[civ_id, id, site_id, subid]</span></span><span class="kv"><span class="k">T_type</span><span class="v">[]</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">improvements</span><span class="v">23</span></span><span class="kv"><span class="k">by-quality</span><span class="v">[5=23]</span></span><span class="kv"><span class="k">by-item-type</span><span class="v">[BED=1 CHAIN=1 COFFIN=1 EARRING=1 INSTRUMENT=1 TOY=2 TRAPCOMP=3 WEAPON=13]</span></span><span class="kv"><span class="k">maker</span><span class="v">[maker--1=23]</span></span><span class="kv"><span class="k">skill_rating</span><span class="v">[15=23]</span></span></div></li><li><div class="dt lead">sample  improvement   image  image</div><div class="kvs"><span class="kv"><span class="k">item</span><span class="v">dingo bone chain</span></span><span class="kv"><span class="k">fields</span><span class="v">[image, maker, masterpiece_event, mat_index, mat_type, quality, skill_rating, unk_1]</span></span><span class="kv"><span class="k">quality</span><span class="v">5</span></span><span class="kv"><span class="k">fields</span><span class="v">[civ_id, id, site_id, subid]</span></span><span class="kv"><span class="k">civ_id</span><span class="v">84</span></span><span class="kv"><span class="k">id</span><span class="v">0</span></span><span class="kv"><span class="k">site_id</span><span class="v">-1</span></span><span class="kv"><span class="k">subid</span><span class="v">98</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>World</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">art_image_chunks</span><span class="v">absent</span></span><span class="kv"><span class="k">engravings</span><span class="v">0</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">1285</span></span><span class="kv"><span class="k">improvements</span><span class="v">1054</span></span><span class="kv"><span class="k">by-type</span><span class="v">[ART_IMAGE=23 BANDS=13 CLOTH=54 COVERED=15 INSTRUMENT_PIECE=3 ITEMSPECIFIC=272 PAGES=313 RINGS_HANGING=10 SPIKES=25 THREAD=54 WRITING=272]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Staged</h4><ul class="rblist"><li><div class="dt lead">marble-statue-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">desc</span><span class="v">marble statue of king cobras</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">steel-chain-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">desc</span><span class="v">steel chain</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Verify</h4><ul class="rblist"><li><div class="dt lead">art</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">1287</span></span><span class="kv"><span class="k">improvements</span><span class="v">23</span></span><span class="kv"><span class="k">improvements-by-type</span><span class="v">[ART_IMAGE=23 BANDS=13 CLOTH=54 COVERED=15 INSTRUMENT_PIECE=3 ITEMSPECIFIC=272 PAGES=313 RINGS_HANGING=10 SPIKES=25 THREAD=54 WRITING=272]</span></span></div></li><li><div class="dt lead">total 23-&gt;23 distinct 11-&gt;11</div><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">101571</span></span><span class="kv"><span class="k">delta</span><span class="v">248</span></span><span class="kv"><span class="k">citizens</span><span class="v">7</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">44 passed</b> · 4 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want</span><span class="v">7</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image element type keys</span><span class="raw">art-image-element-type-keys</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">5</span></span><span class="kv"><span class="k">want</span><span class="v">5</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image element types exact</span><span class="raw">art-image-element-types-exact</span><div class="dt lead">dense</div><div class="kvs"><span class="kv"><span class="k">CREATURE</span><span class="v">0</span></span><span class="kv"><span class="k">PLANT</span><span class="v">1</span></span><span class="kv"><span class="k">TREE</span><span class="v">2</span></span><span class="kv"><span class="k">SHAPE</span><span class="v">3</span></span><span class="kv"><span class="k">ITEM</span><span class="v">4</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image property type keys</span><span class="raw">art-image-property-type-keys</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image property types exact lowercase</span><span class="raw">art-image-property-types-exact-lowercase</span><div class="dt lead">lowercase genuine</div><div class="kvs"><span class="kv"><span class="k">transitive_verb</span><span class="v">0</span></span><span class="kv"><span class="k">intransitive_verb</span><span class="v">1, </span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art facet type keys</span><span class="raw">art-facet-type-keys</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">4</span></span><span class="kv"><span class="k">want</span><span class="v">4</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art facet types exact</span><span class="raw">art-facet-types-exact</span><div class="kvs"><span class="kv"><span class="k">OWN_RACE</span><span class="v">0</span></span><span class="kv"><span class="k">FANCIFUL</span><span class="v">1</span></span><span class="kv"><span class="k">GOOD</span><span class="v">2</span></span><span class="kv"><span class="k">EVIL</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Improvement type keys</span><span class="raw">improvement-type-keys</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">14</span></span><span class="kv"><span class="k">want</span><span class="v">14</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Improvement types exact</span><span class="raw">improvement-types-exact</span><div class="dt lead">dense</div><div class="kvs"><span class="kv"><span class="k">ART_IMAGE</span><span class="v">0..IMAGE_SET=13</span></span><span class="kv"><span class="k">SEWN_IMAGE</span><span class="v">8</span></span><span class="kv"><span class="k">ILLUSTRATION</span><span class="v">10</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image record types found</span><span class="raw">art-image-record-types-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">12</span></span><span class="kv"><span class="k">want</span><span class="v">12</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Absent record types not invented</span><span class="raw">absent-record-types-not-invented</span><div class="dt">both ABSENT genuine, reached via item.improvements</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image record fields exact</span><span class="raw">art-image-record-fields-exact</span><div class="dt">art_image 15 fields, chunk [id,images], ref 4 fields</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Element subclass fields exact</span><span class="raw">element-subclass-fields-exact</span><div class="dt">5 element subclasses exact vs genuine</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Property subclass fields exact</span><span class="raw">property-subclass-fields-exact</span><div class="dt">transitive carries object, intransitive does not</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art image types validate</span><span class="raw">art-image-types-validate</span><div class="dt">owner tables self-consistent</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Creature element record</span><span class="raw">creature-element-record</span><div class="dt lead">CREATURE element</div><div class="kvs"><span class="kv"><span class="k">count</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Invalid element rejected</span><span class="raw">invalid-element-rejected</span><div class="dt">unknown type, count 0 and missing fields stage nothing</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Transitive property record</span><span class="raw">transitive-property-record</span><div class="dt">transitive_verb with subject/object</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Invalid property rejected</span><span class="raw">invalid-property-rejected</span><div class="dt">unknown type and object on intransitive stage nothing</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Improvements before staging</span><span class="raw">improvements-before-staging</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">0</span></span><span class="kv"><span class="k">want</span><span class="v">0</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures staged</span><span class="raw">control-fixtures-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Invalid improvement type rejected</span><span class="raw">invalid-improvement-type-rejected</span><div class="dt lead">type 14 past</div><div class="kvs"><span class="kv"><span class="k">IMAGE_SET</span><span class="v">13</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvement needs valid ref</span><span class="raw">art-improvement-needs-valid-ref</span><div class="dt">missing ref and ref without subid stage nothing</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Unknown item improvement rejected</span><span class="raw">unknown-item-improvement-rejected</span><div class="dt">unknown item stages nothing</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Unknown maker rejected</span><span class="raw">unknown-maker-rejected</span><div class="dt">maker must be -1 (genuine sample) or a live creature</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvement staged</span><span class="raw">art-improvement-staged</span><div class="dt">dingo bone chain, genuine sample values</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvement fields exact</span><span class="raw">art-improvement-fields-exact</span><div class="dt">genuine sample fields exact, plus OSDF type discriminator</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvement sample values</span><span class="raw">art-improvement-sample-values</span><div class="dt lead">ref 84/0/-1/98</div><div class="kvs"><span class="kv"><span class="k">quality</span><span class="v">5</span></span><span class="kv"><span class="k">maker</span><span class="v">-1</span></span><span class="kv"><span class="k">skill_rating</span><span class="v">15</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">World items scanned</span><span class="raw">world-items-scanned</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">178</span></span><span class="kv"><span class="k">want</span><span class="v">178</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvements present</span><span class="raw">art-improvements-present</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvements staged count</span><span class="raw">art-improvements-staged-count</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Distinct improvement types present</span><span class="raw">distinct-improvement-types-present</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">4</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Improvement census by type</span><span class="raw">improvement-census-by-type</span><div class="dt lead">of 5 staged; genuine 1054 of 11 distinct — PARTIAL</div><div class="kvs"><span class="kv"><span class="k">ART_IMAGE</span><span class="v">2</span></span><span class="kv"><span class="k">PAGES</span><span class="v">1</span></span><span class="kv"><span class="k">WRITING</span><span class="v">1</span></span><span class="kv"><span class="k">CLOTH</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art census cross tabs</span><span class="raw">art-census-cross-tabs</span><div class="dt">quality/maker/skill match genuine census shape and values</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">600</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvements after</span><span class="raw">art-improvements-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Total not decreased across advance</span><span class="raw">total-not-decreased-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Distinct not decreased across advance</span><span class="raw">distinct-not-decreased-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">4</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">4</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Improvements recounted across advance</span><span class="raw">improvements-recounted-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">5</span></span><span class="kv"><span class="k">want</span><span class="v">5</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">9</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged statue survives advance</span><span class="raw">staged-statue-survives-advance</span><div class="dt">marble statue</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged chain survives advance</span><span class="raw">staged-chain-survives-advance</span><div class="dt">steel chain</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Art improvement survives advance</span><span class="raw">art-improvement-survives-advance</span><div class="dt">dingo bone chain art intact</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Improvements survive save load</span><span class="raw">improvements-survive-save-load</span><div class="kvs"><span class="kv"><span class="k">improvements</span><span class="v">5</span></span><span class="kv"><span class="k">art</span><span class="v">2</span></span><span class="kv"><span class="k">distinct</span><span class="v">4</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Genuine</h4><ul class="rblist"><li><div class="dt lead">1285 items, 1054 improvements, 11 distinct, 23 art at load; OSDF   no world population yet — PARTIAL</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">172</span></span><span class="kv"><span class="k">improvements</span><span class="v">0, </span></span></div></li><li><div class="dt">absent types ILLUSTRATION/SEWN_IMAGE/IMAGE_SET present in enum, absent in world; OSDF staged scene likewise carries none — PARTIAL</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>OSDF</h4><ul class="rblist"><li><div class="dt lead">items  genuine 1285 — scale PARTIAL, census shape equivalent</div><div class="kvs"><span class="kv"><span class="k">scanned</span><span class="v">178;</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>No</h4><ul class="rblist"><li><div class="dt">pre-existing world improvement population, decoration/encrusting job, art authoring/composition or engraving art images in OSDF yet; surfaces exact, behaviour behind them not simulated — PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>read-only census; marble statue + steel chain controls (art-bearing forms) at first citizen. Advance 7s, recount.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>&gt;=6 citizens; &gt;=3 element-type and &gt;=10 improvement-type keys; &gt;=3 art record types found; &gt;=100 world items scanned; &gt;=1 art improvement; &gt;=3 distinct improvement types; 2 controls staged and survive; tick advanced; art total and distinct types not decreased; &gt;=6 citizens after. Genuine values: see Observed + results log notes.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>no art image is authored or composed — element/property composition rules are surface evidence only, and embedded images are references, not inline element lists, in this fixture. Controls DFHack-created. OSDF use: art-image enum/record surfaces and improvement distribution for decoration/art parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/ 04-advanced/05-verify plus named fort-reference, census-state, control-fixtures, verify-art-image-types-census, verify-controls.</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 16/0, 10 screenshots, no black shots excluded. art_image_element_type CREATURE=0 PLANT=1 TREE=2 SHAPE=3 ITEM=4; art_image_property_type transitive_verb=0 intransitive_verb=1; art_facet_type OWN_RACE=0 FANCIFUL=1 GOOD=2 EVIL=3; improvement_type 14 keys ART_IMAGE=0..IMAGE_SET=13. Record types art_image/art_image_chunk/element+5 subclasses/property+2 subclasses/art_image_ref exist with field surfaces in log; improvement_art_imagest/illustrationst ABSENT. World items=1285 improvements=1054 by type PAGES=313 ITEMSPECIFIC=272 WRITING=272 CLOTH=54 THREAD=54 SPIKES=25 ART_IMAGE=23 COVERED=15 BANDS=13 RINGS_HANGING=10 INSTRUMENT_PIECE=3 (11 distinct, no ILLUSTRATION/SEWN_IMAGE/IMAGE_SET present). Art improvements=23 all quality=5, maker=-1, skill_rating=15; by item WEAPON=13 TRAPCOMP=3 TOY=2 BED/CHAIN/COFFIN/EARRING/INSTRUMENT=1 each; sample dingo bone chain image ref civ_id=84 id=0 site_id=-1 subid=98. Staged marble statue id=1378 + steel chain id=1379 survive; verify delta=248 art 23-&gt;23 distinct 11-&gt;11 citizens=7. OSDF counterpart: PASS 44/44 (2026-12-22, 600-tick advance, 5 stage screenshots). Owner art image types module carries the exact element (5), property (2 lowercase), facet (4) and improvement (14) type surfaces plus the 12 record field surfaces (2 absent types not invented); Simulation.add_item_improvement / improvement_census stage and census records on live items. The genuine sample (dingo bone chain, quality=5, maker=-1, skill_rating=15, ref civ_id=84 id=0 site_id=-1 subid=98) plus a weapon art improvement and PAGES/WRITING/CLOTH records give 5 improvements of 4 distinct types over 178 scanned items; marble statue + steel chain controls survive; save/load keeps the census. PARTIAL: no pre-existing world improvement population (genuine 1054 over 1285 items, 11 distinct, 23 art), no decoration/encrusting job, no art authoring/composition, engraving art images still a separate BLOCKED census.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

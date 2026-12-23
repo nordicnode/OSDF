@@ -1,0 +1,263 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Inorganic Materials Census</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Inorganic Materials Census</h1>
+<div class="sub">Industry · genuine pass · genuine 14 passed / 0 failed · OSDF blocked 0 passed / 0 failed · inorganic-materials-census</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (14 assertions); <b>OSDF counterpart blocked</b> — no equivalent surface yet, stated below. Parity <b>PARTIAL</b>.</div>
+<div class="prose lead"><p>Inorganic materials census — every loaded inorganic_raw classified (full id list, flag surface with per-flag true counts, material-value and melting-point buckets, ore/economic counts, top-value table, known-material samples). Distinct from material-templates-census (templates + steel/granite cross-check) and stone-layer-types / ore-metal-geology (map geology). Genuine DF 0.47.05 + DFHack r8, base save region2-00125-04-01 (7 citizens).</p></div>
+<div class="figures"><figure><img src="../scenarios-img/inorganic-materials-census.png" data-cap="Inorganic Materials Census — genuine Dwarf Fortress 0.47.05" alt="Inorganic Materials Census in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/inorganic-materials-census-osdf-01-loaded.png" data-cap="Inorganic Materials Census — OSDF" alt="Inorganic Materials Census in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/inorganic-materials-census-01-loaded.png" data-cap="Inorganic Materials Census — stage 1: Loaded (genuine DF)" alt="Inorganic Materials Census stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/inorganic-materials-census-osdf-01-loaded.png" data-cap="Inorganic Materials Census — stage 1: Loaded (OSDF)" alt="Inorganic Materials Census stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/inorganic-materials-census-shot-fort-reference.png" data-cap="Inorganic Materials Census — stage 2: Fort Reference (genuine DF)" alt="Inorganic Materials Census stage 2 in genuine Dwarf Fortress"><figcaption>2. Fort Reference — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/inorganic-materials-census-03-mid-advance.png" data-cap="Inorganic Materials Census — stage 3: Mid Advance (genuine DF)" alt="Inorganic Materials Census stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/inorganic-materials-census-04-advanced.png" data-cap="Inorganic Materials Census — stage 4: Advanced (genuine DF)" alt="Inorganic Materials Census stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/inorganic-materials-census-shot-verify-inorganic-controls.png" data-cap="Inorganic Materials Census — stage 5: Verify Inorganic Controls (genuine DF)" alt="Inorganic Materials Census stage 5 in genuine Dwarf Fortress"><figcaption>5. Verify Inorganic Controls — genuine DF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">14 passed</b> · 64 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Inorganics found</span><span class="raw">inorganics-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">307</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">200</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Granite present</span><span class="raw">granite-present</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Steel present</span><span class="raw">steel-present</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Inorganic flag kinds found</span><span class="raw">inorganic-flag-kinds-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">21</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Metal ore inorganics</span><span class="raw">metal-ore-inorganics</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">16</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">5</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Economic use inorganics</span><span class="raw">economic-use-inorganics</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">28</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">10</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures staged</span><span class="raw">control-fixtures-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">delta</span><span class="v">667</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Inorganic count stable across advance</span><span class="raw">inorganic-count-stable-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">307</span></span><span class="kv"><span class="k">want</span><span class="v">307</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1378 survives advance</span><span class="raw">staged-item-1378-survives-advance</span><div class="dt">iron bars</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1379 survives advance</span><span class="raw">staged-item-1379-survives-advance</span><div class="dt">copper bars</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures survive</span><span class="raw">control-fixtures-survive</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Inorganic</h4><ul class="rblist"><li><div class="dt lead">ids</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">307</span></span></div></li><li><div class="dt">ids[1-12] IRON GOLD SILVER COPPER NICKEL ZINC BRONZE BRASS STEEL PIG_IRON PLATINUM ELECTRUM</div></li><li><div class="dt">ids[13-24] TIN PEWTER_FINE PEWTER_TRIFLE PEWTER_LAY LEAD ALUMINUM NICKEL_SILVER BILLON STERLING_SILVER BLACK_BRONZE ROSE_GOLD BISMUTH</div></li><li><div class="dt">ids[25-36] BISMUTH_BRONZE ADAMANTINE PLASTER CERAMIC_EARTHENWARE CERAMIC_STONEWARE CERAMIC_PORCELAIN ASH_GLAZE TIN_GLAZE QUICKLIME MILK_OF_LIME ONYX MORION</div></li><li><div class="dt">ids[37-48] SCHORL LACE AGATE BLUE JADE LAPIS LAZULI PRASE PRASE OPAL BLOODSTONE MOSS AGATE MOSS OPAL VARISCITE CHRYSOPRASE CHRYSOCOLLA</div></li><li><div class="dt">ids[49-60] SARD CARNELIAN BANDED AGATE SARDONYX CHERRY OPAL LAVENDER JADE PINK JADE TUBE AGATE FIRE AGATE PLUME AGATE BROWN JASPER PICTURE JASPER</div></li><li><div class="dt">ids[61-72] SMOKY QUARTZ WAX OPAL WOOD OPAL AMBER OPAL GOLD OPAL CITRINE YELLOW JASPER TIGEREYE TIGER IRON SUNSTONE RESIN OPAL PYRITE</div></li><li><div class="dt">ids[73-84] CLEAR TOURMALINE GRAY CHALCEDONY DENDRITIC AGATE SHELL OPAL BONE OPAL WHITE CHALCEDONY FORTIFICATION AGATE MILK QUARTZ MOONSTONE WHITE JADE JASPER OPAL PINEAPPLE OPAL</div></li><li><div class="dt">ids[85-96] ONYX OPAL MILK OPAL PIPE OPAL AVENTURINE TURQUOISE QUARTZ_ROSE CRYSTAL_ROCK BLACK ZIRCON BLACK PYROPE MELANITE INDIGO TOURMALINE BLUE GARNET</div></li><li><div class="dt">ids[97-108] TSAVORITE GREEN TOURMALINE DEMANTOID GREEN ZIRCON GREEN JADE HELIODOR PERIDOT RED ZIRCON RED TOURMALINE RED PYROPE ALMANDINE RED GROSSULAR</div></li><li><div class="dt">ids[109-120] PINK TOURMALINE RED BERYL FIRE OPAL RHODOLITE SPINEL_PURPLE ALEXANDRITE TANZANITE MORGANITE VIOLET SPESSARTINE PINK GARNET KUNZITE CINNAMON GROSSULAR</div></li><li><div class="dt">ids[121-132] HONEY YELLOW BERYL JELLY OPAL BROWN ZIRCON YELLOW ZIRCON GOLDEN BERYL YELLOW SPESSARTINE TOPAZ TOPAZOLITE YELLOW GROSSULAR RUBICELLE CLEAR GARNET GOSHENITE</div></li><li><div class="dt">ids[133-144] CAT&#x27;S EYE CLEAR ZIRCON AMETHYST AQUAMARINE SPINEL_RED CHRYSOBERYL OPAL_PFIRE OPAL_REDFLASH OPAL_BLACK OPAL_WHITE OPAL_CRYSTAL OPAL_CLARO</div></li><li><div class="dt">ids[145-156] OPAL_LEVIN OPAL_HARLEQUIN OPAL_PINFIRE OPAL_BANDFIRE DIAMOND_LY DIAMOND_FY EMERALD RUBY SAPPHIRE DIAMOND_CLEAR DIAMOND_RED DIAMOND_GREEN</div></li><li><div class="dt">ids[157-168] DIAMOND_BLUE DIAMOND_YELLOW DIAMOND_BLACK SAPPHIRE_STAR RUBY_STAR SANDSTONE SILTSTONE MUDSTONE SHALE CLAYSTONE ROCK_SALT LIMESTONE</div></li><li><div class="dt">ids[169-180] CONGLOMERATE DOLOMITE CHERT CHALK GRANITE DIORITE GABBRO RHYOLITE BASALT ANDESITE DACITE OBSIDIAN</div></li><li><div class="dt">ids[181-192] QUARTZITE SLATE PHYLLITE SCHIST GNEISS MARBLE HEMATITE LIMONITE GARNIERITE NATIVE_GOLD NATIVE_SILVER NATIVE_COPPER</div></li><li><div class="dt">ids[193-204] MALACHITE GALENA SPHALERITE CASSITERITE COAL_BITUMINOUS LIGNITE NATIVE_PLATINUM CINNABAR COBALTITE TETRAHEDRITE HORN_SILVER GYPSUM</div></li><li><div class="dt">ids[205-216] TALC JET PUDDINGSTONE PETRIFIED_WOOD GRAPHITE BRIMSTONE KIMBERLITE BISMUTHINITE REALGAR ORPIMENT STIBNITE MARCASITE</div></li><li><div class="dt">ids[217-228] SYLVITE CRYOLITE PERICLASE ILMENITE RUTILE MAGNETITE CHROMITE PYROLUSITE PITCHBLENDE BAUXITE NATIVE_ALUMINUM BORAX</div></li><li><div class="dt">ids[229-240] OLIVINE HORNBLENDE KAOLINITE SERPENTINE ORTHOCLASE MICROCLINE MICA CALCITE SALTPETER ALABASTER SELENITE SATINSPAR</div></li><li><div class="dt">ids[241-252] ANHYDRITE ALUNITE RAW_ADAMANTINE SLADE CLAY SILTY_CLAY SANDY_CLAY CLAY_LOAM SANDY_CLAY_LOAM SILTY_CLAY_LOAM LOAM SANDY_LOAM</div></li><li><div class="dt">ids[253-264] SILT_LOAM LOAMY_SAND SILT SAND_TAN SAND_YELLOW SAND_WHITE SAND_BLACK SAND_RED PEAT PELAGIC_CLAY CALCAREOUS_OOZE SILICEOUS_OOZE</div></li><li><div class="dt">ids[265-276] FIRE_CLAY DIVINE_1 DIVINE_2 DIVINE_3 DIVINE_4 DIVINE_5 DIVINE_6 DIVINE_7 DIVINE_8 DIVINE_9 DIVINE_10 DIVINE_11</div></li><li><div class="dt">ids[277-288] DIVINE_12 DIVINE_13 DIVINE_14 DIVINE_15 DIVINE_16 DIVINE_17 DIVINE_18 DIVINE_19 DIVINE_20 EVIL_CLOUD_1 EVIL_CLOUD_2 EVIL_CLOUD_3</div></li><li><div class="dt">ids[289-300] EVIL_CLOUD_4 EVIL_CLOUD_5 EVIL_CLOUD_6 EVIL_CLOUD_7 EVIL_CLOUD_8 EVIL_CLOUD_9 EVIL_CLOUD_10 EVIL_CLOUD_11 EVIL_RAIN_1 EVIL_RAIN_2 EVIL_RAIN_3 EVIL_RAIN_4</div></li><li><div class="dt">ids[301-307] EVIL_RAIN_5 EVIL_RAIN_6 EVIL_RAIN_7 EVIL_RAIN_8 EVIL_RAIN_9 EVIL_RAIN_10 EVIL_RAIN_11</div></li><li><div class="dt lead">GRANITE</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">STEEL</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">IRON</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">COPPER</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">GOLD</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">SILVER</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">ADAMANTINE</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">RAW_ADAMANTINE</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">OBSIDIAN</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">MARBLE</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">LIMESTONE</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">HEMATITE</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">COAL_BITUMINOUS</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">SULFUR</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">false</span></span></div></li><li><div class="dt lead">SALT</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">false</span></span></div></li><li><div class="dt lead">GYPSUM</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">RUBY</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">flag true-counts</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">21</span></span></div></li><li><div class="dt lead">flag true-counts[1-10]</div><div class="kvs"><span class="kv"><span class="k">AQUIFER</span><span class="v">19</span></span><span class="kv"><span class="k">DEEP_SPECIAL</span><span class="v">2</span></span><span class="kv"><span class="k">DEEP_SURFACE</span><span class="v">1</span></span><span class="kv"><span class="k">DIVINE</span><span class="v">20</span></span><span class="kv"><span class="k">ENVIRONMENT_NON_SOIL_OCEAN</span><span class="v">158</span></span><span class="kv"><span class="k">GENERATED</span><span class="v">42</span></span><span class="kv"><span class="k">IGNEOUS_EXTRUSIVE</span><span class="v">5</span></span><span class="kv"><span class="k">IGNEOUS_INTRUSIVE</span><span class="v">3</span></span><span class="kv"><span class="k">LAVA</span><span class="v">1</span></span><span class="kv"><span class="k">METAL_ORE</span><span class="v">16</span></span></div></li><li><div class="dt lead">flag true-counts[11-20]</div><div class="kvs"><span class="kv"><span class="k">METAMORPHIC</span><span class="v">6</span></span><span class="kv"><span class="k">SEDIMENTARY</span><span class="v">11</span></span><span class="kv"><span class="k">SEDIMENTARY_OCEAN_DEEP</span><span class="v">1</span></span><span class="kv"><span class="k">SEDIMENTARY_OCEAN_SHALLOW</span><span class="v">3</span></span><span class="kv"><span class="k">SOIL</span><span class="v">18</span></span><span class="kv"><span class="k">SOIL_ANY</span><span class="v">21</span></span><span class="kv"><span class="k">SOIL_OCEAN</span><span class="v">3</span></span><span class="kv"><span class="k">SOIL_SAND</span><span class="v">5</span></span><span class="kv"><span class="k">SPECIAL</span><span class="v">45</span></span><span class="kv"><span class="k">THREAD_METAL</span><span class="v">1</span></span></div></li><li><div class="dt lead">flag true-counts[21-21]</div><div class="kvs"><span class="kv"><span class="k">WAFERS</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="dt lead">inorganic[0]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">IRON</span></span><span class="kv"><span class="k">fields</span><span class="v">[economic_uses, environment, environment_spec, flags, id, material, metal_ore, source_hfid, str, thread_metal, times_used_land, times_used_ocean, unk_v4201_1]</span></span></div></li><li><div class="dt lead">inorganic[0].flags</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, AQUIFER, DEEP_SPECIAL, DEEP_SURFACE, DIVINE, ENVIRONMENT_NON_SOIL_OCEAN, GENERATED, IGNEOUS_EXTRUSIVE, IGNEOUS_INTRUSIVE, LAVA, METAL_ORE, METAMORPHIC, SEDIMENTARY, SEDIMENTARY_OCEAN_DEEP, SEDIMENTARY_OCEAN_SHALLOW, SOIL, SOIL_ANY, SOIL_OCEAN, SOIL_SAND, SPECIAL, THREAD_METAL, WAFERS]</span></span></div></li><li><div class="dt lead">inorganic[0].material</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[basic_color, block_name, build_color, butcher_special_subtype, butcher_special_type, extract_storage, flags, food_mat_index, gem_name1, gem_name2, hardens_with_water, heat, id, item_symbol, liquid_density, material_value, meat_name, molar_mass, powder_dye, powder_dye_str, prefix, reaction_class, reaction_product, soap_level, solid_density, state_adj, state_color, state_color_str, state_name, stone_name, strength, syndrome, temp_diet_info, tile, tile_color, unk_41c]</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">inorganics</span><span class="v">307</span></span><span class="kv"><span class="k">metal-ore</span><span class="v">16</span></span><span class="kv"><span class="k">economic-use</span><span class="v">28</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Material value</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">buckets</span><span class="v">[v16-40=66 v2-5=69 v6-15=38 v=1=104, v&gt;40=30]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Melting point</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">buckets</span><span class="v">[melt10000-11999=217 melt12000-14999=30, melt&lt;10000=1, melt&gt;=15000=59]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Top</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">material_value</span><span class="v">[ADAMANTINE=300 DIVINE_1=300 DIVINE_10=300 DIVINE_11=300 DIVINE_12=300 DIVINE_13=300 DIVINE_14=300 DIVINE_15=300 DIVINE_16=300 DIVINE_17=300 DIVINE_18=300 DIVINE_19=300 DIVINE_2=300 DIVINE_20=300 DIVINE_3=300 DIVINE_4=300 DIVINE_5=300 DIVINE_6=300 DIVINE_7=300 DIVINE_8=300]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Sample</h4><ul class="rblist"><li><div class="dt lead">GRANITE</div><div class="kvs"><span class="kv"><span class="k">state_solid</span><span class="v">granite</span></span><span class="kv"><span class="k">state_liquid</span><span class="v">magma</span></span><span class="kv"><span class="k">value</span><span class="v">1</span></span><span class="kv"><span class="k">solid_density</span><span class="v">2600</span></span><span class="kv"><span class="k">melting</span><span class="v">11440</span></span><span class="kv"><span class="k">boiling</span><span class="v">14000</span></span><span class="kv"><span class="k">ignite</span><span class="v">60001</span></span><span class="kv"><span class="k">tile</span><span class="v">178</span></span><span class="kv"><span class="k">economic_uses</span><span class="v">0</span></span><span class="kv"><span class="k">metal_ore_entries</span><span class="v">0</span></span></div></li><li><div class="dt lead">STEEL</div><div class="kvs"><span class="kv"><span class="k">state_solid</span><span class="v">steel</span></span><span class="kv"><span class="k">state_liquid</span><span class="v">molten steel</span></span><span class="kv"><span class="k">value</span><span class="v">30</span></span><span class="kv"><span class="k">solid_density</span><span class="v">7850</span></span><span class="kv"><span class="k">melting</span><span class="v">12718</span></span><span class="kv"><span class="k">boiling</span><span class="v">14968</span></span><span class="kv"><span class="k">ignite</span><span class="v">60001</span></span><span class="kv"><span class="k">tile</span><span class="v">219</span></span><span class="kv"><span class="k">economic_uses</span><span class="v">0</span></span><span class="kv"><span class="k">metal_ore_entries</span><span class="v">0</span></span></div></li><li><div class="dt lead">IRON</div><div class="kvs"><span class="kv"><span class="k">state_solid</span><span class="v">iron</span></span><span class="kv"><span class="k">state_liquid</span><span class="v">molten iron</span></span><span class="kv"><span class="k">value</span><span class="v">10</span></span><span class="kv"><span class="k">solid_density</span><span class="v">7850</span></span><span class="kv"><span class="k">melting</span><span class="v">12768</span></span><span class="kv"><span class="k">boiling</span><span class="v">15150</span></span><span class="kv"><span class="k">ignite</span><span class="v">60001</span></span><span class="kv"><span class="k">tile</span><span class="v">219</span></span><span class="kv"><span class="k">economic_uses</span><span class="v">2</span></span><span class="kv"><span class="k">metal_ore_entries</span><span class="v">0</span></span></div></li><li><div class="dt lead">ADAMANTINE</div><div class="kvs"><span class="kv"><span class="k">state_solid</span><span class="v">adamantine</span></span><span class="kv"><span class="k">state_liquid</span><span class="v">molten adamantine</span></span><span class="kv"><span class="k">value</span><span class="v">300</span></span><span class="kv"><span class="k">solid_density</span><span class="v">200</span></span><span class="kv"><span class="k">melting</span><span class="v">25000</span></span><span class="kv"><span class="k">boiling</span><span class="v">50000</span></span><span class="kv"><span class="k">ignite</span><span class="v">60001</span></span><span class="kv"><span class="k">tile</span><span class="v">219</span></span><span class="kv"><span class="k">economic_uses</span><span class="v">0</span></span><span class="kv"><span class="k">metal_ore_entries</span><span class="v">0</span></span></div></li><li><div class="dt lead">OBSIDIAN</div><div class="kvs"><span class="kv"><span class="k">state_solid</span><span class="v">obsidian</span></span><span class="kv"><span class="k">state_liquid</span><span class="v">magma</span></span><span class="kv"><span class="k">value</span><span class="v">3</span></span><span class="kv"><span class="k">solid_density</span><span class="v">2650</span></span><span class="kv"><span class="k">melting</span><span class="v">13600</span></span><span class="kv"><span class="k">boiling</span><span class="v">16000</span></span><span class="kv"><span class="k">ignite</span><span class="v">60001</span></span><span class="kv"><span class="k">tile</span><span class="v">177</span></span><span class="kv"><span class="k">economic_uses</span><span class="v">0</span></span><span class="kv"><span class="k">metal_ore_entries</span><span class="v">0</span></span></div></li><li><div class="dt lead">HEMATITE</div><div class="kvs"><span class="kv"><span class="k">state_solid</span><span class="v">hematite</span></span><span class="kv"><span class="k">state_liquid</span><span class="v">magma</span></span><span class="kv"><span class="k">value</span><span class="v">8</span></span><span class="kv"><span class="k">solid_density</span><span class="v">5260</span></span><span class="kv"><span class="k">melting</span><span class="v">12736</span></span><span class="kv"><span class="k">boiling</span><span class="v">14000</span></span><span class="kv"><span class="k">ignite</span><span class="v">60001</span></span><span class="kv"><span class="k">tile</span><span class="v">156</span></span><span class="kv"><span class="k">economic_uses</span><span class="v">0</span></span><span class="kv"><span class="k">metal_ore_entries</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Staged</h4><ul class="rblist"><li><div class="dt lead">iron-bar-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">desc</span><span class="v">iron bars</span></span><span class="kv"><span class="k">value</span><span class="v">50</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">copper-bar-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">desc</span><span class="v">copper bars</span></span><span class="kv"><span class="k">value</span><span class="v">10</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Verify</h4><ul class="rblist"><li><div class="dt lead">inorganics 307-&gt;307</div><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">101990</span></span><span class="kv"><span class="k">delta</span><span class="v">667</span></span><span class="kv"><span class="k">ores</span><span class="v">16</span></span><span class="kv"><span class="k">citizens</span><span class="v">7</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">0 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Inorganic materials census</h4><ul class="rblist"><li><div class="dt">:: no inorganic raws table (307 genuine) in OSDF yet</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>read-only census of world.raws.inorganics; stage iron bar + copper bar controls at first citizen. Advance 8s, recount.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>&gt;=6 citizens; &gt;=200 inorganics; granite + steel present; &gt;=3 inorganic flag kinds; &gt;=5 metal-ore and &gt;=10 economic-use inorganics; 2 controls staged and survive; tick advanced; count stable; &gt;=6 citizens after. Genuine values: see Observed + results log notes.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>census of loaded raw records only; nothing is mined, smelted or melted. Controls DFHack-created. OSDF use: inorganic schema/flags/values for stone, metal, ore and economic-stone parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/ 04-advanced/05-verify plus named fort-reference, inorganic-census-state, inorganic-control-fixtures, verify-inorganic-materials-census, verify-inorganic-controls.</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 14/0, 10 screenshots, no black shots excluded (shot_quality 8.56-10.04). inorganics=307 (full id list in log, IRON..EVIL_RAIN_11 incl. 20 DIVINE + 42 GENERATED; no SULFUR/SALT ids, BRIMSTONE/ROCK_SALT instead); 21 flag kinds (METAL_ORE=16, AQUIFER=19, SOIL=18, SEDIMENTARY=11, IGNEOUS_EXTRUSIVE=5, IGNEOUS_INTRUSIVE=3, METAMORPHIC=6, DEEP_SPECIAL=2, DIVINE=20, SPECIAL=45, THREAD_METAL=1, WAFERS=1); metal-ore=16, economic-use=28. Value buckets v=1:104, v2-5:69, v6-15:38, v16-40:66, v&gt;40:30; melting buckets &lt;10000:1, 10000-11999:217, 12000-14999:30, &gt;=15000:59; top value ADAMANTINE/DIVINE_*=300. Samples GRANITE v1 d2600 melt11440, STEEL v30 d7850 melt12718, IRON v10 melt12768 economic_uses=2, ADAMANTINE v300 d200 melt25000, OBSIDIAN v3 melt13600, HEMATITE v8 ore_entries=1. Controls iron bars id=1378 value50 + copper bars id=1379 value10 at 97,95,175 survive; verify tick delta=667, inorganics 307-&gt;307, citizens=7.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

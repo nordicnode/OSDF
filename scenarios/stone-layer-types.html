@@ -1,0 +1,267 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Stone Layer Types</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Stone Layer Types</h1>
+<div class="sub">Industry · genuine pass · genuine 13 passed / 0 failed · OSDF pass 2 passed / 0 failed · stone-layer-types</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (13 assertions) and <b>OSDF equivalent passing its own 2 assertions</b> (the genuine scene recorded 13; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Layer-stone geology readback — inorganic stones classified by genuine layer flags (igneous intrusive/extrusive, sedimentary, metamorphic, soil, aquifer, lava), named layer-stone materials, staged stone boulders and blocks. Distinct from ore-metal-geology (metal ores) and digging designations.</p></div>
+<div class="figures"><figure><img src="../scenarios-img/stone-layer-types.png" data-cap="Stone Layer Types — genuine Dwarf Fortress 0.47.05" alt="Stone Layer Types in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/stone-layer-types-osdf-04-advanced.png" data-cap="Stone Layer Types — OSDF" alt="Stone Layer Types in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-01-loaded.png" data-cap="Stone Layer Types — stage 1: Loaded (genuine DF)" alt="Stone Layer Types stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-osdf-01-loaded.png" data-cap="Stone Layer Types — stage 1: Loaded (OSDF)" alt="Stone Layer Types stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-02-setup.png" data-cap="Stone Layer Types — stage 2: Setup (genuine DF)" alt="Stone Layer Types stage 2 in genuine Dwarf Fortress"><figcaption>2. Setup — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-osdf-02-setup.png" data-cap="Stone Layer Types — stage 2: Setup (OSDF)" alt="Stone Layer Types stage 2 in OSDF"><figcaption>2. Setup — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-03-mid-advance.png" data-cap="Stone Layer Types — stage 3: Mid Advance (genuine DF)" alt="Stone Layer Types stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-osdf-03-mid-advance.png" data-cap="Stone Layer Types — stage 3: Mid Advance (OSDF)" alt="Stone Layer Types stage 3 in OSDF"><figcaption>3. Mid Advance — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-04-advanced.png" data-cap="Stone Layer Types — stage 4: Advanced (genuine DF)" alt="Stone Layer Types stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-osdf-04-advanced.png" data-cap="Stone Layer Types — stage 4: Advanced (OSDF)" alt="Stone Layer Types stage 4 in OSDF"><figcaption>4. Advanced — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stone-layer-types-05-verify.png" data-cap="Stone Layer Types — stage 5: Verify (genuine DF)" alt="Stone Layer Types stage 5 in genuine Dwarf Fortress"><figcaption>5. Verify — genuine DF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">13 passed</b> · 51 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Inorganic raws found</span><span class="raw">inorganic-raws-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">307</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">50</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Igneous intrusive stones</span><span class="raw">igneous-intrusive-stones</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">3</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sedimentary stones</span><span class="raw">sedimentary-stones</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">11</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Metamorphic stones</span><span class="raw">metamorphic-stones</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">6</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Named layer stones resolve</span><span class="raw">named-layer-stones-resolve</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">24</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">20</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Stone fixtures staged</span><span class="raw">stone-fixtures-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">5</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">4</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1378 survives advance</span><span class="raw">staged-item-1378-survives-advance</span><div class="dt">granite</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1379 survives advance</span><span class="raw">staged-item-1379-survives-advance</span><div class="dt">limestone</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1380 survives advance</span><span class="raw">staged-item-1380-survives-advance</span><div class="dt">marble</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1381 survives advance</span><span class="raw">staged-item-1381-survives-advance</span><div class="dt">obsidian</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1382 survives advance</span><span class="raw">staged-item-1382-survives-advance</span><div class="dt">granite blocks</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged items alive after</span><span class="raw">staged-items-alive-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">5</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Stone boulders present after</span><span class="raw">stone-boulders-present-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">4</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Stock</h4><ul class="rblist"><li><div class="dt lead">BOULDER</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">0</span></span><span class="kv"><span class="k">stack_total</span><span class="v">0</span></span></div></li><li><div class="dt lead">BLOCKS</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">0</span></span><span class="kv"><span class="k">stack_total</span><span class="v">0</span></span></div></li><li><div class="dt lead">BAR</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">0</span></span><span class="kv"><span class="k">stack_total</span><span class="v">0</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="dt lead">raws.inorganics</div><div class="kvs"><span class="kv"><span class="k">count</span><span class="v">307</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Inorganic</h4><ul class="rblist"><li><div class="dt lead">flag census</div><div class="kvs"><span class="kv"><span class="k">IGNEOUS_INTRUSIVE</span><span class="v">3</span></span><span class="kv"><span class="k">IGNEOUS_EXTRUSIVE</span><span class="v">5</span></span><span class="kv"><span class="k">SEDIMENTARY</span><span class="v">11</span></span><span class="kv"><span class="k">METAMORPHIC</span><span class="v">6</span></span><span class="kv"><span class="k">SOIL</span><span class="v">18</span></span><span class="kv"><span class="k">SOIL_SAND</span><span class="v">5</span></span><span class="kv"><span class="k">AQUIFER</span><span class="v">19</span></span><span class="kv"><span class="k">LAVA</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Layer</h4><ul class="rblist"><li><div class="dt lead">class IGNEOUS_INTRUSIVE  [DIORITE,GABBRO,GRANITE]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">3</span></span></div></li><li><div class="dt lead">class IGNEOUS_EXTRUSIVE  [ANDESITE,BASALT,DACITE,OBSIDIAN,RHYOLITE]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">5</span></span></div></li><li><div class="dt lead">class SEDIMENTARY  [CHALK,CHERT,CLAYSTONE,CONGLOMERATE,DOLOMITE,LIMESTONE,MUDSTONE,ROCK_SALT,SANDSTONE,SHALE,SILTSTONE]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">11</span></span></div></li><li><div class="dt lead">class METAMORPHIC  [GNEISS,MARBLE,PHYLLITE,QUARTZITE,SCHIST,SLATE]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">6</span></span></div></li><li><div class="dt lead">class SOIL  [CLAY,CLAY_LOAM,FIRE_CLAY,LOAM,LOAMY_SAND,PEAT,SANDY_CLAY,SANDY_CLAY_LOAM,SANDY_LOAM,SAND_BLACK,SAND_RED,SAND_TAN,SAND_WHITE,SAND_YELLOW,SILT,SILTY_CLAY,SILTY_CLAY_LOAM,SILT_LOAM]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">18</span></span></div></li><li><div class="dt lead">class SOIL_SAND  [SAND_BLACK,SAND_RED,SAND_TAN,SAND_WHITE,SAND_YELLOW]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">5</span></span></div></li><li><div class="dt lead">class AQUIFER  [CALCAREOUS_OOZE,CONGLOMERATE,LOAM,LOAMY_SAND,PEAT,PELAGIC_CLAY,PUDDINGSTONE,SANDSTONE,SANDY_CLAY_LOAM,SANDY_LOAM,SAND_BLACK,SAND_RED,SAND_TAN,SAND_WHITE,SAND_YELLOW,SILICEOUS_OOZE,SILT,SILTY_CLAY_LOAM,SILT_LOAM]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">19</span></span></div></li><li><div class="dt lead">class LAVA  [OBSIDIAN]</div><div class="kvs"><span class="kv"><span class="k">n</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Mat</h4><ul class="rblist"><li><div class="dt">INORGANIC:GRANITE -&gt; 0/172</div></li><li><div class="dt">INORGANIC:GABBRO -&gt; 0/174</div></li><li><div class="dt">INORGANIC:DIORITE -&gt; 0/173</div></li><li><div class="dt">INORGANIC:RHYOLITE -&gt; 0/175</div></li><li><div class="dt">INORGANIC:BASALT -&gt; 0/176</div></li><li><div class="dt">INORGANIC:ANDESITE -&gt; 0/177</div></li><li><div class="dt">INORGANIC:DACITE -&gt; 0/178</div></li><li><div class="dt">INORGANIC:OBSIDIAN -&gt; 0/179</div></li><li><div class="dt">INORGANIC:SANDSTONE -&gt; 0/161</div></li><li><div class="dt">INORGANIC:SILTSTONE -&gt; 0/162</div></li><li><div class="dt">INORGANIC:MUDSTONE -&gt; 0/163</div></li><li><div class="dt">INORGANIC:SHALE -&gt; 0/164</div></li><li><div class="dt">INORGANIC:CLAYSTONE -&gt; 0/165</div></li><li><div class="dt">INORGANIC:LIMESTONE -&gt; 0/167</div></li><li><div class="dt">INORGANIC:DOLOMITE -&gt; 0/169</div></li><li><div class="dt">INORGANIC:CHALK -&gt; 0/171</div></li><li><div class="dt">INORGANIC:MARBLE -&gt; 0/185</div></li><li><div class="dt">INORGANIC:QUARTZITE -&gt; 0/180</div></li><li><div class="dt">INORGANIC:SLATE -&gt; 0/181</div></li><li><div class="dt">INORGANIC:PHYLLITE -&gt; 0/182</div></li><li><div class="dt">INORGANIC:SCHIST -&gt; 0/183</div></li><li><div class="dt">INORGANIC:GNEISS -&gt; 0/184</div></li><li><div class="dt">INORGANIC:CONGLOMERATE -&gt; 0/168</div></li><li><div class="dt">INORGANIC:ROCK_SALT -&gt; 0/166</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Named</h4><ul class="rblist"><li><div class="dt lead">layer stones</div><div class="kvs"><span class="kv"><span class="k">resolved</span><span class="v">24/24</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Tiletype</h4><ul class="rblist"><li><div class="dt lead">matching stonewall/stonefloor/stonefortification =44 [</div><div class="kvs"><span class="kv"><span class="k">StoneFloor1</span><span class="v">332</span></span><span class="kv"><span class="k">StoneFloor2</span><span class="v">333</span></span><span class="kv"><span class="k">StoneFloor3</span><span class="v">334</span></span><span class="kv"><span class="k">StoneFloor4</span><span class="v">335</span></span><span class="kv"><span class="k">StoneFloorSmooth</span><span class="v">43</span></span><span class="kv"><span class="k">StoneFloorTrackE</span><span class="v">517</span></span><span class="kv"><span class="k">StoneFloorTrackEW</span><span class="v">524</span></span><span class="kv"><span class="k">StoneFloorTrackN</span><span class="v">515</span></span><span class="kv"><span class="k">StoneFloorTrackNE</span><span class="v">520</span></span><span class="kv"><span class="k">StoneFloorTrackNEW</span><span class="v">527</span></span><span class="kv"><span class="k">StoneFloorTrackNS</span><span class="v">519</span></span><span class="kv"><span class="k">StoneFloorTrackNSE</span><span class="v">525</span></span><span class="kv"><span class="k">StoneFloorTrackNSEW</span><span class="v">529</span></span><span class="kv"><span class="k">StoneFloorTrackNSW</span><span class="v">526</span></span><span class="kv"><span class="k">StoneFloorTrackNW</span><span class="v">521</span></span><span class="kv"><span class="k">StoneFloorTrackS</span><span class="v">516</span></span><span class="kv"><span class="k">StoneFloorTrackSE</span><span class="v">522</span></span><span class="kv"><span class="k">StoneFloorTrackSEW</span><span class="v">528</span></span><span class="kv"><span class="k">StoneFloorTrackSW</span><span class="v">523</span></span><span class="kv"><span class="k">StoneFloorTrackW</span><span class="v">518</span></span><span class="kv"><span class="k">StoneFortification</span><span class="v">65</span></span><span class="kv"><span class="k">StoneWall</span><span class="v">215</span></span><span class="kv"><span class="k">StoneWallSmoothL2D</span><span class="v">309</span></span><span class="kv"><span class="k">StoneWallSmoothL2U</span><span class="v">307</span></span><span class="kv"><span class="k">StoneWallSmoothLD2</span><span class="v">310</span></span><span class="kv"><span class="k">StoneWallSmoothLD</span><span class="v">319</span></span><span class="kv"><span class="k">StoneWallSmoothLR</span><span class="v">321</span></span><span class="kv"><span class="k">StoneWallSmoothLRD</span><span class="v">313</span></span><span class="kv"><span class="k">StoneWallSmoothLRU</span><span class="v">314</span></span><span class="kv"><span class="k">StoneWallSmoothLRUD</span><span class="v">311...]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Job skill</h4><ul class="rblist"><li><div class="dt lead">matching mining/masonry/stone =4 [</div><div class="kvs"><span class="kv"><span class="k">DETAILSTONE</span><span class="v">3</span></span><span class="kv"><span class="k">MASONRY</span><span class="v">4</span></span><span class="kv"><span class="k">MINING</span><span class="v">0</span></span><span class="kv"><span class="k">STONECRAFT</span><span class="v">33]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Staged</h4><ul class="rblist"><li><div class="dt lead">stone-granite</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">granite</span></span><span class="kv"><span class="k">value</span><span class="v">3</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">stone-limestone</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">limestone</span></span><span class="kv"><span class="k">value</span><span class="v">6</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">stone-marble</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1380</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">marble</span></span><span class="kv"><span class="k">value</span><span class="v">6</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">stone-obsidian</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1381</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">obsidian</span></span><span class="kv"><span class="k">value</span><span class="v">9</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">granite-blocks</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1382</span></span><span class="kv"><span class="k">type</span><span class="v">BLOCKS</span></span><span class="kv"><span class="k">desc</span><span class="v">granite blocks</span></span><span class="kv"><span class="k">value</span><span class="v">5</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>After</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">granite</span></span><span class="kv"><span class="k">value</span><span class="v">3</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">limestone</span></span><span class="kv"><span class="k">value</span><span class="v">6</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1380</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">marble</span></span><span class="kv"><span class="k">value</span><span class="v">6</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1381</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">desc</span><span class="v">obsidian</span></span><span class="kv"><span class="k">value</span><span class="v">9</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1382</span></span><span class="kv"><span class="k">type</span><span class="v">BLOCKS</span></span><span class="kv"><span class="k">desc</span><span class="v">granite blocks</span></span><span class="kv"><span class="k">value</span><span class="v">5</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Boulders</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">after</span><span class="v">4</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">2 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Census items held</span><span class="raw">census-items-held</span><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">5/5</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Census buildings held</span><span class="raw">census-buildings-held</span><div class="kvs"><span class="kv"><span class="k">buildings</span><span class="v">0/0</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Census</h4><ul class="rblist"><li><div class="dt">counterpart: kinds represented and held through advance; world layer census partial — PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>census BOULDER/BLOCKS/BAR; inorganic raws; flag census + full id list per layer class; matinfo for 24 named layer stones (granite through rock salt); tiletype stone wall/floor/fortification and mining/masonry/ stone skill probes; stage granite, limestone, marble and obsidian BOULDERs plus granite BLOCKS. Advance 8s.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>&gt;=50 inorganic raws; &gt;=1 igneous-intrusive, sedimentary and metamorphic stone by flag; &gt;=20 of 24 named layer stones resolve; &gt;=4 stone fixtures staged; staged stone survives advance; boulders present after. Genuine values: see Observed + results log notes (per-class id lists and counts, material indices, descriptions/values).</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>boulders/blocks are DFHack-created fixtures, not mined from genuine strata; no embark layer sequence, aquifer or magma layer is staged, and no mason job runs. OSDF use: layer-class stone ids/flags and material indices for worldgen strata, embark geology and stone-item parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/04-advanced/05-verify plus named shots stone-boulders-cursor (staged stone cursor), stone-layers-staged (setup state), verify-stone-layers (post-advance).</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 13/0, 8 screenshots, no black shots excluded. Stock BOULDER/BLOCKS/ BAR 0. Inorganic raws 307. Layer classes: IGNEOUS_INTRUSIVE 3 (DIORITE, GABBRO, GRANITE), IGNEOUS_EXTRUSIVE 5 (ANDESITE, BASALT, DACITE, OBSIDIAN, RHYOLITE), SEDIMENTARY 11 (CHALK, CHERT, CLAYSTONE, CONGLOMERATE, DOLOMITE, LIMESTONE, MUDSTONE, ROCK_SALT, SANDSTONE, SHALE, SILTSTONE), METAMORPHIC 6 (GNEISS, MARBLE, PHYLLITE, QUARTZITE, SCHIST, SLATE), SOIL 18, SOIL_SAND 5, AQUIFER 19, LAVA 1 (OBSIDIAN). Named layer stones resolved 24/24 (e.g. GRANITE 0/172, LIMESTONE 0/167, MARBLE 0/185, OBSIDIAN 0/179). Tiletypes matching stone wall/floor/fortification 44 (StoneWall=215, StoneFortification =65); skills MINING=0 DETAILSTONE=3 MASONRY=4 STONECRAFT=33. Staged &#x27;granite&#x27; (3), &#x27;limestone&#x27; (6), &#x27;marble&#x27; (6), &#x27;obsidian&#x27; (9) BOULDERs and &#x27;granite blocks&#x27; BLOCKS (5); all survive advance, 4 boulders after.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

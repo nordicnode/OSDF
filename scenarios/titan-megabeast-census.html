@@ -1,0 +1,265 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Titan Megabeast Census</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Titan Megabeast Census</h1>
+<div class="sub">World Adventure · genuine pass · genuine 14 passed / 0 failed · OSDF pass 1 passed / 0 failed · titan-megabeast-census</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (14 assertions) and <b>OSDF equivalent passing its own 1 assertions</b> (the genuine scene recorded 14; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Titan / megabeast census of this base world — TITAN/DEMON/ FORGOTTEN_BEAST/NIGHT_CREATURE/ANGEL generated raws, megabeast/ semimegabeast/titan caste flags across all creature raws, named megabeast species, and historical figures of those races (alive/dead). Distinct from megabeast (forced event + staged dragon) and forgotten-beast-cavern (cavern flora + staged FB). Genuine DF 0.47.05 + DFHack r8, base save region2-00125-04-01 (7 citizens).</p></div>
+<div class="figures"><figure><img src="../scenarios-img/titan-megabeast-census.png" data-cap="Titan Megabeast Census — genuine Dwarf Fortress 0.47.05" alt="Titan Megabeast Census in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/titan-megabeast-census-osdf-04-advanced.png" data-cap="Titan Megabeast Census — OSDF" alt="Titan Megabeast Census in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/titan-megabeast-census-01-loaded.png" data-cap="Titan Megabeast Census — stage 1: Loaded (genuine DF)" alt="Titan Megabeast Census stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/titan-megabeast-census-osdf-01-loaded.png" data-cap="Titan Megabeast Census — stage 1: Loaded (OSDF)" alt="Titan Megabeast Census stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/titan-megabeast-census-shot-fort-reference.png" data-cap="Titan Megabeast Census — stage 2: Fort Reference (genuine DF)" alt="Titan Megabeast Census stage 2 in genuine Dwarf Fortress"><figcaption>2. Fort Reference — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/titan-megabeast-census-03-mid-advance.png" data-cap="Titan Megabeast Census — stage 3: Mid Advance (genuine DF)" alt="Titan Megabeast Census stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/titan-megabeast-census-04-advanced.png" data-cap="Titan Megabeast Census — stage 4: Advanced (genuine DF)" alt="Titan Megabeast Census stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/titan-megabeast-census-osdf-04-advanced.png" data-cap="Titan Megabeast Census — stage 4: Advanced (OSDF)" alt="Titan Megabeast Census stage 4 in OSDF"><figcaption>4. Advanced — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/titan-megabeast-census-shot-verify-titan-megabeast-census.png" data-cap="Titan Megabeast Census — stage 5: Verify Titan Megabeast Census (genuine DF)" alt="Titan Megabeast Census stage 5 in genuine Dwarf Fortress"><figcaption>5. Verify Titan Megabeast Census — genuine DF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">14 passed</b> · 16 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Creature raws found</span><span class="raw">creature-raws-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">922</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">100</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Titan generated raws found</span><span class="raw">titan-generated-raws-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">3</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Megabeast caste raws found</span><span class="raw">megabeast-caste-raws-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">4</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Historical figures found</span><span class="raw">historical-figures-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">10644</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">100</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">History events found</span><span class="raw">history-events-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">74955</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">100</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures staged</span><span class="raw">control-fixtures-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">delta</span><span class="v">346</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Creature raw count stable across advance</span><span class="raw">creature-raw-count-stable-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">922</span></span><span class="kv"><span class="k">want</span><span class="v">922</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Titan raw count stable across advance</span><span class="raw">titan-raw-count-stable-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">3</span></span><span class="kv"><span class="k">want</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1378 survives advance</span><span class="raw">staged-item-1378-survives-advance</span><div class="dt">steel bars</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1379 survives advance</span><span class="raw">staged-item-1379-survives-advance</span><div class="dt">adamantine wafers</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures survive</span><span class="raw">control-fixtures-survive</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Creature</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">raws</span><span class="v">922</span></span><span class="kv"><span class="k">TITAN</span><span class="v">3</span></span><span class="kv"><span class="k">DEMON</span><span class="v">22</span></span><span class="kv"><span class="k">FORGOTTEN_BEAST</span><span class="v">75</span></span><span class="kv"><span class="k">NIGHT_CREATURE</span><span class="v">44</span></span><span class="kv"><span class="k">ANGEL</span><span class="v">0</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Caste flag</h4><ul class="rblist"><li><div class="dt lead">raws  [DRAGON COLOSSUS_BRONZE HYDRA BIRD_ROC]  [GIANT CYCLOPS ETTIN MINOTAUR]  [TITAN_1 TITAN_2 TITAN_3]</div><div class="kvs"><span class="kv"><span class="k">MEGABEAST</span><span class="v">4</span></span><span class="kv"><span class="k">SEMIMEGABEAST</span><span class="v">4</span></span><span class="kv"><span class="k">TITAN-flag</span><span class="v">3</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Titan</h4><ul class="rblist"><li><div class="dt lead">raw TITAN_1    raw keys matching mega/titan/difficult/ caste0 keys matching mega/titan/difficult/trigger/ caste0 body_size_1[0]=1000000 body_size_2[0]=0</div><div class="kvs"><span class="kv"><span class="k">name</span><span class="v">savanna titan</span></span><span class="kv"><span class="k">castes</span><span class="v">1</span></span><span class="kv"><span class="k">materials</span><span class="v">1</span></span><span class="kv"><span class="k">trigger</span><span class="v">[triggerable_group]</span></span><span class="kv"><span class="k">body</span><span class="v">[body_appearance_modifiers, body_info, body_size_1, body_size_2, smell_trigger]</span></span><span class="kv"><span class="k">difficulty</span><span class="v">absent</span></span></div></li><li><div class="dt lead">raw TITAN_2    raw keys matching mega/titan/difficult/ caste0 keys matching mega/titan/difficult/trigger/ caste0 body_size_1[0]=1000000 body_size_2[0]=0</div><div class="kvs"><span class="kv"><span class="k">name</span><span class="v">hill titan</span></span><span class="kv"><span class="k">castes</span><span class="v">1</span></span><span class="kv"><span class="k">materials</span><span class="v">26</span></span><span class="kv"><span class="k">trigger</span><span class="v">[triggerable_group]</span></span><span class="kv"><span class="k">body</span><span class="v">[body_appearance_modifiers, body_info, body_size_1, body_size_2, smell_trigger]</span></span><span class="kv"><span class="k">difficulty</span><span class="v">absent</span></span></div></li><li><div class="dt lead">raw TITAN_3    raw keys matching mega/titan/difficult/ caste0 keys matching mega/titan/difficult/trigger/ caste0 body_size_1[0]=1000000 body_size_2[0]=0</div><div class="kvs"><span class="kv"><span class="k">name</span><span class="v">mountain titan</span></span><span class="kv"><span class="k">castes</span><span class="v">1</span></span><span class="kv"><span class="k">materials</span><span class="v">1</span></span><span class="kv"><span class="k">trigger</span><span class="v">[triggerable_group]</span></span><span class="kv"><span class="k">body</span><span class="v">[body_appearance_modifiers, body_info, body_size_1, body_size_2, smell_trigger]</span></span><span class="kv"><span class="k">difficulty</span><span class="v">absent</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Named</h4><ul class="rblist"><li><div class="dt lead">megabeast DRAGON</div><div class="kvs"><span class="kv"><span class="k">name</span><span class="v">dragon</span></span><span class="kv"><span class="k">castes</span><span class="v">2</span></span><span class="kv"><span class="k">materials</span><span class="v">27</span></span></div></li><li><div class="dt lead">megabeast COLOSSUS_BRONZE</div><div class="kvs"><span class="kv"><span class="k">name</span><span class="v">bronze colossus</span></span><span class="kv"><span class="k">castes</span><span class="v">1</span></span><span class="kv"><span class="k">materials</span><span class="v">0</span></span></div></li><li><div class="dt lead">megabeast HYDRA</div><div class="kvs"><span class="kv"><span class="k">name</span><span class="v">hydra</span></span><span class="kv"><span class="k">castes</span><span class="v">2</span></span><span class="kv"><span class="k">materials</span><span class="v">24</span></span></div></li><li><div class="dt lead">megabeast BIRD_ROC</div><div class="kvs"><span class="kv"><span class="k">name</span><span class="v">roc</span></span><span class="kv"><span class="k">castes</span><span class="v">2</span></span><span class="kv"><span class="k">materials</span><span class="v">30</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Historical</h4><ul class="rblist"><li><div class="dt lead">titan/megabeast-class  alive(died&lt;0)=88</div><div class="kvs"><span class="kv"><span class="k">figures</span><span class="v">10644</span></span><span class="kv"><span class="k">by-class</span><span class="v">[DEMON=4 FORGOTTEN_BEAST=75, MEGABEAST_NAMED:BIRD_ROC=1, MEGABEAST_NAMED:COLOSSUS_BRONZE=1, MEGABEAST_NAMED:CYCLOPS=2, MEGABEAST_NAMED:DRAGON=1, MEGABEAST_NAMED:ETTIN=2, MEGABEAST_NAMED:GIANT=5, MEGABEAST_NAMED:HYDRA=1, MEGABEAST_NAMED:MINOTAUR=2 TITAN=3]</span></span><span class="kv"><span class="k">dead</span><span class="v">9</span></span><span class="kv"><span class="k">samples</span><span class="v">[MEGABEAST_NAMED:BIRD_ROC hf0 race=BIRD_ROC born=-244 died=42 info=true; MEGABEAST_NAMED:DRAGON hf1 race=DRAGON born=-254 died=61 info=true; MEGABEAST_NAMED:COLOSSUS_BRONZE hf2 race=COLOSSUS_BRONZE born=-243 died=72 info=true; MEGABEAST_NAMED:HYDRA hf3 race=HYDRA born=-273 died=124 info=true; FORGOTTEN_BEAST hf4 race=FORGOTTEN_BEAST_1 born=-237 died=-1 info=true; FORGOTTEN_BEAST hf5 race=FORGOTTEN_BEAST_2 born=-224 died=-1 info=true; FORGOTTEN_BEAST hf6 race=FORGOTTEN_BEAST_3 born=-228 died=-1 info=true; FORGOTTEN_BEAST hf7 race=FORGOTTEN_BEAST_4 born=-212 died=-1 info=true; FORGOTTEN_BEAST hf8 race=FORGOTTEN_BEAST_5 born=-237 died=-1 info=true; FORGOTTEN_BEAST hf9 race=FORGOTTEN_BEAST_6 born=-213 died=-1 info=true]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>History</h4><ul class="rblist"><li><div class="dt lead">events  megabeast/titan/beast</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">74955</span></span><span class="kv"><span class="k">types</span><span class="v">[]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Mat</h4><ul class="rblist"><li><div class="dt">INORGANIC:STEEL -&gt; 0/8</div></li><li><div class="dt">INORGANIC:ADAMANTINE -&gt; 0/25</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Staged</h4><ul class="rblist"><li><div class="dt lead">steel-bar-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">desc</span><span class="v">steel bars</span></span><span class="kv"><span class="k">value</span><span class="v">150</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">adamantine-bar-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">desc</span><span class="v">adamantine wafers</span></span><span class="kv"><span class="k">value</span><span class="v">1500</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Verify</h4><ul class="rblist"><li><div class="dt lead">creature-raws 922-&gt;922 titan-raws 3-&gt;3</div><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">101669</span></span><span class="kv"><span class="k">delta</span><span class="v">346</span></span><span class="kv"><span class="k">citizens</span><span class="v">7</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">1 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Megabeast present</span><span class="raw">megabeast-present</span><div class="dt">dragon present</div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Megabeast</h4><ul class="rblist"><li><div class="dt">census/attack triggers partial — PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>read-only census — creature raws by generated prefix; caste-flag raw lists for MEGABEAST/SEMIMEGABEAST/TITAN; titan raw detail (name/ castes/materials, raw+caste keys matching mega/titan/difficult/trigger/ body, body_size/difficulty probes); named megabeast species detail; historical figures by titan/FB/demon/named-megabeast class with alive/dead split and samples; history events of megabeast/titan/beast types. Stage steel bar + adamantine bar controls at first citizen. Advance 7s, recount.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>&gt;=6 citizens; &gt;=100 creature raws; &gt;=1 TITAN generated raw and &gt;=1 megabeast-caste raw (both proven in prior genuine runs of this base world); &gt;=100 historical figures; &gt;=100 history events; 2 control fixtures staged and survive; tick advanced; creature/titan raw counts stable across advance; &gt;=6 citizens after. Titan historical-figure presence is noted exactly as found. Genuine values: see Observed + results log notes (raw/flag/figure/event counts, titan raw detail, samples).</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>census of loaded raws/history only; no titan is spawned, no arrival/attack-trigger event is forced, and no combat is exercised — arrival mechanics remain megabeast&#x27;s staged-dragon evidence. Controls are DFHack-created fixtures. OSDF use: generated titan raw schema, megabeast caste-flag species list, titan/megabeast history presence for worldgen/event parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/ 04-advanced/05-verify plus named fort-reference, titan-census-state, titan-control-fixtures, verify-titan-megabeast-census, verify-titan-controls.</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 14/0, 10 screenshots, no black shots excluded (quality 8.56-10.04). Creature raws=922 TITAN=3 DEMON=22 FORGOTTEN_BEAST=75 NIGHT_CREATURE=44 ANGEL=0. Caste-flag raws MEGABEAST=4 [DRAGON COLOSSUS_BRONZE HYDRA BIRD_ROC], SEMIMEGABEAST=4 [GIANT CYCLOPS ETTIN MINOTAUR], TITAN-flag=3 [TITAN_1 TITAN_2 TITAN_3]. Titans: TITAN_1 &quot;savanna titan&quot; 1 caste 1 material, TITAN_2 &quot;hill titan&quot; 1/26, TITAN_3 &quot;mountain titan&quot; 1/1; all body_size_1[0]=1000000 body_size_2[0]=0, difficulty not exposed (nil). Named megabeasts dragon 2 castes/27 materials, bronze colossus 1/0, hydra 2/24, roc 2/30. Historical figures=10644; titan/megabeast-class TITAN=3 FORGOTTEN_BEAST=75 DEMON=4, named GIANT=5 CYCLOPS/ETTIN/MINOTAUR=2 BIRD_ROC/COLOSSUS_BRONZE/DRAGON/HYDRA=1; alive(died&lt;0)=88 dead=9 (named megabeasts hf0-3 born -244..-273 died 42..124). History events total=74955, megabeast/titan/beast event types=0. Controls steel bars + adamantine wafers staged/survive; verify delta=346 ticks, raws/titans 922/3 stable, citizens=7.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

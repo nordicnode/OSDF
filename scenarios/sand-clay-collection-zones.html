@@ -1,0 +1,269 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Sand Clay Collection Zones</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Sand Clay Collection Zones</h1>
+<div class="sub">Industry · genuine pass · genuine 29 passed / 0 failed · OSDF pass 2 passed / 0 failed · sand-clay-collection-zones</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (29 assertions) and <b>OSDF equivalent passing its own 2 assertions</b> (the genuine scene recorded 29; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Sand/clay collection zones themselves — Civzone zone_flags.sand/.clay staging and persistence, CollectSand/CollectClay jobs, sand/clay inorganic set. Distinct from glassmaking (sand input), pottery-ceramics (clay input) and activity-zones (generic zone/water_source).</p></div>
+<div class="figures"><figure><img src="../scenarios-img/sand-clay-collection-zones.png" data-cap="Sand Clay Collection Zones — genuine Dwarf Fortress 0.47.05" alt="Sand Clay Collection Zones in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/sand-clay-collection-zones-osdf-04-advanced.png" data-cap="Sand Clay Collection Zones — OSDF" alt="Sand Clay Collection Zones in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/sand-clay-collection-zones-01-loaded.png" data-cap="Sand Clay Collection Zones — stage 1: Loaded (genuine DF)" alt="Sand Clay Collection Zones stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/sand-clay-collection-zones-osdf-01-loaded.png" data-cap="Sand Clay Collection Zones — stage 1: Loaded (OSDF)" alt="Sand Clay Collection Zones stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/sand-clay-collection-zones-02-setup.png" data-cap="Sand Clay Collection Zones — stage 2: Setup (genuine DF)" alt="Sand Clay Collection Zones stage 2 in genuine Dwarf Fortress"><figcaption>2. Setup — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/sand-clay-collection-zones-03-mid-advance.png" data-cap="Sand Clay Collection Zones — stage 3: Mid Advance (genuine DF)" alt="Sand Clay Collection Zones stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/sand-clay-collection-zones-04-advanced.png" data-cap="Sand Clay Collection Zones — stage 4: Advanced (genuine DF)" alt="Sand Clay Collection Zones stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/sand-clay-collection-zones-osdf-04-advanced.png" data-cap="Sand Clay Collection Zones — stage 4: Advanced (OSDF)" alt="Sand Clay Collection Zones stage 4 in OSDF"><figcaption>4. Advanced — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/sand-clay-collection-zones-05-verify.png" data-cap="Sand Clay Collection Zones — stage 5: Verify (genuine DF)" alt="Sand Clay Collection Zones stage 5 in genuine Dwarf Fortress"><figcaption>5. Verify — genuine DF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">29 passed</b> · 46 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Civzones before</span><span class="raw">civzones-before</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">0</span></span><span class="kv"><span class="k">want</span><span class="v">0</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand clay job types found</span><span class="raw">sand-clay-job-types-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand clay inorganics found</span><span class="raw">sand-clay-inorganics-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">18</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand tan material found</span><span class="raw">sand-tan-material-found</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay material found</span><span class="raw">clay-material-found</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone site found</span><span class="raw">sand-zone-site-found</span><div class="dt">96,96</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone flag readback</span><span class="raw">sand-zone-flag-readback</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone active readback</span><span class="raw">sand-zone-active-readback</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone is civzone</span><span class="raw">sand-zone-is-civzone</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone site found</span><span class="raw">clay-zone-site-found</span><div class="dt">101,92</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone flag readback</span><span class="raw">clay-zone-flag-readback</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone active readback</span><span class="raw">clay-zone-active-readback</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone is civzone</span><span class="raw">clay-zone-is-civzone</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone not clay</span><span class="raw">sand-zone-not-clay</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone not sand</span><span class="raw">clay-zone-not-sand</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged collection bag created</span><span class="raw">staged-collection-bag-created</span><div class="dt">cow leather bag</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged tan sand powder created</span><span class="raw">staged-tan-sand-powder-created</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged clay boulder created</span><span class="raw">staged-clay-boulder-created</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand contained in bag</span><span class="raw">sand-contained-in-bag</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone survives advance</span><span class="raw">sand-zone-survives-advance</span><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">8</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone flag persists</span><span class="raw">sand-zone-flag-persists</span><div class="dt">true</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone active persists</span><span class="raw">sand-zone-active-persists</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone survives advance</span><span class="raw">clay-zone-survives-advance</span><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">9</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone flag persists</span><span class="raw">clay-zone-flag-persists</span><div class="dt">true</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone active persists</span><span class="raw">clay-zone-active-persists</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand powder survives advance</span><span class="raw">sand-powder-survives-advance</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay boulder survives advance</span><span class="raw">clay-boulder-survives-advance</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Collection zones after</span><span class="raw">collection-zones-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Stock</h4><ul class="rblist"><li><div class="dt lead">POWDER_MISC</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">0</span></span><span class="kv"><span class="k">stack_total</span><span class="v">0</span></span></div></li><li><div class="dt lead">BOULDER</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">0</span></span><span class="kv"><span class="k">stack_total</span><span class="v">0</span></span></div></li><li><div class="dt lead">BOX</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">11</span></span><span class="kv"><span class="k">stack_total</span><span class="v">11</span></span></div></li><li><div class="dt lead">BUCKET</div><div class="kvs"><span class="kv"><span class="k">items</span><span class="v">3</span></span><span class="kv"><span class="k">stack_total</span><span class="v">3</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Buildings</h4><ul class="rblist"><li><div class="dt lead">[Workshop:</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">1</span></span><span class="kv"><span class="k">Carpenters</span><span class="v">1]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="dt lead">sand/clay job</div><div class="kvs"><span class="kv"><span class="k">types</span><span class="v">22=CollectSand</span></span><span class="kv"><span class="k">219</span><span class="v">CollectClay</span></span></div></li><li><div class="dt lead">sand/clay/glass/potter</div><div class="kvs"><span class="kv"><span class="k">labors</span><span class="v">55=GLASSMAKER</span></span><span class="kv"><span class="k">68</span><span class="v">POTTERY</span></span></div></li><li><div class="dt lead">sand/clay  [CLAY,CLAYSTONE,CLAY_LOAM,FIRE_CLAY,KAOLINITE,LOAMY_SAND,PELAGIC_CLAY,SANDSTONE,SANDY_CLAY,SANDY_CLAY_LOAM,SANDY_LOAM,SAND_BLACK,SAND_RED,SAND_TAN,SAND_WHITE,SAND_YELLOW,SILTY_CLAY,SILTY_CLAY_LOAM] of 307</div><div class="kvs"><span class="kv"><span class="k">inorganics</span><span class="v">18</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Reactions</h4><ul class="rblist"><li><div class="dt lead">matching SAND/ [MAKE_CLAY_BRICKS,MAKE_CLAY_CRAFTS,MAKE_CLAY_HIVE,MAKE_CLAY_JUG,MAKE_CLAY_STATUE,MAKE_LARGE_CLAY_POT]</div><div class="kvs"><span class="kv"><span class="k">CLAY</span><span class="v">6</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Inorganic</h4><ul class="rblist"><li><div class="dt lead">SANDSTONE mat_flags</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span><span class="kv"><span class="k">reaction_class</span><span class="v">CAN_GLAZE</span></span></div></li><li><div class="dt lead">CLAYSTONE mat_flags</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span><span class="kv"><span class="k">reaction_class</span><span class="v">CAN_GLAZE</span></span></div></li><li><div class="dt lead">KAOLINITE mat_flags</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span><span class="kv"><span class="k">reaction_class</span><span class="v">CAN_GLAZE</span></span></div></li><li><div class="dt lead">CLAY mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SILTY_CLAY mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SANDY_CLAY mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">CLAY_LOAM mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SANDY_CLAY_LOAM mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SILTY_CLAY_LOAM mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SANDY_LOAM mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">LOAMY_SAND mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SAND_TAN mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SAND_YELLOW mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SAND_WHITE mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SAND_BLACK mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">SAND_RED mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">PELAGIC_CLAY mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li><li><div class="dt lead">FIRE_CLAY mat_flags   reaction_class=</div><div class="kvs"><span class="kv"><span class="k">SAND</span><span class="v">absent</span></span><span class="kv"><span class="k">SOIL</span><span class="v">absent</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Mat</h4><ul class="rblist"><li><div class="dt">INORGANIC:SAND_TAN -&gt; 0/255</div></li><li><div class="dt">INORGANIC:SAND_RED -&gt; 0/259</div></li><li><div class="dt">INORGANIC:SAND_BLACK -&gt; 0/258</div></li><li><div class="dt">INORGANIC:SAND_WHITE -&gt; 0/257</div></li><li><div class="dt">INORGANIC:SAND_YELLOW -&gt; 0/256</div></li><li><div class="dt">INORGANIC:CLAY -&gt; 0/244</div></li><li><div class="dt">INORGANIC:FIRE_CLAY -&gt; 0/264</div></li><li><div class="dt">INORGANIC:KAOLINITE -&gt; 0/230</div></li><li><div class="dt">CREATURE_MAT:COW:LEATHER -&gt; 38/175</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Construct</h4><ul class="rblist"><li><div class="dt lead">sand zone   present</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">true</span></span><span class="kv"><span class="k">res</span><span class="v">building_civzonest</span></span></div></li><li><div class="dt lead">clay zone   present</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">true</span></span><span class="kv"><span class="k">res</span><span class="v">building_civzonest</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Sand</h4><ul class="rblist"><li><div class="dt lead">zone  extents</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">8</span></span><span class="kv"><span class="k">x</span><span class="v">96..98</span></span><span class="kv"><span class="k">y</span><span class="v">96..98</span></span><span class="kv"><span class="k">z</span><span class="v">175</span></span><span class="kv"><span class="k">set_ok</span><span class="v">true</span></span><span class="kv"><span class="k">sand</span><span class="v">true</span></span><span class="kv"><span class="k">clay</span><span class="v">false</span></span><span class="kv"><span class="k">active</span><span class="v">true</span></span><span class="kv"><span class="k">gather</span><span class="v">false</span></span><span class="kv"><span class="k">fishing</span><span class="v">false</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Clay</h4><ul class="rblist"><li><div class="dt lead">zone  extents</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">9</span></span><span class="kv"><span class="k">x</span><span class="v">101..103</span></span><span class="kv"><span class="k">y</span><span class="v">92..94</span></span><span class="kv"><span class="k">z</span><span class="v">175</span></span><span class="kv"><span class="k">set_ok</span><span class="v">true</span></span><span class="kv"><span class="k">sand</span><span class="v">false</span></span><span class="kv"><span class="k">clay</span><span class="v">true</span></span><span class="kv"><span class="k">active</span><span class="v">true</span></span><span class="kv"><span class="k">gather</span><span class="v">false</span></span><span class="kv"><span class="k">fishing</span><span class="v">false</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Staged</h4><ul class="rblist"><li><div class="dt lead">collection-bag   leather bag</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">desc</span><span class="v">cow</span></span><span class="kv"><span class="k">type</span><span class="v">BOX</span></span><span class="kv"><span class="k">subtype</span><span class="v">-1</span></span><span class="kv"><span class="k">value</span><span class="v">10</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">tan-sand-powder</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">desc</span><span class="v">sand</span></span><span class="kv"><span class="k">type</span><span class="v">POWDER_MISC</span></span><span class="kv"><span class="k">subtype</span><span class="v">-1</span></span><span class="kv"><span class="k">value</span><span class="v">1</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">-30000, -30000, -30000</span></span></div></li><li><div class="dt lead">clay-boulder</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1380</span></span><span class="kv"><span class="k">desc</span><span class="v">clay</span></span><span class="kv"><span class="k">type</span><span class="v">BOULDER</span></span><span class="kv"><span class="k">subtype</span><span class="v">-1</span></span><span class="kv"><span class="k">value</span><span class="v">3</span></span><span class="kv"><span class="k">stack</span><span class="v">1</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Contain</h4><ul class="rblist"><li><div class="dt lead">sand-in-bag    Bag (cow leather)</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">true</span></span><span class="kv"><span class="k">moved</span><span class="v">true</span></span><span class="kv"><span class="k">container_desc</span><span class="v">sand</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Bag</h4><ul class="rblist"><li><div class="dt lead">after  Bag (cow leather)</div><div class="kvs"><span class="kv"><span class="k">desc</span><span class="v">sand</span></span><span class="kv"><span class="k">contained</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Civzones</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">after</span><span class="v">2</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">2 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Sand zone</span><span class="raw">sand-zone</span><div class="dt">sand zone created</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clay zone</span><span class="raw">clay-zone</span><div class="dt">clay zone created</div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Collection</h4><ul class="rblist"><li><div class="dt">jobs not simulated — PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>census POWDER_MISC/BOULDER/BOX/BUCKET; building census (civzones 0); df.job_type Sand/Clay scan; labors Glass/Potter probe; SAND/CLAY reaction scan; sand/clay inorganic raw scan with material flag/reaction-class probes; matinfo five sands + clay/fire clay/kaolinite + cow leather; construct two separate 3x3 Civzone ActivityZone buildings on flat floor, set zone_flags.sand+active on one and zone_flags.clay+active on the other, read back both flags plus the opposite flag; stage cow-leather bag with tan-sand powder contained, clay boulder. Advance 7s.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>civzones before ==0; &gt;=1 sand/clay job type; &gt;=3 sand/clay inorganics; sand-tan + clay materials resolve; both zone sites found, zones are Civzone with flag+active readback true and opposite flag false; bag/sand/clay staged, sand contained; both zones + flags persist after advance; sand + clay survive; civzones &gt;=2 after; citizens &gt;=6. Genuine values: see Observed + results log notes.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>zones are DFHack-constructed, not designated via the zone menu, and no dwarf actually collected sand/clay (no CollectSand/CollectClay job ran, zone tiles are ordinary floor not proven sand/clay soil); bag/sand/clay are DFHack-created fixtures. Collection yield/bag-fill behaviour unproven. OSDF use: zone_flags.sand/.clay bit names, CollectSand/CollectClay job ids, sand/clay inorganic + material indices for zone-menu and glass/pottery input parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/04-advanced/05-verify plus named sand-zone-cursor (cursor on sand zone), clay-zone-staged (clay zone), verify-sand-clay (post-advance).</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 29/0 (19 setup + 10 verify), 8 screenshots, no black shots excluded. Stock POWDER_MISC/BOULDER 0, BOX 11, BUCKET 3; 1 building (Workshop:Carpenters), civzones 0. Jobs 22=CollectSand, 219=CollectClay; labors 55=GLASSMAKER, 68=POTTERY (no sand/clay labor). Reactions matching SAND/CLAY 6, all MAKE_CLAY_* kiln reactions. Sand/clay inorganics 18 of 307 (CLAY, CLAYSTONE, CLAY_LOAM, FIRE_CLAY, KAOLINITE, LOAMY_SAND, PELAGIC_CLAY, SANDSTONE, SANDY_CLAY, SANDY_CLAY_LOAM, SANDY_LOAM, SAND_BLACK/RED/TAN/WHITE/YELLOW, SILTY_CLAY, SILTY_CLAY_LOAM); material flags SAND/SOIL absent (nil) in r8 structures, CAN_GLAZE reaction_class on sandstone/claystone/kaolinite only. Mats SAND_TAN 0/255, SAND_YELLOW 0/256, SAND_WHITE 0/257, SAND_BLACK 0/258, SAND_RED 0/259, CLAY 0/244, FIRE_CLAY 0/264, KAOLINITE 0/230, cow leather 38/175. Sand zone id=8 x96..98 y96..98 z175 sand=true clay=false active=true; clay zone id=9 x101..103 y92..94 clay=true sand=false active=true; both persist 7s. Staged &#x27;cow leather bag&#x27; (10) containing &#x27;sand&#x27; powder (1, renamed &#x27;sand Bag (cow leather)&#x27;), &#x27;clay&#x27; boulder (3); all survive.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

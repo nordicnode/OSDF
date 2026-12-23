@@ -1,0 +1,235 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Scenario Library</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:48px}
+.intro{color:var(--mut);max-width:1120px;line-height:1.6;margin:0 0 16px}
+.intro b{color:var(--fg);font-weight:600}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.controls input[type=search]{flex:1;min-width:200px;max-width:420px;padding:7px 10px;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.controls select{padding:7px 8px;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px}
+#summary{color:var(--mut);font-size:13px;margin-left:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+@media(max-width:420px){.grid{grid-template-columns:1fr}}
+.card{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel);display:flex;flex-direction:column}
+.card.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.card.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.card.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.shot{display:block;background:#000;border-bottom:1px solid var(--line)}
+.shot img{width:100%;height:auto;display:block;image-rendering:pixelated}
+.shot .none{color:var(--mut);padding:22px 16px;text-align:center;font-size:13px}
+.body{padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
+.body h2{font-size:15px;margin:0;font-weight:600}
+.body h2 a{color:var(--fg);text-decoration:none}
+.body h2 a:hover{text-decoration:underline}
+.body h2 a::after{content:"";position:absolute;inset:0}
+.card:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
+.view{margin-top:auto;font-size:13px;color:var(--cyan)}
+.view:hover{text-decoration:underline}
+.sub{color:var(--mut);font-size:12.5px;font-family:var(--mono)}
+.desc{color:var(--mut);font-size:13.5px;line-height:1.55;margin:0}
+summary{cursor:pointer;color:var(--cyan);font-size:13px}
+.checks{font-family:var(--mono);font-size:12px;line-height:1.7;margin:8px 0;padding-left:18px;color:var(--mut);word-break:break-word}
+.checks .p{color:var(--green)}.checks .f{color:var(--red)}
+.notes{white-space:pre-wrap;color:var(--mut);font-size:12.5px;line-height:1.55;margin:8px 0}
+.osdf{margin-top:10px}
+.osdf .cap{color:var(--mut);font-size:12.5px;margin-bottom:6px}
+.osdf img{width:100%;height:auto;display:block;border:1px solid var(--line);cursor:zoom-in;image-rendering:pixelated}
+code{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12px;font-family:var(--mono)}
+#empty{color:var(--mut);padding:32px 0;text-align:center}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="index.html" data-nav="index">Play</a><a href="tracker.html" data-nav="tracker">Tracker</a><a href="milestone.html" data-nav="milestone">Milestone 1</a><a href="scenarios.html" data-nav="scenarios">Scenarios</a><a href="stats.html" data-nav="stats">Stats</a><a href="news.html" data-nav="news">News</a><a href="ask.html" data-nav="ask">Ask HAL</a><a href="about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<h1 class="sr-only">OSDF scenario library</h1>
+<div class="wrap page">
+<p class="intro"><b>Staged scenes in genuine Dwarf Fortress 0.47.05</b> are the reference OSDF is measured against.<br>
+Genuine and OSDF check counts are shown separately; PASS is not FULL parity, and every entry stays <b>PARTIAL</b> until diffed cell-for-cell. <a href="about.html#scenarios">How to read these counts</a></p>
+<div class="controls">
+<input type="search" id="q" placeholder="Search scenarios…" aria-label="Search scenarios">
+<select id="group" aria-label="Group"><option value="">All groups</option></select>
+<select id="verdict" aria-label="Result">
+<option value="">All results</option><option value="PASS">Passing</option>
+<option value="FAIL">Failing</option><option value="ERROR">Error (incomplete run)</option><option value="NONE">Not run yet</option></select>
+<span id="summary" role="status" aria-live="polite">loading…</span>
+</div>
+<div class="grid" id="grid"></div>
+<div id="empty" hidden>No scenarios match.</div>
+</div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id),
+esc=s=>String(s??"").replace(/[&<>\"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let ALL=[];
+function card(s){
+  const cls=s.parity==="full"?"full":s.verdict==="PASS"?"pass":
+    (s.verdict==="FAIL"||s.verdict==="ERROR")?"fail":"";
+  const desc=s.parity==="full"?"Proven 1:1 against this genuine scene":
+    s.verdict==="PASS"?"Genuine scene passing; OSDF parity not proven yet — PARTIAL":
+    s.verdict==="ERROR"?"Genuine run did not finish cleanly (ERROR) — incomplete run, not a proven scene; needs a clean rerun":
+    s.verdict==="FAIL"?"Genuine scene currently failing its assertions":
+    "Staged, not run yet";
+  const sub=[s.group_label||s.group,s.verdict?"genuine "+s.verdict.toLowerCase():"genuine not run",
+    s.verdict?("genuine "+(s.checks_pass||0)+" passed / "+(s.checks_fail||0)+" failed"):"",
+    s.osdf_verdict?"OSDF "+s.osdf_verdict.toLowerCase()+" "+(s.osdf_checks_pass||0)+" passed / "+(s.osdf_checks_fail||0)+" failed":"OSDF not run"].filter(Boolean).join(" · ");
+  let h=`<article class="card ${cls}" title="${esc(desc)}" aria-label="${esc(s.title)}: ${esc(desc)}">`;
+  const url="scenarios/"+encodeURIComponent(s.id)+".html";
+  h+=s.img?`<div class="shot"><img loading="lazy" src="${esc(s.img)}" alt=""></div>`
+         :`<div class="shot"><div class="none">No genuine capture yet</div></div>`;
+  h+=`<div class="body"><h2><a href="${url}">${esc(s.title)}</a></h2><div class="sub">${esc(sub)}</div>`;
+  if(s.description)h+=`<p class="desc">${esc(s.description)}</p>`;
+  if(s.verdict==="ERROR")h+=`<p class="desc"><b>Genuine run did not finish cleanly (ERROR)</b> — incomplete run, not a proven scene and not evidence the recorded assertions failed; it needs a clean rerun.</p>`;
+  h+=`<span class="view" aria-hidden="true">View scenario →</span></div></article>`;
+  return h;
+}
+function render(){
+  const q=$("q").value.trim().toLowerCase(),g=$("group").value,v=$("verdict").value;
+  const rows=ALL.filter(s=>(!g||s.group===g)&&
+    (!v||(v==="NONE"?!s.verdict:s.verdict===v))&&
+    (!q||q.split(/\s+/).filter(Boolean).every(w=>(s.id+" "+s.title+" "+s.group+" "+(s.description||"")+" "+(s.notes||"")).toLowerCase().includes(w))));
+  $("grid").innerHTML=rows.map(card).join("");
+  $("empty").hidden=rows.length>0;
+  const pass=ALL.filter(s=>s.verdict==="PASS").length,
+        gfail=ALL.filter(s=>s.verdict==="FAIL").length,
+        gerr=ALL.filter(s=>s.verdict==="ERROR").length,
+        gnone=ALL.filter(s=>!s.verdict).length;
+  const opass=ALL.filter(s=>s.osdf_verdict==="PASS").length,
+        ofail=ALL.filter(s=>s.osdf_verdict==="FAIL").length,
+        oblock=ALL.filter(s=>s.osdf_verdict==="BLOCKED").length,
+        onone=ALL.filter(s=>!s.osdf_verdict).length;
+  const gchecks=ALL.reduce((n,s)=>n+(s.checks_pass||0),0),
+        ochecks=ALL.reduce((n,s)=>n+(s.osdf_checks_pass||0),0);
+  $("summary").textContent=ALL.length+" scenarios · genuine: "+pass+" pass"
+    +(gfail?", "+gfail+" fail":"")+(gerr?", "+gerr+" error (incomplete run)":"")
+    +(gnone?", "+gnone+" not run":"")+" ("+gchecks.toLocaleString()+" checks passed)"
+    +" · OSDF: "+opass+" pass"+(ofail?", "+ofail+" fail":"")
+    +(oblock?", "+oblock+" blocked":"")+(onone?", "+onone+" not run":"")
+    +" ("+ochecks.toLocaleString()+" OSDF checks passed)"
+    +" · showing "+rows.length;
+}
+["q","group","verdict"].forEach(id=>$(id).addEventListener("input",render));
+fetch("scenarios.json?cb="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
+  ALL=(d.scenarios||[]).slice().sort((a,b)=>
+    String(a.title||a.id).localeCompare(String(b.title||b.id),undefined,{sensitivity:"base"})||
+    String(a.id).localeCompare(String(b.id),undefined,{sensitivity:"base"}));
+  [...new Set(ALL.map(s=>s.group))].sort().forEach(g=>{
+    const o=document.createElement("option");o.value=g;o.textContent=(ALL.find(s=>s.group===g)||{}).group_label||g;$("group").appendChild(o);});
+  render();
+}).catch(()=>{$("summary").textContent="Scenario data unavailable.";});
+</script><noscript><p>251 scenarios: genuine 251 PASS, 0 ERROR; OSDF 197 PASS, 53 BLOCKED, 1 not run. A genuine PASS does not by itself prove OSDF parity; everything stays PARTIAL until proven 1:1.</p></noscript><noscript><section aria-label="Progress summary (static)"><h2>Progress summary</h2><p>607 of 13,043 active prompts implemented (4.65%), 12,436 remaining. 607 PARTIAL, 171 not wired in, 0 FULL.</p><ul><li>Section 1 — Core engine, ASCII rendering, input and menu shell: 590 / 771 implemented</li><li>Section 2 — World generation: 6 / 1,232 implemented</li><li>Section 3 — Embark and the fortress map: 11 / 1,718 implemented</li><li>Section 4 — Geology, fluids, weather and ecology: 0 / 621 implemented</li><li>Section 5 — Dwarves and creatures: 0 / 1,665 implemented</li><li>Section 6 — Jobs, hauling and workshop framework: 0 / 1,049 implemented</li><li>Section 7 — Industries, items and materials: 0 / 742 implemented</li><li>Section 9 — Military and combat: 0 / 419 implemented</li><li>Section 10 — Threats and the deep: 0 / 1,291 implemented</li><li>Section 11 — Society, nobles, trade and diplomacy: 0 / 1,512 implemented</li><li>Section 12 — Artifacts, magic and procedural content: 0 / 730 implemented</li><li>Section 13 — Legends, adventure, arena, data and polish: 0 / 1,293 implemented</li></ul></section></noscript>
+</body></html>

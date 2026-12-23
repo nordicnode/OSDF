@@ -1,0 +1,264 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Contaminants Cleaning</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Contaminants Cleaning</h1>
+<div class="sub">Hazards Fluids · genuine pass · genuine 8 passed / 0 failed · OSDF pass 1 passed / 0 failed · contaminants-cleaning</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (8 assertions) and <b>OSDF equivalent passing its own 1 assertions</b> (the genuine scene recorded 8; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Contaminant + cleaning readback — block-square-event types, material-spatter storage, contaminant material tokens, cleaning job/labor census, staged mud spatter with amount readback and decay over advance.</p></div>
+<div class="figures"><figure><img src="../scenarios-img/contaminants-cleaning.png" data-cap="Contaminants Cleaning — genuine Dwarf Fortress 0.47.05" alt="Contaminants Cleaning in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/contaminants-cleaning-osdf-04-advanced.png" data-cap="Contaminants Cleaning — OSDF" alt="Contaminants Cleaning in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/contaminants-cleaning-01-loaded.png" data-cap="Contaminants Cleaning — stage 1: Loaded (genuine DF)" alt="Contaminants Cleaning stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/contaminants-cleaning-osdf-01-loaded.png" data-cap="Contaminants Cleaning — stage 1: Loaded (OSDF)" alt="Contaminants Cleaning stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/contaminants-cleaning-02-setup.png" data-cap="Contaminants Cleaning — stage 2: Setup (genuine DF)" alt="Contaminants Cleaning stage 2 in genuine Dwarf Fortress"><figcaption>2. Setup — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/contaminants-cleaning-03-mid-advance.png" data-cap="Contaminants Cleaning — stage 3: Mid Advance (genuine DF)" alt="Contaminants Cleaning stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/contaminants-cleaning-04-advanced.png" data-cap="Contaminants Cleaning — stage 4: Advanced (genuine DF)" alt="Contaminants Cleaning stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/contaminants-cleaning-osdf-04-advanced.png" data-cap="Contaminants Cleaning — stage 4: Advanced (OSDF)" alt="Contaminants Cleaning stage 4 in OSDF"><figcaption>4. Advanced — OSDF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">8 passed</b> · 22 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Material spatter event type exists</span><span class="raw">material-spatter-event-type-exists</span><div class="kvs"><span class="kv"><span class="k">material_spatter</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Clean job types found</span><span class="raw">clean-job-types-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">4</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Contaminant materials resolved</span><span class="raw">contaminant-materials-resolved</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">3</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Spatter site found</span><span class="raw">spatter-site-found</span><div class="dt">95,94,175</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Contaminant spatter staged readback</span><span class="raw">contaminant-spatter-staged-readback</span><div class="dt">MUD at 95,94,175</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="dt">822</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Contaminant spatter event persists</span><span class="raw">contaminant-spatter-event-persists</span><div class="dt">material_spatter event still on block</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Contaminant amount decays</span><span class="raw">contaminant-amount-decays</span><div class="dt">amount 200 -&gt; 0</div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="dt">df.contaminant_type: absent</div></li><li><div class="dt lead">df.block_square_event_type:</div><div class="kvs"><span class="kv"><span class="k">0</span><span class="v">mineral</span></span><span class="kv"><span class="k">1</span><span class="v">frozen_liquid</span></span><span class="kv"><span class="k">2</span><span class="v">world_construction</span></span><span class="kv"><span class="k">3</span><span class="v">material_spatter</span></span><span class="kv"><span class="k">4</span><span class="v">grass</span></span><span class="kv"><span class="k">5</span><span class="v">spoor</span></span><span class="kv"><span class="k">6</span><span class="v">item_spatter</span></span><span class="kv"><span class="k">7</span><span class="v">designation_priority</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Clean</h4><ul class="rblist"><li><div class="dt lead">job</div><div class="kvs"><span class="kv"><span class="k">types</span><span class="v">Clean, CleanTrap, CleanPatient, CleanSelf</span></span></div></li><li><div class="dt">job skills=</div></li><li><div class="dt lead">unit</div><div class="kvs"><span class="kv"><span class="k">labors</span><span class="v">CLEAN, CLEAN_FISH</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Citizens</h4><ul class="rblist"><li><div class="dt lead">with cleaning  max</div><div class="kvs"><span class="kv"><span class="k">skill</span><span class="v">0</span></span><span class="kv"><span class="k">rating</span><span class="v">-1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Mat</h4><ul class="rblist"><li><div class="dt">MUD -&gt; 12/-1</div></li><li><div class="dt">VOMIT -&gt; 13/-1</div></li><li><div class="dt">BLOOD -&gt; nil</div></li><li><div class="dt">ICHOR -&gt; nil</div></li><li><div class="dt">GOO -&gt; nil</div></li><li><div class="dt">SLIME -&gt; nil</div></li><li><div class="dt">PUS -&gt; nil</div></li><li><div class="dt">TEARS -&gt; nil</div></li><li><div class="dt">SWEAT -&gt; nil</div></li><li><div class="dt">SPIT -&gt; nil</div></li><li><div class="dt">ASH -&gt; 9/-1</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Citizen</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Sampled</h4><ul class="rblist"><li><div class="dt lead">block events near citizen:</div><div class="kvs"><span class="kv"><span class="k">material_spatter</span><span class="v">0</span></span><span class="kv"><span class="k">other</span><span class="v">1225</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Stage</h4><ul class="rblist"><li><div class="dt lead">spatter MUD  err/ present</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">true</span></span><span class="kv"><span class="k">res</span><span class="v">block_square_event_material_spatterst</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Spatter</h4><ul class="rblist"><li><div class="dt lead">readback</div><div class="kvs"><span class="kv"><span class="k">mat</span><span class="v">12/-1</span></span><span class="kv"><span class="k">amount</span><span class="v">200</span></span></div></li><li><div class="dt lead">after advance    (surface mud in rain: genuine decay/wash/cleaning reduces it)</div><div class="kvs"><span class="kv"><span class="k">found</span><span class="v">true</span></span><span class="kv"><span class="k">amount</span><span class="v">0</span></span><span class="kv"><span class="k">staged_amount</span><span class="v">200</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">1 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Contaminant held</span><span class="raw">contaminant-held</span><div class="kvs"><span class="kv"><span class="k">contaminant</span><span class="v">[{ &quot;type&quot;: &quot;blood&quot;,  &quot;amount&quot;: 3,  &quot;color&quot;: 4 }]</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Cleaning</h4><ul class="rblist"><li><div class="dt">job/spread partial — PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>enum census df.contaminant_type and df.block_square_event_type; Clean* df.job_type scan; CLEAN df.job_skill/df.unit_labor scans + citizen skill holders; matinfo probes MUD/VOMIT/BLOOD/ICHOR/GOO/SLIME/PUS/TEARS/ SWEAT/SPIT/ASH; sampled block-event census near citizen z; stage a material-spatter block event (mud, amount 200) on a floor tile near a citizen and read it back. Advance 7s.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>material_spatter event type exists; &gt;=1 Clean job type; &gt;=1 contaminant material resolves; spatter site found; staged spatter reads back with amount &gt;0; tick advances; spatter event record persists after advance; amount strictly decays from staged value. Genuine values: see Observed + results log notes.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>no dwarf ran a Clean job — amount decay to 0 on a surface tile in rain is genuine decay/wash/cleaning combined, not isolated cleaning-labour behaviour; cleaning skill does not exist in df.job_skill (no CLEAN skill, 0 citizen holders), only the CLEAN labor. Spatter is DFHack-inserted, not naturally deposited; blood/ichor/etc. creature materials do not resolve as bare matinfo tokens. Amount is a small integer (500 staged read back 244, consistent with uint8 wrap). OSDF use: block_square_event_type values, material_spatter mat/amount storage, MUD/VOMIT/ASH material indices, Clean job types and CLEAN labor for contaminant rendering/cleaning parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/04-advanced/05-verify plus named shots contaminant-staged (mud spatter tile), contaminant-cursor (cursor on spatter), verify-contaminant (post-advance).</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 8/0, 8 screenshots, no black shots excluded. df.contaminant_type absent. df.block_square_event_type 0=mineral, 1=frozen_liquid,2=world_construction,3=material_spatter,4=grass,5=spoor, 6=item_spatter,7=designation_priority. Clean job types Clean,CleanTrap, CleanPatient,CleanSelf; clean job skills none; unit labors CLEAN,CLEAN_FISH; citizens with cleaning skill 0. Materials MUD 12/-1, VOMIT 13/-1, ASH 9/-1 resolve; BLOOD/ICHOR/GOO/SLIME/PUS/TEARS/SWEAT/SPIT nil as bare tokens. Sampled block events near citizen: material_spatter 0, other 1225. Staged mud spatter at 95,94,175 amount 200 read back exact; after 7s advance event record persisted, amount 200-&gt;0 (earlier runs: 100-&gt;0 and 244-&gt;0, same genuine decay).</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

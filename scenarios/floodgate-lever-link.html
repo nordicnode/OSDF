@@ -1,0 +1,267 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Floodgate Lever Link</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Floodgate Lever Link</h1>
+<div class="sub">Hazards Fluids · genuine pass · genuine 12 passed / 0 failed · OSDF pass 2 passed / 0 failed · floodgate-lever-link</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (12 assertions) and <b>OSDF equivalent passing its own 2 assertions</b> (the genuine scene recorded 12; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Floodgate + lever mechanism link readback — build both, link with two mechanisms, pull lever, floodgate gate_flags/timer response. Distinct from pressure-plate-trigger (creature trigger) and drawbridge-raising (bridge target).</p></div>
+<div class="figures"><figure><img src="../scenarios-img/floodgate-lever-link.png" data-cap="Floodgate Lever Link — genuine Dwarf Fortress 0.47.05" alt="Floodgate Lever Link in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/floodgate-lever-link-osdf-04-advanced.png" data-cap="Floodgate Lever Link — OSDF" alt="Floodgate Lever Link in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-01-loaded.png" data-cap="Floodgate Lever Link — stage 1: Loaded (genuine DF)" alt="Floodgate Lever Link stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-osdf-01-loaded.png" data-cap="Floodgate Lever Link — stage 1: Loaded (OSDF)" alt="Floodgate Lever Link stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-shot-floodgate-triggered.png" data-cap="Floodgate Lever Link — stage 2: Floodgate Triggered (genuine DF)" alt="Floodgate Lever Link stage 2 in genuine Dwarf Fortress"><figcaption>2. Floodgate Triggered — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-02-setup.png" data-cap="Floodgate Lever Link — stage 3: Setup (genuine DF)" alt="Floodgate Lever Link stage 3 in genuine Dwarf Fortress"><figcaption>3. Setup — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-osdf-02-setup.png" data-cap="Floodgate Lever Link — stage 3: Setup (OSDF)" alt="Floodgate Lever Link stage 3 in OSDF"><figcaption>3. Setup — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-03-mid-advance.png" data-cap="Floodgate Lever Link — stage 4: Mid Advance (genuine DF)" alt="Floodgate Lever Link stage 4 in genuine Dwarf Fortress"><figcaption>4. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-04-advanced.png" data-cap="Floodgate Lever Link — stage 5: Advanced (genuine DF)" alt="Floodgate Lever Link stage 5 in genuine Dwarf Fortress"><figcaption>5. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-osdf-04-advanced.png" data-cap="Floodgate Lever Link — stage 5: Advanced (OSDF)" alt="Floodgate Lever Link stage 5 in OSDF"><figcaption>5. Advanced — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/floodgate-lever-link-shot-floodgate-advanced.png" data-cap="Floodgate Lever Link — stage 6: Floodgate Advanced (genuine DF)" alt="Floodgate Lever Link stage 6 in genuine Dwarf Fortress"><figcaption>6. Floodgate Advanced — genuine DF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">12 passed</b> · 15 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want</span><span class="v">7</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Lever built</span><span class="raw">lever-built</span><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">8</span></span><span class="kv"><span class="k">state</span><span class="v">0</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Floodgate built</span><span class="raw">floodgate-built</span><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">9</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Lever linked mechanisms</span><span class="raw">lever-linked-mechanisms</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Lever survives</span><span class="raw">lever-survives</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Floodgate survives</span><span class="raw">floodgate-survives</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Lever linked mechanisms held</span><span class="raw">lever-linked-mechanisms-held</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Lever state held</span><span class="raw">lever-state-held</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1</span></span><span class="kv"><span class="k">want</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Floodgate trigger ref to lever</span><span class="raw">floodgate-trigger-ref-to-lever</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Floodgate responded to pull</span><span class="raw">floodgate-responded-to-pull</span><div class="dt lead">closed true-&gt;false</div><div class="kvs"><span class="kv"><span class="k">timer</span><span class="v">100</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens held</span><span class="raw">citizens-held</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want</span><span class="v">7</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">102061</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Building type</h4><ul class="rblist"><li><div class="dt lead">trap_type  item_type</div><div class="kvs"><span class="kv"><span class="k">Floodgate</span><span class="v">9</span></span><span class="kv"><span class="k">Trap</span><span class="v">23</span></span><span class="kv"><span class="k">Lever</span><span class="v">0</span></span><span class="kv"><span class="k">FLOODGATE</span><span class="v">7</span></span><span class="kv"><span class="k">TRAPPARTS</span><span class="v">66</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Base</h4><ul class="rblist"><li><div class="dt lead">buildings</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">1</span></span><span class="kv"><span class="k">Floodgate</span><span class="v">0</span></span><span class="kv"><span class="k">Trap</span><span class="v">0</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">free_tiles</span><span class="v">10</span></span><span class="kv"><span class="k">citizen_pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Lever</h4><ul class="rblist"><li><div class="dt">try 95,94,175 -&gt; 8 nil</div></li><li><div class="dt lead">lever state before</div><div class="kvs"><span class="kv"><span class="k">linked_mechanisms</span><span class="v">1</span></span><span class="kv"><span class="k">pull</span><span class="v">0</span></span></div></li><li><div class="dt lead">pulled</div><div class="kvs"><span class="kv"><span class="k">state</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Floodgate</h4><ul class="rblist"><li><div class="dt">try 95,95,175 -&gt; 9 nil</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Attach</h4><ul class="rblist"><li><div class="dt">TRAPPARTS#1378 -&gt; bld#8 true</div></li><li><div class="dt">FLOODGATE#1379 -&gt; bld#9 true</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Floodgate before link</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">gate_closed</span><span class="v">true</span></span><span class="kv"><span class="k">timer</span><span class="v">0</span></span><span class="kv"><span class="k">state</span><span class="v">absent</span></span><span class="kv"><span class="k">contained</span><span class="v">1</span></span><span class="kv"><span class="k">exists</span><span class="v">true</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Link</h4><ul class="rblist"><li><div class="dt">mechs 1380,1381 move true true</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Floodgate linked before pull</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">gate_closed</span><span class="v">true</span></span><span class="kv"><span class="k">timer</span><span class="v">0</span></span><span class="kv"><span class="k">state</span><span class="v">absent</span></span><span class="kv"><span class="k">contained</span><span class="v">2</span></span><span class="kv"><span class="k">exists</span><span class="v">true</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Floodgate after pull</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">gate_closed</span><span class="v">true</span></span><span class="kv"><span class="k">timer</span><span class="v">0</span></span><span class="kv"><span class="k">state</span><span class="v">absent</span></span><span class="kv"><span class="k">contained</span><span class="v">2</span></span><span class="kv"><span class="k">exists</span><span class="v">true</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Verify</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">102061</span></span><span class="kv"><span class="k">delta</span><span class="v">738</span></span><span class="kv"><span class="k">lever</span><span class="v">8</span></span><span class="kv"><span class="k">state</span><span class="v">1</span></span><span class="kv"><span class="k">linked</span><span class="v">1</span></span><span class="kv"><span class="k">gate</span><span class="v">9</span></span></div></li><li><div class="dt lead">gate_closed true-&gt;false</div><div class="kvs"><span class="kv"><span class="k">timer</span><span class="v">100</span></span><span class="kv"><span class="k">contained</span><span class="v">2</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">2 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Link created</span><span class="raw">link-created</span><div class="dt">lever-&gt;floodgate</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Gate opened after delay</span><span class="raw">gate-opened-after-delay</span><div class="dt lead">ticks pinned R17</div><div class="kvs"><span class="kv"><span class="k">gate_closed</span><span class="v">false</span></span><span class="kv"><span class="k">delay</span><span class="v">100</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Mechanism</h4><ul class="rblist"><li><div class="dt">item consumption/link job not simulated — PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>building/trap/item type id readback; construct Trap/Lever and Floodgate on free tiles near first citizen, complete with mechanism and granite floodgate item (traps pattern); link via general_ref building_trigger/building_triggertarget + lever.linked_mechanisms (drawbridge pattern); setTriggerState + flip lever.state. Advance 6s.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>citizens=7; lever and floodgate built/exists; linked_mechanisms &gt;=1; after advance both survive, link and lever state held, floodgate trigger ref points at lever, gate closed flag changed or timer&gt;0, citizens=7, tick advanced.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>buildings completed and lever pulled via DFHack, not by dwarf jobs; no water held back/released by the gate in this scene. OSDF use: lever/floodgate type ids, link ref structure, gate_flags.closed and timer semantics for OSDF mechanism implementation.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots plus named lever-built, floodgate-built, floodgate-linked, lever-pulled, floodgate-triggered, floodgate-advanced, floodgate-verify, lever-verify.</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 12/0, 13 screenshots, no black shots excluded, tick delta</p><ol><li>Floodgate=9, Trap=23, trap_type Lever=0, FLOODGATE item=7,</li></ol><p>TRAPPARTS=66. Lever id=8 at 95,94,175 state 0-&gt;1; floodgate id=9 at 95,95,175 gate_closed=true timer=0 before link/pull; linked_mechanisms=1, contained=2; after advance gate_closed true-&gt;false, timer=100, trigger ref to lever present, citizens 7.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

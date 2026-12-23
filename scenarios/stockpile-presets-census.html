@@ -1,0 +1,265 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Stockpile Presets Census</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Stockpile Presets Census</h1>
+<div class="sub">Trade Society · genuine pass · genuine 20 passed / 0 failed · OSDF blocked 0 passed / 0 failed · stockpile-presets-census</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (20 assertions); <b>OSDF counterpart blocked</b> — no equivalent surface yet, stated below. Parity <b>PARTIAL</b>.</div>
+<div class="prose lead"><p>Stockpile preset/category census — settings.flags preset categories, every sub-setting record (fields/vector lengths), container limits, links fields, staged 5x5 stockpile with wood+food presets and max_bins/barrels/wheelbarrows set and read back. Genuine DF 0.47.05 + DFHack r8, base save region2-00125-04-01 (7 citizens).</p></div>
+<div class="figures"><figure><img src="../scenarios-img/stockpile-presets-census.png" data-cap="Stockpile Presets Census — genuine Dwarf Fortress 0.47.05" alt="Stockpile Presets Census in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/stockpile-presets-census-osdf-01-loaded.png" data-cap="Stockpile Presets Census — OSDF" alt="Stockpile Presets Census in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/stockpile-presets-census-01-loaded.png" data-cap="Stockpile Presets Census — stage 1: Loaded (genuine DF)" alt="Stockpile Presets Census stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stockpile-presets-census-osdf-01-loaded.png" data-cap="Stockpile Presets Census — stage 1: Loaded (OSDF)" alt="Stockpile Presets Census stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stockpile-presets-census-shot-fort-reference.png" data-cap="Stockpile Presets Census — stage 2: Fort Reference (genuine DF)" alt="Stockpile Presets Census stage 2 in genuine Dwarf Fortress"><figcaption>2. Fort Reference — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stockpile-presets-census-03-mid-advance.png" data-cap="Stockpile Presets Census — stage 3: Mid Advance (genuine DF)" alt="Stockpile Presets Census stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/stockpile-presets-census-04-advanced.png" data-cap="Stockpile Presets Census — stage 4: Advanced (genuine DF)" alt="Stockpile Presets Census stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">20 passed</b> · 44 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Stockpile staged</span><span class="raw">stockpile-staged</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Settings fields found</span><span class="raw">settings-fields-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">21</span></span><span class="kv"><span class="k">want</span><span class="v">21</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Preset categories found</span><span class="raw">preset-categories-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">17</span></span><span class="kv"><span class="k">want</span><span class="v">17</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Wood preset applied</span><span class="raw">wood-preset-applied</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Max bins set</span><span class="raw">max-bins-set</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Max barrels set</span><span class="raw">max-barrels-set</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">3</span></span><span class="kv"><span class="k">want</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Max wheelbarrows set</span><span class="raw">max-wheelbarrows-set</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1</span></span><span class="kv"><span class="k">want</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures staged</span><span class="raw">control-fixtures-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">delta</span><span class="v">492</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged stockpile survives</span><span class="raw">staged-stockpile-survives</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Preset category count stable</span><span class="raw">preset-category-count-stable</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">17</span></span><span class="kv"><span class="k">want</span><span class="v">17</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Wood preset still applied</span><span class="raw">wood-preset-still-applied</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Max bins persists</span><span class="raw">max-bins-persists</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Max barrels persists</span><span class="raw">max-barrels-persists</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">3</span></span><span class="kv"><span class="k">want</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Max wheelbarrows persists</span><span class="raw">max-wheelbarrows-persists</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1</span></span><span class="kv"><span class="k">want</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1378 survives advance</span><span class="raw">staged-item-1378-survives-advance</span><div class="dt">oak logs</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1379 survives advance</span><span class="raw">staged-item-1379-survives-advance</span><div class="dt">oaken barrel</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures survive</span><span class="raw">control-fixtures-survive</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">building_type.Stockpile</span><span class="v">29</span></span></div></li><li><div class="dt lead">settings.flags keys</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">32</span></span><span class="kv"><span class="k">named_categories</span><span class="v">17</span></span><span class="kv"><span class="k">numeric_nil_keys</span><span class="v">15</span></span></div></li><li><div class="dt lead">settings.allow_inorganic</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[]</span></span></div></li><li><div class="dt lead">settings.allow_organic</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[]</span></span></div></li><li><div class="dt lead">settings.ammo</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span><span class="kv"><span class="k">other_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">quality_core</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">quality_total</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">type</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.animals ]</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[empty_cages=false empty_traps=false enabled=vec[0]</span></span></div></li><li><div class="dt lead">settings.armor</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[body=vec[0]</span></span><span class="kv"><span class="k">feet</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">hands</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">head</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">legs</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">other_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">quality_core</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">quality_total</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">shield</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">unusable</span><span class="v">false</span></span><span class="kv"><span class="k">usable</span><span class="v">false]</span></span></div></li><li><div class="dt lead">settings.bars_blocks</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[bars_mats=vec[0]</span></span><span class="kv"><span class="k">bars_other_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">blocks_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">blocks_other_mats</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.cloth</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[cloth_metal=vec[0]</span></span><span class="kv"><span class="k">cloth_plant</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">cloth_silk</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">cloth_yarn</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">thread_metal</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">thread_plant</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">thread_silk</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">thread_yarn</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.coins ]</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span></div></li><li><div class="dt lead">settings.finished_goods</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span><span class="kv"><span class="k">other_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">quality_core</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">quality_total</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">type</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.food</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[cheese_animal=vec[0]</span></span><span class="kv"><span class="k">cheese_plant</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">drink_animal</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">drink_plant</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">egg</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">fish</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">glob</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">glob_paste</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">glob_pressed</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">leaves</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">liquid_animal</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">liquid_misc</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">liquid_plant</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">meat</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">plants</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">powder_creature</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">powder_plant</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">prepared_meals</span><span class="v">false</span></span><span class="kv"><span class="k">seeds</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">unprepared_fish</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.furniture</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span><span class="kv"><span class="k">other_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">quality_core</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">quality_total</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">type</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.gems</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[cut_mats=vec[0]</span></span><span class="kv"><span class="k">cut_other_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">rough_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">rough_other_mats</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.leather ]</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span></div></li><li><div class="dt lead">settings.ore ]</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span></div></li><li><div class="dt lead">settings.refuse</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[body_parts=vec[0]</span></span><span class="kv"><span class="k">bones</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">corpses</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">fresh_raw_hide</span><span class="v">false</span></span><span class="kv"><span class="k">hair</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">horns</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">rotten_raw_hide</span><span class="v">false</span></span><span class="kv"><span class="k">shells</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">skulls</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">teeth</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">type</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.sheet</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[paper=vec[0]</span></span><span class="kv"><span class="k">parchment</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.stone ]</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span></div></li><li><div class="dt lead">settings.unk1</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[]</span></span></div></li><li><div class="dt lead">settings.weapons</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span><span class="kv"><span class="k">other_mats</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">quality_core</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">quality_total</span><span class="v">vec[7]</span></span><span class="kv"><span class="k">trapcomp_type</span><span class="v">vec[0]</span></span><span class="kv"><span class="k">unusable</span><span class="v">false</span></span><span class="kv"><span class="k">usable</span><span class="v">false</span></span><span class="kv"><span class="k">weapon_type</span><span class="v">vec[0]]</span></span></div></li><li><div class="dt lead">settings.wood ]</div><div class="kvs"><span class="kv"><span class="k">fields</span><span class="v">[mats=vec[0]</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">links.give_to_pile</span><span class="v">vec[0]</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">links.give_to_workshop</span><span class="v">vec[0]</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">links.take_from_pile</span><span class="v">vec[0]</span></span></div></li><li><div class="kvs"><span class="kv"><span class="k">links.take_from_workshop</span><span class="v">vec[0]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Existing</h4><ul class="rblist"><li><div class="dt lead">buildings</div><div class="kvs"><span class="kv"><span class="k">stockpiles</span><span class="v">0</span></span><span class="kv"><span class="k">total</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Stockpile try</h4><ul class="rblist"><li><div class="dt">88,104,175 -&gt; 8 nil</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Staged</h4><ul class="rblist"><li><div class="dt lead">stockpile</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">8</span></span><span class="kv"><span class="k">number</span><span class="v">1</span></span><span class="kv"><span class="k">name</span><span class="v"></span></span><span class="kv"><span class="k">x</span><span class="v">88-92</span></span><span class="kv"><span class="k">y</span><span class="v">104-108</span></span><span class="kv"><span class="k">z</span><span class="v">175</span></span><span class="kv"><span class="k">center</span><span class="v">90, 106</span></span><span class="kv"><span class="k">max_bins</span><span class="v">0</span></span><span class="kv"><span class="k">max_barrels</span><span class="v">0</span></span><span class="kv"><span class="k">max_wheelbarrows</span><span class="v">0</span></span><span class="kv"><span class="k">use_links_only</span><span class="v">0</span></span></div></li><li><div class="dt lead">oak-log-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">desc</span><span class="v">oak logs</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">oak-barrel-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">desc</span><span class="v">oaken barrel</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Stockpile</h4><ul class="rblist"><li><div class="dt lead">fields</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">43</span></span></div></li><li><div class="dt">fields[1-15] activities age centerx centery children container_item_id container_type container_x container_y flags general_refs id is_room job_claim_suppress jobs</div></li><li><div class="dt">fields[16-30] linked_stops links location_id mat_index mat_type max_barrels max_bins max_wheelbarrows name owner owner_id parents race room settings</div></li><li><div class="dt">fields[31-43] site_id specific_refs stockpile_number unk_v40_2 unk_v40_3 use_links_only world_data_id world_data_subid x1 x2 y1 y2 z</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Settings</h4><ul class="rblist"><li><div class="dt lead">fields</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">21</span></span></div></li><li><div class="dt">fields[1-15] allow_inorganic allow_organic ammo animals armor bars_blocks cloth coins finished_goods flags food furniture gems leather ore</div></li><li><div class="dt">fields[16-21] refuse sheet stone unk1 weapons wood</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Preset</h4><ul class="rblist"><li><div class="dt lead">categories (settings.flags)</div><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">17</span></span></div></li><li><div class="dt lead">categories (settings.flags)[1-10]</div><div class="kvs"><span class="kv"><span class="k">ammo</span><span class="v">false</span></span><span class="kv"><span class="k">animals</span><span class="v">false</span></span><span class="kv"><span class="k">armor</span><span class="v">false</span></span><span class="kv"><span class="k">bars_blocks</span><span class="v">false</span></span><span class="kv"><span class="k">cloth</span><span class="v">false</span></span><span class="kv"><span class="k">coins</span><span class="v">false</span></span><span class="kv"><span class="k">corpses</span><span class="v">false</span></span><span class="kv"><span class="k">finished_goods</span><span class="v">false</span></span><span class="kv"><span class="k">food</span><span class="v">false</span></span><span class="kv"><span class="k">furniture</span><span class="v">false</span></span></div></li><li><div class="dt lead">categories (settings.flags)[11-17]</div><div class="kvs"><span class="kv"><span class="k">gems</span><span class="v">false</span></span><span class="kv"><span class="k">leather</span><span class="v">false</span></span><span class="kv"><span class="k">refuse</span><span class="v">false</span></span><span class="kv"><span class="k">sheet</span><span class="v">false</span></span><span class="kv"><span class="k">stone</span><span class="v">false</span></span><span class="kv"><span class="k">weapons</span><span class="v">false</span></span><span class="kv"><span class="k">wood</span><span class="v">false</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Links</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">type</span><span class="v">present</span></span><span class="kv"><span class="k">fields</span><span class="v">[give_to_pile, give_to_workshop, take_from_pile, take_from_workshop]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Applied</h4><ul class="rblist"><li><div class="dt lead">presets [</div><div class="kvs"><span class="kv"><span class="k">wood</span><span class="v">true</span></span><span class="kv"><span class="k">food</span><span class="v">true]</span></span><span class="kv"><span class="k">max_bins</span><span class="v">2</span></span><span class="kv"><span class="k">max_barrels</span><span class="v">3</span></span><span class="kv"><span class="k">max_wheelbarrows</span><span class="v">1</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Verify</h4><ul class="rblist"><li><div class="dt lead">stockpiles   staged   presets 17-&gt;17</div><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">101815</span></span><span class="kv"><span class="k">delta</span><span class="v">492</span></span><span class="kv"><span class="k">existing</span><span class="v">0</span></span><span class="kv"><span class="k">now</span><span class="v">1</span></span><span class="kv"><span class="k">id</span><span class="v">8</span></span><span class="kv"><span class="k">found</span><span class="v">true</span></span><span class="kv"><span class="k">wood</span><span class="v">true</span></span><span class="kv"><span class="k">food</span><span class="v">true</span></span><span class="kv"><span class="k">max_bins</span><span class="v">2</span></span><span class="kv"><span class="k">max_barrels</span><span class="v">3</span></span><span class="kv"><span class="k">max_wheelbarrows</span><span class="v">1</span></span><span class="kv"><span class="k">citizens</span><span class="v">7</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">0 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Stockpile presets census</h4><ul class="rblist"><li><div class="dt">:: no stockpile preset census in OSDF yet</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>existing stockpiles counted; construct abstract 5x5 stockpile; census stockpile/settings/flags/sub-settings/links fields; apply wood+food category flags, max_bins=2 max_barrels=3 max_wheelbarrows=1; stage oak log + oak barrel controls. Advance 7s, recount.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>&gt;=6 citizens; stockpile staged; exactly 21 settings fields; exactly 17 named preset categories; wood preset applied; container limits exact before/after; preset count stable; 2 controls staged/survive; tick advanced; &gt;=6 citizens after. Genuine values: see Observed + results log notes.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>category flags only — recursively enabling every sub-setting crashed DF in stockpiles-hauling, so sub-setting acceptance vectors are censused, not populated; no hauling asserted here (stockpiles-hauling covers it). Stockpile/controls are DFHack-constructed/created. OSDF use: stockpile preset list, sub-setting shape and container-limit defaults for stockpile UI/settings parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/04-advanced/05-verify plus named fort-reference, stockpile-presets-staged, stockpile-presets-applied, stockpile-control-fixtures, verify-stockpile-presets-census, verify-stockpile-controls.</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 20/0, 11 screenshots, no black shots excluded (min nonblack 8.56%). building_type.Stockpile=29; existing stockpiles=0, buildings total=1; staged stockpile id=8 number=1 x=88-92 y=104-108 z=175, defaults max_bins/max_barrels/max_wheelbarrows=0, use_links_only=0, name=&quot;&quot;; stockpile record 43 fields; settings 21 fields [allow_inorganic,allow_organic,ammo,animals,armor,bars_blocks,cloth,coins,finished_goods,flags,food,furniture,gems,leather,ore,refuse,sheet,stone,unk1,weapons,wood]; settings.flags 32 keys = 17 named categories [ammo,animals,armor,bars_blocks,cloth,coins,corpses,finished_goods,food,furniture,gems,leather,refuse,sheet,stone,weapons,wood, all false initially] + 15 numeric nil keys (17-31); sub-setting acceptance vectors all vec[0] on abstract construction (quality_core/quality_total vec[7] where present; food has 20 fields incl. prepared_meals=false; animals empty_cages/empty_traps=false); links fields [give_to_pile,give_to_workshop,take_from_pile,take_from_workshop] all vec[0]; applied wood+food=true, max_bins=2 max_barrels=3 max_wheelbarrows=1, all persist after advance; staged oak logs id=1378 + oaken barrel id=1379 survive; verify tick delta=492, stockpiles 0-&gt;1, citizens=7.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

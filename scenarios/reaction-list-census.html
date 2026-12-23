@@ -1,0 +1,264 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Reaction List Census</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Reaction List Census</h1>
+<div class="sub">Industry · genuine pass · genuine 13 passed / 0 failed · OSDF blocked 0 passed / 0 failed · reaction-list-census</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (13 assertions); <b>OSDF counterpart blocked</b> — no equivalent surface yet, stated below. Parity <b>PARTIAL</b>.</div>
+<div class="prose lead"><p>Full reaction-list census — every loaded reaction raw, code uniqueness and full code list, name/reagent/product readability, code-prefix groups, building/skill field values as readable, first/last and known-code detail. Distinct from per-chain scenarios (smelting, brewing, library, etc. each note a few codes). Genuine DF 0.47.05 + DFHack r8, base save region2-00125-04-01 (7 citizens).</p></div>
+<div class="figures"><figure><img src="../scenarios-img/reaction-list-census.png" data-cap="Reaction List Census — genuine Dwarf Fortress 0.47.05" alt="Reaction List Census in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/reaction-list-census-osdf-01-loaded.png" data-cap="Reaction List Census — OSDF" alt="Reaction List Census in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/reaction-list-census-01-loaded.png" data-cap="Reaction List Census — stage 1: Loaded (genuine DF)" alt="Reaction List Census stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/reaction-list-census-osdf-01-loaded.png" data-cap="Reaction List Census — stage 1: Loaded (OSDF)" alt="Reaction List Census stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/reaction-list-census-02-setup.png" data-cap="Reaction List Census — stage 2: Setup (genuine DF)" alt="Reaction List Census stage 2 in genuine Dwarf Fortress"><figcaption>2. Setup — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/reaction-list-census-03-mid-advance.png" data-cap="Reaction List Census — stage 3: Mid Advance (genuine DF)" alt="Reaction List Census stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/reaction-list-census-04-advanced.png" data-cap="Reaction List Census — stage 4: Advanced (genuine DF)" alt="Reaction List Census stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/reaction-list-census-05-verify.png" data-cap="Reaction List Census — stage 5: Verify (genuine DF)" alt="Reaction List Census stage 5 in genuine Dwarf Fortress"><figcaption>5. Verify — genuine DF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">13 passed</b> · 48 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Reactions found</span><span class="raw">reactions-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">449</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">50</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Reaction codes unique</span><span class="raw">reaction-codes-unique</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">0</span></span><span class="kv"><span class="k">want</span><span class="v">0</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Reactions with reagents</span><span class="raw">reactions-with-reagents</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">449</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Reactions with products</span><span class="raw">reactions-with-products</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">449</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Known reaction codes found</span><span class="raw">known-reaction-codes-found</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">3</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures staged</span><span class="raw">control-fixtures-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">delta</span><span class="v">865</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Reaction count stable across advance</span><span class="raw">reaction-count-stable-across-advance</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">449</span></span><span class="kv"><span class="k">want</span><span class="v">449</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1378 survives advance</span><span class="raw">staged-item-1378-survives-advance</span><div class="dt">bronze bars</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Staged item 1379 survives advance</span><span class="raw">staged-item-1379-survives-advance</span><div class="dt">steel bars</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Control fixtures survive</span><span class="raw">control-fixtures-survive</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">2</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">2</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Reactions</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">total</span><span class="v">449</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Unique</h4><ul class="rblist"><li><div class="dt lead">reagents   products</div><div class="kvs"><span class="kv"><span class="k">codes</span><span class="v">449</span></span><span class="kv"><span class="k">duplicates</span><span class="v">0</span></span><span class="kv"><span class="k">named</span><span class="v">449</span></span><span class="kv"><span class="k">total</span><span class="v">726</span></span><span class="kv"><span class="k">reactions_with_reagents</span><span class="v">449</span></span><span class="kv"><span class="k">total</span><span class="v">696</span></span><span class="kv"><span class="k">reactions_with_products</span><span class="v">449</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Code</h4><ul class="rblist"><li><div class="dt lead">prefixes  [</div><div class="kvs"><span class="kv"><span class="k">distinct</span><span class="v">26</span></span><span class="kv"><span class="k">ADAMANTINE</span><span class="v">1</span></span><span class="kv"><span class="k">ASSEMBLE</span><span class="v">1</span></span><span class="kv"><span class="k">BILLON</span><span class="v">2</span></span><span class="kv"><span class="k">BIND</span><span class="v">1</span></span><span class="kv"><span class="k">BISMUTH</span><span class="v">1</span></span><span class="kv"><span class="k">BITUMINOUS</span><span class="v">1</span></span><span class="kv"><span class="k">BLACK</span><span class="v">1</span></span><span class="kv"><span class="k">BRASS</span><span class="v">2</span></span><span class="kv"><span class="k">BREW</span><span class="v">2</span></span><span class="kv"><span class="k">BRONZE</span><span class="v">2</span></span><span class="kv"><span class="k">CARVE</span><span class="v">9</span></span><span class="kv"><span class="k">ELECTRUM</span><span class="v">2</span></span><span class="kv"><span class="k">GLAZE</span><span class="v">4</span></span><span class="kv"><span class="k">LIGNITE</span><span class="v">1</span></span><span class="kv"><span class="k">MAKE</span><span class="v">401</span></span><span class="kv"><span class="k">MILL</span><span class="v">1</span></span><span class="kv"><span class="k">NICKEL</span><span class="v">1</span></span><span class="kv"><span class="k">PEWTER</span><span class="v">5</span></span><span class="kv"><span class="k">PIG</span><span class="v">1</span></span><span class="kv"><span class="k">PRESS</span><span class="v">4</span></span><span class="kv"><span class="k">PROCESS</span><span class="v">1</span></span><span class="kv"><span class="k">RENDER</span><span class="v">1</span></span><span class="kv"><span class="k">ROSE</span><span class="v">1</span></span><span class="kv"><span class="k">STEEL</span><span class="v">1</span></span><span class="kv"><span class="k">STERLING</span><span class="v">1</span></span><span class="kv"><span class="k">TAN</span><span class="v">1]</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Reaction</h4><ul class="rblist"><li><div class="dt lead">building values  [(none)=11,Furnace+</div><div class="kvs"><span class="kv"><span class="k">distinct</span><span class="v">4</span></span><span class="kv"><span class="k">Furnace</span><span class="v">88, Workshop+Workshop=44</span></span><span class="kv"><span class="k">Workshop</span><span class="v">306]</span></span></div></li><li><div class="dt lead">skill values  [</div><div class="kvs"><span class="kv"><span class="k">distinct</span><span class="v">25</span></span><span class="kv"><span class="k">BONECARVE</span><span class="v">52</span></span><span class="kv"><span class="k">BOOKBINDING</span><span class="v">3</span></span><span class="kv"><span class="k">BREWING</span><span class="v">3</span></span><span class="kv"><span class="k">CARPENTRY</span><span class="v">32</span></span><span class="kv"><span class="k">COOK</span><span class="v">1</span></span><span class="kv"><span class="k">GLASSMAKER</span><span class="v">44</span></span><span class="kv"><span class="k">GLAZING</span><span class="v">4</span></span><span class="kv"><span class="k">KNAPPING</span><span class="v">1</span></span><span class="kv"><span class="k">LEATHERWORK</span><span class="v">30</span></span><span class="kv"><span class="k">LYE_MAKING</span><span class="v">1</span></span><span class="kv"><span class="k">MASONRY</span><span class="v">7</span></span><span class="kv"><span class="k">METALCRAFT</span><span class="v">53</span></span><span class="kv"><span class="k">MILLING</span><span class="v">1</span></span><span class="kv"><span class="k">NONE</span><span class="v">1</span></span><span class="kv"><span class="k">PAPERMAKING</span><span class="v">3</span></span><span class="kv"><span class="k">POTTERY</span><span class="v">34</span></span><span class="kv"><span class="k">PRESSING</span><span class="v">3</span></span><span class="kv"><span class="k">PROCESSPLANTS</span><span class="v">1</span></span><span class="kv"><span class="k">SMELT</span><span class="v">26</span></span><span class="kv"><span class="k">SOAP_MAKING</span><span class="v">2</span></span><span class="kv"><span class="k">STONECRAFT</span><span class="v">42</span></span><span class="kv"><span class="k">TANNER</span><span class="v">2</span></span><span class="kv"><span class="k">WAX_WORKING</span><span class="v">1</span></span><span class="kv"><span class="k">WEAVING</span><span class="v">35</span></span><span class="kv"><span class="k">WOODCRAFT</span><span class="v">67]</span></span></div></li><li><div class="dt lead">category values  [(none)=61</div><div class="kvs"><span class="kv"><span class="k">distinct</span><span class="v">5</span></span><span class="kv"><span class="k">ADV_BONE_CARVING</span><span class="v">8</span></span><span class="kv"><span class="k">ADV_CARPENTRY</span><span class="v">22</span></span><span class="kv"><span class="k">INSTRUMENT</span><span class="v">121</span></span><span class="kv"><span class="k">INSTRUMENT_PIECE</span><span class="v">237]</span></span></div></li><li><div class="dt">codes[1-20] MAKE WOODEN CHAIR MAKE WOODEN TABLE MAKE WOODEN BED MAKE WOODEN CHEST MAKE WOODEN CABINET MAKE WOODEN DOOR MAKE WOODEN BARREL MAKE WOODEN BUCKET MAKE WOODEN CASKET MAKE WOODEN HATCH COVER MAKE WOODEN GRATE MAKE WOODEN BIN MAKE WOODEN STEPLADDER MAKE WOODEN BOOKCASE MAKE WOODEN SPLINT MAKE WOODEN CRUTCH MAKE WOODEN SHIELD MAKE WOODEN BUCKLER MAKE WOODEN TRAINING AXE MAKE WOODEN TRAINING SHORT SWORD</div></li><li><div class="dt">codes[21-40] MAKE WOODEN TRAINING SPEAR MAKE WOODEN PEDESTAL TAN_A_HIDE RENDER_FAT MAKE_SOAP_FROM_TALLOW MAKE_SOAP_FROM_OIL MAKE_PEARLASH MAKE_PLASTER_POWDER MAKE_SHARP_ROCK MILL_SEEDS_NUTS_TO_PASTE MAKE_CLAY_JUG MAKE_CLAY_BRICKS MAKE_CLAY_STATUE MAKE_LARGE_CLAY_POT MAKE_CLAY_CRAFTS GLAZE_JUG GLAZE_STATUE GLAZE_LARGE_POT GLAZE_CRAFT PRESS_OIL</div></li><li><div class="dt">codes[41-60] PRESS_OIL_FRUIT MAKE_CLAY_HIVE PRESS_HONEYCOMB MAKE_WAX_CRAFTS BREW_DRINK_FROM_PLANT BREW_DRINK_FROM_PLANT_GROWTH MAKE_MEAD PROCESS_PLANT_TO_BAG MAKE_QUICKLIME MAKE_MILK_OF_LIME MAKE_PARCHMENT MAKE_SCROLL MAKE_QUIRE MAKE_SHEET_FROM_PLANT MAKE_SLURRY_FROM_PLANT PRESS_PLANT_PAPER BIND_BOOK CARVE_BONE_FIGURINE CARVE_BONE_RING CARVE_BONE_EARRING</div></li><li><div class="dt">codes[61-80] CARVE_BONE_SCEPTER CARVE_BONE_AMULET CARVE_BONE_BRACELET CARVE_BONE_CROWN CARVE_BONE_GEM CARVE_WOODEN_HELVE ASSEMBLE STONE AXE MAKE WOODEN DISPLAY CASE BITUMINOUS_COAL_TO_COKE LIGNITE_TO_COKE BRASS_MAKING BRASS_MAKING2 BRONZE_MAKING BRONZE_MAKING2 ELECTRUM_MAKING ELECTRUM_MAKING2 BILLON_MAKING BILLON_MAKING2 PEWTER_FINE_MAKING PEWTER_FINE_MAKING2</div></li><li><div class="dt">codes[81-100] PEWTER_TRIFLE_MAKING PEWTER_TRIFLE_MAKING2 PEWTER_LAY_MAKING PIG_IRON_MAKING STEEL_MAKING NICKEL_SILVER_MAKING BLACK_BRONZE_MAKING STERLING_SILVER_MAKING ROSE_GOLD_MAKING BISMUTH_BRONZE_MAKING ADAMANTINE_WAFERS MAKE_ENT67 INK1_KEYBOARD MAKE_ENT67 INK1_BODY MAKE_ENT67 INK1_VIB MAKE_ENT67 INK1_BELLOWS MAKE_ENT67 INS1_BODY MAKE_ENT67 INS1_STRINGS MAKE_ENT67 INS1_PROD MAKE_ENT67 INS2_NECK MAKE_ENT67 INS2_BODY</div></li><li><div class="dt">codes[101-120] MAKE_ENT67 INS2_STRINGS MAKE_ENT67 INS2_PROD MAKE_ENT67 INS3_NECK MAKE_ENT67 INS3_BODY MAKE_ENT67 INS3_STRINGS MAKE_ENT67 INS4_FRAME MAKE_ENT67 INS4_BODY MAKE_ENT67 INS4_STRINGS MAKE_ENT67 INP1_BODY MAKE_ENT67 INP1_HEAD MAKE_ENT67 INP2_BODY MAKE_ENT67 INP2_HEAD MAKE_ENT67 INK1 MAKE_ENT67 INS1 MAKE_ENT67 INS2 MAKE_ENT67 INS3 MAKE_ENT67 INS4 MAKE_ENT67 INW1 MAKE_ENT67 INW2 MAKE_ENT67 INW3</div></li><li><div class="dt">codes[121-140] MAKE_ENT67 INW4 MAKE_ENT67 INW5 MAKE_ENT67 INP1 MAKE_ENT67 INP2 MAKE_ENT69 INS1_YOKE MAKE_ENT69 INS1_BODY MAKE_ENT69 INS1_STRINGS MAKE_ENT69 INS2_YOKE MAKE_ENT69 INS2_BODY MAKE_ENT69 INS2_STRINGS MAKE_ENT69 INS3_BODY MAKE_ENT69 INS3_STRINGS MAKE_ENT69 INS3_PROD MAKE_ENT69 INS4_BODY MAKE_ENT69 INS4_STRINGS MAKE_ENT69 INS4_PROD MAKE_ENT69 INS5_BODY MAKE_ENT69 INS5_STRINGS MAKE_ENT69 INS5_PROD MAKE_ENT69 INW2_BLOW</div></li><li><div class="dt">codes[141-160] MAKE_ENT69 INW2_BODY MAKE_ENT69 INW2_PIPES MAKE_ENT69 INW3_BLOW MAKE_ENT69 INW3_BODY MAKE_ENT69 INW3_PIPES MAKE_ENT69 INW4_BLOW MAKE_ENT69 INW4_BODY MAKE_ENT69 INW4_PIPES MAKE_ENT69 INP1_BODY MAKE_ENT69 INP1_HEAD MAKE_ENT69 INS1 MAKE_ENT69 INS2 MAKE_ENT69 INS3 MAKE_ENT69 INS4 MAKE_ENT69 INS5 MAKE_ENT69 INW1 MAKE_ENT69 INW2 MAKE_ENT69 INW3 MAKE_ENT69 INW4 MAKE_ENT69 INW5</div></li><li><div class="dt">codes[161-180] MAKE_ENT69 INP1 MAKE_ENT71 INS1_NECK MAKE_ENT71 INS1_BODY MAKE_ENT71 INS1_STRINGS MAKE_ENT71 INS1_PROD MAKE_ENT71 INS2_BODY MAKE_ENT71 INS2_STRINGS MAKE_ENT71 INS2_PROD MAKE_ENT71 INS3_YOKE MAKE_ENT71 INS3_BODY MAKE_ENT71 INS3_STRINGS MAKE_ENT71 INS3_PROD MAKE_ENT71 INS4_BODY MAKE_ENT71 INS4_STRINGS MAKE_ENT71 INW1_BLOW MAKE_ENT71 INW1_BODY MAKE_ENT71 INW1_MELODY MAKE_ENT71 INW1_DRONE MAKE_ENT71 INS1 MAKE_ENT71 INS2</div></li><li><div class="dt">codes[181-200] MAKE_ENT71 INS3 MAKE_ENT71 INS4 MAKE_ENT71 INW1 MAKE_ENT73 INP1_BODY MAKE_ENT73 INP1_STAND MAKE_ENT73 INP3_BODY MAKE_ENT73 INP3_HEAD MAKE_ENT73 INP3_MALLET MAKE_ENT73 INP4_BODY MAKE_ENT73 INP4_STAND MAKE_ENT73 INP1 MAKE_ENT73 INP2 MAKE_ENT73 INP3 MAKE_ENT73 INP4 MAKE_ENT73 INP5 MAKE_ENT75 INW1_BLOW MAKE_ENT75 INW1_BODY MAKE_ENT75 INW1_MELODY MAKE_ENT75 INW1_DRONE MAKE_ENT75 INP2_BODY</div></li><li><div class="dt">codes[201-220] MAKE_ENT75 INP2_MALLET MAKE_ENT75 INW1 MAKE_ENT75 INW2 MAKE_ENT75 INW3 MAKE_ENT75 INP1 MAKE_ENT75 INP2 MAKE_ENT75 INP3 MAKE_ENT77 INS1_FRAME MAKE_ENT77 INS1_BODY MAKE_ENT77 INS1_STRINGS MAKE_ENT77 INS1_PROD MAKE_ENT77 INW2_BLOW MAKE_ENT77 INW2_BODY MAKE_ENT77 INW2_MELODY MAKE_ENT77 INW2_DRONE MAKE_ENT77 INS1 MAKE_ENT77 INW1 MAKE_ENT77 INW2 MAKE_ENT77 INW3 MAKE_ENT77 INW4</div></li><li><div class="dt">codes[221-240] MAKE_ENT77 INW5 MAKE_ENT79 INS1_FRAME MAKE_ENT79 INS1_BODY MAKE_ENT79 INS1_STRINGS MAKE_ENT79 INS2_BODY MAKE_ENT79 INS2_STRINGS MAKE_ENT79 INS2_PROD MAKE_ENT79 INS3_NECK MAKE_ENT79 INS3_BODY MAKE_ENT79 INS3_STRINGS MAKE_ENT79 INS3_PROD MAKE_ENT79 INW3_BLOW MAKE_ENT79 INW3_BODY MAKE_ENT79 INW3_PIPES MAKE_ENT79 INP2_BODY MAKE_ENT79 INP2_STAND MAKE_ENT79 INP2_HEAD MAKE_ENT79 INS1 MAKE_ENT79 INS2 MAKE_ENT79 INS3</div></li><li><div class="dt">codes[241-260] MAKE_ENT79 INW1 MAKE_ENT79 INW2 MAKE_ENT79 INW3 MAKE_ENT79 INW4 MAKE_ENT79 INP1 MAKE_ENT79 INP2 MAKE_ENT81 INP2_BODY MAKE_ENT81 INP2_MALLET MAKE_ENT81 INP3_BODY MAKE_ENT81 INP3_STAND MAKE_ENT81 INP4_BODY MAKE_ENT81 INP4_HEAD MAKE_ENT81 INP4_MALLET MAKE_ENT81 INP5_BODY MAKE_ENT81 INP5_HEAD MAKE_ENT81 INP1 MAKE_ENT81 INP2 MAKE_ENT81 INP3 MAKE_ENT81 INP4 MAKE_ENT81 INP5</div></li><li><div class="dt">codes[261-280] MAKE_ENT83 INK1_KEYBOARD MAKE_ENT83 INK1_BODY MAKE_ENT83 INK1_BELLOWS MAKE_ENT83 INK2_KEYBOARD MAKE_ENT83 INK2_BODY MAKE_ENT83 INK2_BELLOWS MAKE_ENT83 INK3_KEYBOARD MAKE_ENT83 INK3_BODY MAKE_ENT83 INK3_VIB MAKE_ENT83 INK4_KEYBOARD MAKE_ENT83 INK4_BODY MAKE_ENT83 INK4_VIB MAKE_ENT83 INS1_YOKE MAKE_ENT83 INS1_BODY MAKE_ENT83 INS1_STRINGS MAKE_ENT83 INS2_NECK MAKE_ENT83 INS2_BODY MAKE_ENT83 INS2_STRINGS MAKE_ENT83 INS2_PROD MAKE_ENT83 INS3_FRAME</div></li><li><div class="dt">codes[281-300] MAKE_ENT83 INS3_BODY MAKE_ENT83 INS3_STRINGS MAKE_ENT83 INS3_PROD MAKE_ENT83 INS4_NECK MAKE_ENT83 INS4_BODY MAKE_ENT83 INS4_STRINGS MAKE_ENT83 INS4_PROD MAKE_ENT83 INS5_NECK MAKE_ENT83 INS5_BODY MAKE_ENT83 INS5_STRINGS MAKE_ENT83 INS5_PROD MAKE_ENT83 INW4_BLOW MAKE_ENT83 INW4_BODY MAKE_ENT83 INW4_MELODY MAKE_ENT83 INW4_DRONE MAKE_ENT83 INP2_BODY MAKE_ENT83 INP2_STAND MAKE_ENT83 INP2_MALLET MAKE_ENT83 INP4_BODY MAKE_ENT83 INP4_HEAD</div></li><li><div class="dt">codes[301-320] MAKE_ENT83 INP5_BODY MAKE_ENT83 INP5_HEAD MAKE_ENT83 INK1 MAKE_ENT83 INK2 MAKE_ENT83 INK3 MAKE_ENT83 INK4 MAKE_ENT83 INS1 MAKE_ENT83 INS2 MAKE_ENT83 INS3 MAKE_ENT83 INS4 MAKE_ENT83 INS5 MAKE_ENT83 INW1 MAKE_ENT83 INW2 MAKE_ENT83 INW3 MAKE_ENT83 INW4 MAKE_ENT83 INW5 MAKE_ENT83 INP1 MAKE_ENT83 INP2 MAKE_ENT83 INP3 MAKE_ENT83 INP4</div></li><li><div class="dt">codes[321-340] MAKE_ENT83 INP5 MAKE_ENT85 INW1_BLOW MAKE_ENT85 INW1_BODY MAKE_ENT85 INW1_PIPES MAKE_ENT85 INW2_BLOW MAKE_ENT85 INW2_BODY MAKE_ENT85 INW2_MELODY MAKE_ENT85 INW2_DRONE MAKE_ENT85 INW3_BLOW MAKE_ENT85 INW3_BODY MAKE_ENT85 INW3_MELODY MAKE_ENT85 INW3_DRONE MAKE_ENT85 INP1_BODY MAKE_ENT85 INP1_MALLET MAKE_ENT85 INW1 MAKE_ENT85 INW2 MAKE_ENT85 INW3 MAKE_ENT85 INP1 MAKE_ENT87 INP1_BODY MAKE_ENT87 INP1_STAND</div></li><li><div class="dt">codes[341-360] MAKE_ENT87 INP1_HEAD MAKE_ENT87 INW1 MAKE_ENT87 INP1 MAKE_ENT87 INP2 MAKE_ENT87 INP3 MAKE_ENT89 INS1_NECK MAKE_ENT89 INS1_BODY MAKE_ENT89 INS1_STRINGS MAKE_ENT89 INS1_PROD MAKE_ENT89 INS2_NECK MAKE_ENT89 INS2_BODY MAKE_ENT89 INS2_STRINGS MAKE_ENT89 INS2_PROD MAKE_ENT89 INS3_BODY MAKE_ENT89 INS3_STRINGS MAKE_ENT89 INS3_PROD MAKE_ENT89 INS4_NECK MAKE_ENT89 INS4_BODY MAKE_ENT89 INS4_STRINGS MAKE_ENT89 INS4_PROD</div></li><li><div class="dt">codes[361-380] MAKE_ENT89 INS1 MAKE_ENT89 INS2 MAKE_ENT89 INS3 MAKE_ENT89 INS4 MAKE_ENT89 INW1 MAKE_ENT89 INW2 MAKE_ENT89 INW3 MAKE_ENT91 INS1_BODY MAKE_ENT91 INS1_STRINGS MAKE_ENT91 INS2_YOKE MAKE_ENT91 INS2_BODY MAKE_ENT91 INS2_STRINGS MAKE_ENT91 INS2_PROD MAKE_ENT91 INS3_BODY MAKE_ENT91 INS3_STRINGS MAKE_ENT91 INS4_YOKE MAKE_ENT91 INS4_BODY MAKE_ENT91 INS4_STRINGS MAKE_ENT91 INS4_PROD MAKE_ENT91 INS5_YOKE</div></li><li><div class="dt">codes[381-400] MAKE_ENT91 INS5_BODY MAKE_ENT91 INS5_STRINGS MAKE_ENT91 INS5_PROD MAKE_ENT91 INW2_BLOW MAKE_ENT91 INW2_BODY MAKE_ENT91 INW2_MELODY MAKE_ENT91 INW2_DRONE MAKE_ENT91 INP1_BODY MAKE_ENT91 INP1_MALLET MAKE_ENT91 INP2_BODY MAKE_ENT91 INP2_HEAD MAKE_ENT91 INP4_BODY MAKE_ENT91 INP4_MALLET MAKE_ENT91 INP5_BODY MAKE_ENT91 INP5_HEAD MAKE_ENT91 INS1 MAKE_ENT91 INS2 MAKE_ENT91 INS3 MAKE_ENT91 INS4 MAKE_ENT91 INS5</div></li><li><div class="dt">codes[401-420] MAKE_ENT91 INW1 MAKE_ENT91 INW2 MAKE_ENT91 INP1 MAKE_ENT91 INP2 MAKE_ENT91 INP3 MAKE_ENT91 INP4 MAKE_ENT91 INP5 MAKE_ENT93 INS1_YOKE MAKE_ENT93 INS1_BODY MAKE_ENT93 INS1_STRINGS MAKE_ENT93 INS2_YOKE MAKE_ENT93 INS2_BODY MAKE_ENT93 INS2_STRINGS MAKE_ENT93 INS2_PROD MAKE_ENT93 INS3_BODY MAKE_ENT93 INS3_STRINGS MAKE_ENT93 INS4_BODY MAKE_ENT93 INS4_STRINGS MAKE_ENT93 INS5_NECK MAKE_ENT93 INS5_BODY</div></li><li><div class="dt">codes[421-440] MAKE_ENT93 INS5_STRINGS MAKE_ENT93 INP1_BODY MAKE_ENT93 INP1_STAND MAKE_ENT93 INS1 MAKE_ENT93 INS2 MAKE_ENT93 INS3 MAKE_ENT93 INS4 MAKE_ENT93 INS5 MAKE_ENT93 INW1 MAKE_ENT93 INP1 MAKE_ENT93 INP2 MAKE_ENT288 INW2_BLOW MAKE_ENT288 INW2_BODY MAKE_ENT288 INW2_PIPES MAKE_ENT288 INP1_BODY MAKE_ENT288 INP1_STAND MAKE_ENT288 INP1_HEAD MAKE_ENT288 INP2_BODY MAKE_ENT288 INP2_HEAD MAKE_ENT288 INP3_BODY</div></li><li><div class="dt">codes[441-449] MAKE_ENT288 INP3_HEAD MAKE_ENT288 INW1 MAKE_ENT288 INW2 MAKE_ENT288 INW3 MAKE_ENT288 INW4 MAKE_ENT288 INP1 MAKE_ENT288 INP2 MAKE_ENT288 INP3 MAKE_ENT288 INP4</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>First</h4><ul class="rblist"><li><div class="dt lead">reaction  WOODEN CHAIR</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">MAKE</span></span><span class="kv"><span class="k">name</span><span class="v">make wooden chair</span></span><span class="kv"><span class="k">reagents</span><span class="v">2</span></span><span class="kv"><span class="k">products</span><span class="v">1</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Workshop]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[0]</span></span><span class="kv"><span class="k">skill</span><span class="v">2</span></span><span class="kv"><span class="k">category</span><span class="v">ADV_CARPENTRY</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Last</h4><ul class="rblist"><li><div class="dt lead">reaction  INP4</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">MAKE_ENT288</span></span><span class="kv"><span class="k">name</span><span class="v">make osmze</span></span><span class="kv"><span class="k">reagents</span><span class="v">1</span></span><span class="kv"><span class="k">products</span><span class="v">1</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Workshop]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[3]</span></span><span class="kv"><span class="k">skill</span><span class="v">37</span></span><span class="kv"><span class="k">category</span><span class="v">INSTRUMENT</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Known</h4><ul class="rblist"><li><div class="dt lead">reaction        category=</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">BRONZE_MAKING</span></span><span class="kv"><span class="k">name</span><span class="v">make bronze bars (use ore)</span></span><span class="kv"><span class="k">reagents</span><span class="v">2</span></span><span class="kv"><span class="k">products</span><span class="v">1</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Furnace, Furnace]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[1, 4]</span></span><span class="kv"><span class="k">skill</span><span class="v">25</span></span></div></li><li><div class="dt lead">code BRONZE_MAKING</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">reaction        category=</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">STEEL_MAKING</span></span><span class="kv"><span class="k">name</span><span class="v">make steel bars</span></span><span class="kv"><span class="k">reagents</span><span class="v">4</span></span><span class="kv"><span class="k">products</span><span class="v">1</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Furnace, Furnace]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[1, 4]</span></span><span class="kv"><span class="k">skill</span><span class="v">25</span></span></div></li><li><div class="dt lead">code STEEL_MAKING</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">reaction        category=</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">BREW_DRINK_FROM_PLANT</span></span><span class="kv"><span class="k">name</span><span class="v">brew drink from plant</span></span><span class="kv"><span class="k">reagents</span><span class="v">2</span></span><span class="kv"><span class="k">products</span><span class="v">2</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Workshop]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[15]</span></span><span class="kv"><span class="k">skill</span><span class="v">14</span></span></div></li><li><div class="dt lead">code BREW_DRINK_FROM_PLANT</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">reaction        category=</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">MAKE_MEAD</span></span><span class="kv"><span class="k">name</span><span class="v">make mead</span></span><span class="kv"><span class="k">reagents</span><span class="v">3</span></span><span class="kv"><span class="k">products</span><span class="v">1</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Workshop]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[15]</span></span><span class="kv"><span class="k">skill</span><span class="v">14</span></span></div></li><li><div class="dt lead">code MAKE_MEAD</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">reaction        category=</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">BIND_BOOK</span></span><span class="kv"><span class="k">name</span><span class="v">bind book</span></span><span class="kv"><span class="k">reagents</span><span class="v">3</span></span><span class="kv"><span class="k">products</span><span class="v">2</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Workshop]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[3]</span></span><span class="kv"><span class="k">skill</span><span class="v">134</span></span></div></li><li><div class="dt lead">code BIND_BOOK</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">reaction        category=</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">MAKE_PARCHMENT</span></span><span class="kv"><span class="k">name</span><span class="v">make parchment</span></span><span class="kv"><span class="k">reagents</span><span class="v">3</span></span><span class="kv"><span class="k">products</span><span class="v">1</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Workshop]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[12]</span></span><span class="kv"><span class="k">skill</span><span class="v">12</span></span></div></li><li><div class="dt lead">code MAKE_PARCHMENT</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li><li><div class="dt lead">reaction        category=</div><div class="kvs"><span class="kv"><span class="k">code</span><span class="v">PRESS_HONEYCOMB</span></span><span class="kv"><span class="k">name</span><span class="v">press honey from honeycomb</span></span><span class="kv"><span class="k">reagents</span><span class="v">2</span></span><span class="kv"><span class="k">products</span><span class="v">2</span></span><span class="kv"><span class="k">building_types</span><span class="v">[Workshop]</span></span><span class="kv"><span class="k">building_subtypes</span><span class="v">[23]</span></span><span class="kv"><span class="k">skill</span><span class="v">113</span></span></div></li><li><div class="dt lead">code PRESS_HONEYCOMB</div><div class="kvs"><span class="kv"><span class="k">present</span><span class="v">true</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Staged</h4><ul class="rblist"><li><div class="dt lead">bronze-bar-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1378</span></span><span class="kv"><span class="k">desc</span><span class="v">bronze bars</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li><li><div class="dt lead">steel-bar-control</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">1379</span></span><span class="kv"><span class="k">desc</span><span class="v">steel bars</span></span><span class="kv"><span class="k">pos</span><span class="v">97, 95, 175</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Verify</h4><ul class="rblist"><li><div class="dt lead">reactions 449-&gt;449</div><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">102188</span></span><span class="kv"><span class="k">delta</span><span class="v">865</span></span><span class="kv"><span class="k">citizens</span><span class="v">7</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">0 passed</b> · 1 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Reaction list census</h4><ul class="rblist"><li><div class="dt">:: no reaction table (449 genuine) in OSDF yet</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>read-only census — reactions from raws.reactions (inner-list fallback); unique/duplicate codes; named count; reagent/product totals and reactions carrying each; prefix/building/skill distributions; all codes listed in chunks; first/last detail; known codes BRONZE_MAKING, STEEL_MAKING, BREW_DRINK_FROM_PLANT, MAKE_MEAD, BIND_BOOK, MAKE_PARCHMENT, PRESS_HONEYCOMB presence. Stage bronze + steel bar controls (reaction products, fallbacks). Advance 7s, recount.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>&gt;=6 citizens; &gt;=50 reactions; codes unique (0 duplicates); &gt;=1 reaction with reagents and &gt;=1 with products; &gt;=3 known codes found; 2 control fixtures staged and survive; tick advanced; reaction count stable across advance; &gt;=6 citizens after. Genuine values: see Observed + results log notes (totals, distributions, full code list, known-code detail).</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>census of loaded reaction raws only; no reaction is executed and reagent/product semantics beyond counts are not proven — per-chain scenarios cover execution. Controls are DFHack-created fixtures. OSDF use: complete reaction code surface and reagent/product shape for industry/workshop parity.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>runner phase shots 01-loaded/02-setup/03-mid-advance/ 04-advanced/05-verify plus named fort-reference, reaction-census-state, reaction-control-fixtures, verify-reaction-list-census, verify-reaction-controls.</p></div></section>
+<section class="note-card"><h2 class="sec">Observed</h2><div class="prose"><p>PASS 13/0, 10 screenshots, no black shots excluded. reactions=449 unique codes=449 duplicates=0 named=449 reagents total=726 (all 449 carry reagents) products total=696 (all 449 carry products); code prefixes distinct=26 MAKE=401 CARVE=9 PEWTER=5 GLAZE=4 PRESS=4 BILLON/BRASS/BREW/BRONZE/ELECTRUM=2 each, rest 1; building values distinct=4 [(none)=11,Furnace+Furnace=88,Workshop+Workshop=44,Workshop=306]; skills distinct=25 top WOODCRAFT=67 METALCRAFT=53 BONECARVE=52 GLASSMAKER=44 STONECRAFT=42 WEAVING=35 POTTERY=34 CARPENTRY=32 LEATHERWORK=30 SMELT=26; categories distinct=5 [(none)=61,ADV_BONE_CARVING=8,ADV_CARPENTRY=22,INSTRUMENT=121,INSTRUMENT_PIECE=237]; first=MAKE WOODEN CHAIR reagents=2 products=1 Workshop subtype0 skill2 ADV_CARPENTRY; last=MAKE_ENT288 INP4 make osmze reagents=1 products=1 Workshop subtype3 skill37 INSTRUMENT; known 7/7 present (BRONZE_MAKING 2/1 Furnace+Furnace subtypes1,4; STEEL_MAKING 4/1; BREW_DRINK_FROM_PLANT 2/2 subtype15; MAKE_MEAD 3/1; BIND_BOOK 3/2 subtype3 skill134; MAKE_PARCHMENT 3/1 subtype12; PRESS_HONEYCOMB 2/2 subtype23); staged bronze bars id=1378 + steel bars id=1379 at 97,95,175, both survive; verify tick delta=865 reactions 449-&gt;449 citizens=7.</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

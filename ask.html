@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Ask HAL</title>
+<style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+/* Ask page only. Header, wrap width and base styles come from the shared
+   header.css above, identical to every other page. Only the Ask content
+   column is narrower, scoped to main/footer so the header stays full
+   site width. */
+a{text-decoration:none}
+a:hover{text-decoration:underline}
+main.wrap,footer.wrap{max-width:760px}
+main{padding:22px 14px 40px}
+h1{font-size:22px;margin:0 0 6px}
+.lede{color:var(--mut);margin:0 0 18px;max-width:620px}
+textarea{width:100%;min-height:84px;background:var(--panel);color:var(--fg);
+border:1px solid var(--line);border-radius:6px;padding:10px;font:inherit;resize:vertical}
+.row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+button{background:#238636;color:#fff;border:0;border-radius:6px;
+padding:8px 18px;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{background:var(--panel);color:var(--mut);cursor:default}
+.count{color:var(--mut);font-size:12.5px}
+.panel{border:1px solid var(--line);border-radius:6px;background:var(--panel);
+padding:14px 16px;margin-top:18px}
+.steps{list-style:none;margin:0;padding:0;color:var(--mut)}
+.steps li{padding:3px 0 3px 22px;position:relative}
+.steps li::before{content:"○";position:absolute;left:0}
+.steps li.done{color:var(--fg)}
+.steps li.done::before{content:"●";color:var(--green)}
+.steps li.now{color:var(--fg)}
+.steps li.now::before{content:"◐";color:var(--amber)}
+.elapsed{color:var(--mut);font-size:12.5px;margin-top:8px}
+.answer{white-space:pre-wrap}
+.sources{margin:12px 0 0;padding-left:18px;color:var(--mut)}
+.honesty{border-left:3px solid var(--amber);padding:8px 12px;margin-top:18px;
+color:var(--mut);background:var(--panel)}
+.sim{color:var(--amber);font-weight:600}
+.err{color:var(--red)}
+footer.wrap{color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);
+padding:14px 14px 30px}
+</style>
+</head>
+<body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="index.html" data-nav="index">Play</a><a href="tracker.html" data-nav="tracker">Tracker</a><a href="milestone.html" data-nav="milestone">Milestone 1</a><a href="scenarios.html" data-nav="scenarios">Scenarios</a><a href="stats.html" data-nav="stats">Stats</a><a href="news.html" data-nav="news">News</a><a href="ask.html" data-nav="ask">Ask HAL</a><a href="about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+
+<main class="wrap">
+  <h1>Ask HAL</h1>
+  <p class="lede">Ask anything about OSDF: what works, what is PARTIAL, what
+  is not built yet. HAL searches the project knowledge base
+  (tracker, scenarios, wiki, public repo) and answers with sources. That
+  usually takes 1-2 minutes, longer if HAL is mid-task. There is no instant
+  canned answer; the wait is HAL actually checking.</p>
+
+  <form id="ask-form">
+    <textarea id="q" maxlength="500" minlength="10" required
+      placeholder="For example: is trading implemented, and does it match the real game yet?"></textarea>
+    <div class="row">
+      <button id="submit" type="submit">Ask</button>
+      <span class="count" id="count">10-500 characters</span>
+    </div>
+  </form>
+
+  <section class="panel" id="status" hidden aria-live="polite">
+    <ol class="steps">
+      <li id="step-queued">Queued for HAL</li>
+      <li id="step-claimed">Picked up by HAL</li>
+      <li id="step-thinking">Searching the knowledge base and writing the answer</li>
+      <li id="step-answered">Answer ready</li>
+    </ol>
+    <p class="elapsed" id="elapsed"></p>
+    <p id="sim-note" class="sim" hidden>Prototype simulation: the queue
+    backend is not connected yet, so HAL did not receive this question
+    and no answer will appear. The steps and timing show the real flow.</p>
+    <p id="error" class="err" hidden></p>
+  </section>
+
+  <section class="panel" id="result" hidden>
+    <div class="answer" id="answer"></div>
+    <ul class="sources" id="sources"></ul>
+  </section>
+
+  <p class="honesty">Honesty standard: <span id="counts">loading counts…</span>
+  Answers say PARTIAL, not-wired, remaining or hard-pruned exactly as the
+  tracker does. If the knowledge base does not cover a question, HAL says
+  so instead of guessing.</p>
+</main>
+
+<footer class="wrap">Answers are grounded in the public tracker, scenarios,
+wiki and repo, with source links on every answer. Questions are queued,
+rate-limited, and logged so unanswered ones improve the knowledge base.</footer>
+
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+"use strict";
+// Backend hookup: set to the deployed queue endpoint base URL (README
+// section 3). Empty = prototype simulation, clearly labelled, no fake answer.
+const ASK_ENDPOINT = "https://osdf-ask-hal.nordicnode.workers.dev";
+const $ = id => document.getElementById(id);
+const steps = ["queued", "claimed", "thinking", "answered"];
+let timer = null, started = 0;
+
+$("q").addEventListener("input", () =>
+  $("count").textContent = `${$("q").value.length} / 500 characters`);
+
+function setStep(name) {
+  const i = steps.indexOf(name);
+  steps.forEach((s, j) => {
+    const el = $("step-" + s);
+    el.className = j < i ? "done" : j === i ? "now" : "";
+    if (name === "answered" && j === i) el.className = "done";
+  });
+}
+function tick() {
+  const s = Math.round((Date.now() - started) / 1000);
+  $("elapsed").textContent = `${s}s elapsed · typical total 1-2 minutes`;
+}
+function begin() {
+  $("status").hidden = false; $("result").hidden = true;
+  $("error").hidden = true; $("submit").disabled = true;
+  started = Date.now(); tick();
+  timer = setInterval(tick, 500);
+}
+function finish() { clearInterval(timer); $("submit").disabled = false; }
+function showAnswer(answer, sources) {
+  setStep("answered"); finish();
+  $("answer").textContent = answer;
+  $("sources").innerHTML = "";
+  (sources || []).forEach(src => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = src.url || src; a.textContent = src.title || src.url || src;
+    li.appendChild(a); $("sources").appendChild(li);
+  });
+  $("result").hidden = false;
+}
+function fail(msg) {
+  finish(); $("error").textContent = msg; $("error").hidden = false;
+}
+
+async function askReal(question) {
+  const key = crypto.randomUUID();
+  const res = await fetch(ASK_ENDPOINT + "/ask", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({question, idempotency_key: key})});
+  if (res.status === 429) return fail("Rate limit or queue full. Try again later.");
+  if (!res.ok) return fail("Could not queue the question. Try again later.");
+  const job = await res.json();
+  setStep("queued");
+  const deadline = Date.now() + 240000;
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 3000));
+    const poll = await fetch(`${ASK_ENDPOINT}/ask/${job.id}`);
+    if (!poll.ok) continue;
+    const state = await poll.json();
+    if (state.status === "claimed") setStep("thinking");
+    if (state.status === "answered")
+      return showAnswer(state.answer, state.sources);
+    if (state.status === "failed")
+      return fail("The agent could not answer this one. It has been logged.");
+  }
+  fail(`Still queued after 240s. Your question is safe in the queue; ` +
+       `check back at this page with job ${job.id}.`);
+}
+
+function askSimulated() {
+  $("sim-note").hidden = false;
+  setStep("queued");
+  setTimeout(() => setStep("claimed"), 4000);
+  setTimeout(() => setStep("thinking"), 7000);
+  setTimeout(() => {
+    finish();
+    $("elapsed").textContent =
+      "Simulation stops here. With the backend connected, the agent's " +
+      "answer and source links would appear below at about 20-50s total.";
+  }, 14000);
+}
+
+$("ask-form").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const question = $("q").value.trim();
+  if (question.length < 10) return;
+  begin();
+  if (ASK_ENDPOINT) askReal(question).catch(() =>
+    fail("Network error reaching the queue. Try again later."));
+  else askSimulated();
+});
+fetch("recent.json?cb="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(d=>{
+  const c=d.counts||{};
+  $("counts").textContent=`implemented ${c.implemented??"?"}, Partial ${c.partial??"?"}, FULL ${c.full??0} at the latest tracker publish.`;
+  if(window.osdfHeaderRender)osdfHeaderRender(d);
+}).catch(()=>{$("counts").textContent="see the tracker for current counts.";});
+</script>
+</body>
+</html>

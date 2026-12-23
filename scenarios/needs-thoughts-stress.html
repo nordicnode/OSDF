@@ -1,0 +1,260 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../logo.png">
+<title>OSDF: Open Source Dwarf Fortress — Needs Thoughts Stress</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+.page{padding-top:20px;padding-bottom:56px;max-width:1180px}
+.prose.lead{font-size:15.5px;margin:0 0 18px;max-width:900px}
+.back{font-size:13px;text-decoration:none}.back:hover{text-decoration:underline}
+h1.title{font-size:26px;margin:10px 0 4px;font-weight:650}
+.sub{color:var(--mut);font-size:13px;font-family:var(--mono);margin-bottom:14px}
+.verdict{border:1px solid var(--line);border-radius:6px;padding:12px 16px;margin-bottom:18px;line-height:1.6;color:var(--mut)}
+.verdict b{color:var(--fg)}
+.verdict.pass{background:rgba(63,185,80,.055);box-shadow:inset 3px 0 0 rgba(210,153,34,.6)}
+.verdict.fail{background:rgba(248,81,73,.05);box-shadow:inset 3px 0 0 rgba(248,81,73,.7)}
+.verdict.full{background:rgba(63,185,80,.12);box-shadow:inset 3px 0 0 #3fb950}
+.figures{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch;margin-bottom:8px;min-width:0}
+.figures.osdf-empty{grid-template-columns:2fr 1fr}
+.figures.osdf-empty figure.empty-osdf .none{aspect-ratio:auto;flex:1;min-height:110px}
+@media(max-width:760px){.figures,.figures.osdf-empty{grid-template-columns:1fr}}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+figure img{width:100%;aspect-ratio:32/15;object-fit:contain;background:#000;display:block;cursor:zoom-in;image-rendering:pixelated}
+figcaption{padding:8px 12px;color:var(--mut);font-size:12.5px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto;min-height:37px;box-sizing:border-box}
+/* Placeholder matches the 640x300 capture aspect so the genuine and
+   OSDF panels (and their captions) line up instead of the empty side
+   collapsing to a short strip. */
+figure .none{color:var(--mut);padding:16px;text-align:center;font-size:13px;background:#000;aspect-ratio:32/15;display:grid;place-items:center}
+.stages{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px;margin-bottom:8px}
+@media(max-width:560px){.stages{grid-template-columns:1fr}}
+h2.sec{font-size:16px;margin:26px 0 8px;font-weight:600}
+.prose{color:#c9d1d9;line-height:1.7;max-width:820px;overflow-wrap:anywhere}
+.prose p{margin:0 0 10px}
+.prose ul{margin:0 0 10px;padding-left:22px}
+.prose ol{margin:0 0 10px;padding-left:22px}
+.tablewrap{overflow-x:auto;margin:0 0 12px}
+table.notes-table{border-collapse:collapse;min-width:420px;font-size:13.5px}
+table.notes-table th,table.notes-table td{border:1px solid var(--line2);padding:6px 10px;text-align:left;vertical-align:top}
+table.notes-table th{background:var(--panel);color:var(--fg)}
+.prose code,code.cmd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px;font-family:var(--mono);word-break:break-word}
+table.checks{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+table.checks td{padding:7px 12px;border-top:1px solid var(--line2);vertical-align:top;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+table.checks tr:first-child td{border-top:0}
+table.checks .st{font-family:var(--mono);font-size:12px;font-weight:700;width:64px}
+table.checks .st.p{color:var(--green)}table.checks .st.f{color:var(--red)}table.checks .st.n{color:var(--mut)}
+table.checks .nm{font-weight:550}
+table.checks .dt{color:var(--mut);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+
+.checkbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px}
+.checkbar .sum{color:var(--mut);font-size:13.5px}.checkbar .p{color:var(--green)}.checkbar .f{color:var(--red)}
+.filters button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 12px;margin-left:6px;cursor:pointer}
+.filters button.on{color:var(--fg);border-color:var(--green)}
+table.checks .raw{color:var(--mut);font-family:var(--mono);font-size:12px;margin-left:8px}
+.kvs{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.kv{display:inline-flex;flex-wrap:wrap;gap:5px;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 7px;font-family:var(--mono);font-size:12px;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.kv .k{color:var(--mut);overflow-wrap:anywhere;min-width:0}.kv .v{color:#c9d1d9;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.dt.lead{margin-top:3px}
+h3.subsec{font-size:14.5px;margin:22px 0 6px;font-weight:600;color:var(--mut)}
+.rbgroup{border:1px solid var(--line2);border-radius:6px;padding:10px 14px;margin:0 0 8px;background:rgba(255,255,255,.012);min-width:0;overflow-wrap:anywhere}
+.rbgroup h4{margin:0 0 6px;font-size:13px;font-weight:600}
+.rbgroup.probe-fails{box-shadow:inset 3px 0 0 rgba(248,81,73,.65)}
+.pfail{color:var(--red);font-family:var(--mono);font-size:11px;font-weight:700}
+.rblist li.probe-fail{color:#f0b3ae}
+.rblist{list-style:none;margin:0;padding:0}
+.rblist li{padding:5px 0;border-top:1px solid var(--line2);line-height:1.55;color:#c9d1d9;font-size:13.5px;overflow-wrap:anywhere}
+.rblist li:first-child{border-top:0}
+.note-card{border:1px solid var(--line2);border-radius:6px;padding:4px 18px 10px;margin:14px 0;background:rgba(255,255,255,.012)}
+.note-card.partial{box-shadow:inset 3px 0 0 rgba(210,153,34,.55)}
+.note-card h2.sec{margin-top:14px}
+.cmdblock{display:flex;gap:8px;align-items:stretch;margin:0 0 10px;max-width:820px}
+.cmdblock code{flex:1;min-width:0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.cmdblock button{font:inherit;font-size:12.5px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:0 14px;cursor:pointer}
+[hidden]{display:none!important}
+@media(max-width:640px){.checkbar{flex-direction:column;align-items:flex-start}.filters button{margin:0 6px 0 0}table.checks .raw{display:block;margin:2px 0 0}}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;z-index:20;flex-direction:column}
+#lightbox.open{display:flex}
+#lb-bar{color:#eee;display:flex;gap:10px;align-items:center;padding:8px 12px}
+#lb-bar button{font:inherit;cursor:pointer}
+#lb-cap{flex:1}
+#lb-scroll{flex:1;overflow:auto;text-align:center}
+#lb-img{max-width:none;image-rendering:pixelated}
+#lb-img.fit{max-width:100%;height:auto}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="../logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="../index.html" data-nav="index">Play</a><a href="../tracker.html" data-nav="tracker">Tracker</a><a href="../milestone.html" data-nav="milestone">Milestone 1</a><a href="../scenarios.html" data-nav="scenarios">Scenarios</a><a href="../stats.html" data-nav="stats">Stats</a><a href="../news.html" data-nav="news">News</a><a href="../ask.html" data-nav="ask">Ask HAL</a><a href="../about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<a class="back" href="../scenarios.html">← Scenario library</a>
+<h1 class="title">Needs Thoughts Stress</h1>
+<div class="sub">Dwarf Life · genuine pass · genuine 8 passed / 0 failed · OSDF pass 36 passed / 0 failed · needs-thoughts-stress</div>
+<div class="verdict pass"><b>Genuine scene passing</b> (8 assertions) and <b>OSDF equivalent passing its own 36 assertions</b> (the genuine scene recorded 8; the 2 sets are equivalent staging, not the same checklist, and this is not a cell-for-cell diff — parity stays <b>PARTIAL</b>, not FULL).</div>
+<div class="prose lead"><p>Exact needs/stress/emotion census for all 7 citizens, stage an unmet need + stress + thought, read delta after ticks.</p></div>
+<div class="figures"><figure><img src="../scenarios-img/needs-thoughts-stress.png" data-cap="Needs Thoughts Stress — genuine Dwarf Fortress 0.47.05" alt="Needs Thoughts Stress in genuine Dwarf Fortress"><figcaption>Genuine Dwarf Fortress 0.47.05 — click to enlarge</figcaption></figure>
+<figure><img src="../scenarios-img/needs-thoughts-stress-osdf-05-verify.png" data-cap="Needs Thoughts Stress — OSDF" alt="Needs Thoughts Stress in OSDF"><figcaption>OSDF counterpart — click to enlarge</figcaption></figure></div>
+<h2 class="sec">Across the scenario</h2><div class="prose"><p>Screenshots taken across the staged scene, in order, genuine Dwarf Fortress and OSDF at the same stages where both exist — click any stage to enlarge.</p></div><div class="stages"><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-01-loaded.png" data-cap="Needs Thoughts Stress — stage 1: Loaded (genuine DF)" alt="Needs Thoughts Stress stage 1 in genuine Dwarf Fortress"><figcaption>1. Loaded — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-osdf-01-loaded.png" data-cap="Needs Thoughts Stress — stage 1: Loaded (OSDF)" alt="Needs Thoughts Stress stage 1 in OSDF"><figcaption>1. Loaded — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-02-setup.png" data-cap="Needs Thoughts Stress — stage 2: Setup (genuine DF)" alt="Needs Thoughts Stress stage 2 in genuine Dwarf Fortress"><figcaption>2. Setup — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-03-mid-advance.png" data-cap="Needs Thoughts Stress — stage 3: Mid Advance (genuine DF)" alt="Needs Thoughts Stress stage 3 in genuine Dwarf Fortress"><figcaption>3. Mid Advance — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-osdf-03-mid-advance.png" data-cap="Needs Thoughts Stress — stage 3: Mid Advance (OSDF)" alt="Needs Thoughts Stress stage 3 in OSDF"><figcaption>3. Mid Advance — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-04-advanced.png" data-cap="Needs Thoughts Stress — stage 4: Advanced (genuine DF)" alt="Needs Thoughts Stress stage 4 in genuine Dwarf Fortress"><figcaption>4. Advanced — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-osdf-04-advanced.png" data-cap="Needs Thoughts Stress — stage 4: Advanced (OSDF)" alt="Needs Thoughts Stress stage 4 in OSDF"><figcaption>4. Advanced — OSDF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-05-verify.png" data-cap="Needs Thoughts Stress — stage 5: Verify (genuine DF)" alt="Needs Thoughts Stress stage 5 in genuine Dwarf Fortress"><figcaption>5. Verify — genuine DF</figcaption></figure><figure><img loading="lazy" src="../scenarios-img/needs-thoughts-stress-osdf-05-verify.png" data-cap="Needs Thoughts Stress — stage 5: Verify (OSDF)" alt="Needs Thoughts Stress stage 5 in OSDF"><figcaption>5. Verify — OSDF</figcaption></figure></div>
+<h2 class="sec">Assertions read back from genuine DF</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">8 passed</b> · 10 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base</span><span class="raw">citizens-base</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want</span><span class="v">7</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Total needs</span><span class="raw">total-needs</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">144</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">7</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Stress staged</span><span class="raw">stress-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">50286</span></span><span class="kv"><span class="k">want</span><span class="v">50286</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Need focus staged</span><span class="raw">need-focus-staged</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">-500</span></span><span class="kv"><span class="k">want</span><span class="v">-500</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Needs count held</span><span class="raw">needs-count-held</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">22</span></span><span class="kv"><span class="k">want</span><span class="v">22</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Emotions held</span><span class="raw">emotions-held</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">10</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Stress readable</span><span class="raw">stress-readable</span></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Cit</h4><ul class="rblist"><li><div class="dt lead">[Socialize:focus-1354/needlvl2 StayOccupied:focus-2414/needlvl2 BeCreative:focus-1207/needlvl1 Excitement:focus-1207/needlvl1 AcquireObject:focus-1207/needlvl1 DrinkAlcohol:focus101/needlvl10 EatGoodMeal:focus-1207/needlvl1 CauseTrouble:focus218/needlvl1 Argue:focus218/needlvl1 BeExtravagant:focus-1207/needlvl1 LearnSomething:focus-1207/needlvl1 HelpSomebody:focus-1207/needlvl1 ThinkAbstractly:focus-1207/needlvl1 MakeMerry:focus-1207/needlvl1 AdmireArt:focus-2414/needlvl2 CraftObject:focus-6035/needlvl5 BeWithFamily:focus-2414/needlvl2 BeWithFriends:focus-1354/needlvl2 MartialTraining:focus-1207/needlvl1 PracticeSkill:focus-2414/needlvl2 TakeItEasy:focus-1207/needlvl1 PrayOrMeditate:focus-1207/needlvl1]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">5407</span></span><span class="kv"><span class="k">stress</span><span class="v">286</span></span><span class="kv"><span class="k">emotions</span><span class="v">9</span></span><span class="kv"><span class="k">needs</span><span class="v">22</span></span><span class="kv"><span class="k">hunger</span><span class="v">1551</span></span><span class="kv"><span class="k">thirst</span><span class="v">20429</span></span><span class="kv"><span class="k">sleepiness</span><span class="v">32912</span></span></div></li><li><div class="dt lead">[StayOccupied:focus-2414/needlvl2 BeCreative:focus-1207/needlvl1 Excitement:focus-1207/needlvl1 AcquireObject:focus-1207/needlvl1 DrinkAlcohol:focus396/needlvl10 EatGoodMeal:focus-1207/needlvl1 Argue:focus-1207/needlvl1 BeExtravagant:focus-1207/needlvl1 HelpSomebody:focus-1207/needlvl1 ThinkAbstractly:focus28/needlvl2 MakeMerry:focus-1207/needlvl1 AdmireArt:focus-2414/needlvl2 CraftObject:focus-6035/needlvl5 LearnSomething:focus-1207/needlvl1 BeWithFamily:focus-2414/needlvl2 BeWithFriends:focus-1508/needlvl2 PracticeSkill:focus-2414/needlvl2 TakeItEasy:focus-1207/needlvl1]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">5408</span></span><span class="kv"><span class="k">stress</span><span class="v">239</span></span><span class="kv"><span class="k">emotions</span><span class="v">11</span></span><span class="kv"><span class="k">needs</span><span class="v">18</span></span><span class="kv"><span class="k">hunger</span><span class="v">1334</span></span><span class="kv"><span class="k">thirst</span><span class="v">303</span></span><span class="kv"><span class="k">sleepiness</span><span class="v">33143</span></span></div></li><li><div class="dt lead">[Socialize:focus-212/needlvl1 StayOccupied:focus-2414/needlvl2 BeCreative:focus-1207/needlvl1 Excitement:focus-1207/needlvl1 AcquireObject:focus-1207/needlvl1 DrinkAlcohol:focus107/needlvl10 EatGoodMeal:focus-1207/needlvl1 CauseTrouble:focus-1207/needlvl1 BeExtravagant:focus-1207/needlvl1 LearnSomething:focus-1207/needlvl1 ThinkAbstractly:focus-1207/needlvl1 MakeMerry:focus-1207/needlvl1 AdmireArt:focus-2414/needlvl2 CraftObject:focus-6035/needlvl5 BeWithFamily:focus-2414/needlvl2 MartialTraining:focus-1207/needlvl1 PracticeSkill:focus-2414/needlvl2 TakeItEasy:focus-1207/needlvl1]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">5409</span></span><span class="kv"><span class="k">stress</span><span class="v">273</span></span><span class="kv"><span class="k">emotions</span><span class="v">10</span></span><span class="kv"><span class="k">needs</span><span class="v">18</span></span><span class="kv"><span class="k">hunger</span><span class="v">870</span></span><span class="kv"><span class="k">thirst</span><span class="v">20092</span></span><span class="kv"><span class="k">sleepiness</span><span class="v">35738</span></span></div></li><li><div class="dt lead">[Socialize:focus-677/needlvl1 BeCreative:focus-1207/needlvl1 Excitement:focus-1207/needlvl1 AcquireObject:focus-2414/needlvl2 Fight:focus-1207/needlvl1 Argue:focus-1207/needlvl1 BeExtravagant:focus-1207/needlvl1 LearnSomething:focus-1207/needlvl1 ThinkAbstractly:focus-1207/needlvl1 StayOccupied:focus-2414/needlvl2 MakeMerry:focus-1207/needlvl1 AdmireArt:focus-2414/needlvl2 CraftObject:focus-6035/needlvl5 BeWithFamily:focus-2414/needlvl2 BeWithFriends:focus-1354/needlvl2 UpholdTradition:focus-1207/needlvl1 MartialTraining:focus-1207/needlvl1 PracticeSkill:focus-2414/needlvl2 TakeItEasy:focus-1207/needlvl1 DrinkAlcohol:focus118/needlvl10 PrayOrMeditate:focus-1207/needlvl1]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">5410</span></span><span class="kv"><span class="k">stress</span><span class="v">0</span></span><span class="kv"><span class="k">emotions</span><span class="v">8</span></span><span class="kv"><span class="k">needs</span><span class="v">21</span></span><span class="kv"><span class="k">hunger</span><span class="v">1742</span></span><span class="kv"><span class="k">thirst</span><span class="v">19725</span></span><span class="kv"><span class="k">sleepiness</span><span class="v">32428</span></span></div></li><li><div class="dt lead">[Socialize:focus-212/needlvl1 BeCreative:focus-1207/needlvl1 Excitement:focus-1207/needlvl1 AcquireObject:focus-1207/needlvl1 DrinkAlcohol:focus109/needlvl10 EatGoodMeal:focus-1207/needlvl1 Fight:focus-1207/needlvl1 CauseTrouble:focus380/needlvl1 Argue:focus380/needlvl1 BeExtravagant:focus-1207/needlvl1 LearnSomething:focus-1207/needlvl1 HelpSomebody:focus-1207/needlvl1 ThinkAbstractly:focus-1207/needlvl1 StayOccupied:focus-2414/needlvl2 MakeMerry:focus-1207/needlvl1 AdmireArt:focus-2414/needlvl2 CraftObject:focus-6035/needlvl5 BeWithFamily:focus-2414/needlvl2 MartialTraining:focus-1207/needlvl1 PracticeSkill:focus-2414/needlvl2 TakeItEasy:focus-1207/needlvl1 PrayOrMeditate:focus-12070/needlvl10]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">5411</span></span><span class="kv"><span class="k">stress</span><span class="v">207</span></span><span class="kv"><span class="k">emotions</span><span class="v">10</span></span><span class="kv"><span class="k">needs</span><span class="v">22</span></span><span class="kv"><span class="k">hunger</span><span class="v">1253</span></span><span class="kv"><span class="k">thirst</span><span class="v">20365</span></span><span class="kv"><span class="k">sleepiness</span><span class="v">33842</span></span></div></li><li><div class="dt lead">[Socialize:focus-243/needlvl1 StayOccupied:focus160/needlvl1 BeCreative:focus-1207/needlvl1 AcquireObject:focus-1207/needlvl1 DrinkAlcohol:focus100/needlvl10 EatGoodMeal:focus-1207/needlvl1 Fight:focus-1207/needlvl1 CauseTrouble:focus380/needlvl1 Argue:focus380/needlvl1 BeExtravagant:focus-1207/needlvl1 HelpSomebody:focus-1207/needlvl1 ThinkAbstractly:focus-1207/needlvl1 MakeMerry:focus-1207/needlvl1 AdmireArt:focus-2414/needlvl2 CraftObject:focus-6035/needlvl5 LearnSomething:focus-1207/needlvl1 BeWithFamily:focus-6035/needlvl5 BeWithFriends:focus-486/needlvl2 MartialTraining:focus-1207/needlvl1 PracticeSkill:focus160/needlvl2 TakeItEasy:focus-1207/needlvl1 PrayOrMeditate:focus-12070/needlvl10]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">5412</span></span><span class="kv"><span class="k">stress</span><span class="v">56</span></span><span class="kv"><span class="k">emotions</span><span class="v">14</span></span><span class="kv"><span class="k">needs</span><span class="v">22</span></span><span class="kv"><span class="k">hunger</span><span class="v">1380</span></span><span class="kv"><span class="k">thirst</span><span class="v">19978</span></span><span class="kv"><span class="k">sleepiness</span><span class="v">35890</span></span></div></li><li><div class="dt lead">[Socialize:focus28/needlvl1 StayOccupied:focus-2414/needlvl2 BeCreative:focus-1207/needlvl1 Excitement:focus-1207/needlvl1 AcquireObject:focus-1207/needlvl1 DrinkAlcohol:focus108/needlvl10 EatGoodMeal:focus-1207/needlvl1 Fight:focus-2414/needlvl2 CauseTrouble:focus-1207/needlvl1 BeExtravagant:focus-1207/needlvl1 LearnSomething:focus-1207/needlvl1 HelpSomebody:focus-2414/needlvl2 MakeMerry:focus-1207/needlvl1 AdmireArt:focus-2414/needlvl2 CraftObject:focus-6035/needlvl5 BeWithFamily:focus-2414/needlvl2 BeWithFriends:focus-243/needlvl1 MartialTraining:focus-1207/needlvl1 PracticeSkill:focus-2414/needlvl2 TakeItEasy:focus-1207/needlvl1 PrayOrMeditate:focus-6035/needlvl5]</div><div class="kvs"><span class="kv"><span class="k">id</span><span class="v">5413</span></span><span class="kv"><span class="k">stress</span><span class="v">296</span></span><span class="kv"><span class="k">emotions</span><span class="v">9</span></span><span class="kv"><span class="k">needs</span><span class="v">21</span></span><span class="kv"><span class="k">hunger</span><span class="v">1510</span></span><span class="kv"><span class="k">thirst</span><span class="v">20436</span></span><span class="kv"><span class="k">sleepiness</span><span class="v">32637</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Emotion</h4><ul class="rblist"><li><div class="dt lead">insert  nil emotion_type[0]=ACCEPTANCE</div><div class="kvs"><span class="kv"><span class="k">ok</span><span class="v">true</span></span><span class="kv"><span class="k">thought180</span><span class="v">NeedsUnfulfilled</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>After advance</h4><ul class="rblist"><li><div class="kvs"><span class="kv"><span class="k">stress</span><span class="v">50258</span></span><span class="kv"><span class="k">staged</span><span class="v">50286</span></span><span class="kv"><span class="k">delta</span><span class="v">-28</span></span><span class="kv"><span class="k">emotions</span><span class="v">10</span></span><span class="kv"><span class="k">needs</span><span class="v">22</span></span><span class="kv"><span class="k">tick</span><span class="v">101884</span></span></div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Need0</h4><ul class="rblist"><li><div class="dt lead">Socialize</div><div class="kvs"><span class="kv"><span class="k">focus</span><span class="v">-516</span></span></div></li></ul></div><h2 class="sec">Assertions read back from OSDF (equivalent staging)</h2>
+<div class="checkbar" role="group" aria-label="Filter checks"><span class="sum"><b class="p">36 passed</b> · 2 readback notes</span><span class="filters"><button data-filter="all" class="on">All</button><button data-filter="assert">Assertions</button><button data-filter="note">Readbacks</button></span></div>
+<table class="checks"><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizen present</span><span class="raw">citizen-present</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens base exact</span><span class="raw">citizens-base-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want</span><span class="v">7</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Owner table valid</span><span class="raw">owner-table-valid</span><div class="dt">recorded genuine census/floors/generation exact</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Recorded genuine exact</span><span class="raw">recorded-genuine-exact</span><div class="dt lead">recorded    staged   deltas   held   recorded only</div><div class="kvs"><span class="kv"><span class="k">citizens</span><span class="v">7</span></span><span class="kv"><span class="k">needs</span><span class="v">144</span></span><span class="kv"><span class="k">emotions</span><span class="v">71</span></span><span class="kv"><span class="k">focus</span><span class="v">-500</span></span><span class="kv"><span class="k">stress</span><span class="v">50286</span></span><span class="kv"><span class="k">stress</span><span class="v">-23</span></span><span class="kv"><span class="k">focus</span><span class="v">-14</span></span><span class="kv"><span class="k">needs</span><span class="v">22</span></span><span class="kv"><span class="k">emotions</span><span class="v">10;</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Recorded timers exact</span><span class="raw">recorded-timers-exact</span><div class="dt">recorded stress/hunger/thirst/sleepiness per citizen exact; recorded only</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Held census base exact</span><span class="raw">held-census-base-exact</span><div class="dt lead">held   per-citizen 18-22  fresh  recorded genuine   mature fort -- PARTIAL</div><div class="kvs"><span class="kv"><span class="k">citizens</span><span class="v">7</span></span><span class="kv"><span class="k">needs</span><span class="v">140</span></span><span class="kv"><span class="k">emotions</span><span class="v">0</span></span><span class="kv"><span class="k">bad</span><span class="v">0;</span></span><span class="kv"><span class="k">needs</span><span class="v">144</span></span><span class="kv"><span class="k">emotions</span><span class="v">71</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Core needs held all citizens</span><span class="raw">core-needs-held-all-citizens</span><div class="dt">10 core needs held by all 7 held citizens, as all 7 recorded genuine citizens held them</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Drink alcohol level focus exact</span><span class="raw">drink-alcohol-level-focus-exact</span><div class="dt lead">DrinkAlcohol  focus 100-396 on all 7 held citizens; recorded genuine focus 101/396/107/118/109/100/108</div><div class="kvs"><span class="kv"><span class="k">need_level</span><span class="v">10</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Craft object level exact</span><span class="raw">craft-object-level-exact</span><div class="dt lead">CraftObject  on all 7 held citizens, as recorded genuine</div><div class="kvs"><span class="kv"><span class="k">need_level</span><span class="v">5</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Focus floors exact</span><span class="raw">focus-floors-exact</span><div class="dt">floors -1207/-2414/-6035/-12070 for levels 1/2/5/10, satisfied +400; read exact genuine</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Need focus staged exact</span><span class="raw">need-focus-staged-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">-500</span></span><span class="kv"><span class="k">want</span><span class="v">-500</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Stress staged exact</span><span class="raw">stress-staged-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">50000</span></span><span class="kv"><span class="k">want</span><span class="v">50000</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Emotion staged exact</span><span class="raw">emotion-staged-exact</span><div class="dt lead">held emotions 0-&gt;1 ACCEPTANCE/NeedsUnfulfilled 50/50  recorded genuine 9-&gt;10</div><div class="kvs"><span class="kv"><span class="k">age</span><span class="v">0;</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Satisfy drink exact</span><span class="raw">satisfy-drink-exact</span><div class="dt">DrinkAlcohol satisfied on held citizen 1</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Satisfy eat exact</span><span class="raw">satisfy-eat-exact</span><div class="dt">EatGoodMeal satisfied on held citizen 2</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Floor staged exact</span><span class="raw">floor-staged-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">-6035</span></span><span class="kv"><span class="k">want</span><span class="v">-6035</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Tick advanced</span><span class="raw">tick-advanced</span><div class="kvs"><span class="kv"><span class="k">tick</span><span class="v">500</span></span><span class="kv"><span class="k">advance</span><span class="v">500</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Needs count held exact</span><span class="raw">needs-count-held-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">22</span></span><span class="kv"><span class="k">want</span><span class="v">22</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Emotions held exact</span><span class="raw">emotions-held-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">1</span></span><span class="kv"><span class="k">want</span><span class="v">1</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Focus decayed exact</span><span class="raw">focus-decayed-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">-507</span></span><span class="kv"><span class="k">want</span><span class="v">-507</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Stress decayed exact</span><span class="raw">stress-decayed-exact</span><div class="dt">held stress 50000-&gt;49998 (decay 1/168 ticks, distress threshold 10000 crossed); recorded genuine 50286-&gt;50263 delta -23 -- PARTIAL</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Emotion aged exact</span><span class="raw">emotion-aged-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">500</span></span><span class="kv"><span class="k">want</span><span class="v">500</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Satisfied drink decayed exact</span><span class="raw">satisfied-drink-decayed-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">393</span></span><span class="kv"><span class="k">want</span><span class="v">393</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Satisfied eat decayed exact</span><span class="raw">satisfied-eat-decayed-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">393</span></span><span class="kv"><span class="k">want</span><span class="v">393</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Floor held exact</span><span class="raw">floor-held-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">-6035</span></span><span class="kv"><span class="k">want</span><span class="v">-6035</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Counters ticked exact</span><span class="raw">counters-ticked-exact</span><div class="dt">held hunger/thirst/drowsiness +500 each (3200/500/500); recorded genuine timers read 1551/20429/32912 staged citizen -- PARTIAL</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens after</span><span class="raw">citizens-after</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">6</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Citizens held after exact</span><span class="raw">citizens-held-after-exact</span><div class="kvs"><span class="kv"><span class="k">got</span><span class="v">7</span></span><span class="kv"><span class="k">want&gt;=</span><span class="v">7</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Held census after exact</span><span class="raw">held-census-after-exact</span><div class="dt lead">held  (7 founders + 0 arrivals)      held only, recorded genuine citizens 7-&gt;7 -- PARTIAL</div><div class="kvs"><span class="kv"><span class="k">citizens</span><span class="v">7</span></span><span class="kv"><span class="k">needs</span><span class="v">140</span></span><span class="kv"><span class="k">emotions</span><span class="v">1</span></span><span class="kv"><span class="k">stress_max</span><span class="v">49998</span></span><span class="kv"><span class="k">unmet</span><span class="v">132</span></span><span class="kv"><span class="k">bad</span><span class="v">0;</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Needs evidence</span><span class="raw">needs-evidence</span><div class="dt lead">focus -500-&gt;-507 emotion held</div><div class="kvs"><span class="kv"><span class="k">stress</span><span class="v">49998</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Needs state survives save load</span><span class="raw">needs-state-survives-save-load</span><div class="dt">held needs/emotions/stress/focus/age kept across save/load</div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Need stress below boundary</span><span class="raw">need-stress-below-boundary</span><div class="dt lead">counters 44999/34999/53999</div><div class="kvs"><span class="kv"><span class="k">thoughts</span><span class="v">0</span></span><span class="kv"><span class="k">pending</span><span class="v">0</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Need stress thoughts due</span><span class="raw">need-stress-thoughts-due</span><div class="dt lead">&quot;hungry&quot;: 1, &quot;Thirsty&quot;: 1, &quot;drowsy&quot;: 1 }</div><div class="kvs"><span class="kv"><span class="k">thoughts</span><span class="v">{</span></span><span class="kv"><span class="k">pending</span><span class="v">150</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Need stress save load</span><span class="raw">need-stress-save-load</span><div class="dt lead">loaded</div><div class="kvs"><span class="kv"><span class="k">thoughts</span><span class="v">3</span></span><span class="kv"><span class="k">pending</span><span class="v">150</span></span><span class="kv"><span class="k">stress</span><span class="v">1000</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Need stress relief when met</span><span class="raw">need-stress-relief-when-met</span><div class="dt lead">thoughts   stress 1000-&gt;849</div><div class="kvs"><span class="kv"><span class="k">left</span><span class="v">0</span></span><span class="kv"><span class="k">pending</span><span class="v">0</span></span></div></td></tr><tr data-kind="assert"><td class="st p">PASS</td><td><span class="nm">Need stress second episode</span><span class="raw">need-stress-second-episode</span><div class="dt lead">refired</div><div class="kvs"><span class="kv"><span class="k">thoughts</span><span class="v">3</span></span><span class="kv"><span class="k">pending</span><span class="v">150</span></span></div></td></tr></table>
+<h3 class="subsec" data-kind="note">Genuine readbacks</h3>
+<div class="rbgroup" data-kind="note"><h4>Held</h4><ul class="rblist"><li><div class="dt">staged citizen needs[0]=Socialize stress 0-&gt;50000; recorded genuine Socialize 286-&gt;50286 -- PARTIAL</div></li></ul></div>
+<div class="rbgroup" data-kind="note"><h4>Readback</h4><ul class="rblist"><li><div class="dt">facet/value-driven need selection, initial focus distribution, thought generation from events, emotion expiry, focus work penalties not modelled; stress breakdown/tantrum ticks live interim in tantrum insanity module; focus decay 1/70 ticks measured genuine 2026-12-23 and stress decay 1/168 ticks interim vs recorded genuine deltas -14/-23 over 5s wall advance with no tick count; need records, satisfied +400, floors, emotion ageing and counters tick live -- PARTIAL</div></li></ul></div>
+<section class="note-card"><h2 class="sec">Setup</h2><div class="prose"><p>census personality.needs (id/focus_level/need_level, set-need module fields), stress_level, emotions, counters2 hunger/thirst/sleepiness timers. Stage cit[1]: needs[0].focus_level=-500 (fillneeds module sets +400 when satisfied), stress += 50000, one emotion inserted with add-thought module&#x27;s T_emotions pattern. Advance 5s.</p></div></section>
+<section class="note-card"><h2 class="sec">Assertions</h2><div class="prose"><p>citizens=7, total needs &gt;=7 with exact per-citizen values in log; staged stress/focus exact; after advance needs count held, emotions held, stress delta noted. Genuine values: 144 needs total across 7 citizens (18-22 each), base stress 0-296, DrinkAlcohol focus ~100-396 at needlvl10 while most needs sit at focus -1207/-2414/-6035; staged stress 50286 decayed slightly after advance (delta -12 latest run), need focus -500 -&gt; -502.</p></div></section>
+<section class="note-card partial"><h2 class="sec">PARTIAL</h2><div class="prose"><p>staged focus/stress is not proof of DF&#x27;s need-decay rates, focus penalties, stress breakdown thresholds or thought generation. OSDF use: need_type list, focus/stress scales and emotion record shape reference.</p></div></section>
+<section class="note-card"><h2 class="sec">Screenshots</h2><div class="prose"><p>named needs-advanced (fort view right after advance, before verify cursor move); runner phase shots 01-05 plus named needs-staged (cursor on stressed citizen) and needs-verify (same citizen after advance).</p></div></section>
+<h2 class="sec">How this evidence was produced</h2>
+<div class="prose">
+<p>The scene was staged in an expendable copy of genuine Dwarf Fortress 0.47.05
+with DFHack, the assertions were run, screenshots and readbacks were saved, and
+the copy was discarded. Nothing touched a real save. The scenario runner itself
+is maintainer-side and is not included in this public site, so no local command
+is shown here.</p></div>
+</div>
+<div id="lightbox" role="dialog" aria-label="Scenario screenshot">
+<div id="lb-bar"><span id="lb-cap"></span>
+<button id="lb-fit">Fit to screen</button><button id="lb-close">Close</button></div>
+<div id="lb-scroll"><img id="lb-img" alt="Scenario screenshot"></div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="../stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("../recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("../data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+document.addEventListener("click",e=>{
+  const img=e.target.closest("img[data-cap]");if(!img)return;
+  $("lb-img").src=img.src;$("lb-img").classList.remove("fit");
+  $("lb-fit").textContent="Fit to screen";
+  $("lb-cap").textContent=img.dataset.cap;$("lightbox").classList.add("open");
+});
+
+document.querySelectorAll(".filters button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on",x===b));
+  const f=b.dataset.filter;
+  document.querySelectorAll("[data-kind]").forEach(el=>{
+    el.hidden = f!=="all" && el.dataset.kind!==f;});
+  const t=document.querySelector("table.checks"); if(t) t.hidden = f==="note";
+});
+$("lb-close").onclick=()=>$("lightbox").classList.remove("open");
+$("lightbox").addEventListener("click",e=>{
+  if(e.target.id==="lightbox"||e.target.id==="lb-scroll")$("lightbox").classList.remove("open");});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$("lightbox").classList.remove("open");});
+$("lb-fit").onclick=()=>{const i=$("lb-img");i.classList.toggle("fit");
+  $("lb-fit").textContent=i.classList.contains("fit")?"Actual size":"Fit to screen";};
+</script></body></html>

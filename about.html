@@ -1,0 +1,208 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="logo.png">
+<title>OSDF: Open Source Dwarf Fortress — About</title><style>
+/* OSDF shared site header — SINGLE SOURCE OF TRUTH.
+   Injected verbatim into index.html, stats.html and play.html by build.py /
+   rebuild-play.sh. Edit the header ONLY here (and header.html / header.js)
+   so every page stays identical. */
+:root{
+  --bg:#0d1117;--panel:#161b22;--panel2:#21262d;--line:#30363d;--line2:#21262d;
+  --fg:#e6edf3;--mut:#9aa7b4;--dim:#8b949e;
+  --green:#3fb950;--green-dim:#238636;--amber:#d29922;--cyan:#58a6ff;--blue:#58a6ff;--red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--cyan)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px}
+header.site{border-bottom:1px solid var(--line);background:#010409}
+header.site .head{display:flex;gap:18px;align-items:flex-start;padding:12px 0 10px}
+header.site .head img{flex:none;width:40px;height:40px;image-rendering:pixelated;border:1px solid var(--line);border-radius:6px;background:#000}
+header.site .titles{flex:1 1 380px;min-width:320px}
+header.site .brand{font-size:20px;font-weight:600;margin:0;display:inline;white-space:nowrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header.site .brand .osdf{color:var(--green)}
+header.site nav{display:block;margin:5px 0 3px;white-space:nowrap}
+header.site nav a{font-size:14px;text-decoration:none;margin-right:12px}
+header.site nav a:hover{text-decoration:underline}
+header.site nav a.active{color:var(--fg);font-weight:600;box-shadow:inset 0 -2px 0 #f78166}
+header.site .sub{color:var(--mut);font-size:12.5px;margin-top:2px;max-width:470px}
+header.site .sub a{text-decoration:none}
+header.site .sub a:hover{text-decoration:underline}
+/* Compact (Mikey 2026-12-21 22:56 PST): headline, bar and 1 short
+   partial/not-wired/full line only. Arithmetic, tokens, development
+   time, definitions and composition live on stats.html, so this block
+   no longer needs the old 500px cap that squished the title column. */
+header.site .progress{flex:0 1 360px;min-width:300px;max-width:360px;text-align:right}
+header.site .progress .num{font-size:15px;font-weight:600}
+header.site .progress .num span{color:var(--mut);font-size:13px;font-weight:400}
+header.site .progress .bar{height:5px;background:var(--panel2);border-radius:6px;margin:5px 0;overflow:hidden}
+header.site .progress .bar i{display:block;height:100%;background:var(--green-dim)}
+header.site .progress .sub2{color:var(--mut);font-size:12px;line-height:1.45;white-space:nowrap}
+header.site .progress .sub2 a{text-decoration:none}
+header.site .progress .sub2 a:hover{text-decoration:underline}
+header.site .progress .sub2 b{font-family:var(--mono);font-weight:600}
+header.site .progress .amber{color:var(--amber)}
+header.site .progress .green{color:var(--green)}
+header.site .progress .cyan{color:var(--cyan)}
+@media(max-width:900px){
+  header.site .titles{min-width:270px}
+  header.site .brand{font-size:18px}
+  header.site .progress{flex-basis:340px;min-width:280px}
+}
+@media(max-width:760px){
+  header.site .head{flex-wrap:wrap;gap:10px}
+  header.site .titles{flex:1 1 240px;min-width:0}
+  header.site .brand{white-space:normal}
+  header.site nav{white-space:normal}
+  header.site .progress{text-align:left;min-width:0;max-width:none;width:100%}
+  header.site .progress .sub2{white-space:normal}
+}
+
+/* About / detail page (Mikey, 2026-12-21 23:02 PST): definitions,
+   arithmetic, composition and scenario notes live here in short
+   labelled cards, instead of walls of text on Play / Tracker /
+   Scenarios / Stats. Those pages stay minimal and link here. */
+.page{padding-top:20px;padding-bottom:48px}
+.lede{color:var(--mut);max-width:760px;line-height:1.6;margin:0 0 18px}
+.lede b{color:var(--fg);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.box{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+.box h2{font-size:15px;margin:0;padding:10px 16px;border-bottom:1px solid var(--line)}
+.box .body{padding:12px 16px;color:var(--mut);line-height:1.6}
+.box ul{margin:0;padding-left:18px}
+.box li{margin:0 0 6px}
+.box li:last-child{margin-bottom:0}
+.box b{color:var(--fg);font-weight:600}
+.box .amber{color:var(--amber)}.box .pruned{color:#bc8cff}.box .full{color:#3fb950}
+.mono{font-family:var(--mono);font-size:13px;color:var(--fg)}
+a{text-decoration:none}a:hover{text-decoration:underline}
+</style></head><body>
+<!-- OSDF shared site header — SINGLE SOURCE OF TRUTH (see header.css).
+     Injected verbatim into every page; do not copy-edit per page. -->
+<header class="site"><div class="wrap">
+  <div class="head">
+    <img src="logo.png" alt="OSDF logo">
+    <div class="titles">
+      <p class="brand"><span class="osdf">OSDF</span>: Open Source Dwarf Fortress</p>
+      <nav><a href="index.html" data-nav="index">Play</a><a href="tracker.html" data-nav="tracker">Tracker</a><a href="milestone.html" data-nav="milestone">Milestone 1</a><a href="scenarios.html" data-nav="scenarios">Scenarios</a><a href="stats.html" data-nav="stats">Stats</a><a href="news.html" data-nav="news">News</a><a href="ask.html" data-nav="ask">Ask HAL</a><a href="about.html" data-nav="about">About</a></nav>
+      <div class="sub">Faithful classic Dwarf Fortress 0.47.05 recreation ·
+        <a href="https://github.com/nordicnode/OSDF">github.com/nordicnode/OSDF</a> · <span id="updated"></span></div>
+    </div>
+    <div class="progress" id="progress"></div>
+  </div>
+</div></header>
+
+<div class="wrap page">
+<h1 class="sr-only">About OSDF and how progress is counted</h1>
+<p class="lede"><b>OSDF</b> is a faithful recreation of classic Dwarf Fortress 0.47.05,
+built prompt by prompt and measured against the genuine game.
+This page explains the labels and counts used across the site.</p>
+<div class="grid2">
+<section class="box" id="labels"><h2>What the labels mean</h2><div class="body"><ul>
+<li><b class="amber">Partial</b> — implemented, not yet proven 1:1 against genuine 0.47.05.</li>
+<li><b class="full">Full</b> — visual and mechanical parity both proven.</li>
+<li><b>Not wired in</b> — built, but not connected to the live game yet. Still counts as Partial.</li>
+<li><b class="pruned">Pruned</b> — excluded from progress, still listed under the Pruned filter on the <a href="tracker.html">tracker</a>.</li>
+<li><b>Visual / mechanical match</b> — proof subsets of implemented prompts, not extra prompts.</li>
+</ul></div></section>
+<section class="box" id="counting"><h2>How the headline is counted</h2><div class="body">
+<ul id="arithmetic"><li>Loading counts…</li></ul>
+</div></section>
+<section class="box" id="composition"><h2>What Partial is made of</h2><div class="body">
+<ul id="composition-list"><li>Loading counts…</li></ul>
+</div></section>
+<section class="box" id="scenarios"><h2>How to read the scenarios</h2><div class="body"><ul>
+<li>Each <a href="scenarios.html">scenario</a> is a staged scene in genuine Dwarf Fortress 0.47.05, built with DFHack on an expendable copy.</li>
+<li>Scenes are repeatable, with setup, assertions and readbacks. They are the reference OSDF is measured against.</li>
+<li>A genuine PASS proves the genuine scene behaved as asserted. It does not by itself prove OSDF matches.</li>
+<li>Each scenario also runs against OSDF, with stage screenshots beside the genuine ones.</li>
+<li>Genuine and OSDF check counts are shown separately. A smaller OSDF count is weaker evidence, not the same checklist passed.</li>
+<li>PASS is not FULL parity. Every entry stays Partial until diffed cell-for-cell.</li>
+<li>New scenarios are added whenever a staged scene would help.</li>
+</ul></div></section>
+</div>
+</div>
+<script>/* OSDF shared site header behaviour — SINGLE SOURCE OF TRUTH (see header.css).
+   Injected verbatim into every page: marks the current nav link and renders
+   the identical compact progress block from data.json. No walls of text
+   anywhere (Mikey, 2026-12-21 23:00 PST); detail lives on about.html. */
+(function(){
+  var page=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
+  if(page==="play")page="index";
+  if(location.pathname.includes("/scenarios/"))page="scenarios";
+  document.querySelectorAll("header.site nav a").forEach(function(a){
+    if(a.dataset.nav===page){a.classList.add("active");a.setAttribute("aria-current","page");}
+  });
+  window.osdfHeaderRender=function(d){
+    if(!d||!d.counts)return;
+    var c=d.counts,impl=(c.implementedActive!=null?c.implementedActive:c.implemented-(c.pruned||0)),
+        total=(c.totalActive!=null?c.totalActive:c.total-(c.pruned||0)),pct=100*impl/total;
+    var up=document.getElementById("updated");
+    if(up&&d.generated)up.textContent="updated "+new Date(d.generated).toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    document.getElementById("progress").innerHTML=
+      '<div class="num" title="Implemented prompts only. '+(c.excluded||0).toLocaleString()+' pruned or decided-not-to-build prompts are excluded from the active total; reclassifying prompts shrinks that total without implementing anything. See About.">'+impl.toLocaleString()+' <span>/ '+total.toLocaleString()+' active prompts · '+pct.toFixed(2)+'%</span></div>'+
+      '<div class="bar"><i style="width:'+Math.max(pct,1.5)+'%"></i></div>'+
+      '<div class="sub2"><b class="amber">'+c.partial+'</b> partial'+(c.notWired?' (including <b class="amber">'+c.notWired+'</b> not wired in yet)':'')+
+      ' · <b class="green">'+(c.full||0)+'</b> full · <a href="stats.html">Stats</a></div>';
+  };
+  /* Poll the tiny recent.json (counts + generated), not the ~4MB
+     data.json: the header only needs counts, and full-data polling from
+     every page duplicated the tracker page's own fetch. Fall back to
+     data.json if recent.json is absent (older deploy). */
+  var loading=false;
+  function load(){
+    if(loading||document.hidden)return;
+    loading=true;
+    fetch("recent.json?cb="+Date.now(),{cache:"no-store"})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .catch(function(){
+        return fetch("data.json?cb="+Date.now(),{cache:"no-store"})
+          .then(function(r){return r.json();});
+      })
+      .then(window.osdfHeaderRender).catch(function(){})
+      .finally(function(){loading=false;});
+  }
+  load();
+  setInterval(load,15000);
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=n=>(n||0).toLocaleString();
+fetch("data.json?cb="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("data.json "+r.status);return r.json();}).then(d=>{
+  if(window.osdfHeaderRender)osdfHeaderRender(d);
+  const c=d.counts;
+  const impl=c.implementedActive??(c.implemented-(c.pruned||0));
+  const tot=c.totalActive??(c.total-(c.pruned||0));
+  $("arithmetic").innerHTML=
+    `<li><span class="mono">${num(c.total)} total − ${num(c.pruned)} implemented pruned − ${num(c.hardPruned)} decided not to build = ${num(tot)} active</span></li>`+
+    `<li><span class="mono">${num(impl)} implemented + ${num(c.remaining)} remaining = ${num(tot)} active</span></li>`+
+    `<li>Implemented pruned prompts are synthetic form-layer entries, removed so they cannot inflate progress.</li>`+
+    `<li>The headline percentage rises 2 ways: implementing prompts, and reclassifying prompts as decided not to build, which shrinks the active total. Only the first is implementation progress, so compare the implemented count, not just the percentage.</li>`+
+    `<li>Decided-not-to-build entries say so explicitly in their titles. ${num(c.salvageKernel)} of them name a salvage kernel or host prompt and stay visible under Pruned.</li>`+
+    `<li>Soft “prune-candidate” wording alone does not exclude a prompt.</li>`+
+    `<li>Prompts count equally, regardless of size.</li>`;
+  const bySec=(d.sections||[]).filter(s=>s.partial>0).sort((a,b)=>b.partial-a.partial);
+  const zero=(d.sections||[]).filter(s=>!s.partial).map(s=>s.n);
+  let conc="No Partial entries yet.";
+  if(bySec.length){
+    const top=bySec[0],rest=bySec.slice(1).map(s=>`${num(s.partial)} in Section ${s.n}`).join(", ");
+    conc=`<b>${num(top.partial)} of ${num(c.partial)} Partial (${(100*top.partial/Math.max(1,c.partial)).toFixed(2)}%)</b> are in Section ${top.n}`+
+      (rest?`, with ${rest}`:"")+(zero.length?`, and none yet in Sections ${zero.join(", ")}`:"")+".";
+  }
+  const overlap=c.noLiveConsumerOverlap||0;
+  $("composition-list").innerHTML=
+    `<li><b>${num(c.notWired)} not wired in yet</b> — built, but not connected to the live game.</li>`+
+    `<li><b>${num(c.noLiveConsumer)} more</b> say no live consumer has been rewired to the new rule owner`+
+    (overlap?` (${num(overlap)} of them also counted not wired in)`:" (none of them counted not wired in)")+
+    `. Weaker wording: behaviour may already run through an older path.</li>`+
+    `<li>${conc}</li>`+
+    `<li>Absence of either phrase in an entry's notes is not proof it is wired in.</li>`;
+}).catch(()=>{
+  $("arithmetic").innerHTML="<li>Counts unavailable — reload to retry.</li>";
+  $("composition-list").innerHTML="<li>Counts unavailable — reload to retry.</li>";
+});
+</script><noscript><section aria-label="Progress summary (static)"><h2>Progress summary</h2><p>607 of 13,043 active prompts implemented (4.65%), 12,436 remaining. 607 PARTIAL, 171 not wired in, 0 FULL.</p><ul><li>Section 1 — Core engine, ASCII rendering, input and menu shell: 590 / 771 implemented</li><li>Section 2 — World generation: 6 / 1,232 implemented</li><li>Section 3 — Embark and the fortress map: 11 / 1,718 implemented</li><li>Section 4 — Geology, fluids, weather and ecology: 0 / 621 implemented</li><li>Section 5 — Dwarves and creatures: 0 / 1,665 implemented</li><li>Section 6 — Jobs, hauling and workshop framework: 0 / 1,049 implemented</li><li>Section 7 — Industries, items and materials: 0 / 742 implemented</li><li>Section 9 — Military and combat: 0 / 419 implemented</li><li>Section 10 — Threats and the deep: 0 / 1,291 implemented</li><li>Section 11 — Society, nobles, trade and diplomacy: 0 / 1,512 implemented</li><li>Section 12 — Artifacts, magic and procedural content: 0 / 730 implemented</li><li>Section 13 — Legends, adventure, arena, data and polish: 0 / 1,293 implemented</li></ul></section></noscript>
+</body></html>
