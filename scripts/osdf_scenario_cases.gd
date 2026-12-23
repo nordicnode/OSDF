@@ -11231,7 +11231,79 @@ func _drink_total(sim) -> int:
 			total += int(it.get("quantity", it.get("stack_count", 1)))
 	return total
 
+## Drink gate staging: water tiles are forbidden so "no
+## source" means no drink item and no water; the water
+## fallback case lifts it with _forbid_water(sim, false).
+func _forbid_water(sim, on: bool) -> void:
+	var w = sim.world
+	for i in w.fluid_type.size():
+		if w.fluid_type[i] == SimWorld.F_WATER and w.fluid_depth[i] > 0:
+			if on:
+				sim.forbidden_area_tiles[i] = true
+			else:
+				sim.forbidden_area_tiles.erase(i)
+
+## Drink no-source deadlock, water fallback, dehydration
+## death (thirst reaching R7 THIRST_DEATH 75000).
+func _hunger_drink_fallback(sim, camp: Vector3i) -> void:
+	# (a) no drink, no water: original dwarves keep working
+	var cs := _drink_reset(sim, camp)
+	var orig_ids: Array = []
+	for c in cs:
+		orig_ids.append(int(c["id"]))
+		c["thirst_counter"] = 21990
+	var work: Array = []
+	for k in 5:
+		work.append(sim.queue_job("smooth", camp.x + 6 + k, camp.y + 4, camp.z))
+	runner.advance(2000)
+	var done_by_orig := 0
+	for j in work:
+		if bool(j.get("done", false)) and orig_ids.has(int(j.get("assigned_id", 0))):
+			done_by_orig += 1
+	var stuck := 0
+	for c in cs:
+		if str(c.get("state", "")) == "Drink: waiting" or str(sim._find_job(int(c.get("job_id", 0))).get("type", "")) == "drink":
+			stuck += 1
+	runner.check("drink-no-source-keeps-working", done_by_orig >= 1 and stuck == 0 and _drink_jobs(sim).size() >= 1, "smooth_done_by_original=%d/5 stuck=%d drink_jobs=%d" % [done_by_orig, stuck, _drink_jobs(sim).size()])
+	# (b) no drink but reachable water: drink water, thought added
+	cs = _drink_reset(sim, camp)
+	_forbid_water(sim, false)
+	var subj: Dictionary = cs[0]
+	var sid := int(subj["id"])
+	subj["thirst_counter"] = 22000
+	var saw_water_job := false
+	for i in 600:
+		runner.advance(1)
+		for j in _drink_jobs(sim, sid):
+			if str(j.get("source_kind", "")) == "water":
+				saw_water_job = true
+		if saw_water_job and _drink_jobs(sim, sid).is_empty():
+			break
+	var water_thought := 0
+	for e in subj.get("emotions", []):
+		if "water" in str(e.get("thought", "")):
+			water_thought += 1
+	runner.check("drink-water-fallback", saw_water_job and _drink_jobs(sim, sid).is_empty() and int(subj["thirst_counter"]) < 1000 and water_thought == 1 and _drink_total(sim) == 0, "water_job=%s jobs=%d thirst=%d water_thoughts=%d" % [str(saw_water_job), _drink_jobs(sim, sid).size(), int(subj["thirst_counter"]), water_thought])
+	# (c) thirst at THIRST_DEATH with no source: dies, DEATH_DEHYDRATION
+	cs = _drink_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	var sname := str(subj.get("name", ""))
+	subj["thirst_counter"] = 74990
+	var died := false
+	for i in 20:
+		runner.advance(1)
+		if sim.get_creature_by_id(sid).is_empty():
+			died = true
+			break
+	var announced := false
+	for a in sim.announcements:
+		if "died of thirst" in str(a.get("text", "")) and sname in str(a.get("text", "")):
+			announced = true
+	runner.check("drink-dehydration-death", died and announced and _drink_jobs(sim, sid).is_empty(), "died=%s announced=%s tick=%d" % [str(died), str(announced), int(sim.tick)])
+
 func _drink_reset(sim, camp: Vector3i) -> Array:
+	_forbid_water(sim, true)
 	for it in sim.items.duplicate():
 		if str(it.get("kind", "")) == "drink":
 			sim.destroy_item(int(it["id"]))
@@ -11332,13 +11404,21 @@ func _hunger(sim, advance: int) -> void:
 	subj = cs[0]
 	sid = int(subj["id"])
 	subj["thirst_counter"] = 24999
+	# ordinary work queued: the waiting drink job must not hold the dwarf
+	var nsw_work: Array = []
+	for i in cs.size():
+		nsw_work.append(sim.queue_job("smooth", camp.x + 6 + i % 4, camp.y + 4 + i / 4, camp.z))
 	runner.advance(2)
 	dj = _drink_jobs(sim, sid)
 	var delayed_thought := 0
 	for e in subj.get("emotions", []):
 		if "thirst" in str(e.get("thought", "")):
 			delayed_thought += 1
-	runner.check("drink-no-source-wait", dj.size() == 1 and str(dj[0].get("phase", "")) == "wait" and int(subj["thirst_counter"]) >= 25000 and delayed_thought >= 1 and int(sim.resources.get("drink", -1)) == 0, "jobs=%d phase=%s thirst=%d thoughts=%d" % [dj.size(), str(dj[0].get("phase", "")) if dj.size() == 1 else "none", int(subj["thirst_counter"]), delayed_thought])
+	var nsw_cur: Dictionary = sim._find_job(int(subj["job_id"]))
+	var nsw_working: bool = str(nsw_cur.get("type", "")) == "smooth" and str(subj.get("state", "")) != "Drink: waiting"
+	runner.check("drink-no-source-wait", dj.size() == 1 and str(dj[0].get("phase", "")) == "wait" and int(dj[0].get("assigned_id", 0)) == 0 and nsw_working and int(subj["thirst_counter"]) >= 25000 and delayed_thought >= 1 and int(sim.resources.get("drink", -1)) == 0, "jobs=%d phase=%s thirst=%d thoughts=%d job=%s state=%s" % [dj.size(), str(dj[0].get("phase", "")) if dj.size() == 1 else "none", int(subj["thirst_counter"]), delayed_thought, str(nsw_cur.get("type", "none")), str(subj.get("state", ""))])
+	for j in nsw_work:
+		sim.jobs.erase(j)
 	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
 	runner.advance(300)
 	runner.check("drink-delayed-supply", _drink_total(sim) == 1 and _drink_jobs(sim, sid).is_empty(), "total=%d jobs=%d" % [_drink_total(sim), _drink_jobs(sim, sid).size()])
@@ -11582,6 +11662,7 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("eat-sleep-soak", _dwarf_citizens(sim).size() >= 7 and _food_total(sim) < 60 and _drink_total(sim) < 60 and int(sim.resources.get("food", -1)) == _food_total(sim), "citizens=%d food=%d drink=%d resources_food=%d" % [_dwarf_citizens(sim).size(), _food_total(sim), _drink_total(sim), int(sim.resources.get("food", -1))])
 	runner.shot("04-advanced")
 	runner.check("citizens-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
+	_hunger_drink_fallback(sim, camp)
 	runner.note("drink/eat/sleep real jobs PARTIAL: genuine duration/source-order/thought exactness unproven, PASS is not parity — FULL 0")
 
 func _marriage(sim, advance: int) -> void:

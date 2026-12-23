@@ -8909,6 +8909,8 @@ func _step_2_update_creatures() -> void:
 			c["hunger_counter"] = int(c.get("hunger_counter", int(c.get("hunger", 15)) * 450)) + 1
 			c["thirst_counter"] = int(c.get("thirst_counter", 0)) + 1
 			c["drowsiness_counter"] = int(c.get("drowsiness_counter", 0)) + 1
+			if _check_dehydration(c):
+				continue
 			c["job_id"] = 0
 			c["path"] = []
 			continue
@@ -8917,6 +8919,8 @@ func _step_2_update_creatures() -> void:
 		# Legacy hunger/energy percents derived for display only.
 		c["hunger_counter"] = int(c.get("hunger_counter", int(c.get("hunger", 15)) * 450)) + 1
 		c["thirst_counter"] = int(c.get("thirst_counter", 0)) + 1
+		if _check_dehydration(c):
+			continue
 		# M1 Lane 3: sleep drains only while a real sleep job
 		# is in rest (claimed bed) or ground phase; anywhere-
 		# Resting abstract sleep is gone. A Resting state with
@@ -9326,12 +9330,31 @@ func _has_revealed_passable_neighbor(x: int, y: int, z: int) -> bool:
 ## DrinkAlcohol focus SET 400, thirst thoughts cleared,
 ## job tombstoned. Priority: a busy dwarf keeps its job
 ## below 35000; at 35000 drink preempts (work released
-## back to the pool, not cancelled). Genuine duration,
-## source order and thought exactness unproven.
+## back to the pool, not cancelled). The job only takes
+## the dwarf once a source is claimed: with nothing
+## claimable it stays unassigned in WAIT (ladder thoughts
+## still stamp) and the dwarf keeps doing ordinary work.
+## No drink item reachable: drink WATER (see
+## _seek_water_source). thirst_counter >= THIRST_DEATH
+## (75000) kills via trigger_dehydration_death. Genuine
+## duration, source order and thought exactness unproven.
 const DRINK_WAIT_LADDER: Array[int] = [25000, 50000, 60000, 75000]
 const DRINK_PREEMPT_THIRST := 35000
 const DRINK_CONSUME_REQUIRED := 10
 const DRINK_SEEK_RETRY_TICKS := 50
+## Water fallback, all UNPINNED: DF 0.47.05 dwarves with
+## no reachable alcohol drink water, from a water source
+## zone first, else any reachable water, and get an
+## unhappy water-drinking thought. OSDF zones hold no map
+## tiles (add_zone records extent only), so only the
+## reachable-water rung is modelled: nearest revealed,
+## unforbidden tile with water depth >= WATER_DRINK_MIN_DEPTH
+## inside a WATER_SEEK_RADIUS box, z +/- 1, at most
+## WATER_SEEK_PATH_TRIES path checks (perf bound).
+const WATER_DRINK_MIN_DEPTH := 1 # UNPINNED
+const WATER_SEEK_RADIUS := 48 # UNPINNED
+const WATER_SEEK_PATH_TRIES := 8 # UNPINNED
+const WATER_THOUGHT := "drank water without alcohol" # UNPINNED text
 
 func _drink_quantity(it: Dictionary) -> int:
 	return int(it.get("quantity", it.get("stack_count", 1)))
@@ -9420,6 +9443,68 @@ func _release_drink_claim(job: Dictionary) -> void:
 	job["claimed_item_id"] = 0
 	job["item_id"] = 0
 	job["progress"] = 0
+	job["source_kind"] = ""
+
+func _drink_job_has_source(job: Dictionary) -> bool:
+	return int(job.get("claimed_item_id", 0)) > 0 \
+		or str(job.get("source_kind", "")) == "water"
+
+## Hand a need job back to WAIT without holding the dwarf:
+## the dwarf is freed for ordinary work.
+func _unassign_need_job(c: Dictionary, job: Dictionary) -> void:
+	if int(job.get("assigned_id", 0)) == int(c["id"]):
+		job["assigned_id"] = 0
+	if int(c.get("job_id", 0)) == int(job["id"]):
+		c["job_id"] = 0
+		c["state"] = "Idle"
+		c["path"] = []
+
+func _water_drinkable_at(x: int, y: int, z: int) -> bool:
+	if not world.in_bounds(x, y, z):
+		return false
+	var i := world.idx(x, y, z)
+	return world.fluid_type[i] == SimWorld.F_WATER \
+		and int(world.fluid_depth[i]) >= WATER_DRINK_MIN_DEPTH \
+		and world.is_revealed(x, y, z) and not is_forbidden_area(x, y, z)
+
+func _seek_water_source(c: Dictionary, job: Dictionary) -> bool:
+	var cx := int(c["x"])
+	var cy := int(c["y"])
+	var cz := int(c["z"])
+	var cands: Array = [] # [dist, x, y, z], nearest WATER_SEEK_PATH_TRIES
+	for z in range(maxi(0, cz - 1), mini(world.depth, cz + 2)):
+		for y in range(maxi(0, cy - WATER_SEEK_RADIUS), mini(world.height, cy + WATER_SEEK_RADIUS + 1)):
+			for x in range(maxi(0, cx - WATER_SEEK_RADIUS), mini(world.width, cx + WATER_SEEK_RADIUS + 1)):
+				var i := world.idx(x, y, z)
+				if world.fluid_type[i] != SimWorld.F_WATER \
+						or int(world.fluid_depth[i]) < WATER_DRINK_MIN_DEPTH:
+					continue
+				var dist: int = abs(x - cx) + abs(y - cy) + abs(z - cz) * 12
+				if cands.size() >= WATER_SEEK_PATH_TRIES \
+						and dist >= int(cands[cands.size() - 1][0]):
+					continue
+				if not world.is_revealed(x, y, z) or is_forbidden_area(x, y, z):
+					continue
+				var at := cands.size()
+				while at > 0 and int(cands[at - 1][0]) > dist:
+					at -= 1
+				cands.insert(at, [dist, x, y, z])
+				if cands.size() > WATER_SEEK_PATH_TRIES:
+					cands.pop_back()
+	for cand in cands:
+		var wx := int(cand[1])
+		var wy := int(cand[2])
+		var wz := int(cand[3])
+		if int(cand[0]) > 1 and find_path(cx, cy, cz, wx, wy, wz, true).is_empty():
+			continue
+		job["source_kind"] = "water"
+		job["item_name"] = "water"
+		job["x"] = wx
+		job["y"] = wy
+		job["z"] = wz
+		job["phase"] = "seek"
+		return true
+	return false
 
 func _finish_drink_job(c: Dictionary, job: Dictionary, outcome: String) -> void:
 	_release_drink_claim(job)
@@ -9446,6 +9531,23 @@ func _ensure_drink_job(c: Dictionary) -> Dictionary:
 		if job.is_empty():
 			return {}
 		_recount_drink_resource()
+	if not _drink_job_has_source(job) \
+			and tick >= int(job.get("retry_after_tick", 0)):
+		if not _seek_drink_source(c, job) and not _seek_water_source(c, job):
+			job["phase"] = "wait"
+			job["retry_after_tick"] = tick + DRINK_SEEK_RETRY_TICKS
+			var rung := 0
+			for r in DRINK_WAIT_LADDER:
+				if int(c["thirst_counter"]) >= r:
+					rung = r
+			if rung > int(job.get("wait_rung", 0)):
+				job["wait_rung"] = rung
+				add_thought(c, "Discomfort", "thirsty", 50, 50)
+	# Nothing claimable: the job waits unassigned and the
+	# dwarf keeps ordinary work (no "Drink: waiting" lock).
+	if not _drink_job_has_source(job):
+		_unassign_need_job(c, job)
+		return job
 	# Assign to the thirsty dwarf: immediately when free,
 	# preempting current work only at DRINK_PREEMPT_THIRST.
 	if int(job.get("assigned_id", 0)) != cid:
@@ -9464,18 +9566,6 @@ func _ensure_drink_job(c: Dictionary) -> Dictionary:
 			c["job_id"] = int(job["id"])
 			c["state"] = "Drink"
 			c["path"] = []
-	if int(job.get("claimed_item_id", 0)) == 0 \
-			and tick >= int(job.get("retry_after_tick", 0)):
-		if not _seek_drink_source(c, job):
-			job["phase"] = "wait"
-			job["retry_after_tick"] = tick + DRINK_SEEK_RETRY_TICKS
-			var rung := 0
-			for r in DRINK_WAIT_LADDER:
-				if int(c["thirst_counter"]) >= r:
-					rung = r
-			if rung > int(job.get("wait_rung", 0)):
-				job["wait_rung"] = rung
-				add_thought(c, "Discomfort", "thirsty", 50, 50)
 	return job
 
 func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
@@ -9485,11 +9575,12 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 		c["state"] = "Fleeing"
 		c["move_cd"] = 1
 		return
+	if str(job.get("source_kind", "")) == "water":
+		_creature_step_drink_water(c, job)
+		return
 	var iid := int(job.get("claimed_item_id", 0))
 	if iid == 0:
-		if tick >= int(job.get("retry_after_tick", 0)):
-			_ensure_drink_job(c)
-		c["state"] = "Drink: waiting"
+		_unassign_need_job(c, job)
 		return
 	var it := get_item_by_id(iid)
 	if it.is_empty() or _drink_quantity(it) <= 0 \
@@ -9498,7 +9589,7 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 		_release_drink_claim(job)
 		job["phase"] = "wait"
 		job["retry_after_tick"] = tick + DRINK_SEEK_RETRY_TICKS
-		c["state"] = "Drink: waiting"
+		_unassign_need_job(c, job)
 		_recount_drink_resource()
 		return
 	job["x"] = int(it["x"])
@@ -9541,6 +9632,58 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 	_finish_drink_job(c, job, "completed")
 	c["state"] = "Idle"
 	_recount_drink_resource()
+
+## Water fallback leg: path adjacent to the water tile,
+## DRINK_CONSUME_REQUIRED steps, thirst -NEED_RESET like a
+## drink, thirsty thoughts cleared, WATER_THOUGHT added
+## (UNPINNED). DrinkAlcohol focus is NOT satisfied.
+func _creature_step_drink_water(c: Dictionary, job: Dictionary) -> void:
+	var wx := int(job["x"])
+	var wy := int(job["y"])
+	var wz := int(job["z"])
+	if not _water_drinkable_at(wx, wy, wz):
+		_release_drink_claim(job)
+		job["phase"] = "wait"
+		job["retry_after_tick"] = tick + DRINK_SEEK_RETRY_TICKS
+		_unassign_need_job(c, job)
+		return
+	var adjacent: bool = int(c["z"]) == wz \
+		and abs(wx - int(c["x"])) + abs(wy - int(c["y"])) <= 1
+	if not adjacent:
+		job["phase"] = "seek"
+		c["state"] = "Drink: seeking water"
+		_follow_path_toward(c, wx, wy, wz, true)
+		return
+	job["phase"] = "consume"
+	c["state"] = "Drink"
+	job["progress"] = int(job.get("progress", 0)) + 1
+	if int(job["progress"]) < int(job.get("required", DRINK_CONSUME_REQUIRED)):
+		return
+	c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
+	if c.get("emotions") is Array:
+		var kept: Array = []
+		for e in c["emotions"]:
+			if not ("thirst" in str(e.get("thought", ""))):
+				kept.append(e)
+		c["emotions"] = kept
+	add_thought(c, "Dissatisfaction", WATER_THOUGHT, 50, 50) # UNPINNED emotion/strength
+	_finish_drink_job(c, job, "completed")
+	c["state"] = "Idle"
+
+## thirst_counter >= R7 THIRST_DEATH (75000): the citizen
+## dies of thirst (DEATH_DEHYDRATION). The personal drink
+## job is closed first so no claim is left behind.
+## Hunger death is not wired: no starvation threshold is
+## pinned (R14 starvation_override_threshold_known false).
+func _check_dehydration(c: Dictionary) -> bool:
+	if not is_citizen_hint(c) \
+			or int(c.get("thirst_counter", 0)) < R7Owner.THIRST_DEATH:
+		return false
+	var dj := _find_drink_job(int(c["id"]))
+	if not dj.is_empty():
+		_finish_drink_job(c, dj, "interrupted")
+	trigger_dehydration_death(c)
+	return true
 
 
 ## M1 Lane 6 crop growth (PARTIAL, FULL 0). One owner: the farm
@@ -9924,7 +10067,6 @@ func _ensure_eat_job(c: Dictionary) -> Dictionary:
 		if job.is_empty():
 			return {}
 	_recount_food_resource()
-	_assign_need_job(c, job, int(c["hunger_counter"]), EAT_PREEMPT_HUNGER, "Eat")
 	if int(job.get("claimed_item_id", 0)) == 0 \
 			and tick >= int(job.get("retry_after_tick", 0)):
 		if not _seek_food_source(c, job):
@@ -9938,6 +10080,12 @@ func _ensure_eat_job(c: Dictionary) -> Dictionary:
 				job["wait_rung"] = rung
 				add_thought(c, "Discomfort", "hungry", 50, 50)
 				c["stress_pending"] = int(c.get("stress_pending", 0)) + 50
+	# Only a claimed food item takes the dwarf; otherwise the
+	# job waits unassigned and the dwarf keeps ordinary work.
+	if int(job.get("claimed_item_id", 0)) > 0:
+		_assign_need_job(c, job, int(c["hunger_counter"]), EAT_PREEMPT_HUNGER, "Eat")
+	else:
+		_unassign_need_job(c, job)
 	return job
 
 func _creature_step_eat(c: Dictionary, job: Dictionary) -> void:
@@ -9949,9 +10097,7 @@ func _creature_step_eat(c: Dictionary, job: Dictionary) -> void:
 		return
 	var iid := int(job.get("claimed_item_id", 0))
 	if iid == 0:
-		if tick >= int(job.get("retry_after_tick", 0)):
-			_ensure_eat_job(c)
-		c["state"] = "Eat: waiting"
+		_unassign_need_job(c, job)
 		return
 	var it := get_item_by_id(iid)
 	if it.is_empty() or _drink_quantity(it) <= 0 \
@@ -9960,7 +10106,7 @@ func _creature_step_eat(c: Dictionary, job: Dictionary) -> void:
 		_release_need_claim(job)
 		job["phase"] = "wait"
 		job["retry_after_tick"] = tick + NEED_SEEK_RETRY_TICKS
-		c["state"] = "Eat: waiting"
+		_unassign_need_job(c, job)
 		_recount_food_resource()
 		return
 	job["x"] = int(it["x"])
