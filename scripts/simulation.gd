@@ -10989,7 +10989,9 @@ func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: 
 		return
 
 	var path: Array = c.get("path", [])
-	var need_repath: bool = path.is_empty() or int(c.get("path_rev", 0)) != world.path_revision
+	# Perf: do not repath on every path_revision bump (dig/build/haul);
+	# the next-step passability check below guards a stale path.
+	var need_repath: bool = path.is_empty()
 	if not need_repath:
 		var next_step: Array = path[0]
 		var nx0: int = int(next_step[0])
