@@ -635,6 +635,25 @@ func _m1_soak(sim, advance: int) -> void:
 			_soak_queue_repeat(sim, "make_bed", "carpenter")
 		if _soak_kind_count(sim, "blocks") < 24:
 			_soak_queue_repeat(sim, "make_blocks", "mason")
+		# Chop more trees when logs run low (beds/barrels compete).
+		if _soak_kind_count(sim, "log") < 4:
+			var chopped := 0
+			for dy in range(-24, 25):
+				for dx in range(-24, 25):
+					if chopped >= 8:
+						break
+					var tx3: int = camp.x + dx
+					var ty3: int = camp.y + dy
+					if not sim.world.in_bounds(tx3, ty3, camp.z):
+						continue
+					if designated.has(Vector3i(tx3, ty3, camp.z)):
+						continue
+					var ti3: int = sim.world.idx(tx3, ty3, camp.z)
+					if GlyphTable.is_flora_tree(sim.world.flora[ti3]):
+						designated[Vector3i(tx3, ty3, camp.z)] = true
+						sim.queue_input({"type": "designate_chop",
+							"x": tx3, "y": ty3, "z": camp.z, "priority": 4})
+						chopped += 1
 		# Dig deeper for stone: down stairs at the stair column on
 		# each revealed floor below, mine revealed walls around it.
 		# Soil/clay/sand yield no boulder (Lane 2), so 1 level is
@@ -647,7 +666,7 @@ func _m1_soak(sim, advance: int) -> void:
 					break
 				if sim.world.in_bounds(stair.x, stair.y, lz):
 					var si: int = sim.world.idx(stair.x, stair.y, lz)
-					if sim.world.shape[si] == SimWorld.SHAPE_FLOOR \
+					if sim.world.shape[si] in [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_STAIRS_UP] \
 							and sim.world.is_revealed(stair.x, stair.y, lz) \
 							and not designated.has(Vector3i(stair.x, stair.y, lz)):
 						designated[Vector3i(stair.x, stair.y, lz)] = true
