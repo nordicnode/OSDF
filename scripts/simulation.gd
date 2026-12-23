@@ -435,6 +435,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	world.world_seed = world_seed
 	worldgen_params = _merged_worldgen_params(world.get_worldgen_params(), p_worldgen_params)
 	var gen_info: Dictionary = world.generate(rng_world)
+	world.remember_as_baseline(world_seed)
 	camera = CameraState.new()
 	camera.reset_for_world(world)
 

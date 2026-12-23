@@ -3076,15 +3076,62 @@ static func _diff_sparse_dict(cur: Dictionary, orig: Dictionary) -> Dictionary:
 ## Compact, lossless delta serialization against deterministic worldgen baseline.
 ## Cuts typical save size from ~716 KB down to a few KB while preserving every tile edit,
 ## fluid change, reveal flag, engraving, contaminant, vapor, and occupancy map.
+## Last worldgen baseline, kept so a save does not regenerate the world.
+## One entry only, keyed by seed + worldgen params, to bound memory.
+static var _baseline_key: String = ""
+static var _baseline: Dictionary = {}
+
+
+static func _baseline_key_for(p_seed: int, params: Dictionary) -> String:
+	var p: Dictionary = params.duplicate(true)
+	p["world_seed"] = p_seed
+	return "%d|%s" % [p_seed, JSON.stringify(p, "", true)]
+
+
+## Snapshot of the fields serialize_delta diffs against. Packed arrays are
+## copy-on-write; dictionaries are deep-copied so later edits don't leak in.
+func _baseline_snapshot() -> Dictionary:
+	return {
+		"shape": shape.duplicate(), "material": material.duplicate(),
+		"flora": flora.duplicate(), "designation": designation.duplicate(),
+		"fluid_type": fluid_type.duplicate(), "fluid_depth": fluid_depth.duplicate(),
+		"temperature": temperature.duplicate(), "biome_id": biome_id.duplicate(),
+		"region_id": region_id.duplicate(), "tile_flags": tile_flags.duplicate(),
+		"traffic_cost": traffic_cost.duplicate(), "smoothing": smoothing.duplicate(),
+		"stockpile": stockpile.duplicate(),
+		"tile_engravings": tile_engravings.duplicate(true),
+		"tile_contaminants": tile_contaminants.duplicate(true),
+		"tile_vapors": tile_vapors.duplicate(true),
+		"designation_priority": designation_priority.duplicate(true),
+		"plant_state": plant_state.duplicate(true),
+	}
+
+
+## Call right after generate() with the DfStreamRng(seed, 101) stream, before
+## any embark edits, so the next save can diff without regenerating.
+func remember_as_baseline(p_seed: int) -> void:
+	_baseline_key = _baseline_key_for(p_seed, get_worldgen_params())
+	_baseline = _baseline_snapshot()
+
+
 func serialize_delta(p_seed: int) -> Dictionary:
 	var params: Dictionary = get_worldgen_params()
 	params["world_seed"] = p_seed
-	var base := SimWorld.new(params)
-	base.world_seed = p_seed
-	base.generate(SeededRng.new(p_seed, 101))
+	var key: String = _baseline_key_for(p_seed, params)
+	if key != _baseline_key or _baseline.is_empty():
+		var gen := SimWorld.new(params)
+		gen.world_seed = p_seed
+		# The live world is generated with DfStreamRng (Simulation._init), so the
+		# baseline must use the same stream; a SeededRng baseline is a different
+		# map and turns the delta into a near-full copy of every layer.
+		gen.generate(DfStreamRng.new(p_seed, 101))
+		_baseline_key = key
+		_baseline = gen._baseline_snapshot()
+	var base: Dictionary = _baseline
 
 	return {
 		"delta": true,
+		"base_rng": "df_stream",
 		"seed": p_seed,
 		"params": params,
 		"w": width,
@@ -3094,26 +3141,26 @@ func serialize_delta(p_seed: int) -> Dictionary:
 		"cy": camp_y,
 		"rin": _serialize_vec3_array(river_inflow_tiles),
 		"rout": _serialize_vec3_array(river_outflow_tiles),
-		"sh_d": _diff_bytes(shape, base.shape),
-		"mt_d": _diff_bytes(material, base.material),
-		"fl_d": _diff_bytes(flora, base.flora),
-		"dg_d": _diff_ints(designation, base.designation),
-		"ft_d": _diff_bytes(fluid_type, base.fluid_type),
-		"fd_d": _diff_bytes(fluid_depth, base.fluid_depth),
-		"tp_d": _diff_ints(temperature, base.temperature),
-		"bm_d": _diff_bytes(biome_id, base.biome_id),
-		"rg_d": _diff_bytes(region_id, base.region_id),
-		"tf_d": _diff_bytes(tile_flags, base.tile_flags),
-		"tc_d": _diff_ints(traffic_cost, base.traffic_cost),
-		"sm_d": _diff_bytes(smoothing, base.smoothing),
-		"sp_d": _diff_bytes(stockpile, base.stockpile),
+		"sh_d": _diff_bytes(shape, base["shape"]),
+		"mt_d": _diff_bytes(material, base["material"]),
+		"fl_d": _diff_bytes(flora, base["flora"]),
+		"dg_d": _diff_ints(designation, base["designation"]),
+		"ft_d": _diff_bytes(fluid_type, base["fluid_type"]),
+		"fd_d": _diff_bytes(fluid_depth, base["fluid_depth"]),
+		"tp_d": _diff_ints(temperature, base["temperature"]),
+		"bm_d": _diff_bytes(biome_id, base["biome_id"]),
+		"rg_d": _diff_bytes(region_id, base["region_id"]),
+		"tf_d": _diff_bytes(tile_flags, base["tile_flags"]),
+		"tc_d": _diff_ints(traffic_cost, base["traffic_cost"]),
+		"sm_d": _diff_bytes(smoothing, base["smoothing"]),
+		"sp_d": _diff_bytes(stockpile, base["stockpile"]),
 		"pl": _serialize_pile_records(),
 		"np": next_pile_id,
-		"en_d": _diff_sparse_dict(tile_engravings, base.tile_engravings),
-		"cn_d": _diff_sparse_dict(tile_contaminants, base.tile_contaminants),
-		"vp_d": _diff_sparse_dict(tile_vapors, base.tile_vapors),
-		"dp_d": _diff_sparse_dict(designation_priority, base.designation_priority),
-		"ps_d": _diff_sparse_dict(plant_state, base.plant_state),
+		"en_d": _diff_sparse_dict(tile_engravings, base["tile_engravings"]),
+		"cn_d": _diff_sparse_dict(tile_contaminants, base["tile_contaminants"]),
+		"vp_d": _diff_sparse_dict(tile_vapors, base["tile_vapors"]),
+		"dp_d": _diff_sparse_dict(designation_priority, base["designation_priority"]),
+		"ps_d": _diff_sparse_dict(plant_state, base["plant_state"]),
 		"oi": _serialize_sparse_int_arrays(tile_items),
 		"oc": _serialize_sparse_int_arrays(tile_creatures),
 		"ob": _serialize_sparse_int_arrays(tile_buildings),
@@ -3134,7 +3181,13 @@ static func deserialize(data: Dictionary) -> SimWorld:
 	if bool(data.get("delta", false)):
 		var dseed: int = int(data.get("seed", params.get("world_seed", 1337)))
 		w.world_seed = dseed
-		w.generate(SeededRng.new(dseed, 101))
+		# Saves written before base_rng existed were diffed against a
+		# SeededRng baseline; keep loading those against the same one.
+		if str(data.get("base_rng", "")) == "df_stream":
+			w.generate(DfStreamRng.new(dseed, 101))
+			w.remember_as_baseline(dseed)
+		else:
+			w.generate(SeededRng.new(dseed, 101))
 		w.camp_x = int(data.get("cx", w.camp_x))
 		w.camp_y = int(data.get("cy", w.camp_y))
 		if data.has("rin"):
