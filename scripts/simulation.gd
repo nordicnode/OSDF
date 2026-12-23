@@ -67,6 +67,7 @@ const BiomeTypesOwner = preload("res://scripts/biome_types.gd") # biome-types ce
 const WrittenContentTypesOwner = preload("res://scripts/written_content_types.gd") # written-content-types census, genuine staged 2026-12-21
 const SiteTypesOwner = preload("res://scripts/site_types.gd") # site-types census, genuine staged 2026-12-21
 const LocationTypesOwner = preload("res://scripts/location_types.gd") # location-types census, genuine staged 2026-12-21
+const AgreementTypesOwner = preload("res://scripts/agreement_types.gd") # agreement-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -306,6 +307,8 @@ var world_sites: Array[Dictionary] = [] # live world-site records, genuine 84-fi
 var world_locations: Array[Dictionary] = [] # live abstract-building/location records at world sites, genuine per-type field shape; worldgen population PARTIAL (location_types.gd)
 var next_world_site_id: int = 1 # genuine sample ids ran 1..436 (Cave id=1, embark id=436)
 var embark_site_id: int = -1 # genuine ui.site_id; the seeded PlayerFortress record
+var agreements: Array[Dictionary] = [] # live agreement records, genuine 8-field shape; worldgen population/negotiation PARTIAL (agreement_types.gd)
+var next_agreement_id: int = 0 # genuine fresh/sample ids start at 0
 var petitions: Array[Dictionary] = []
 var next_petition_id: int = 1
 var known_trained_species: Dictionary = {}
@@ -486,6 +489,8 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	next_written_content_id = 0
 	world_sites.clear()
 	world_locations.clear()
+	agreements.clear()
+	next_agreement_id = 0
 	next_world_site_id = 1
 	embark_site_id = -1
 	petitions.clear()
@@ -10321,6 +10326,87 @@ func world_location_census() -> Dictionary:
 	return LocationTypesOwner.census(world_locations,
 		embark_site_id)
 
+
+## Record one agreement with a single detail of the named
+## genuine type and the given parties (agreement_types.gd):
+## party_specs is an Array of {histfig_ids, entity_ids}
+## dictionaries, party ids assigned 0.. in order, detail
+## stamped with the current year/year_tick. Unknown type
+## or a malformed party spec stages nothing and returns
+## {}. No worldgen/history generator produces the genuine
+## 388-agreement population yet and no petition, liaison
+## meeting or trade creates an agreement live yet, nor is
+## any agreement honoured or broken -- PARTIAL.
+func record_agreement(detail_type_name: String,
+		party_specs: Array) -> Dictionary:
+	var type_v: int = AgreementTypesOwner.detail_type_value(
+		detail_type_name)
+	if type_v < 0:
+		return {}
+	var parties: Array = []
+	for spec in party_specs:
+		if not spec is Dictionary:
+			return {}
+		var party := AgreementTypesOwner.make_party(
+			parties.size(),
+			spec.get("histfig_ids", []),
+			spec.get("entity_ids", []))
+		if party.is_empty():
+			return {}
+		parties.append(party)
+	var detail := AgreementTypesOwner.make_detail(0, type_v,
+		start_year + tick / TickPhaseCalendar.TICKS_PER_YEAR,
+		tick % TickPhaseCalendar.TICKS_PER_YEAR)
+	var rec := AgreementTypesOwner.make_agreement(
+		next_agreement_id, [detail], parties)
+	if rec.is_empty():
+		return {}
+	next_agreement_id += 1
+	agreements.append(rec)
+	return rec
+
+
+## Add a further detail of the named genuine type to a
+## held agreement, taking its next_details_id. Unknown
+## agreement or type stages nothing and returns {}.
+## Genuine base world held multi_detail=0, so this path
+## is structural only until a live multi-detail source
+## exists -- PARTIAL.
+func add_agreement_detail(agreement_id: int,
+		detail_type_name: String) -> Dictionary:
+	var rec := get_agreement(agreement_id)
+	var type_v: int = AgreementTypesOwner.detail_type_value(
+		detail_type_name)
+	if rec.is_empty() or type_v < 0:
+		return {}
+	var detail := AgreementTypesOwner.make_detail(
+		int(rec.get("next_details_id", 0)), type_v,
+		start_year + tick / TickPhaseCalendar.TICKS_PER_YEAR,
+		tick % TickPhaseCalendar.TICKS_PER_YEAR)
+	if detail.is_empty():
+		return {}
+	(rec["details"] as Array).append(detail)
+	rec["next_details_id"] = int(detail["id"]) + 1
+	return detail
+
+
+func get_agreement(agreement_id: int) -> Dictionary:
+	for rec in agreements:
+		if int(rec.get("id", -1)) == agreement_id:
+			return rec
+	return {}
+
+
+## Live agreement census in the genuine readback shape
+## (agreement_types.gd census()): total, bad, details,
+## distinct detail types, per-type counts, parties,
+## multi/zero-detail, absent types, 1 sample per type
+## present. The recorded genuine base 388 agreements /
+## 9 types / 677 parties stays labelled in the owner
+## and is never presented as this count -- PARTIAL.
+func agreement_census() -> Dictionary:
+	return AgreementTypesOwner.census(agreements)
+
 func _sentence_mandate_violation(m: Dictionary) -> void:
 	# Staged genuine 2026-12-20: expiry sentencing is gated on
 	# justice_active. Inactive: no crime at mayor/baron/count/
@@ -11346,6 +11432,8 @@ func serialize(compact: bool = false) -> Dictionary:
 		"next_written_content_id": next_written_content_id,
 		"world_sites": world_sites.duplicate(true),
 		"world_locations": world_locations.duplicate(true),
+		"agreements": agreements.duplicate(true),
+		"next_agreement_id": next_agreement_id,
 		"next_world_site_id": next_world_site_id,
 		"embark_site_id": embark_site_id,
 		"conversation_state": conversation_state.duplicate(true),
@@ -12044,6 +12132,21 @@ static func deserialize(data: Dictionary) -> Simulation:
 			if pe is Dictionary:
 				sim.petitions.append((pe as Dictionary).duplicate(true))
 	sim.next_petition_id = RngInputIdContract.restore_counter(int(data.get("next_petition_id", 1)), _max_live.call(sim.petitions))
+	# Agreements persist in the genuine 8-field shape;
+	# only valid records load (old saves have no key and
+	# honestly load 0), and the counter never reissues a
+	# live id.
+	sim.agreements.clear()
+	if data.get("agreements") is Array:
+		for rec in data["agreements"]:
+			if AgreementTypesOwner.is_valid_record(rec):
+				sim.agreements.append(
+					(rec as Dictionary).duplicate(true))
+	sim.next_agreement_id = maxi(
+		int(data.get("next_agreement_id", 0)), 0)
+	for rec in sim.agreements:
+		sim.next_agreement_id = maxi(sim.next_agreement_id,
+			int(rec["id"]) + 1)
 	sim.siege_active = bool(data.get("siege_active", false))
 	if data.get("transient_state") is Dictionary:
 		sim.transient_state = (data["transient_state"] as Dictionary).duplicate(true)
