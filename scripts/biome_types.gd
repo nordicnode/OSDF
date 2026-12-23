@@ -199,6 +199,27 @@ const GENUINE_CENSUS := {
 	"citizen_biome_index": 7,
 	"tick_delta": 757,
 	"controls": ["granite", "steel bars"],
+	# region-biomes-geography genuine scene (same base
+	# world, PASS 16/0, tick delta 215): world_data
+	# collections and embark region_details elevation
+	# grid; structures and dim_x/dim_y read back nil and
+	# the rainfall/temperature/drainage/savagery/
+	# volcanism/vegetation/evilness grids held 0 cells
+	# in the loaded records, so no count is recorded
+	# for them here.
+	"geography_tick_delta": 215,
+	"sites": 436,
+	"landmasses": 18,
+	"mountain_peaks": 2,
+	"rivers": 603,
+	"embark_site_id": 436,
+	"elevation_grid_cells": 2601,
+	"elevation_min": 124,
+	"elevation_max": 178,
+	"elevation_mean": 149.64,
+	"local_map": [192, 192, 197],
+	"citizen_geolayer_index": 3,
+	"geography_controls": ["granite", "oak logs"],
 }
 
 
@@ -425,4 +446,8 @@ static func validate() -> Array[String]:
 			GENUINE_CENSUS["regions_by_type"][type_name])
 	if region_sum != int(GENUINE_CENSUS["regions"]):
 		problems.append("genuine region counts do not sum to 223")
+	if int(GENUINE_CENSUS["elevation_grid_cells"]) \
+			!= int(GENUINE_CENSUS["region_details"]) * 17 * 17:
+		problems.append(
+			"genuine elevation grid is not 9 details x 17x17")
 	return problems

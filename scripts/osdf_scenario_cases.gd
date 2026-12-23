@@ -64,6 +64,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"flow-types-census": _flow_types(sim, advance)
 		"crime-types-census": _crime_types(sim, advance)
 		"biome-types-census": _biome_types(sim, advance)
+		"region-biomes-geography": _region_biomes_geography(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
 		"preference-types-census": _preference_types(sim, advance)
 		"trap-component-types-census": _trap_component_types(sim, advance)
@@ -265,7 +266,6 @@ const BLOCKED := {
 	"init-options-census": "init token census partial in OSDF (d_init 198 pinned, not all live)",
 	"magma-sea-hell-census": "no magma sea/hell layer generation in OSDF yet (magma fluid live)",
 	"night-creatures-census": "no night-creature census tables in OSDF yet",
-	"region-biomes-geography": "region biome census not equivalent in OSDF worldgen yet",
 	"world-sites-structures": "no world site/structure entity store in OSDF yet",
 	"body-parts-census": "no body-part table in OSDF yet",
 	"creature-raws-census": "no creature raws census in OSDF data yet",
@@ -3029,6 +3029,368 @@ func _biome_types(sim, advance: int) -> void:
 		+ "bands, local index mapping interim; type "
 		+ "surface exact, geography behind it not "
 		+ "simulated — PARTIAL")
+
+
+func _region_biomes_geography(sim, advance: int) -> void:
+	# Genuine PASS 16/0 (7s advance, tick delta 215): 7
+	# citizens, df.world_region_type 10 keys dense 0..9
+	# (Swamp=0 Desert=1 Jungle=2 Mountains=3 Ocean=4
+	# Lake=5 Glacier=6 Tundra=7 Steppe=8 Hills=9),
+	# world_data present (name Ilassil, dim_x/dim_y nil)
+	# with regions=223 sites=436 structures=nil
+	# landmasses=18 mountain_peaks=2 rivers=603
+	# region_details=9, regions across all 10 types
+	# (Steppe=56 Desert=49 Hills=43 Jungle=24 Swamp=20
+	# Mountains=12 Glacier=6 Lake=6 Tundra=5 Ocean=2)
+	# with a named evil/good sample per type, region
+	# record 33 fields, embark site id=436 type
+	# PlayerFortress pos 51,48, region_details at the
+	# 3x3 region tiles around the embark whose elevation
+	# grids hold 2601 cells (9 x 17x17, min 124 max 178
+	# mean 149.64) while rainfall/temperature/drainage/
+	# savagery/volcanism/vegetation/evilness grids held
+	# 0 cells in the loaded records, local map
+	# 192x192x197, citizen tile biome=7
+	# geolayer_index=3 tiletype GrassLightFloor1, granite
+	# boulder + oak log controls survive, region and
+	# region_details counts stable 223->223 and 9->9.
+	# OSDF equivalent on the biome-types owner (ad73689):
+	# exact 10-key region-type table, a generated 65x65
+	# world censused by region-type class with its
+	# geography field grids read back whole and over the
+	# 3x3 neighbourhood around the centre tile, the
+	# persisted world record, and the local tile census
+	# at the first citizen. Named region/site/structure/
+	# landmass/peak/river records, region_details
+	# records, geolayer and tiletype surfaces are NOT
+	# held and are named, not asserted as OSDF counts.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.check("citizen-present", not cs.is_empty(),
+		"%d dwarf citizens, genuine 7" % cs.size())
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("region-type-enum-keys",
+		BiomeTypes.world_region_type_count(), 5)
+	runner.eq("region-type-enum-keys-exact",
+		BiomeTypes.world_region_type_count(), 10)
+	runner.check("region-type-exact-values",
+		BiomeTypes.world_region_type_value("Swamp") == 0
+		and BiomeTypes.world_region_type_value("Desert") == 1
+		and BiomeTypes.world_region_type_value("Jungle") == 2
+		and BiomeTypes.world_region_type_value("Mountains") == 3
+		and BiomeTypes.world_region_type_value("Ocean") == 4
+		and BiomeTypes.world_region_type_value("Lake") == 5
+		and BiomeTypes.world_region_type_value("Glacier") == 6
+		and BiomeTypes.world_region_type_value("Tundra") == 7
+		and BiomeTypes.world_region_type_value("Steppe") == 8
+		and BiomeTypes.world_region_type_value("Hills") == 9
+		and BiomeTypes.world_region_type_name(10) == ""
+		and BiomeTypes.world_region_type_name(-1) == ""
+		and BiomeTypes.world_region_type_value("Bogus") == -1,
+		"10 world_region_types dense 0..9 Swamp=0 "
+		+ "Desert=1 Jungle=2 Mountains=3 Ocean=4 Lake=5 "
+		+ "Glacier=6 Tundra=7 Steppe=8 Hills=9, as genuine")
+	runner.check("biome-types-validate",
+		BiomeTypes.validate().is_empty(),
+		"owner tables dense 51/10, field surfaces "
+		+ "33/18/14, genuine region counts sum to 223, "
+		+ "genuine elevation grid 9 details x 17x17=2601")
+	runner.check("genuine-geography-recorded",
+		int(BiomeTypes.GENUINE_CENSUS["regions"]) == 223
+		and int(BiomeTypes.GENUINE_CENSUS["sites"]) == 436
+		and int(BiomeTypes.GENUINE_CENSUS["landmasses"]) == 18
+		and int(BiomeTypes.GENUINE_CENSUS[
+			"mountain_peaks"]) == 2
+		and int(BiomeTypes.GENUINE_CENSUS["rivers"]) == 603
+		and int(BiomeTypes.GENUINE_CENSUS[
+			"region_details"]) == 9
+		and int(BiomeTypes.GENUINE_CENSUS[
+			"elevation_grid_cells"]) == 2601
+		and int(BiomeTypes.GENUINE_CENSUS[
+			"elevation_min"]) == 124
+		and int(BiomeTypes.GENUINE_CENSUS[
+			"elevation_max"]) == 178
+		and int(BiomeTypes.GENUINE_CENSUS[
+			"embark_site_id"]) == 436
+		and int(BiomeTypes.GENUINE_CENSUS[
+			"geography_tick_delta"]) == 215,
+		"recorded genuine regions=223 sites=436 "
+		+ "landmasses=18 peaks=2 rivers=603 "
+		+ "region_details=9 elevation cells=2601 "
+		+ "min=124 max=178 mean=149.64 embark site=436 "
+		+ "tick delta=215, structures/dims nil and 7 "
+		+ "other grids 0 cells; recorded only — PARTIAL")
+	# Live worldgen geography: 65x65 basic world, fixed
+	# seed, same world the biome-types case censuses.
+	var params: Dictionary = WorldGeneration.basic_params(
+		{"size_idx": 2})
+	var state: Dictionary = WorldGeneration.generate(params, 1337)
+	var dim_x := int(params.get("dim_x", 0))
+	var dim_y := int(params.get("dim_y", 0))
+	runner.check("world-data-present",
+		bool(state.get("accepted", false))
+		and dim_x == 65 and dim_y == 65,
+		"65x65 world generated accepted, rejected "
+		+ "attempts=%d; genuine world Ilassil dims nil, "
+		% int(state.get("rejected", -1))
+		+ "OSDF dims are its generation params — PARTIAL")
+	var census: Dictionary = BiomeTypes.census_field(
+		state.get("biome_type", PackedByteArray()),
+		state.get("evil", PackedByteArray()))
+	runner.note("OSDF world region-type census total="
+		+ str(int(census["total"])) + " distinct biome_types="
+		+ str(int(census["distinct"])) + " distinct "
+		+ "region types="
+		+ str(int(census["distinct_region_types"]))
+		+ " bad=" + str(int(census["bad"]))
+		+ " by-region-type=" + str(census["by_region_type"])
+		+ "; genuine 223 named regions across all 10 "
+		+ "types, OSDF 4225 generated tiles grouped by "
+		+ "interim region-type classes, Hills/Lake absent "
+		+ "here (no river/lake production) — PARTIAL")
+	runner.ge("world-regions-found", int(census["total"]), 10)
+	runner.eq("world-tiles-exact", int(census["total"]), 4225)
+	runner.ge("biome-types-present",
+		int(census["distinct_region_types"]), 3)
+	runner.ge("biome-types-in-world",
+		int(census["distinct"]), 5)
+	runner.eq("world-unnamed-cells", int(census["bad"]), 0)
+	var region_sum := 0
+	var cross_ok := true
+	for region_name in census["by_region_type"]:
+		var agg: Dictionary = census["by_region_type"][region_name]
+		region_sum += int(agg["count"])
+		if int(agg["evil"]) + int(agg["good"]) \
+				> int(agg["count"]):
+			cross_ok = false
+	runner.check("region-cross-tab-sums", cross_ok
+		and region_sum == int(census["total"])
+		and not (census["by_region_type"] as Dictionary).has("Hills")
+		and not (census["by_region_type"] as Dictionary).has("Lake"),
+		"region-type counts sum to %d tiles, evil/good "
+		% region_sum
+		+ "within counts by interim evil-field bands; "
+		+ "Hills/Lake 0 in this world vs genuine 43/6 "
+		+ "regions — PARTIAL")
+	runner.check("region-field-surface",
+		BiomeTypes.REGION_FIELD_SURFACE.size() == 33
+		and "name" in BiomeTypes.REGION_FIELD_SURFACE
+		and "type" in BiomeTypes.REGION_FIELD_SURFACE
+		and "evil" in BiomeTypes.REGION_FIELD_SURFACE
+		and "good" in BiomeTypes.REGION_FIELD_SURFACE
+		and "size" in BiomeTypes.REGION_FIELD_SURFACE,
+		"genuine region record 33 fields incl name/type/"
+		+ "evil/good/size held as surface only; OSDF has "
+		+ "no named region records or per-type name "
+		+ "samples — PARTIAL")
+	# Geography field grids, whole world: every field
+	# genuine probed, read back at OSDF's own shape.
+	# Elevation is 2 bytes per tile; the rest 1 byte.
+	var elev: PackedByteArray = state.get(
+		"elevation", PackedByteArray())
+	var grid_fields := ["temperature", "rainfall",
+		"drainage", "savagery", "volcanism", "evil",
+		"biome", "biome_type"]
+	var grids_ok := elev.size() == dim_x * dim_y * 2
+	for field in grid_fields:
+		var g: PackedByteArray = state.get(
+			field, PackedByteArray())
+		if g.size() != dim_x * dim_y:
+			grids_ok = false
+	runner.check("geography-field-grids-present", grids_ok,
+		"elevation %d bytes (2/tile) + temperature/"
+		% elev.size()
+		+ "rainfall/drainage/savagery/volcanism/evil/"
+		+ "biome/biome_type 4225 cells each; genuine "
+		+ "loaded region_details held only elevation, "
+		+ "the other 7 grids 0 cells, and OSDF has no "
+		+ "vegetation field at all — PARTIAL")
+	var e_min := 1 << 30
+	var e_max := -1
+	var e_sum := 0
+	for i in dim_x * dim_y:
+		var v := int(elev[i * 2]) | (int(elev[i * 2 + 1]) << 8)
+		e_min = mini(e_min, v)
+		e_max = maxi(e_max, v)
+		e_sum += v
+	runner.note("OSDF world elevation cells=%d min=%d max=%d "
+		% [dim_x * dim_y, e_min, e_max]
+		+ "mean=%.2f; genuine embark elevation grid "
+		% (float(e_sum) / float(dim_x * dim_y))
+		+ "cells=2601 min=124 max=178 mean=149.64 over "
+		+ "9 region_details — different world and shape, "
+		+ "not parity — PARTIAL")
+	runner.check("elevation-grid-readable",
+		e_max > e_min and e_min >= 0 and e_max <= 400,
+		"elevation cells=%d min=%d max=%d readable"
+		% [dim_x * dim_y, e_min, e_max])
+	# Embark analogue: the live fort on the local map.
+	# OSDF holds no world site entity store, so this
+	# asserts the fort identity it does hold and names
+	# the genuine site record it does not.
+	runner.check("embark-site-found",
+		str(sim.fortress_name) != ""
+		and str(sim.world_name) != ""
+		and camp.x >= 0 and camp.x < sim.world.width
+		and camp.y >= 0 and camp.y < sim.world.height,
+		"fort %s in %s, first citizen %d,%d,%d; genuine "
+		% [str(sim.fortress_name), str(sim.world_name),
+			camp.x, camp.y, camp.z]
+		+ "site id=436 PlayerFortress pos 51,48 — no "
+		+ "world site record in OSDF — PARTIAL")
+	# Region_details analogue: the 3x3 neighbourhood of
+	# region tiles around the centre tile, each tile's
+	# geography fields read back, plus the persisted
+	# world record census. Genuine held 9 records each
+	# with 17x17 grids; OSDF fields are per region tile.
+	var cx := dim_x / 2
+	var cy := dim_y / 2
+	var hood := 0
+	var hood_elev_sum := 0
+	var hood_types: Dictionary = {}
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var nx := cx + dx
+			var ny := cy + dy
+			if nx < 0 or ny < 0 or nx >= dim_x or ny >= dim_y:
+				continue
+			var i := ny * dim_x + nx
+			hood += 1
+			hood_elev_sum += int(elev[i * 2]) \
+				| (int(elev[i * 2 + 1]) << 8)
+			var bt := int((state["biome_type"]
+				as PackedByteArray)[i])
+			hood_types[BiomeTypes.biome_type_name(bt)] = true
+	runner.ge("region-details-present", hood, 1)
+	runner.eq("region-details-neighbourhood-exact", hood, 9)
+	runner.check("neighbourhood-elevation-readable",
+		hood == 9 and hood_elev_sum > 0
+		and hood_types.size() >= 1,
+		"3x3 neighbourhood around %d,%d elevation mean=%.2f "
+		% [cx, cy, float(hood_elev_sum) / 9.0]
+		+ "biome_types=" + str(hood_types.keys())
+		+ "; genuine 9 region_details at 50..52,47..49 "
+		+ "each 17x17 — OSDF 1 cell per region tile, "
+		+ "no region_details records — PARTIAL")
+	var section: Dictionary = WorldGeneration.record_section(state)
+	var record_census: Dictionary = section.get(
+		"biome_type_census", {})
+	var fields_b64: Dictionary = section.get("fields_b64", {})
+	runner.check("world-record-geography-persists",
+		int(record_census.get("total", -1))
+			== int(census["total"])
+		and int(record_census.get(
+			"distinct_region_types", -1))
+			== int(census["distinct_region_types"])
+		and fields_b64.has("elevation")
+		and fields_b64.has("biome_type")
+		and WorldGeneration.decode_field(
+			section, "elevation").size() == elev.size()
+		and BiomeTypes.is_biome_type(
+			WorldGeneration.biome_type_at(section, cx, cy)),
+		"world record persists %d field grids + census, "
+		% fields_b64.size()
+		+ "centre tile biome_type readback resolves; "
+		+ "genuine region_details records not held "
+		+ "— PARTIAL")
+	# Local map + citizen tile designation, as genuine.
+	var local: Dictionary = sim.biome_census(camp.z)
+	var citizen_local := int(sim.world.biome_id[
+		sim.world.idx(camp.x, camp.y, camp.z)])
+	var citizen_region := int(sim.world.region_id[
+		sim.world.idx(camp.x, camp.y, camp.z)])
+	runner.note("OSDF local map %dx%dx%d citizen tile "
+		% [sim.world.width, sim.world.height,
+			sim.world.depth]
+		+ "biome_id=%d region_id=%d biome_type=%s "
+		% [citizen_local, citizen_region,
+			BiomeTypes.biome_type_name(
+				BiomeTypes.local_biome_type(citizen_local))]
+		+ "z=%d tiles=%d by-index=%s unmapped=%d; "
+		% [camp.z, int(local["tiles"]),
+			str(local["by_index"]),
+			int(local["unmapped"])]
+		+ "genuine local map 192x192x197 citizen biome=7 "
+		+ "geolayer_index=3 tiletype GrassLightFloor1 — "
+		+ "OSDF depth, biome ids and region ids are its "
+		+ "own, no geolayer/tiletype surface — PARTIAL")
+	runner.eq("local-map-width-exact", sim.world.width, 192)
+	runner.eq("local-map-height-exact", sim.world.height, 192)
+	runner.eq("local-tiles-scanned-exact",
+		int(local["tiles"]), 36864)
+	runner.ge("local-biome-indices-present",
+		int(local["distinct_indices"]), 1)
+	runner.check("citizen-tile-designation-readable",
+		citizen_local >= 0 and citizen_local <= 14
+		and BiomeTypes.local_biome_type(citizen_local) != -1,
+		"citizen local biome_id=%d maps to %s, "
+		% [citizen_local, BiomeTypes.biome_type_name(
+			BiomeTypes.local_biome_type(citizen_local))]
+		+ "region_id=%d; genuine biome=7 geolayer=3 "
+		% citizen_region
+		+ "not the same index space — PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var log_item: Dictionary = sim.spawn_item("log",
+		"oak logs", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if log_item.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	var tick0: int = sim.tick
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick > tick0,
+		"delta=%d" % (sim.tick - tick0))
+	var recount: Dictionary = BiomeTypes.census_field(
+		state.get("biome_type", PackedByteArray()),
+		state.get("evil", PackedByteArray()))
+	runner.eq("region-count-stable-across-advance",
+		int(recount["total"]), int(census["total"]))
+	runner.eq("region-types-stable-across-advance",
+		int(recount["distinct_region_types"]),
+		int(census["distinct_region_types"]))
+	var section2: Dictionary = \
+		WorldGeneration.record_section(state)
+	runner.eq("region-details-stable-across-advance",
+		int((section2.get("biome_type_census", {})
+			as Dictionary).get("total", -1)),
+		int(record_census.get("total", -2)))
+	runner.note("OSDF world tiles %d->%d distinct region "
+		% [int(census["total"]), int(recount["total"])]
+		+ "types %d->%d record census stable across %d "
+		% [int(census["distinct_region_types"]),
+			int(recount["distinct_region_types"]),
+			sim.tick - tick0]
+		+ "ticks; genuine regions 223->223 "
+		+ "region_details 9->9 across 215 ticks — "
+		+ "PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for item in [boulder, log_item]:
+		if not sim.get_item_by_id(
+				int(item["id"])).is_empty():
+			alive += 1
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(
+			int(boulder["id"])).is_empty(), "granite")
+	runner.check("staged-oak-log-survives-advance",
+		not sim.get_item_by_id(
+			int(log_item["id"])).is_empty(), "oak logs")
+	runner.ge("control-fixtures-survive", alive, 2)
+	runner.note("no named region/site/structure/landmass/"
+		+ "peak/river records (genuine 223/436/nil/18/2/"
+		+ "603), no region_details records or 17x17 "
+		+ "sub-grids, no vegetation field, Hills/Lake "
+		+ "absent in this generated world, classification "
+		+ "thresholds and evil/good bands interim, local "
+		+ "depth/biome/region ids OSDF's own, no geolayer "
+		+ "or tiletype surface; region-type table exact, "
+		+ "geography behind it not simulated — PARTIAL")
 
 
 func _material_flags(sim, advance: int) -> void:
