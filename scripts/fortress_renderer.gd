@@ -803,6 +803,9 @@ func resolve_map_tile_visual(
 		eg = alt_glyph & 255
 		efg = alt_fg & 15
 		ebg = alt_bg & 15
+	elif (flash_mode & TerminalGrid.FLASH_FIRE_BIT) != 0:
+		efg = FlashingStatePrecedence.FIRE_YELLOW_DISPLAY_FG if FlashingStatePrecedence.fire_phase_at(gtick) else FlashingStatePrecedence.FIRE_RED_DISPLAY_FG
+		ebg = FlashingStatePrecedence.FIRE_DISPLAY_BG
 	elif (flash_mode & TerminalGrid.FLASH_LEGENDARY_BIT) != 0:
 		if FlashingStatePrecedence.legendary_phase_at(gtick):
 			efg = efg | 8

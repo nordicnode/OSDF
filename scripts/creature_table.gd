@@ -774,9 +774,31 @@ static func resolve_creature_visual(c: Dictionary) -> Dictionary:
 	var alt_bg: int = bg
 
 	if bool(c.get("on_fire", false)):
-		flash_mode = TerminalGrid.FLASH_COLOR
-		alt_glyph = glyph
-		alt_fg = CP437.LIGHT_RED if fg != CP437.LIGHT_RED else CP437.YELLOW
+		# VERIFY-35.17 measured on-fire succession:
+		# identity flickers foreground 4 bold true
+		# (slot 12) and foreground 6 bold true
+		# (slot 14), background 0, rapid irregular
+		# runs roughly half each (owner fire_phase_at).
+		# Fire suppresses legendary grey/white
+		# (0 moving samples) and profession colour;
+		# distress at/above stress 10000 keeps the
+		# outer 40 identity / 20 ch=25 succession
+		# with fire flicker inside identity, with
+		# or without legendary. Berserk, notable
+		# and undead under fire stay interim.
+		fg = FlashingStatePrecedence.FIRE_RED_DISPLAY_FG
+		bg = FlashingStatePrecedence.FIRE_DISPLAY_BG
+		if FlashingStatePrecedence.distress_entitled(
+				int(c.get("stress", 0))):
+			flash_mode = TerminalGrid.FLASH_FIRE_DISTRESS
+			alt_glyph = FlashingStatePrecedence.DISTRESS_GLYPH
+			alt_fg = FlashingStatePrecedence.DISTRESS_DISPLAY_FG
+			alt_bg = FlashingStatePrecedence.DISTRESS_DISPLAY_BG
+		else:
+			flash_mode = TerminalGrid.FLASH_FIRE
+			alt_glyph = glyph
+			alt_fg = FlashingStatePrecedence.FIRE_YELLOW_DISPLAY_FG
+			alt_bg = FlashingStatePrecedence.FIRE_DISPLAY_BG
 	elif bool(c.get("berserk", false)):
 		# Classic berserk state: alternates base species glyph with flashing @ in light red
 		flash_mode = TerminalGrid.FLASH_BOTH

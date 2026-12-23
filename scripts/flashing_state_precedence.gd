@@ -197,6 +197,79 @@ const MEASURED_LEGENDARY := {
 		[6, 34], [40, 0],
 	],
 }
+## Measured genuine on-fire succession
+## (2026-12-22, expendable copies, witness 5407,
+## baseline tick 101323, stress 286, rating 2,
+## cell readTile(13,13) dx=+1,dy=+1 rendered
+## x=12,y=12, 1-cell sampler, overlay widgets
+## disabled, 2002 samples over 2000 ticks each):
+## direct body_part_status on_fire writes alone
+## (count 0 to 89) cleared before sampling:
+## identity ch=1 foreground 7 background 0 bold
+## false in 1865 samples, verify on_fire_count
+## 0, no fire colour. With the sampler
+## re-applying on_fire=true to all 89 body parts
+## every frame, fire identity showed ch=1
+## foreground 4 background 0 bold true (display
+## slot 12) and foreground 6 background 0 bold
+## true (display slot 14), rapid irregular runs
+## mean 3.5 to 4.2 ticks, roughly half each:
+## alone moving segment slot 14 in 894 and
+## slot 12 in 738 samples, adjacencies 211 and
+## 209; fire plus legendary rating 15 slot 12
+## in 876 and slot 14 in 778, grey/white
+## foreground 7 in 0 moving samples, so fire
+## suppresses legendary phase; fire plus stress
+## 20000 kept outer distress succession, ch=25
+## foreground 4 background 0 bold true runs of
+## exactly 20 ticks 23 times, identity fire
+## blocks of exactly 40 ticks 22 times, moving
+## ch=25 in 530, fire slot 12 in 561 and slot
+## 14 in 546; all 3 together ch=25 runs of 20
+## ticks 17 times, identity blocks of 40 ticks
+## 19 times, moving ch=25 in 505, slot 14 in
+## 585 and slot 12 in 513, legendary grey/white
+## in 0 moving samples. Verify on_fire_count
+## was 0 in every run after sampling stopped,
+## so temperature logic clears direct writes;
+## genuine burning injury/death and the exact
+## random flicker sequence, origin and frame
+## mapping stay PARTIAL. Implemented flicker
+## reproduces measured colours, roughly equal
+## proportion and rapid run scale only: 2 tick
+## blocks from a fixed 64 block pattern, 64
+## yellow and 64 red ticks per 128 tick cycle,
+## mean run 4 ticks, maximum run 10 ticks.
+const FIRE_RED_FG := 4
+const FIRE_YELLOW_FG := 6
+const FIRE_BG := 0
+const FIRE_BOLD := true
+const FIRE_RED_DISPLAY_FG := 12
+const FIRE_YELLOW_DISPLAY_FG := 14
+const FIRE_DISPLAY_BG := 0
+const FIRE_BLOCK_TICKS := 2
+const FIRE_CYCLE_TICKS := 128
+const FIRE_PATTERN := "0001110101111011000001100100111101000100010101101111000001110101"
+const MEASURED_FIRE := {
+	"alone_yellow": 894, "alone_red": 738,
+	"alone_adj_yellow_red": 211,
+	"alone_adj_red_yellow": 209,
+	"legendary_red": 876,
+	"legendary_yellow": 778,
+	"legendary_grey_white": 0,
+	"stressed_ch25": 530, "stressed_red": 561,
+	"stressed_yellow": 546,
+	"stressed_ch25_exact_20_runs": 23,
+	"stressed_identity_exact_40_blocks": 22,
+	"all3_ch25": 505, "all3_yellow": 585,
+	"all3_red": 513,
+	"all3_ch25_exact_20_runs": 17,
+	"all3_identity_exact_40_blocks": 19,
+	"all3_grey_white": 0,
+	"direct_write_identity_fg7": 1865,
+	"on_fire_count_staged": 89,
+	"on_fire_count_verify": 0,
+}
 ## Crossing point varied by trajectory across the
 ## 2 held runs; ranges, never a single death.
 const CROSSING_SUPPLIED_RANGE := [31, 38]
@@ -361,6 +434,42 @@ static func legendary_cell_at(stress: int,
 		if legendary_phase_at(graphical_tick)
 		else LEGENDARY_GREY_DISPLAY_FG,
 		LEGENDARY_DISPLAY_BG]
+
+## Fire flicker phase at a graphical tick: true
+## is yellow display slot 14 (foreground 6 bold
+## true), false is light red display slot 12
+## (foreground 4 bold true), identity glyph and
+## background 0 in both. Genuine runs are rapid
+## and irregular with roughly equal totals; the
+## fixed pattern reproduces proportion and run
+## scale, not a proven genuine sequence.
+static func fire_phase_at(
+		graphical_tick: int) -> bool:
+	var block: int = posmod(
+		graphical_tick / FIRE_BLOCK_TICKS,
+		FIRE_PATTERN.length())
+	return FIRE_PATTERN[block] == "1"
+
+## Cell shown for an on-fire creature at a
+## graphical tick as [glyph, display_fg,
+## display_bg]: distress ch=25 slot 12 in the
+## 20 tick distress window at/above threshold,
+## otherwise identity glyph 1 in fire slot 12
+## or 14 by fire phase. Legendary grey/white
+## never shows under fire, measured 0 moving
+## samples with legendary alone or all 3.
+static func fire_cell_at(stress: int,
+		graphical_tick: int) -> Array:
+	if distress_entitled(stress) \
+			and distress_phase_at(graphical_tick):
+		return [DISTRESS_GLYPH,
+			DISTRESS_DISPLAY_FG,
+			DISTRESS_DISPLAY_BG]
+	return [IDENTITY_GLYPH,
+		FIRE_YELLOW_DISPLAY_FG
+		if fire_phase_at(graphical_tick)
+		else FIRE_RED_DISPLAY_FG,
+		FIRE_DISPLAY_BG]
 
 static func distress_claimant(stress: int) -> Dictionary:
 	return {

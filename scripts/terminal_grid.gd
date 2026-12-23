@@ -55,6 +55,20 @@ const FLASH_LEGENDARY := 10
 const FLASH_LEGENDARY_DISTRESS := 15
 const FLASH_DISTRESS_BIT := 4
 const FLASH_LEGENDARY_BIT := 8
+## On-fire flicker flash: colour bit plus the
+## fire bit, so the cell follows fire_phase
+## (identity slot 12 / slot 14 rapid flicker,
+## owner FlashingStatePrecedence) instead of
+## the global 50/50 phase. Base fg is slot 12;
+## yellow slot 14 is derived in resolution.
+const FLASH_FIRE := 18
+## Combined on-fire plus distress: glyph,
+## colour, distress and fire bits. The 20 tick
+## distress window shows alt ch=25 slot 12;
+## inside the 40 tick identity window the fire
+## flicker shows and legendary is suppressed.
+const FLASH_FIRE_DISTRESS := 23
+const FLASH_FIRE_BIT := 16
 
 @export var zoom_step: int = 1:
 	set(v):
@@ -112,6 +126,7 @@ var _flashing_flags: PackedByteArray
 var flash_phase: bool = false
 var distress_phase: bool = false
 var legendary_phase: bool = false
+var fire_phase: bool = false
 
 # Live dirty-cell redraw telemetry
 var last_dirty_count: int = 0
@@ -493,7 +508,7 @@ func set_flashing_cell(
 	var g: int = glyph & 255
 	var f: int = fg & 15
 	var b: int = bg & 15
-	var fm: int = flash_mode & 15
+	var fm: int = flash_mode & 31
 	var ag: int = alt_glyph & 255
 	var af: int = alt_fg & 15
 	var ab: int = alt_bg & 15
@@ -620,7 +635,7 @@ func set_flash_phase(phase: bool) -> int:
 		for k in range(_flashing_count):
 			var idx: int = _flashing_cells[k]
 			if _flash_modes[idx] != FLASH_NONE \
-					and (_flash_modes[idx] & 12) == 0:
+					and (_flash_modes[idx] & 28) == 0:
 				_mark_dirty(idx)
 	return commit()
 
@@ -654,6 +669,23 @@ func set_legendary_phase(phase: bool) -> int:
 			var idx: int = _flashing_cells[k]
 			if (_flash_modes[idx] \
 					& FLASH_LEGENDARY_BIT) != 0:
+				_mark_dirty(idx)
+	return commit()
+
+
+## Updates only the fire flicker phase and
+## redraws only fire cells (alone or combined
+## with distress); other flashing overlays keep
+## their own phases.
+func set_fire_phase(phase: bool) -> int:
+	if fire_phase == phase:
+		return 0
+	fire_phase = phase
+	if not _all_dirty:
+		for k in range(_flashing_count):
+			var idx: int = _flashing_cells[k]
+			if (_flash_modes[idx] \
+					& FLASH_FIRE_BIT) != 0:
 				_mark_dirty(idx)
 	return commit()
 
@@ -764,6 +796,9 @@ func _blit_all_cells(phase: bool, total: int) -> int:
 				eg = alt_glyphs[i]
 				efg = alt_fgs[i]
 				ebg = alt_bgs[i]
+			elif (fm & FLASH_FIRE_BIT) != 0:
+				efg = FlashingStatePrecedence.FIRE_YELLOW_DISPLAY_FG if fire_phase else FlashingStatePrecedence.FIRE_RED_DISPLAY_FG
+				ebg = FlashingStatePrecedence.FIRE_DISPLAY_BG
 			elif (fm & FLASH_LEGENDARY_BIT) != 0:
 				if legendary_phase:
 					efg = efg | 8
@@ -804,6 +839,9 @@ func _blit_cell_if_changed(i: int, phase: bool) -> bool:
 		eg = _alt_glyphs[i]
 		efg = _alt_fgs[i]
 		ebg = _alt_bgs[i]
+	elif (fm & FLASH_FIRE_BIT) != 0:
+		efg = FlashingStatePrecedence.FIRE_YELLOW_DISPLAY_FG if fire_phase else FlashingStatePrecedence.FIRE_RED_DISPLAY_FG
+		ebg = FlashingStatePrecedence.FIRE_DISPLAY_BG
 	elif (fm & FLASH_LEGENDARY_BIT) != 0:
 		if legendary_phase:
 			efg = efg | 8
@@ -878,6 +916,9 @@ func get_resolved_cell(x: int, y: int) -> Dictionary:
 		eg = _alt_glyphs[i]
 		efg = _alt_fgs[i]
 		ebg = _alt_bgs[i]
+	elif (fm & FLASH_FIRE_BIT) != 0:
+		efg = FlashingStatePrecedence.FIRE_YELLOW_DISPLAY_FG if fire_phase else FlashingStatePrecedence.FIRE_RED_DISPLAY_FG
+		ebg = FlashingStatePrecedence.FIRE_DISPLAY_BG
 	elif (fm & FLASH_LEGENDARY_BIT) != 0:
 		if legendary_phase:
 			efg = efg | 8

@@ -388,10 +388,13 @@ func _init() -> void:
 			{"on_fire": true, "berserk": true,
 				"legendary": true}, true))
 	check(v_fire["flash_mode"]
-		== TerminalGrid.FLASH_COLOR
-		and v_fire["alt_glyph"] == 1
-		and v_fire["alt_fg"] == 12,
-		"precedence on_fire first")
+		== TerminalGrid.FLASH_FIRE_DISTRESS
+		and v_fire["fg"] == 12
+		and v_fire["bg"] == 0
+		and v_fire["alt_glyph"] == 25
+		and v_fire["alt_fg"] == 12
+		and v_fire["alt_bg"] == 0,
+		"precedence on_fire distress outer legendary suppressed")
 	var v_ber: Dictionary = CreatureTable\
 		.resolve_creature_visual(base.merged(
 			{"berserk": true, "legendary": true}, true))
@@ -548,10 +551,15 @@ func _init() -> void:
 		and dgrid.get_resolved_cell(12, 12)["fg"] == 12
 		and dgrid.get_resolved_cell(13, 12)["glyph"] == 1,
 		"distress phase only: ch25, berserk identity")
-	check(v_fire["flash_mode"] != TerminalGrid.FLASH_DISTRESS
+	check((v_fire["flash_mode"]
+			& TerminalGrid.FLASH_FIRE_BIT) != 0
+		and (v_fire["flash_mode"]
+			& TerminalGrid.FLASH_DISTRESS_BIT) != 0
+		and (v_fire["flash_mode"]
+			& TerminalGrid.FLASH_LEGENDARY_BIT) == 0
 		and v_ber["flash_mode"] != TerminalGrid.FLASH_DISTRESS
 		and v_leg["flash_mode"] != TerminalGrid.FLASH_DISTRESS,
-		"fire berserk legendary not distress duty")
+		"fire distress bits, berserk legendary not distress duty")
 	# Legendary phase inside distress identity
 	# (VERIFY-35.17): genuine legendary alone
 	# ch=1 1937 of 2002, ch=25 0, foreground 7
@@ -721,11 +729,181 @@ func _init() -> void:
 	check(nvis["flash_mode"] == TerminalGrid.FLASH_DISTRESS
 		and nvis["fg"] == CP437.BROWN,
 		"non-legendary distress unchanged profession")
-	check((v_fire["flash_mode"] & 12) == 0
-		and (v_ber["flash_mode"] & 12) == 0
-		and (v_not["flash_mode"] & 12) == 0
-		and (v_und["flash_mode"] & 12) == 0,
-		"fire berserk notable undead no legendary distress bits")
+	check((v_ber["flash_mode"] & 28) == 0
+		and (v_not["flash_mode"] & 28) == 0
+		and (v_und["flash_mode"] & 28) == 0,
+		"berserk notable undead no fire legendary distress bits")
+	# On-fire succession (VERIFY-35.17): direct
+	# on_fire writes cleared (identity fg7 in
+	# 1865, verify count 0); re-applied every
+	# frame, identity ch=1 fg4 bg0 bold true
+	# slot 12 and fg6 bg0 bold true slot 14,
+	# rapid irregular runs mean 3.5 to 4.2,
+	# roughly half each. Alone moving yellow
+	# 894 red 738 adjacencies 211/209; fire
+	# plus legendary red 876 yellow 778 grey/
+	# white 0; fire plus stressed ch25 530 red
+	# 561 yellow 546, ch25 exact-20 runs 23,
+	# identity exact-40 blocks 22; all 3 ch25
+	# 505 yellow 585 red 513, exact-20 runs 17,
+	# exact-40 blocks 19, grey/white 0. Exact
+	# flicker sequence and frame mapping PARTIAL;
+	# pattern reproduces colours, proportion and
+	# run scale: 64 yellow / 64 red per 128.
+	check(Owner.FIRE_RED_FG == 4
+		and Owner.FIRE_YELLOW_FG == 6
+		and Owner.FIRE_BG == 0
+		and Owner.FIRE_BOLD
+		and Owner.FIRE_RED_DISPLAY_FG == 12
+		and Owner.FIRE_YELLOW_DISPLAY_FG == 14
+		and Owner.FIRE_BLOCK_TICKS == 2
+		and Owner.FIRE_CYCLE_TICKS == 128
+		and Owner.FIRE_PATTERN.length() == 64,
+		"fire constants slots 12/14 cycle 128")
+	var mf: Dictionary = Owner.MEASURED_FIRE
+	check(int(mf["alone_yellow"]) == 894
+		and int(mf["alone_red"]) == 738
+		and int(mf["legendary_red"]) == 876
+		and int(mf["legendary_yellow"]) == 778
+		and int(mf["legendary_grey_white"]) == 0
+		and int(mf["stressed_ch25"]) == 530
+		and int(mf["stressed_ch25_exact_20_runs"]) == 23
+		and int(mf["stressed_identity_exact_40_blocks"]) == 22
+		and int(mf["all3_ch25"]) == 505
+		and int(mf["all3_grey_white"]) == 0
+		and int(mf["direct_write_identity_fg7"]) == 1865
+		and int(mf["on_fire_count_staged"]) == 89
+		and int(mf["on_fire_count_verify"]) == 0,
+		"measured fire evidence rows")
+	check(not Owner.fire_phase_at(0)
+		and not Owner.fire_phase_at(5)
+		and Owner.fire_phase_at(6)
+		and Owner.fire_phase_at(11)
+		and not Owner.fire_phase_at(12)
+		and Owner.fire_phase_at(14)
+		and not Owner.fire_phase_at(16)
+		and Owner.fire_phase_at(128 + 6),
+		"fire phase positions 0/5/6/11/12/14/16")
+	for stress in [286, 9999]:
+		var fy := 0
+		var fr := 0
+		var f25 := 0
+		var fother := 0
+		for t in range(128):
+			var fcell: Array = Owner.fire_cell_at(stress, t)
+			if fcell[0] == 25:
+				f25 += 1
+			elif fcell[0] == 1 and fcell[1] == 14:
+				fy += 1
+			elif fcell[0] == 1 and fcell[1] == 12:
+				fr += 1
+			else:
+				fother += 1
+		check(fy == 64 and fr == 64 and f25 == 0
+			and fother == 0,
+			"fire alone 64/64 no ch25 stress "
+			+ str(stress))
+	for stress in [10000, 10031, 11936]:
+		var cy := 0
+		var cr := 0
+		var c25f := 0
+		var cother := 0
+		for t in range(1920):
+			var ccell: Array = Owner.fire_cell_at(stress, t)
+			if ccell[0] == 25 and ccell[1] == 12:
+				c25f += 1
+			elif ccell[0] == 1 and ccell[1] == 14:
+				cy += 1
+			elif ccell[0] == 1 and ccell[1] == 12:
+				cr += 1
+			else:
+				cother += 1
+		check(c25f == 640 and cy == 640 and cr == 640
+			and cother == 0,
+			"fire distress 1920 ch25/yellow/red 640 each stress "
+			+ str(stress))
+	check(Owner.fire_cell_at(11936, 0) == [1, 12, 0]
+		and Owner.fire_cell_at(11936, 6) == [1, 14, 0]
+		and Owner.fire_cell_at(11936, 40) == [25, 12, 0]
+		and Owner.fire_cell_at(11936, 59) == [25, 12, 0]
+		and Owner.fire_cell_at(9999, 40) == [1, 12, 0]
+		and Owner.fire_cell_at(286, 6) == [1, 14, 0],
+		"fire slice positions and colours")
+	# Creature-level composition: fire alone and
+	# fire plus legendary calm are FLASH_FIRE
+	# with no legendary bit; fire plus distress
+	# with or without legendary is
+	# FLASH_FIRE_DISTRESS; below 10000 no ch25.
+	var fire_calm: Dictionary = CreatureTable\
+		.resolve_creature_visual(calm.merged(
+			{"on_fire": true}, true))
+	var fire_leg: Dictionary = CreatureTable\
+		.resolve_creature_visual(calm.merged(
+			{"on_fire": true, "legendary": true}, true))
+	var fire_dis: Dictionary = CreatureTable\
+		.resolve_creature_visual(base.merged(
+			{"on_fire": true}, true))
+	check(fire_calm["flash_mode"]
+			== TerminalGrid.FLASH_FIRE
+		and fire_calm["fg"] == 12
+		and fire_calm["alt_glyph"] == 1
+		and fire_calm["alt_fg"] == 14
+		and fire_leg["flash_mode"]
+			== TerminalGrid.FLASH_FIRE
+		and (fire_leg["flash_mode"]
+			& TerminalGrid.FLASH_LEGENDARY_BIT) == 0
+		and fire_dis["flash_mode"]
+			== TerminalGrid.FLASH_FIRE_DISTRESS
+		and fire_dis["alt_glyph"] == 25,
+		"fire composition modes legendary suppressed")
+	# Grid level combined cycle: global and
+	# legendary phases held true throughout prove
+	# fire/distress follow only their own phases
+	# and legendary grey/white never shows.
+	var fgrid = TerminalGrid.new()
+	fgrid.size = Vector2(
+		80 * TerminalGrid.BASE_CELL_W,
+		25 * TerminalGrid.BASE_CELL_H)
+	fgrid._rebuild_grid_size()
+	fgrid.set_flashing_cell(12, 12, v_fire["glyph"],
+		v_fire["fg"], v_fire["bg"], v_fire["flash_mode"],
+		v_fire["alt_glyph"], v_fire["alt_fg"],
+		v_fire["alt_bg"])
+	var fg_yellow := 0
+	var fg_red := 0
+	var fg_ch25 := 0
+	var fg_other := 0
+	for t in range(1920):
+		fgrid.set_flash_phase(true)
+		fgrid.set_legendary_phase(true)
+		fgrid.set_distress_phase(Owner.distress_phase_at(t))
+		fgrid.set_fire_phase(Owner.fire_phase_at(t))
+		var frc: Dictionary = fgrid.get_resolved_cell(12, 12)
+		if frc["glyph"] == 25 and frc["fg"] == 12:
+			fg_ch25 += 1
+		elif frc["glyph"] == 1 and frc["fg"] == 14:
+			fg_yellow += 1
+		elif frc["glyph"] == 1 and frc["fg"] == 12:
+			fg_red += 1
+		else:
+			fg_other += 1
+	check(fg_ch25 == 640 and fg_yellow == 640
+		and fg_red == 640 and fg_other == 0,
+		"grid fire distress 1920 counts global legendary ignored")
+	fgrid.set_flashing_cell(12, 12, fire_leg["glyph"],
+		fire_leg["fg"], fire_leg["bg"],
+		fire_leg["flash_mode"], fire_leg["alt_glyph"],
+		fire_leg["alt_fg"], fire_leg["alt_bg"])
+	fgrid.set_flash_phase(true)
+	fgrid.set_distress_phase(true)
+	fgrid.set_legendary_phase(true)
+	fgrid.set_fire_phase(false)
+	check(fgrid.get_resolved_cell(12, 12)["fg"] == 12
+		and fgrid.get_resolved_cell(12, 12)["glyph"] == 1,
+		"fire legendary calm red ignores global distress legendary")
+	fgrid.set_fire_phase(true)
+	check(fgrid.get_resolved_cell(12, 12)["fg"] == 14,
+		"fire legendary calm yellow slot 14")
 	# Stress accumulation live path (VERIFY-35.17):
 	# measured founder jump means 588.2 to 602.5,
 	# window means 594.5 to 617.3; supplied jump

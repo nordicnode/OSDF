@@ -61,7 +61,10 @@ func _init() -> void:
    if ph1.glyph != 25 or ph1.fg != 12 or ph1.bg != 0: f.append("live phase1 ch25 "+str(stress))
  var calm = {"species":"dwarf","profession":"Miner","stress":286}
  var hot = {"species":"dwarf","profession":"Miner","stress":11936}
- if CreatureTable.resolve_creature_visual(hot.merged({"on_fire":true,"berserk":true,"legendary":true},true)).alt_glyph != 1: f.append("precedence on_fire")
+ var vfire = CreatureTable.resolve_creature_visual(hot.merged({"on_fire":true,"berserk":true,"legendary":true},true))
+ if vfire.alt_glyph != 25 or vfire.flash_mode != TerminalGrid.FLASH_FIRE_DISTRESS or vfire.fg != 12 or (vfire.flash_mode & TerminalGrid.FLASH_LEGENDARY_BIT) != 0: f.append("precedence on_fire distress legendary suppressed")
+ var vfire_calm = CreatureTable.resolve_creature_visual(calm.merged({"on_fire":true,"legendary":true},true))
+ if vfire_calm.flash_mode != TerminalGrid.FLASH_FIRE or vfire_calm.alt_glyph != 1 or vfire_calm.alt_fg != 14: f.append("fire legendary calm mode")
  if CreatureTable.resolve_creature_visual(hot.merged({"berserk":true,"legendary":true},true)).alt_glyph != CP437.G_AT: f.append("precedence berserk")
  var vd = CreatureTable.resolve_creature_visual(hot.merged({"legendary":true,"notable":true,"undead":true},true))
  if vd.alt_glyph != 25 or vd.alt_fg != 12 or vd.alt_bg != 0: f.append("precedence distress")
@@ -97,6 +100,18 @@ func _init() -> void:
    elif c2[1] == 7: bg2 += 1
   if bg2 != 66 or bw2 != 34: f.append("legendary alone 66/34 "+str(stress))
  if not FlashingStatePrecedence.legendary_phase_at(19) or FlashingStatePrecedence.legendary_phase_at(20) or FlashingStatePrecedence.legendary_phase_at(85) or not FlashingStatePrecedence.legendary_phase_at(86) or not FlashingStatePrecedence.legendary_phase_at(119) or FlashingStatePrecedence.legendary_phase_at(120): f.append("legendary boundaries")
+ # on-fire flicker: slot12/slot14, 64/64 per 128 alone, distress outer over 1920
+ if FlashingStatePrecedence.FIRE_RED_DISPLAY_FG != 12 or FlashingStatePrecedence.FIRE_YELLOW_DISPLAY_FG != 14 or FlashingStatePrecedence.FIRE_CYCLE_TICKS != 128: f.append("fire constants")
+ var fy2 := 0; var fr2 := 0; var f25b := 0
+ for t in range(1920):
+  var fc = FlashingStatePrecedence.fire_cell_at(11936,t)
+  if fc[0] == 25 and fc[1] == 12: f25b += 1
+  elif fc[0] == 1 and fc[1] == 14: fy2 += 1
+  elif fc[0] == 1 and fc[1] == 12: fr2 += 1
+  var fc2 = FlashingStatePrecedence.fire_cell_at(9999,t % 128)
+  if fc2[0] == 25: f.append("fire below ch25")
+ if f25b != 640 or fy2 != 640 or fr2 != 640: f.append("fire distress 1920 counts "+str([f25b,fy2,fr2]))
+ if FlashingStatePrecedence.MEASURED_FIRE["legendary_grey_white"] != 0 or FlashingStatePrecedence.MEASURED_FIRE["all3_grey_white"] != 0: f.append("fire legendary suppression evidence")
  if FlashingStatePrecedence.DISTRESS_FG != 4 or FlashingStatePrecedence.DISTRESS_BG != 0 or not FlashingStatePrecedence.DISTRESS_BOLD or FlashingStatePrecedence.DISTRESS_DISPLAY_FG != 12: f.append("pinned ch25 colour")
  # stress accumulation constants in measured ranges
  if Simulation.STRESS_KNOWN_JUMP < 588 or Simulation.STRESS_KNOWN_JUMP > 603: f.append("known jump range")
