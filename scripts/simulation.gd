@@ -8201,10 +8201,16 @@ func _evaluate_job_blockers(c: Dictionary, job: Dictionary) -> Dictionary:
 		if _is_tile_dangerous(jx, jy, jz):
 			return {"reason_id": "DANGEROUS_TERRAIN", "ctx": {}, "remove_job": false}
 		var at_site: bool = (cz == jz and maxi(abs(jx - cx), abs(jy - cy)) <= 1)
+		# Perf: a live cached path to this job already proves reachability;
+		# re-running A* every job step made the soak crawl.
+		var cached: Array = c.get("path", [])
+		if not cached.is_empty() and int(c.get("path_rev", 0)) == world.path_revision \
+				and int(c.get("job_id", 0)) == int(job.get("id", 0)):
+			at_site = true
 		if not at_site:
 			if not _has_passable_adjacent_tile(jx, jy, jz) and not world.is_passable(jx, jy, jz, buildings_by_id):
 				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
-			var test_path: Array = find_path(cx, cy, cz, jx, jy, jz, true, 8192)
+			var test_path: Array = find_path(cx, cy, cz, jx, jy, jz, true, 260)
 			if test_path.is_empty() and (cz != jz or (abs(jx - cx) + abs(jy - cy)) <= 28):
 				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
 			for step in test_path:
