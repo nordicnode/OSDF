@@ -319,7 +319,7 @@ static func validate() -> Array:
 					% [entity_class, field])
 		if "=" not in str(r["conservation"]):
 			problems.append("%s conservation" % entity_class)
-		if "never" not in str(r["actions_refused"]):
+		if "refused" not in str(r["actions_refused"]):
 			problems.append("%s refusals" % entity_class)
 	var c := census()
 	if int(c["cells"]) != 25 \
