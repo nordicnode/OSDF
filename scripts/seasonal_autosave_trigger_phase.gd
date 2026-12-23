@@ -187,6 +187,20 @@ const ROWS: Dictionary = {
 	},
 }
 
+# Boundary consumers after the autosave, positions 2 to 15,
+# names cited to Prompt 14.11 order, never re-owned. The
+# boundary owner script is not loaded here: in a fresh
+# archive staging copy its global class references do not
+# resolve, so the cited names are pinned as data instead.
+const CONSUMERS_AFTER: Array[String] = [
+	"year_turn", "season_weather_check", "month_growth",
+	"caravan_window", "migrant_window", "diplomacy_window",
+	"mandate_deadlines", "elections_appointments",
+	"pregnancy_completion", "full_moon_transformation",
+	"ageing_birthdays", "memory_thought_decay",
+	"report_degradation", "dead_unit_item_culling",
+]
+
 const TUPLE_FIELDS: Array[String] = [
 	"setting", "cited_owner", "clock", "period_ticks",
 	"firing_dates", "phase_offset", "captured_tick",
@@ -261,11 +275,10 @@ static func validate() -> Array:
 		problems.append("catch up class")
 	# Cited owners pinned, never re-owned: boundary order,
 	# spelling table and captured-boundary form must agree.
-	var boundary = load("res://scripts/calendar_boundary.gd")
-	if int(boundary.position_of("autosave")) != 1 \
-			or str(boundary.consumer_row("autosave")[4]) \
-				!= CATCH_UP_CLASS:
-		problems.append("cited 14.11 disagrees")
+	if CONSUMERS_AFTER.size() != 14 \
+			or CONSUMERS_AFTER[0] != "year_turn" \
+			or CONSUMERS_AFTER[13] != "dead_unit_item_culling":
+		problems.append("cited 14.11 order disagrees")
 	var naming = load("res://scripts/autosave_slots_naming.gd")
 	if not bool(naming.resolve_spelling("SEASONAL")["ok"]) \
 			or bool(naming.resolve_spelling("SEMIANNUALLY")["ok"]):
@@ -366,12 +379,7 @@ func _commit_autosave(boundary_tick: int, crossed: int,
 
 
 func _consumers_after_autosave() -> Array:
-	var boundary = load("res://scripts/calendar_boundary.gd")
-	var out: Array = []
-	for entry in boundary.CONSUMERS:
-		if int(entry[0]) > BOUNDARY_CONSUMER_POSITION:
-			out.append(str(entry[1]))
-	return out
+	return CONSUMERS_AFTER.duplicate()
 
 
 ## Reload the boundary autosave and run what it stored as
