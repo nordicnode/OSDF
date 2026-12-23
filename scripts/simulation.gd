@@ -4406,7 +4406,7 @@ func allocate_id(cls: String) -> int:
 
 ## Drains queued inputs immediately (used when paused for live tile-edit feedback).
 func drain_inputs_now() -> void:
-	_step_1_drain_inputs()
+	_timed("_step_1_drain_inputs", _step_1_drain_inputs)
 
 
 func get_date_dict_for_tick(p_tick: int) -> Dictionary:
@@ -6714,6 +6714,13 @@ func get_idle_citizen_count() -> int:
 ## Executes exactly one deterministic simulation tick in fixed order.
 ## Announcements generated during phases 1..6 are staged and committed at the pinned
 ## end-of-tick processing point (_step_7_commit_tick_announcements), never mid-phase.
+var step_us: Dictionary = {}
+func _timed(name: String, fn: Callable) -> void:
+	var t0 := Time.get_ticks_usec()
+	fn.call()
+	step_us[name] = int(step_us.get(name, 0)) + Time.get_ticks_usec() - t0
+
+
 func step_tick() -> void:
 	# Prompt 14.10 NumericLimits: s64 tick saturates, never wraps.
 	var _prev_tick: int = tick
@@ -6731,18 +6738,18 @@ func step_tick() -> void:
 	_in_tick_phase = true
 	_tick_staged_announcements.clear()
 	_step_1_drain_inputs()
-	_step_2_update_creatures()
-	_step_3_update_jobs()
-	_step_farm_crops()
-	_step_mechanisms()
-	_step_4_update_fluids()
-	_step_falling_items()
-	_step_5_update_temperature()
-	_step_6_update_events()
-	_step_stress_tick()
-	_step_needs_tick()
-	_step_breakdown_tick()
-	_step_entity_positions()
+	_timed("_step_2_update_creatures", _step_2_update_creatures)
+	_timed("_step_3_update_jobs", _step_3_update_jobs)
+	_timed("_step_farm_crops", _step_farm_crops)
+	_timed("_step_mechanisms", _step_mechanisms)
+	_timed("_step_4_update_fluids", _step_4_update_fluids)
+	_timed("_step_falling_items", _step_falling_items)
+	_timed("_step_5_update_temperature", _step_5_update_temperature)
+	_timed("_step_6_update_events", _step_6_update_events)
+	_timed("_step_stress_tick", _step_stress_tick)
+	_timed("_step_needs_tick", _step_needs_tick)
+	_timed("_step_breakdown_tick", _step_breakdown_tick)
+	_timed("_step_entity_positions", _step_entity_positions)
 	_in_tick_phase = false
 	_step_7_commit_tick_announcements()
 	evaluate_report_degradation(tick)

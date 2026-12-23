@@ -889,6 +889,7 @@ func _m1_soak(sim, advance: int) -> void:
 				str(bool(it4.get("forbidden", false))),
 				int(it4.get("carried_by", 0))]
 	runner.note("SOAK log_stone=%s" % ldiag)
+	runner.note("SOAK step_us=%s" % str(sim.get("step_us")))
 	runner.note("M1 soak PARTIAL: player-surrogate management every 600 ticks, interim daily food supply/caravan/siege schedules and production rates unproven vs genuine 0.47.05; PASS is not parity, FULL 0")
 
 
