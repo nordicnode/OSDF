@@ -42,5 +42,27 @@ func _init() -> void:
 			fails += 1; print("underground not grey mass ", lgray, "/", total)
 		if zoff >= 5 and cyan_stip < total / 3:
 			fails += 1; print("air not cyan stipple ", cyan_stip, "/", total)
+	# Claim402 genuine 80x25 matched camera view86,84: pane56,1
+	# 23x23 content56,1 22x22 single yellow X66,11, z-pinned.
+	# (Earlier X62,8 was census harness camera mismatch, not
+	# renderer: default cam45,59 unsynced; formula genuine-exact.
+	# Sparse/fill different-state fixture remains PARTIAL.)
+	var g80 = TerminalGrid.new()
+	g80.size = Vector2(80 * TerminalGrid.BASE_CELL_W, 25 * TerminalGrid.BASE_CELL_H)
+	g80._rebuild_grid_size(); g80.cols = 80; g80.rows = 25; g80.ttf_active = false
+	sim.camera.x = 86; sim.camera.y = 84
+	for zoff in [-1, 0, 1]:
+		sim.camera.z = clampi(surf + zoff, 0, sim.world.depth - 1)
+		r.render(g80, sim, {"mode": "main", "paused": true})
+		var xs80 := 0; var xpos := Vector2i(-1, -1)
+		for y in range(1, 23):
+			for x in range(56, 78):
+				var i: int = y * g80.cols + x
+				if g80._glyphs[i] == CP437.G_X_UPPER and g80._fgs[i] == CP437.YELLOW:
+					xs80 += 1; xpos = Vector2i(x, y)
+					if g80._bgs[i] != CP437.BLACK:
+						fails += 1; print("claim402 X bg ", g80._bgs[i])
+		if r.minimap_pane_rect != Rect2i(56, 1, 23, 23) or r.minimap_rect != Rect2i(56, 1, 22, 22) or xs80 != 1 or xpos != Vector2i(66, 11):
+			fails += 1; print("claim402 80x25 pane ", r.minimap_pane_rect, " content ", r.minimap_rect, " X ", xs80, " at ", xpos)
 	print("verify_minimap_exact_gate ", "PASS" if fails == 0 else "FAIL", " fails=", fails)
 	quit(1 if fails > 0 else 0)
