@@ -109,8 +109,9 @@ const NEED_LEVELS := {
 }
 const FOCUS_SATISFIED := 400 # fillneeds.lua
 const FOCUS_FLOOR_PER_LEVEL := 1207
-# Interim decay rate, unproven per-tick (see header).
-const FOCUS_DECAY_TICKS := 50
+# Measured genuine 2026-12-23: DrinkAlcohol focus
+# -86 over 6029 ticks on 6 citizens = 1 per 70 ticks.
+const FOCUS_DECAY_TICKS := 70
 const NEEDS_MIN := 18 # genuine observed range 18-22
 const NEEDS_MAX := 22
 
@@ -220,7 +221,7 @@ static func validate() -> Array:
 			or focus_floor(5) != -6035 \
 			or focus_floor(10) != -12070:
 		errors.append("focus_floors")
-	if FOCUS_SATISFIED != 400 or FOCUS_DECAY_TICKS != 50:
+	if FOCUS_SATISFIED != 400 or FOCUS_DECAY_TICKS != 70:
 		errors.append("focus_constants")
 	for cid in range(1, 64):
 		var needs := generate_needs(cid)

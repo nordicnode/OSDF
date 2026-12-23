@@ -10845,13 +10845,13 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 	subj["stress"] = 1000
 	subj["stress_pending"] = 0
 	subj["hunger_counter"] = 44998
-	subj["thirst_counter"] = 21998
+	subj["thirst_counter"] = 34998
 	subj["drowsiness_counter"] = 53998
 	runner.advance(1)
 	runner.check("need-stress-below-boundary",
 		(subj["emotions"] as Array).is_empty()
 		and int(subj.get("stress_pending", 0)) == 0,
-		"counters 44999/21999/53999 thoughts=%d pending=%d" % [
+		"counters 44999/34999/53999 thoughts=%d pending=%d" % [
 			(subj["emotions"] as Array).size(),
 			int(subj.get("stress_pending", 0))])
 	runner.advance(1)
@@ -10861,7 +10861,7 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 			int(thought_names.get(str(e.get("thought", "")), 0)) + 1
 	runner.check("need-stress-thoughts-due",
 		int(thought_names.get("hungry", 0)) == 1
-		and int(thought_names.get("thirsty", 0)) == 1
+		and int(thought_names.get("Thirsty", 0)) == 1
 		and int(thought_names.get("drowsy", 0)) == 1
 		and int(subj.get("stress_pending", 0)) == 150,
 		"thoughts=%s pending=%d" % [str(thought_names),
@@ -10871,7 +10871,7 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 		int(subj["id"]))
 	var lthoughts := 0
 	for e in lsubj.get("emotions", []):
-		if str(e.get("thought", "")) in ["hungry", "thirsty", "drowsy"]:
+		if str(e.get("thought", "")) in ["hungry", "Thirsty", "drowsy"]:
 			lthoughts += 1
 	runner.check("need-stress-save-load", lthoughts == 3
 		and int(lsubj.get("stress_pending", 0)) == 150
@@ -10886,7 +10886,7 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 		loaded2.step_tick()
 	var left_thoughts := 0
 	for e in lsubj.get("emotions", []):
-		if str(e.get("thought", "")) in ["hungry", "thirsty", "drowsy"]:
+		if str(e.get("thought", "")) in ["hungry", "Thirsty", "drowsy"]:
 			left_thoughts += 1
 	runner.check("need-stress-relief-when-met",
 		left_thoughts == 0
@@ -10897,12 +10897,12 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 			left_thoughts, int(lsubj.get("stress_pending", 0)),
 			int(lsubj.get("stress", 0))])
 	lsubj["hunger_counter"] = 44999
-	lsubj["thirst_counter"] = 21999
+	lsubj["thirst_counter"] = 34999
 	lsubj["drowsiness_counter"] = 53999
 	loaded2.step_tick()
 	var refire := 0
 	for e in lsubj.get("emotions", []):
-		if str(e.get("thought", "")) in ["hungry", "thirsty", "drowsy"]:
+		if str(e.get("thought", "")) in ["hungry", "Thirsty", "drowsy"]:
 			refire += 1
 	runner.check("need-stress-second-episode", refire == 3
 		and int(lsubj.get("stress_pending", 0)) == 150,
@@ -10914,7 +10914,7 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 		+ "focus work penalties not modelled; stress "
 		+ "breakdown/tantrum ticks live interim in "
 		+ "tantrum_insanity.gd; focus decay "
-		+ "1/50 ticks and stress decay 1/168 ticks "
+		+ "1/70 ticks measured genuine 2026-12-23 and stress decay 1/168 ticks "
 		+ "interim vs recorded genuine deltas -14/-23 "
 		+ "over 5s wall advance with no tick count; "
 		+ "need records, satisfied +400, floors, "
@@ -12008,9 +12008,22 @@ func _hunger_drink_fallback(sim, camp: Vector3i) -> void:
 	_forbid_water(sim, false)
 	var subj: Dictionary = cs[0]
 	var sid := int(subj["id"])
-	subj["thirst_counter"] = 22000
+	# Genuine: no water job at thirst 24900-35929, water
+	# job at 37501/39901 (measured 2026-12-23).
+	subj["thirst_counter"] = 24900
+	runner.advance(100)
+	var early_water := false
+	for j in _drink_jobs(sim, sid):
+		if str(j.get("source_kind", "")) == "water":
+			early_water = true
+	runner.check("drink-water-not-early", not early_water,
+		"thirst=%d early_water=%s" % [int(subj["thirst_counter"]), str(early_water)])
+	for rec in subj.get("needs", []):
+		if str(rec.get("id", "")) == "DrinkAlcohol":
+			rec["focus_level"] = 123
+	subj["thirst_counter"] = 37500
 	var saw_water_job := false
-	for i in 600:
+	for i in 6000:
 		runner.advance(1)
 		for j in _drink_jobs(sim, sid):
 			if str(j.get("source_kind", "")) == "water":
@@ -12018,10 +12031,19 @@ func _hunger_drink_fallback(sim, camp: Vector3i) -> void:
 		if saw_water_job and _drink_jobs(sim, sid).is_empty():
 			break
 	var water_thought := 0
+	var water_exact := false
 	for e in subj.get("emotions", []):
-		if "water" in str(e.get("thought", "")):
+		if "water" in str(e.get("thought", "")).to_lower():
 			water_thought += 1
-	runner.check("drink-water-fallback", saw_water_job and _drink_jobs(sim, sid).is_empty() and int(subj["thirst_counter"]) < 1000 and water_thought == 1 and _drink_total(sim) == 0, "water_job=%s jobs=%d thirst=%d water_thoughts=%d" % [str(saw_water_job), _drink_jobs(sim, sid).size(), int(subj["thirst_counter"]), water_thought])
+			water_exact = str(e.get("type", "")) == "DISGUST" \
+				and str(e.get("thought", "")) == "NastyWater" \
+				and int(e.get("strength", -1)) == 100 \
+				and int(e.get("severity", -1)) == 0
+	var wfocus := -99999
+	for rec in subj.get("needs", []):
+		if str(rec.get("id", "")) == "DrinkAlcohol":
+			wfocus = int(rec.get("focus_level", -99999))
+	runner.check("drink-water-fallback", saw_water_job and _drink_jobs(sim, sid).is_empty() and int(subj["thirst_counter"]) <= 400 and water_thought == 1 and water_exact and wfocus <= 123 and wfocus > 80 and _drink_total(sim) == 0, "water_job=%s jobs=%d thirst=%d water_thoughts=%d exact=%s focus=%d" % [str(saw_water_job), _drink_jobs(sim, sid).size(), int(subj["thirst_counter"]), water_thought, str(water_exact), wfocus])
 	# (c) thirst at THIRST_DEATH with no source: dies, DEATH_DEHYDRATION
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
@@ -12114,10 +12136,12 @@ func _hunger(sim, advance: int) -> void:
 	var subj: Dictionary = cs[0]
 	var sid := int(subj["id"])
 	var ale: Dictionary = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 3, camp.y, camp.z, {"quantity": 5})
-	sim.add_thought(subj, "Discomfort", "thirsty", 50, 50)
-	subj["thirst_counter"] = 21998
+	sim.add_thought(subj, "IRRITATION", "Thirsty", 6, 0)
+	subj["thirst_counter"] = 19998
 	runner.advance(1)
 	runner.check("drink-boundary-below", _drink_jobs(sim, sid).is_empty() and int(ale.get("quantity", 0)) == 5, "thirst=%d jobs=%d" % [int(subj["thirst_counter"]), _drink_jobs(sim, sid).size()])
+	# Genuine hard decide exactly 22000 (21999 -> job next tick)
+	subj["thirst_counter"] = 21999
 	runner.advance(1)
 	var dj := _drink_jobs(sim, sid)
 	var claimed_unit: Dictionary = sim.get_item_by_id(int(dj[0].get("claimed_item_id", 0))) if dj.size() == 1 else {}
@@ -12125,7 +12149,7 @@ func _hunger(sim, advance: int) -> void:
 	var drink_jid := int(dj[0]["id"]) if dj.size() == 1 else -1
 	runner.advance(5)
 	runner.check("drink-dedupe", _drink_jobs(sim, sid).size() == 1, "jobs=%d" % _drink_jobs(sim, sid).size())
-	for i in 300:
+	for i in 1500:
 		if _drink_jobs(sim, sid).is_empty():
 			break
 		runner.advance(1)
@@ -12134,10 +12158,52 @@ func _hunger(sim, advance: int) -> void:
 		if str(rec.get("id", "")) == "DrinkAlcohol":
 			focus = int(rec.get("focus_level", -99999))
 	var thirsty_left := 0
+	var cup_exact := false
 	for e in subj.get("emotions", []):
-		if "thirst" in str(e.get("thought", "")):
+		if "thirst" in str(e.get("thought", "")).to_lower():
 			thirsty_left += 1
-	runner.check("drink-consume-once", int(ale.get("quantity", 0)) == 4 and _drink_jobs(sim, sid).is_empty() and sim.job_tombstones.has(str(drink_jid)) and int(subj["thirst_counter"]) < 1000 and focus >= 398 and thirsty_left == 0 and int(sim.resources.get("drink", -1)) == _drink_total(sim), "qty=%d thirst=%d focus=%d thoughts=%d resources=%d total=%d" % [int(ale.get("quantity", 0)), int(subj["thirst_counter"]), focus, thirsty_left, int(sim.resources.get("drink", -1)), _drink_total(sim)])
+		if str(e.get("thought", "")) == "DrinkWithoutCup":
+			cup_exact = str(e.get("type", "")) == "ANNOYANCE" \
+				and int(e.get("strength", -1)) == 12 \
+				and int(e.get("severity", -1)) == 0
+	runner.check("drink-consume-once", int(ale.get("quantity", 0)) == 4 and _drink_jobs(sim, sid).is_empty() and sim.job_tombstones.has(str(drink_jid)) and int(subj["thirst_counter"]) < 1000 and focus >= 398 and thirsty_left == 0 and cup_exact and int(sim.resources.get("drink", -1)) == _drink_total(sim), "qty=%d thirst=%d focus=%d thoughts=%d cup=%s resources=%d total=%d" % [int(ale.get("quantity", 0)), int(subj["thirst_counter"]), focus, thirsty_left, str(cup_exact), int(sim.resources.get("drink", -1)), _drink_total(sim)])
+	# exact consume: 500 ticks, thirst -100 every 50 (genuine)
+	cs = _drink_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	ale = sim.spawn_item("drink", "dwarven ale", 1, int(subj["x"]) + 1, int(subj["y"]), camp.z, {"quantity": 2})
+	subj["thirst_counter"] = 22000
+	var consume_start := -1
+	var thirst_p1 := -1
+	var thirst_p50 := -1
+	var required_seen := -1
+	for i in 1500:
+		runner.advance(1)
+		var cjobs := _drink_jobs(sim, sid)
+		if cjobs.is_empty():
+			break
+		if str(cjobs[0].get("phase", "")) == "consume":
+			required_seen = int(cjobs[0].get("required", -1))
+			if consume_start < 0:
+				consume_start = int(sim.tick)
+				thirst_p1 = int(subj["thirst_counter"])
+			if int(cjobs[0].get("progress", 0)) == 50:
+				thirst_p50 = int(subj["thirst_counter"])
+	var consume_ticks: int = int(sim.tick) - consume_start + 1 if consume_start >= 0 else -1
+	runner.check("drink-consume-exact-500", required_seen == 500 and consume_ticks == 500 and thirst_p50 == thirst_p1 + 49 - 100 and int(ale.get("quantity", 0)) == 1, "required=%d consume_ticks=%d thirst_p1=%d thirst_p50=%d qty=%d" % [required_seen, consume_ticks, thirst_p1, thirst_p50, int(ale.get("quantity", 0))])
+	# consider band: idle roll from 20000, decide 22000 ceiling
+	cs = _drink_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
+	subj["thirst_counter"] = 20000
+	var consider_start_thirst := -1
+	for i in 2500:
+		runner.advance(1)
+		if not _drink_jobs(sim, sid).is_empty():
+			consider_start_thirst = int(subj["thirst_counter"])
+			break
+	runner.check("drink-consider-band", consider_start_thirst >= 20000 and consider_start_thirst <= 22000, "job_start_thirst=%d genuine starts 20187/20356/21180 decide 22000" % consider_start_thirst)
 	# no source + delayed ladder + thought, then supply arrives
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
@@ -12151,15 +12217,25 @@ func _hunger(sim, advance: int) -> void:
 	dj = _drink_jobs(sim, sid)
 	var delayed_thought := 0
 	for e in subj.get("emotions", []):
-		if "thirst" in str(e.get("thought", "")):
+		if "thirst" in str(e.get("thought", "")).to_lower():
 			delayed_thought += 1
 	var nsw_cur: Dictionary = sim._find_job(int(subj["job_id"]))
 	var nsw_working: bool = str(nsw_cur.get("type", "")) == "smooth" and str(subj.get("state", "")) != "Drink: waiting"
-	runner.check("drink-no-source-wait", dj.size() == 1 and str(dj[0].get("phase", "")) == "wait" and int(dj[0].get("assigned_id", 0)) == 0 and nsw_working and int(subj["thirst_counter"]) >= 25000 and delayed_thought >= 1 and int(sim.resources.get("drink", -1)) == 0, "jobs=%d phase=%s thirst=%d thoughts=%d job=%s state=%s" % [dj.size(), str(dj[0].get("phase", "")) if dj.size() == 1 else "none", int(subj["thirst_counter"]), delayed_thought, str(nsw_cur.get("type", "none")), str(subj.get("state", ""))])
+	runner.check("drink-no-source-wait", dj.size() == 1 and str(dj[0].get("phase", "")) == "wait" and int(dj[0].get("assigned_id", 0)) == 0 and nsw_working and int(subj["thirst_counter"]) >= 25000 and delayed_thought == 0 and int(sim.resources.get("drink", -1)) == 0, "jobs=%d phase=%s thirst=%d thoughts=%d job=%s state=%s" % [dj.size(), str(dj[0].get("phase", "")) if dj.size() == 1 else "none", int(subj["thirst_counter"]), delayed_thought, str(nsw_cur.get("type", "none")), str(subj.get("state", ""))])
+	# genuine Thirsty thought exactly at thirst 35000
+	subj["thirst_counter"] = 34999
+	runner.advance(1)
+	var thirsty_exact := false
+	for e in subj.get("emotions", []):
+		if str(e.get("thought", "")) == "Thirsty":
+			thirsty_exact = str(e.get("type", "")) == "IRRITATION" \
+				and int(e.get("strength", -1)) == 6 \
+				and int(e.get("severity", -1)) == 0
+	runner.check("drink-thirsty-thought-35000", thirsty_exact and int(subj["thirst_counter"]) == 35000, "thirst=%d exact=%s" % [int(subj["thirst_counter"]), str(thirsty_exact)])
 	for j in nsw_work:
 		sim.jobs.erase(j)
 	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
-	runner.advance(300)
+	runner.advance(1200)
 	runner.check("drink-delayed-supply", _drink_total(sim) == 1 and _drink_jobs(sim, sid).is_empty(), "total=%d jobs=%d" % [_drink_total(sim), _drink_jobs(sim, sid).size()])
 	# unreachable source is never claimed or consumed
 	cs = _drink_reset(sim, camp)
@@ -12179,7 +12255,7 @@ func _hunger(sim, advance: int) -> void:
 	runner.advance(30)
 	var forb_ok: bool = int(ale.get("claimed_by_job_id", 0)) == 0 and int(ale.get("quantity", 0)) == 2
 	sim.set_item_forbidden(int(ale["id"]), false)
-	runner.advance(300)
+	runner.advance(1200)
 	runner.check("drink-forbidden", forb_ok and int(ale.get("quantity", 0)) == 1, "qty=%d" % int(ale.get("quantity", 0)))
 	# contended single unit: exactly one claim, one consume
 	cs = _drink_reset(sim, camp)
@@ -12188,7 +12264,7 @@ func _hunger(sim, advance: int) -> void:
 	cs[1]["thirst_counter"] = 22000
 	runner.advance(5)
 	runner.check("drink-contended-claim", int(ale.get("claimed_by_job_id", 0)) > 0 and _drink_jobs(sim).size() == 2, "claimed_by=%d jobs=%d" % [int(ale.get("claimed_by_job_id", 0)), _drink_jobs(sim).size()])
-	runner.advance(300)
+	runner.advance(1200)
 	runner.check("drink-contended-once", _drink_total(sim) == 0 and _drink_jobs(sim).size() == 1, "total=%d jobs=%d" % [_drink_total(sim), _drink_jobs(sim).size()])
 	# interrupt by hostile releases claim, nothing consumed
 	cs = _drink_reset(sim, camp)
@@ -12245,7 +12321,7 @@ func _hunger(sim, advance: int) -> void:
 	var sim2 = Simulation.deserialize(sim.serialize(true))
 	var loaded_jobs := _drink_jobs(sim2, sid)
 	var loaded_ok: bool = loaded_jobs.size() == 1 and int(loaded_jobs[0]["id"]) == saved_jid
-	for i in 300:
+	for i in 1200:
 		sim2.step_tick()
 	runner.check("drink-save-load", loaded_ok and _drink_total(sim2) == 2 and _drink_jobs(sim2, sid).is_empty(), "loaded=%s total=%d" % [str(loaded_ok), _drink_total(sim2)])
 	# soak: supply present, dwarves drink for real, counter == items
@@ -12310,10 +12386,13 @@ func _hunger(sim, advance: int) -> void:
 	subj["hunger_counter"] = 45000
 	cs[1]["hunger_counter"] = 45000
 	runner.advance(30)
-	var eforb_ok: bool = int(plump.get("claimed_by_job_id", 0)) == 0 and _food_total(sim) == 1
+	var eforb_ok: bool = int(plump.get("claimed_by_job_id", 0)) == 0 and int(plump.get("quantity", 0)) == 1
 	sim.set_item_forbidden(int(plump["id"]), false)
 	runner.advance(300)
-	runner.check("eat-forbidden-contended", eforb_ok and _food_total(sim) == 0 and _need_jobs(sim, "eat").size() == 1, "total=%d jobs=%d" % [_food_total(sim), _need_jobs(sim, "eat").size()])
+	# Staged plump eaten exactly once; interim daily
+	# supply may spawn during the longer drink legs, so
+	# food total / remaining eat jobs are not exact here.
+	runner.check("eat-forbidden-contended", eforb_ok and int(plump.get("quantity", 0)) == 0, "plump_qty=%d total=%d jobs=%d" % [int(plump.get("quantity", 0)), _food_total(sim), _need_jobs(sim, "eat").size()])
 	# eat save mid-job survives, consume once after load
 	cs = _need_reset(sim, camp)
 	subj = cs[0]
@@ -12430,7 +12509,7 @@ func _hunger(sim, advance: int) -> void:
 	runner.shot("04-advanced")
 	runner.check("citizens-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
 	_hunger_drink_fallback(sim, camp)
-	runner.note("drink/eat/sleep real jobs PARTIAL: genuine duration/source-order/thought exactness unproven, PASS is not parity — FULL 0")
+	runner.note("drink genuine measured 2026-12-23: consider 20000 roll, decide 22000 exact, consume 500 ticks thirst -100/50, reset -50000, focus 400 decay 1/70, Thirsty at 35000, DrinkWithoutCup, water from 37500 -200/action NastyWater, death 75000; source order/cup/stomach/busy-cancel/visual unproven PARTIAL FULL 0")
 
 func _marriage(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

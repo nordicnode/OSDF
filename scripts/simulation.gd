@@ -3759,17 +3759,20 @@ func add_thought(c: Dictionary, emotion_type: String,
 
 
 ## M1 need-based stress thoughts (PARTIAL, FULL 0).
-## Batch 244 pins only: hunger/thirst/drowsiness
-## thoughts occur, unmet needs add a little stress,
-## meeting needs reduces it; STRESS_VULNERABILITY
-## 0:45:100 shipped. Exact genuine thresholds/values
-## unproven, so episode trigger reuses the live DECIDE
-## counters and interim 50 pending / 50 relief (the
-## existing WAIT-ladder magnitude), marked interim --
-## no invented genuine constants. One thought per
-## unmet episode per need (need_stress_active flags,
-## serialized with the creature); crossing back below
-## DECIDE clears the thought and relieves stress.
+## Batch 244 pins: hunger/thirst/drowsiness thoughts
+## occur, unmet needs add a little stress, meeting
+## needs reduces it; STRESS_VULNERABILITY 0:45:100
+## shipped. Drink leg measured genuine 0.47.05
+## 2026-12-23 (hunger-thirst-thresholds DFHack):
+## IRRITATION/Thirsty strength 6 (12 one citizen)
+## severity 0 added at thirst exactly 35000, no
+## Thirsty thought at decide 22000 or severe 50000
+## while a drink job runs. Hunger/drowsiness episode
+## triggers still reuse DECIDE interim. Interim 50
+## pending / 50 relief stress. One thought per unmet
+## episode per need; crossing back below the trigger
+## clears the thought and relieves stress.
+const THIRST_THOUGHT_AT := 35000 # genuine measured 2026-12-23
 const NEED_STRESS_PENDING := 50 # interim, unproven
 const NEED_STRESS_RELIEF := 50 # interim, unproven
 
@@ -3780,11 +3783,15 @@ func _step_need_stress_thoughts(c: Dictionary) -> void:
 	if not (c.get("need_stress_active") is Dictionary):
 		c["need_stress_active"] = {}
 	var active: Dictionary = c["need_stress_active"]
+	# [key, counter, trigger, thought, emotion, strength, severity]
 	var specs := [
-		["hunger", "hunger_counter", R7Owner.HUNGER_DECIDE, "hungry"],
-		["thirst", "thirst_counter", R7Owner.THIRST_DECIDE, "thirsty"],
+		["hunger", "hunger_counter", R7Owner.HUNGER_DECIDE,
+			"hungry", "Discomfort", 50, 50],
+		["thirst", "thirst_counter", THIRST_THOUGHT_AT,
+			"Thirsty", "IRRITATION", 6, 0],
 		["drowsiness", "drowsiness_counter",
-			R7Owner.DROWSINESS_DECIDE, "drowsy"],
+			R7Owner.DROWSINESS_DECIDE, "drowsy",
+			"Discomfort", 50, 50],
 	]
 	for spec in specs:
 		var key: String = spec[0]
@@ -3798,7 +3805,7 @@ func _step_need_stress_thoughts(c: Dictionary) -> void:
 				if str(e.get("thought", "")) == spec[3]:
 					has_thought = true
 			if not has_thought:
-				add_thought(c, "Discomfort", spec[3], 50, 50)
+				add_thought(c, spec[4], spec[3], int(spec[5]), int(spec[6]))
 			if not has_thought or not bool(active.get(key, false)):
 				active[key] = true
 				c["stress_pending"] = int(
@@ -3817,29 +3824,29 @@ func _step_need_stress_thoughts(c: Dictionary) -> void:
 				c["emotions"] = kept
 
 
-## One tick of needs/thoughts: focus decays 1 per 50
+## One tick of needs/thoughts: focus decays 1 per 70
 ## ticks toward the -1207-per-need_level floor read
-## exact in the genuine census (interim rate, the
-## genuine advance recorded no tick count), emotions
+## exact in the genuine census (rate measured genuine
+## 2026-12-23: DrinkAlcohol focus -86 over 6029 ticks
+## on 6 citizens = 1 per 70 ticks), emotions
 ## age in ticks and are held (expiry unmodelled).
 ## Called from step_tick beside _step_stress_tick.
 func _step_needs_tick() -> void:
-	if tick % NeedsThoughtsOwner.FOCUS_DECAY_TICKS != 0:
-		return
+	var decay_due: bool = tick % NeedsThoughtsOwner.FOCUS_DECAY_TICKS == 0
 	for c in creatures:
 		if not is_citizen_hint(c) \
 				or not bool(c.get("alive", true)):
 			continue
-		for rec_v in ensure_needs(c):
-			var rec: Dictionary = rec_v
-			var floor_v: int = NeedsThoughtsOwner.focus_floor(
-				int(rec.get("need_level", 1)))
-			rec["focus_level"] = maxi(floor_v,
-				int(rec.get("focus_level", 0)) - 1)
+		if decay_due:
+			for rec_v in ensure_needs(c):
+				var rec: Dictionary = rec_v
+				var floor_v: int = NeedsThoughtsOwner.focus_floor(
+					int(rec.get("need_level", 1)))
+				rec["focus_level"] = maxi(floor_v,
+					int(rec.get("focus_level", 0)) - 1)
 		for emo_v in c.get("emotions", []):
 			var emo: Dictionary = emo_v
-			emo["age_ticks"] = int(emo.get("age_ticks", 0)) \
-				+ NeedsThoughtsOwner.FOCUS_DECAY_TICKS
+			emo["age_ticks"] = int(emo.get("age_ticks", 0)) + 1
 
 
 ## Live needs/thoughts/stress census
@@ -9057,7 +9064,17 @@ func _step_2_update_creatures() -> void:
 		# _ensure_drink_job, _ensure_sleep_job). The abstract
 		# resources counters are derived totals of real
 		# items, never decremented here.
-		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE:
+		# Genuine measured 2026-12-23: idle dwarves roll
+		# to drink in the consider band 20000..21999
+		# (starts at thirst 20187/20356/21180 observed),
+		# hard decide at exactly 22000 next tick. Roll
+		# denominator 120 is the research pin, PARTIAL.
+		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE \
+				or not _find_drink_job(cid).is_empty():
+			_ensure_drink_job(c)
+		elif int(c["thirst_counter"]) >= DRINK_CONSIDER_AT \
+				and int(c.get("job_id", 0)) == 0 \
+				and rng_creatures.next_int(0, 119) == 0:
 			_ensure_drink_job(c)
 		if int(c["hunger_counter"]) >= R7Owner.HUNGER_DECIDE:
 			_ensure_eat_job(c)
@@ -9440,7 +9457,18 @@ func _has_revealed_passable_neighbor(x: int, y: int, z: int) -> bool:
 	return false
 
 
-## M1 Lane 3 drink real job (PARTIAL, FULL 0). DUE at
+## M1 Lane 3 drink real job (PARTIAL, FULL 0). Genuine
+## 0.47.05 DFHack measured 2026-12-23: consider band
+## 20000 idle roll, hard decide exactly 22000, alcohol
+## job Drink2, consume completion_timer 500 ticks with
+## thirst -100 and stomach +100 every 50 ticks, then
+## thirst -50000 floor 0, stomach +50000, DrinkAlcohol
+## focus set 400, ANNOYANCE/DrinkWithoutCup strength
+## 12 severity 0, 1 stack unit consumed. Water job
+## Drink only from thirst ~37500 with no alcohol:
+## thirst -200 per drink action until low, DISGUST/
+## NastyWater strength 100, focus not reset. Death at
+## thirst exactly 75000. DUE at
 ## thirst_counter >= THIRST_DECIDE (22000): ensure exactly
 ## 1 personal drink job per dwarf (dedupe by
 ## need_creature_id), stamped via queue_job/JobIdentity.
@@ -9449,22 +9477,27 @@ func _has_revealed_passable_neighbor(x: int, y: int, z: int) -> bool:
 ## 25000/50000/60000/75000 stamp urgency + thirst thought
 ## while no source is claimable. CLAIM is atomic via
 ## item claimed_by_job_id. PATH via find_path adjacent.
-## CONSUME over DRINK_CONSUME_REQUIRED progress steps:
-## quantity-1 exactly once, thirst clamp -NEED_RESET,
-## DrinkAlcohol focus SET 400, thirst thoughts cleared,
+## CONSUME over DRINK_CONSUME_REQUIRED ticks (500,
+## thirst -100 every 50): quantity-1 exactly once,
+## thirst clamp -NEED_RESET, DrinkAlcohol focus SET
+## 400, DrinkWithoutCup thought, thirst thoughts cleared,
 ## job tombstoned. Priority: a busy dwarf keeps its job
 ## below 35000; at 35000 drink preempts (work released
 ## back to the pool, not cancelled). The job only takes
 ## the dwarf once a source is claimed: with nothing
 ## claimable it stays unassigned in WAIT (ladder thoughts
 ## still stamp) and the dwarf keeps doing ordinary work.
-## No drink item reachable: drink WATER (see
+## No drink item reachable and thirst >=
+## WATER_THIRST_AT: drink WATER (see
 ## _seek_water_source). thirst_counter >= THIRST_DEATH
-## (75000) kills via trigger_dehydration_death. Genuine
-## duration, source order and thought exactness unproven.
+## (75000) kills via trigger_dehydration_death. Source
+## order, cup condition, stomach model and busy-job
+## cancel exactness unproven -- PARTIAL, FULL 0.
 const DRINK_WAIT_LADDER: Array[int] = [25000, 50000, 60000, 75000]
+const DRINK_CONSIDER_AT := 20000
 const DRINK_PREEMPT_THIRST := 35000
-const DRINK_CONSUME_REQUIRED := 10
+const DRINK_CONSUME_REQUIRED := 500
+const WATER_THIRST_AT := 37500
 const DRINK_SEEK_RETRY_TICKS := 50
 ## Water fallback, all UNPINNED: DF 0.47.05 dwarves with
 ## no reachable alcohol drink water, from a water source
@@ -9478,7 +9511,10 @@ const DRINK_SEEK_RETRY_TICKS := 50
 const WATER_DRINK_MIN_DEPTH := 1 # UNPINNED
 const WATER_SEEK_RADIUS := 48 # UNPINNED
 const WATER_SEEK_PATH_TRIES := 8 # UNPINNED
-const WATER_THOUGHT := "drank water without alcohol" # UNPINNED text
+const WATER_THOUGHT := "NastyWater" # genuine DISGUST thought
+const WATER_CHUNK := 200 # thirst per drink action, genuine
+const WATER_ACTION_TICKS := 11 # interim action interval
+const WATER_DONE_AT := 400 # genuine end thirst 216-284
 
 func _drink_quantity(it: Dictionary) -> int:
 	return int(it.get("quantity", it.get("stack_count", 1)))
@@ -9687,7 +9723,9 @@ func _ensure_drink_job(c: Dictionary) -> Dictionary:
 		_recount_drink_resource()
 	if not _drink_job_has_source(job) \
 			and tick >= int(job.get("retry_after_tick", 0)):
-		if not _seek_drink_source(c, job) and not _seek_water_source(c, job):
+		if not _seek_drink_source(c, job) \
+				and not (int(c["thirst_counter"]) >= WATER_THIRST_AT \
+					and _seek_water_source(c, job)):
 			job["phase"] = "wait"
 			job["retry_after_tick"] = tick + DRINK_SEEK_RETRY_TICKS
 			var rung := 0
@@ -9758,7 +9796,11 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 		return
 	job["phase"] = "consume"
 	c["state"] = "Drink"
+	c["move_cd"] = 0 # consume progress is tick-exact (500)
 	job["progress"] = int(job.get("progress", 0)) + 1
+	if int(job["progress"]) % 50 == 0:
+		c["thirst_counter"] = maxi(0,
+			int(c["thirst_counter"]) - 100)
 	if int(job["progress"]) < int(job.get("required", DRINK_CONSUME_REQUIRED)):
 		return
 	# Consume exactly 1 unit, exactly once: the job is
@@ -9780,17 +9822,22 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 	if c.get("emotions") is Array:
 		var kept: Array = []
 		for e in c["emotions"]:
-			if not ("thirst" in str(e.get("thought", ""))):
+			if not ("thirst" in str(e.get("thought", "")).to_lower()):
 				kept.append(e)
 		c["emotions"] = kept
+	# Genuine: no cup in the base fort, every alcohol
+	# drink adds ANNOYANCE/DrinkWithoutCup str12 sev0.
+	# Cup condition unmodelled -- PARTIAL.
+	add_thought(c, "ANNOYANCE", "DrinkWithoutCup", 12, 0)
 	_finish_drink_job(c, job, "completed")
 	c["state"] = "Idle"
 	_recount_drink_resource()
 
 ## Water fallback leg: path adjacent to the water tile,
-## DRINK_CONSUME_REQUIRED steps, thirst -NEED_RESET like a
-## drink, thirsty thoughts cleared, WATER_THOUGHT added
-## (UNPINNED). DrinkAlcohol focus is NOT satisfied.
+## then thirst -200 per drink action (genuine measured
+## 2026-12-23) until thirst <= WATER_DONE_AT, DISGUST/
+## NastyWater strength 100 severity 0. DrinkAlcohol
+## focus is NOT satisfied and NOT reset.
 func _creature_step_drink_water(c: Dictionary, job: Dictionary) -> void:
 	var wx := int(job["x"])
 	var wy := int(job["y"])
@@ -9810,17 +9857,21 @@ func _creature_step_drink_water(c: Dictionary, job: Dictionary) -> void:
 		return
 	job["phase"] = "consume"
 	c["state"] = "Drink"
+	c["move_cd"] = 0 # water actions are tick-counted
 	job["progress"] = int(job.get("progress", 0)) + 1
-	if int(job["progress"]) < int(job.get("required", DRINK_CONSUME_REQUIRED)):
+	if int(job["progress"]) % WATER_ACTION_TICKS != 0:
 		return
-	c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
+	c["thirst_counter"] = maxi(0,
+		int(c["thirst_counter"]) - WATER_CHUNK)
+	if int(c["thirst_counter"]) > WATER_DONE_AT:
+		return
 	if c.get("emotions") is Array:
 		var kept: Array = []
 		for e in c["emotions"]:
-			if not ("thirst" in str(e.get("thought", ""))):
+			if not ("thirst" in str(e.get("thought", "")).to_lower()):
 				kept.append(e)
 		c["emotions"] = kept
-	add_thought(c, "Dissatisfaction", WATER_THOUGHT, 50, 50) # UNPINNED emotion/strength
+	add_thought(c, "DISGUST", WATER_THOUGHT, 100, 0)
 	_finish_drink_job(c, job, "completed")
 	c["state"] = "Idle"
 
