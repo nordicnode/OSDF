@@ -37,6 +37,7 @@ const MagmaSeaHell = preload("res://scripts/magma_sea_hell.gd")
 const CavernsUnderground = preload("res://scripts/caverns_underground.gd")
 const EmbarkWagonLoadout = preload("res://scripts/embark_wagon_loadout.gd")
 const ItemTypes = preload("res://scripts/item_types.gd")
+const GemTypes = preload("res://scripts/gem_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -84,6 +85,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"caverns-underground": _caverns_underground(sim, advance)
 		"embark-wagon-loadout": _embark_wagon_loadout(sim, advance)
 		"item-types-census": _item_types_census(sim, advance)
+		"gem-types-census": _gem_types_census(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -299,7 +301,6 @@ const BLOCKED := {
 	"skill-types-census": "no job_skill enum table (138 genuine) in OSDF yet (skill xp live only)",
 	"plant-raws-census": "no plant raws table (224 genuine) in OSDF yet (farmable census pinned R16)",
 	"inorganic-materials-census": "no inorganic raws table (307 genuine) in OSDF yet",
-	"gem-types-census": "no gem material table (127 genuine) in OSDF yet (gem items live only)",
 	"wood-types-census": "no wood species/material table (70 genuine) in OSDF yet (logs/trees live only)",
 	"historical-events-census": "no historical event store (74955 genuine, 134 types) in OSDF yet",
 }
@@ -9026,6 +9027,291 @@ func _item_types_census(sim, advance: int) -> void:
 		+ "quality or value/volume computation "
 		+ "reproduced; held fresh-embark stock census "
 		+ "exact for seed 1337 -- PARTIAL")
+
+
+func _gem_types_census(sim, advance: int) -> void:
+	# Genuine PASS 12/0 (7s advance, tick delta 354):
+	# 7 citizens, IS_GEM 127 of 307 inorganics, ruby +
+	# sapphire present, buckets v<=2:38 v3-10:19
+	# v11-30:58 v>30:12, top 60s/40s, samples RUBY/
+	# SAPPHIRE v40 d4005, EMERALD v40 d2770,
+	# DIAMOND_CLEAR v60 d3520 melt60001, item_type
+	# ROUGH=3 SMALLGEM=1 GEM=43, stock 0/0/0, staged
+	# rough rubies value=120 + sapphires value=200
+	# survive, gems/inorganics stable, citizens 7.
+	# OSDF held scene is a fresh Play Now embark: the
+	# recorded 127-id table is held, but only 4 gems
+	# are held materials and only held items/tiles are
+	# censused. Genuine 307 inorganics and item values
+	# 120/200 stay labelled recorded; cutting,
+	# encrusting and trade value are not proven here
+	# -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census: Dictionary = sim.gem_types_census()
+	runner.check("owner-table-valid",
+		GemTypes.validate().is_empty(),
+		"127 recorded ids sorted/unique, buckets sum "
+		+ "127, top/samples/absent/held exact")
+	runner.ge("gem-types-found",
+		int(census["gem_types"]), 10)
+	runner.eq("gem-types-exact",
+		int(census["gem_types"]), 127)
+	runner.eq("recorded-inorganics-exact",
+		int(census["genuine_inorganics"]), 307)
+	runner.check("ruby-gem-present",
+		GemTypes.is_gem("RUBY"),
+		"recorded RUBY present=true")
+	runner.check("sapphire-gem-present",
+		GemTypes.is_gem("SAPPHIRE"),
+		"recorded SAPPHIRE present=true")
+	runner.check("known-gems-present-exact",
+		GemTypes.is_gem("EMERALD")
+		and GemTypes.is_gem("DIAMOND_CLEAR")
+		and GemTypes.is_gem("TOPAZ")
+		and GemTypes.is_gem("AMETHYST")
+		and GemTypes.is_gem("QUARTZ_ROSE")
+		and GemTypes.is_gem("ONYX")
+		and GemTypes.is_gem("TURQUOISE")
+		and GemTypes.is_gem("LAPIS LAZULI")
+		and GemTypes.is_gem("BLUE JADE"),
+		"recorded EMERALD/DIAMOND_CLEAR/TOPAZ/"
+		+ "AMETHYST/QUARTZ_ROSE/ONYX/TURQUOISE and "
+		+ "spaced LAPIS LAZULI/BLUE JADE present")
+	runner.check("absent-gem-ids-exact",
+		not GemTypes.is_gem("OPAL")
+		and not GemTypes.is_gem("GARNET_RED")
+		and not GemTypes.is_gem("JADE")
+		and not GemTypes.is_gem("AGATE")
+		and not GemTypes.is_gem("JASPER")
+		and not GemTypes.is_gem("MALACHITE")
+		and not GemTypes.is_gem("LAPIS_LAZULI"),
+		"recorded OPAL/GARNET_RED/JADE/AGATE/JASPER/"
+		+ "MALACHITE/LAPIS_LAZULI present=false")
+	var buckets: Dictionary = census["recorded_buckets"]
+	runner.check("recorded-value-buckets-exact",
+		int(buckets["v<=2"]) == 38
+		and int(buckets["v3-10"]) == 19
+		and int(buckets["v11-30"]) == 58
+		and int(buckets["v>30"]) == 12,
+		"recorded v<=2:38 v3-10:19 v11-30:58 v>30:12; "
+		+ "recorded only -- PARTIAL")
+	runner.check("recorded-top-values-exact",
+		GemTypes.material_value("DIAMOND_BLACK") == 60
+		and GemTypes.material_value("DIAMOND_BLUE") == 60
+		and GemTypes.material_value("DIAMOND_CLEAR") == 60
+		and GemTypes.material_value("DIAMOND_GREEN") == 60
+		and GemTypes.material_value("DIAMOND_RED") == 60
+		and GemTypes.material_value("DIAMOND_YELLOW") == 60
+		and GemTypes.material_value("RUBY_STAR") == 60
+		and GemTypes.material_value("SAPPHIRE_STAR") == 60
+		and GemTypes.material_value("DIAMOND_FY") == 40
+		and GemTypes.material_value("EMERALD") == 40
+		and GemTypes.material_value("RUBY") == 40
+		and GemTypes.material_value("SAPPHIRE") == 40,
+		"recorded 8 gems at 60, DIAMOND_FY/EMERALD/"
+		+ "RUBY/SAPPHIRE at 40; recorded only")
+	runner.check("recorded-samples-exact",
+		int(GemTypes.SAMPLES["RUBY"]["solid_density"])
+			== 4005
+		and int(GemTypes.SAMPLES["SAPPHIRE"]
+			["solid_density"]) == 4005
+		and int(GemTypes.SAMPLES["EMERALD"]
+			["solid_density"]) == 2770
+		and int(GemTypes.SAMPLES["DIAMOND_CLEAR"]
+			["solid_density"]) == 3520
+		and int(GemTypes.SAMPLES["RUBY"]["melting"])
+			== 11500
+		and int(GemTypes.SAMPLES["DIAMOND_CLEAR"]
+			["melting"]) == 60001
+		and str(GemTypes.SAMPLES["DIAMOND_CLEAR"]
+			["state_solid"]) == "clear diamond",
+		"recorded RUBY/SAPPHIRE d4005 melt11500, "
+		+ "EMERALD d2770, DIAMOND_CLEAR d3520 "
+		+ "melt60001; recorded only -- PARTIAL")
+	runner.check("gem-item-type-ids-exact",
+		ItemTypes.type_value("ROUGH") == 3
+		and ItemTypes.type_value("SMALLGEM") == 1
+		and ItemTypes.type_value("GEM") == 43
+		and int(GemTypes.GEM_ITEM_TYPES["ROUGH"]) == 3
+		and int(GemTypes.GEM_ITEM_TYPES["SMALLGEM"]) == 1
+		and int(GemTypes.GEM_ITEM_TYPES["GEM"]) == 43,
+		"ROUGH=3 SMALLGEM=1 GEM=43")
+	runner.eq("held-gem-materials-exact",
+		int(census["held_gem_materials"]), 4)
+	runner.check("held-gem-material-ints-exact",
+		GemTypes.held_material("RUBY") == 36
+		and GemTypes.held_material("EMERALD") == 37
+		and GemTypes.held_material("SAPPHIRE") == 38
+		and GemTypes.held_material("DIAMOND_CLEAR") == 39
+		and GemTypes.held_material("AMETHYST") == -1,
+		"held RUBY=36 EMERALD=37 SAPPHIRE=38 "
+		+ "DIAMOND_CLEAR=39; other 123 recorded only "
+		+ "-- PARTIAL")
+	var by_type: Dictionary = census["by_type"]
+	runner.check("existing-gem-stock-exact",
+		int(census["total"]) == 0
+		and int(by_type["ROUGH"]) == 0
+		and int(by_type["SMALLGEM"]) == 0
+		and int(by_type["GEM"]) == 0
+		and int(census["bad"]) == 0,
+		"held gem stock ROUGH=0 SMALLGEM=0 GEM=0; "
+		+ "recorded genuine stock 0/0/0")
+	var tiles_by: Dictionary = census["tiles_by_gem"]
+	runner.check("held-gem-tiles-exact",
+		int(census["tiles"]) == 704
+		and int(tiles_by["RUBY"]) == 372
+		and int(tiles_by["EMERALD"]) == 332
+		and int(tiles_by["SAPPHIRE"]) == 0
+		and int(tiles_by["DIAMOND_CLEAR"]) == 0,
+		"held gem tiles=704 RUBY=372 EMERALD=332 "
+		+ "SAPPHIRE=0 DIAMOND_CLEAR=0 seed 1337; "
+		+ "recorded genuine gems=127 inorganics=307 "
+		+ "-- PARTIAL")
+	# Stage the same 2 controls genuine staged (rough
+	# rubies, cut sapphires), typed explicitly.
+	var staged: Array = []
+	staged.append(sim.spawn_item("rough_gem",
+		"rough rubies", 36, camp.x, camp.y, camp.z,
+		{"gem_id": "RUBY", "item_type": "ROUGH"}))
+	staged.append(sim.spawn_item("cut_gem", "sapphires",
+		38, camp.x, camp.y, camp.z,
+		{"gem_id": "SAPPHIRE", "item_type": "SMALLGEM"}))
+	var staged_ok := 0
+	for it in staged:
+		if not (it as Dictionary).is_empty():
+			staged_ok += 1
+	runner.check("staged-rough-rubies-exact",
+		str(staged[0].get("name", "")) == "rough rubies"
+		and str(staged[0].get("gem_id", "")) == "RUBY"
+		and str(staged[0].get("item_type", "")) == "ROUGH"
+		and int(staged[0].get("material", 0)) == 36
+		and int(staged[0].get("gem_material_value", 0))
+			== 40,
+		"rough rubies RUBY ROUGH material value=40; "
+		+ "recorded genuine item value=120 not "
+		+ "computed -- PARTIAL")
+	runner.check("staged-sapphires-exact",
+		str(staged[1].get("name", "")) == "sapphires"
+		and str(staged[1].get("gem_id", ""))
+			== "SAPPHIRE"
+		and str(staged[1].get("item_type", ""))
+			== "SMALLGEM"
+		and int(staged[1].get("material", 0)) == 38
+		and int(staged[1].get("gem_material_value", 0))
+			== 40,
+		"sapphires SAPPHIRE SMALLGEM material "
+		+ "value=40; recorded genuine item value=200 "
+		+ "not computed -- PARTIAL")
+	runner.ge("control-fixtures-staged", staged_ok, 2)
+	runner.eq("control-fixtures-staged-exact",
+		staged_ok, 2)
+	# An absent gem id, a recorded-but-unheld gem, and
+	# a held gem on the wrong material stage nothing.
+	var before_bad: int = sim.items.size()
+	var absent_item: Dictionary = sim.spawn_item(
+		"rough_gem", "rough opals", 36, camp.x, camp.y,
+		camp.z, {"gem_id": "OPAL",
+			"item_type": "ROUGH"})
+	var unheld_item: Dictionary = sim.spawn_item(
+		"rough_gem", "rough amethysts", 36, camp.x,
+		camp.y, camp.z, {"gem_id": "AMETHYST",
+			"item_type": "ROUGH"})
+	var wrong_mat: Dictionary = sim.spawn_item(
+		"rough_gem", "rough rubies", 38, camp.x, camp.y,
+		camp.z, {"gem_id": "RUBY",
+			"item_type": "ROUGH"})
+	runner.check("absent-gem-stages-nothing",
+		absent_item.is_empty()
+		and sim.items.size() == before_bad,
+		"OPAL rejected, held count unchanged %d"
+		% before_bad)
+	runner.check("unheld-gem-stages-nothing",
+		unheld_item.is_empty()
+		and sim.items.size() == before_bad,
+		"AMETHYST recorded but no held material, "
+		+ "stages nothing -- PARTIAL")
+	runner.check("wrong-material-gem-stages-nothing",
+		wrong_mat.is_empty()
+		and sim.items.size() == before_bad,
+		"RUBY on sapphire material rejected")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.gem_types_census()
+	runner.eq("gem-count-stable-across-advance",
+		int(recount["gem_types"]), 127)
+	runner.eq("inorganic-count-stable-across-advance",
+		int(recount["genuine_inorganics"]), 307)
+	var recount_by: Dictionary = recount["by_type"]
+	runner.check("gem-stock-after-exact",
+		int(recount["total"]) == 2
+		and int(recount_by["ROUGH"]) == 1
+		and int(recount_by["SMALLGEM"]) == 1
+		and int(recount_by["GEM"]) == 0
+		and int(recount["bad"]) == 0
+		and int(recount["distinct_gems"]) == 2,
+		"held gem stock ROUGH=1 SMALLGEM=1 GEM=0 "
+		+ "after advance; recorded genuine controls "
+		+ "survive, stock otherwise 0")
+	runner.check("gem-tiles-stable-across-advance",
+		int(recount["tiles"]) == int(census["tiles"])
+		and recount["tiles_by_gem"]
+			== census["tiles_by_gem"],
+		"held gem tiles=%d stable" % int(recount["tiles"]))
+	runner.ge("citizens-after",
+		_dwarf_citizens(sim).size(), 6)
+	runner.eq("citizens-after-exact",
+		_dwarf_citizens(sim).size(), 11)
+	runner.note("held citizens 7 -> %d across advance; "
+		% _dwarf_citizens(sim).size()
+		+ "recorded genuine citizens 7 -> 7 -- PARTIAL")
+	var survive := 0
+	for it in staged:
+		var want_id := int(it.get("id", -1))
+		var found: Dictionary = sim.get_item_by_id(want_id)
+		runner.check("staged-item-%d-survives-advance"
+			% want_id,
+			not found.is_empty()
+			and str(found.get("name", ""))
+				== str(it.get("name", ""))
+			and str(found.get("gem_id", ""))
+				== str(it.get("gem_id", ""))
+			and str(found.get("item_type", ""))
+				== str(it.get("item_type", "")),
+			str(it.get("name", "")))
+		if not found.is_empty():
+			survive += 1
+	runner.ge("control-fixtures-survive", survive, 2)
+	runner.eq("control-fixtures-survive-exact",
+		survive, 2)
+	# Save/load keeps held gem stock and gem ids.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.gem_types_census()
+	var loaded_by: Dictionary = loaded_census["by_type"]
+	runner.check("gem-types-survive-save-load",
+		int(loaded_census["total"])
+			== int(recount["total"])
+		and int(loaded_by["ROUGH"]) == 1
+		and int(loaded_by["SMALLGEM"]) == 1
+		and int(loaded_census["distinct_gems"]) == 2
+		and int(loaded_census["bad"]) == 0,
+		"held gem total/types/gems kept, ROUGH=1 "
+		+ "SMALLGEM=1")
+	runner.note("no 123 unheld gem materials, 307-entry "
+		+ "inorganic table, gem item value computation "
+		+ "(recorded 120/200), cutting, encrusting or "
+		+ "trade value reproduced; held fresh-embark "
+		+ "gem stock/tiles census exact for seed 1337 "
+		+ "-- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

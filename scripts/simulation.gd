@@ -74,6 +74,7 @@ const MagmaSeaHellOwner = preload("res://scripts/magma_sea_hell.gd") # magma-sea
 const CavernsUndergroundOwner = preload("res://scripts/caverns_underground.gd") # caverns-underground census, genuine staged 2026-12-21
 const EmbarkWagonLoadoutOwner = preload("res://scripts/embark_wagon_loadout.gd") # embark-wagon-loadout census, genuine staged 2026-12-21
 const ItemTypesOwner = preload("res://scripts/item_types.gd") # item-types census, genuine staged 2026-12-21
+const GemTypesOwner = preload("res://scripts/gem_types.gd") # gem-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2883,6 +2884,16 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 		if not itemdef_record.is_empty() and explicit_item_type \
 				!= str(itemdef_record["item_type"]):
 			return {}
+	# Genuine gem materials (gem_types.gd: 127 IS_GEM
+	# inorganics recorded, 4 held as OSDF materials).
+	# A gem_id that is absent (OPAL), recorded but not
+	# held (AMETHYST), or contradicting the held
+	# material int stages nothing at all.
+	var gem_id := str(extra.get("gem_id", ""))
+	if gem_id != "":
+		if not GemTypesOwner.is_held_gem(gem_id) \
+				or GemTypesOwner.held_material(gem_id) != mat:
+			return {}
 	if not flag_overrides is Dictionary \
 			or not flag2_overrides is Dictionary \
 			or ItemFlagsOwner.make_flags(flag_overrides).is_empty() \
@@ -2915,6 +2926,10 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 		item["material_value"] = int(
 			material_record["material_value"])
 		item["material_flags"] = material_record["flags"]
+	if gem_id != "":
+		item["gem_id"] = gem_id
+		item["gem_material_value"] = \
+			GemTypesOwner.material_value(gem_id)
 	if not itemdef_record.is_empty():
 		item["itemdef_id"] = itemdef_id
 		item["itemdef_category"] = str(
@@ -3207,6 +3222,31 @@ func item_types_census() -> Dictionary:
 		.GENUINE_CENSUS["distinct_types_baseline"])
 	held["genuine_items_after"] = int(
 		ItemTypesOwner.GENUINE_CENSUS["items_after"])
+	return held
+
+
+## Live gem census (gem_types.gd): held gem items and
+## held gem-material tiles only, plus the recorded
+## genuine 127 IS_GEM inorganics of 307, value buckets
+## and stock 0/0/0 labelled recorded. Only 4 of the
+## 127 gems are held OSDF materials; the other 123,
+## cutting/encrusting and gem item value computation
+## are not reproduced here -- PARTIAL, named in the
+## owner; nothing is staged by this surface.
+func gem_types_census() -> Dictionary:
+	var held := GemTypesOwner.held_census(items)
+	var tiles := GemTypesOwner.tile_census(world.material)
+	held["tiles"] = int(tiles["tiles"])
+	held["tiles_by_gem"] = tiles["tiles_by_gem"]
+	held["gem_types"] = GemTypesOwner.GEM_IDS.size()
+	held["held_gem_materials"] = \
+		GemTypesOwner.HELD_MATERIALS.size()
+	held["recorded_buckets"] = \
+		GemTypesOwner.VALUE_BUCKETS.duplicate()
+	held["genuine_gems"] = int(
+		GemTypesOwner.GENUINE_CENSUS["gems"])
+	held["genuine_inorganics"] = int(
+		GemTypesOwner.GENUINE_CENSUS["inorganics"])
 	return held
 
 
