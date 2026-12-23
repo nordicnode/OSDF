@@ -631,7 +631,7 @@ func build_job_lookup_for_z(sim: Simulation, wz: int) -> Dictionary:
 	for j in sim.jobs:
 		if int(j["z"]) == wz and not bool(j.get("done", false)) and str(j["type"]).begins_with("build_"):
 			var jtype: String = str(j["type"])
-			var jw: int = 5 if jtype == "build_trade_depot" else (3 if jtype == "build_workshop" else 1)
+			var jw: int = 5 if jtype == "build_trade_depot" else (3 if jtype in ["build_workshop", "build_farm_plot"] else 1)
 			var jh: int = jw
 			var jx: int = int(j["x"])
 			var jy: int = int(j["y"])
@@ -841,7 +841,7 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 	for j in sim.jobs:
 		if int(j["z"]) == cur_z and not bool(j.get("done", false)) and str(j["type"]).begins_with("build_"):
 			var jtype: String = str(j["type"])
-			var jw: int = 5 if jtype == "build_trade_depot" else (3 if jtype == "build_workshop" else 1)
+			var jw: int = 5 if jtype == "build_trade_depot" else (3 if jtype in ["build_workshop", "build_farm_plot"] else 1)
 			var jh: int = jw
 			var jx: int = int(j["x"])
 			var jy: int = int(j["y"])
@@ -2923,7 +2923,7 @@ const BUILD_ROOT_ITEMS: Array[Dictionary] = [
 	{"label": "Cabinet", "key": "f", "kind": "cabinet", "action": "build_furn_cabinet"},
 	{"label": "Container", "key": "h", "kind": "chest", "action": "build_furn_chest"},
 	{"label": "Kennels", "key": "k", "kind": "kennel", "action": "build_ws_kennel"},
-	{"label": "Farm Plot", "key": "p", "kind": "farm_plot", "action": ""},
+	{"label": "Farm Plot", "key": "p", "kind": "farm_plot", "action": "build_pick_farm_plot"},
 	# Page 2 (15 entries)
 	{"label": "Weapon Rack", "key": "r", "kind": "weapon_rack", "action": "build_furn_weapon_rack"},
 	{"label": "Statue", "key": "s", "kind": "statue", "action": "build_furn_statue"},

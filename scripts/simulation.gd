@@ -616,7 +616,10 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 		elif low.contains("quiver"):
 			ikind = "quiver"
 		for _q in iqty:
-			spawn_item(ikind, iname, imat, cx, cy - 2, sz, {"in_wagon": true})
+			var iextra: Dictionary = {"in_wagon": true}
+			if ikind == "seeds":
+				iextra["plant_species"] = _seed_species_for_name(iname)
+			spawn_item(ikind, iname, imat, cx, cy - 2, sz, iextra)
 
 	# Seven adult Peasant founders around the wagon; bought skills honoured,
 	# profession title from highest bought skill (interim mapping VERIFY-208).
@@ -6626,6 +6629,7 @@ func step_tick() -> void:
 	_step_1_drain_inputs()
 	_step_2_update_creatures()
 	_step_3_update_jobs()
+	_step_farm_crops()
 	_step_mechanisms()
 	_step_4_update_fluids()
 	_step_falling_items()
@@ -6677,7 +6681,7 @@ func _apply_input_command(cmd: Dictionary) -> void:
 	var is_edge_blocked_cmd: bool = ctype in [
 		"designate_mine", "designate_channel", "designate_chop", "designate_smooth",
 		"designate_engrave", "designate_fortify",
-		"build_wall", "build_floor", "build_door", "build_workshop",
+		"build_wall", "build_floor", "build_door", "build_workshop", "build_farm_plot",
 		"build_trade_depot", "build_furniture", "build_floodgate", "build_hatch",
 		"build_bridge", "build_stairs", "build_ramp", "build_fortification",
 		"set_stockpile", "edit_shape", "edit_desig_toggle",
@@ -6781,6 +6785,16 @@ func _apply_input_command(cmd: Dictionary) -> void:
 				add_announcement("Queued Trade Depot (5x5) at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
 			else:
 				add_announcement("Cannot place Trade Depot at (%d,%d,Z%d): 5x5 area blocked." % [x, y, z], CP437.LIGHT_RED)
+		"build_farm_plot":
+			var fw: int = clampi(int(cmd.get("w", 3)), 1, 10)
+			var fh: int = clampi(int(cmd.get("h", 3)), 1, 10)
+			var crop: String = str(cmd.get("crop_species", "plump_helmet"))
+			if can_place_footprint(x, y, z, fw, fh):
+				_ensure_job("build_farm_plot", x, y, z,
+					{"w": fw, "h": fh, "crop_species": crop})
+				add_announcement("Queued Farm Plot (%dx%d) at (%d,%d,Z%d)." % [fw, fh, x, y, z], CP437.LIGHT_GREEN)
+			else:
+				add_announcement("Cannot place Farm Plot at (%d,%d,Z%d): %dx%d area blocked." % [x, y, z, fw, fh], CP437.LIGHT_RED)
 		"build_furniture":
 			var fkind: String = str(cmd.get("furniture_kind", "bed"))
 			if not GlyphTable.FURNITURE_TABLE.has(fkind):
@@ -7674,7 +7688,7 @@ func _find_site_blocker(job: Dictionary, builder_id: int = 0) -> Dictionary:
 	var jtype: String = str(job.get("type", ""))
 	var fw: int = 1
 	var fh: int = 1
-	if jtype == "build_workshop":
+	if jtype == "build_workshop" or jtype == "build_farm_plot":
 		fw = 3
 		fh = 3
 	elif jtype == "build_trade_depot":
@@ -9153,6 +9167,215 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 	_recount_drink_resource()
 
 
+## M1 Lane 6 crop growth (PARTIAL, FULL 0). One owner: the farm
+## plot building record holds crop_species, seasonal_crops and a
+## crop_tiles array (1 record per tile: dx, dy, planted, species,
+## grow_counter, growdur_ticks, planted_tick, mature). Planting
+## jobs claim 1 real seed item atomically (claimed_by_job_id) and
+## consume it exactly once on completion; grow_counter increments
+## once per simulation tick; maturity at the shipped GROWDUR pin
+## (plump helmet 300 x 100 = 30000 ticks, plant_standard.txt);
+## harvest jobs create real plump helmet + seed items (interim
+## yield 1 + 1 per tile) and the tile replants. Unproven/PARTIAL:
+## genuine yield and seed return, soil/light/season validity,
+## growth-stage glyphs, seasonal assignment UI (default plump
+## helmet all-season), seed fetch path (claim is atomic but the
+## dwarf does not carry the seed to the tile yet).
+const CROP_GROWDUR_TOKENS := {"plump_helmet": 300}
+const GROWDUR_TICKS_PER_UNIT := 100
+
+func crop_growdur_ticks(species: String) -> int:
+	return int(CROP_GROWDUR_TOKENS.get(species, 0)) * GROWDUR_TICKS_PER_UNIT
+
+func _seed_species_for_name(item_name: String) -> String:
+	var low := item_name.to_lower()
+	if "plump helmet" in low:
+		return "plump_helmet"
+	return ""
+
+func _seed_species(it: Dictionary) -> String:
+	var sp := str(it.get("plant_species", ""))
+	if sp != "":
+		return sp
+	return _seed_species_for_name(str(it.get("name", "")))
+
+## Old saves / acceptance spawns: farm plots gain the crop record
+## shape with defaults; no planted crop is invented.
+func normalize_farm_plots() -> void:
+	for b in buildings:
+		if str(b.get("kind", "")) != "farm_plot":
+			continue
+		b["building_type"] = "FarmPlot"
+		if not b.has("crop_species"):
+			b["crop_species"] = ""
+		if not b.get("seasonal_crops") is Array:
+			var cs := str(b.get("crop_species", ""))
+			b["seasonal_crops"] = [cs, cs, cs, cs]
+		var bw: int = clampi(int(b.get("w", 1)), 1, 10)
+		var bh: int = clampi(int(b.get("h", 1)), 1, 10)
+		b["w"] = bw
+		b["h"] = bh
+		var old_tiles: Array = b.get("crop_tiles", []) if b.get("crop_tiles") is Array else []
+		var tiles: Array = []
+		for dy in bh:
+			for dx in bw:
+				var idx_t: int = dy * bw + dx
+				var t: Dictionary = {}
+				if idx_t < old_tiles.size() and old_tiles[idx_t] is Dictionary:
+					t = old_tiles[idx_t] as Dictionary
+				t["dx"] = dx
+				t["dy"] = dy
+				if not t.has("planted"):
+					t["planted"] = false
+				if not t.has("species"):
+					t["species"] = ""
+				if not t.has("grow_counter"):
+					t["grow_counter"] = 0
+				if not t.has("growdur_ticks"):
+					t["growdur_ticks"] = crop_growdur_ticks(str(t["species"]))
+				if not t.has("planted_tick"):
+					t["planted_tick"] = 0
+				if not t.has("mature"):
+					t["mature"] = bool(t["planted"]) and int(t["growdur_ticks"]) > 0 \
+						and int(t["grow_counter"]) >= int(t["growdur_ticks"])
+				tiles.append(t)
+		b["crop_tiles"] = tiles
+
+func _farm_job_exists(jtype: String, tx: int, ty: int, tz: int) -> bool:
+	for j in jobs:
+		if not bool(j.get("done", false)) and str(j.get("type", "")) == jtype \
+				and int(j.get("x", -1)) == tx and int(j.get("y", -1)) == ty \
+				and int(j.get("z", -1)) == tz:
+			return true
+	return false
+
+## Queue planting/harvest jobs for 1 plot. Planting only queues
+## when an unclaimed, unforbidden seed of the assigned species
+## exists, and claims it atomically so 2 jobs never share a seed.
+func _ensure_farm_jobs(b: Dictionary) -> void:
+	if b.is_empty() or str(b.get("kind", "")) != "farm_plot":
+		return
+	var species := str(b.get("crop_species", ""))
+	var bx: int = int(b.get("x", 0))
+	var by: int = int(b.get("y", 0))
+	var bz: int = int(b.get("z", world.surface_z))
+	var tiles: Array = b.get("crop_tiles", [])
+	for idx_t in tiles.size():
+		var t: Dictionary = tiles[idx_t]
+		var tx: int = bx + int(t.get("dx", 0))
+		var ty: int = by + int(t.get("dy", 0))
+		if bool(t.get("planted", false)) and bool(t.get("mature", false)):
+			if not _farm_job_exists("harvest_crop", tx, ty, bz):
+				queue_job("harvest_crop", tx, ty, bz,
+					{"building_id": int(b["id"]), "tile_index": idx_t,
+						"crop_species": str(t.get("species", species))})
+		elif not bool(t.get("planted", false)) and species != "" \
+				and crop_growdur_ticks(species) > 0:
+			if _farm_job_exists("plant_seeds", tx, ty, bz):
+				continue
+			var seed: Dictionary = {}
+			for it in items:
+				if str(it.get("kind", "")) == "seeds" \
+						and _seed_species(it) == species \
+						and int(it.get("carried_by", 0)) == 0 \
+						and not bool(it.get("forbidden", false)) \
+						and int(it.get("claimed_by_job_id", 0)) == 0:
+					seed = it
+					break
+			if seed.is_empty():
+				continue
+			var job := queue_job("plant_seeds", tx, ty, bz,
+				{"building_id": int(b["id"]), "tile_index": idx_t,
+					"crop_species": species,
+					"item_name": str(seed.get("name", "seeds"))})
+			if job.is_empty():
+				continue
+			seed["claimed_by_job_id"] = int(job["id"])
+			job["claimed_item_id"] = int(seed["id"])
+
+func _farm_tile_for_job(job: Dictionary) -> Array:
+	var b := get_building_by_id(int(job.get("building_id", 0)))
+	if b.is_empty() or str(b.get("kind", "")) != "farm_plot":
+		return []
+	var tiles: Array = b.get("crop_tiles", [])
+	var idx_t: int = int(job.get("tile_index", -1))
+	if idx_t < 0 or idx_t >= tiles.size():
+		return []
+	return [b, tiles[idx_t]]
+
+func _complete_plant_job(c: Dictionary, job: Dictionary) -> void:
+	var bt := _farm_tile_for_job(job)
+	if bt.is_empty():
+		return
+	var b: Dictionary = bt[0]
+	var t: Dictionary = bt[1]
+	if bool(t.get("planted", false)):
+		return
+	var species := str(job.get("crop_species", b.get("crop_species", "")))
+	var seed := get_item_by_id(int(job.get("claimed_item_id", 0)))
+	if seed.is_empty() or _seed_species(seed) != species:
+		seed = {}
+		for it in items:
+			if str(it.get("kind", "")) == "seeds" and _seed_species(it) == species \
+					and int(it.get("claimed_by_job_id", 0)) in [0, int(job["id"])] \
+					and not bool(it.get("forbidden", false)):
+				seed = it
+				break
+	if seed.is_empty():
+		return # no seed: tile stays empty, periodic ensure retries
+	lose_item(int(seed["id"])) # consumed exactly once
+	t["planted"] = true
+	t["species"] = species
+	t["grow_counter"] = 0
+	t["growdur_ticks"] = crop_growdur_ticks(species)
+	t["planted_tick"] = tick
+	t["mature"] = false
+
+func _complete_harvest_job(c: Dictionary, job: Dictionary) -> void:
+	var bt := _farm_tile_for_job(job)
+	if bt.is_empty():
+		return
+	var b: Dictionary = bt[0]
+	var t: Dictionary = bt[1]
+	if not bool(t.get("planted", false)) or not bool(t.get("mature", false)):
+		return
+	var species := str(t.get("species", "plump_helmet"))
+	var tx: int = int(job["x"])
+	var ty: int = int(job["y"])
+	var tz: int = int(job["z"])
+	# Interim yield 1 helmet + 1 spawn per tile (PARTIAL).
+	spawn_item("food", "plump helmet", SimWorld.M_SOIL, tx, ty, tz,
+		{"plant_species": species})
+	spawn_item("seeds", "plump helmet spawn", SimWorld.M_SOIL, tx, ty, tz,
+		{"plant_species": species})
+	resources["food"] = int(resources.get("food", 0)) + 1
+	t["planted"] = false
+	t["species"] = ""
+	t["grow_counter"] = 0
+	t["growdur_ticks"] = 0
+	t["planted_tick"] = 0
+	t["mature"] = false
+	_ensure_farm_jobs(b) # replant from returned seed
+
+## Per-tick crop growth. Only farm plot tiles are scanned, so the
+## hot path stays O(plots x tiles), never O(map).
+func _step_farm_crops() -> void:
+	for b in buildings:
+		if str(b.get("kind", "")) != "farm_plot":
+			continue
+		var tiles: Array = b.get("crop_tiles", [])
+		var newly_mature := false
+		for t in tiles:
+			if bool(t.get("planted", false)) and not bool(t.get("mature", false)):
+				t["grow_counter"] = int(t.get("grow_counter", 0)) + 1
+				if int(t["grow_counter"]) >= int(t.get("growdur_ticks", 0)) \
+						and int(t.get("growdur_ticks", 0)) > 0:
+					t["mature"] = true
+					newly_mature = true
+		if newly_mature or tick % 50 == 0:
+			_ensure_farm_jobs(b)
+
+
 func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 	var best: Dictionary = {}
 	var best_score: int = 999999
@@ -9201,6 +9424,8 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 		if (jtype == "mine" or jtype == "channel") and prof == "Miner":
 			dist -= 8
 		elif jtype == "chop" and prof == "Woodcutter":
+			dist -= 8
+		elif jtype in ["plant_seeds", "harvest_crop", "build_farm_plot"] and prof == "Farmer":
 			dist -= 8
 		elif (jtype.begins_with("build_") or jtype in ["smooth", "engrave", "fortify"]) and (prof == "Mason" or prof == "Carpenter"):
 			dist -= 6
@@ -9547,6 +9772,21 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 			var b_td: Dictionary = spawn_building("trade_depot", "Trade Depot", SimWorld.M_WOOD, x, y, z)
 			_evict_creatures_from_impassable_footprint(b_td)
 			add_announcement("%s built a 5x5 Trade Depot at (%d,%d,Z%d)." % [cname, x, y, z], CP437.YELLOW)
+		"build_farm_plot":
+			var fw2: int = clampi(int(job.get("w", 3)), 1, 10)
+			var fh2: int = clampi(int(job.get("h", 3)), 1, 10)
+			var crop2: String = str(job.get("crop_species", "plump_helmet"))
+			var b_fp: Dictionary = spawn_building("farm_plot", "Farm Plot",
+				SimWorld.M_SOIL, x, y, z,
+				{"w": fw2, "h": fh2, "crop_species": crop2,
+					"seasonal_crops": [crop2, crop2, crop2, crop2]})
+			normalize_farm_plots()
+			_ensure_farm_jobs(b_fp)
+			add_announcement("%s built a Farm Plot at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_GREEN)
+		"plant_seeds":
+			_complete_plant_job(c, job)
+		"harvest_crop":
+			_complete_harvest_job(c, job)
 		"build_furniture":
 			var fkind: String = str(job.get("furniture_kind", "bed"))
 			var fmat: int = int(job.get("material", -1))
@@ -12411,6 +12651,7 @@ func serialize(compact: bool = false) -> Dictionary:
 	normalize_offsite()
 	normalize_standing_orders()
 	normalize_trade_depot_goods()
+	normalize_farm_plots()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
 	disc_keys.sort()
@@ -12771,6 +13012,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 			if e is Dictionary:
 				sim.eggs.append((e as Dictionary).duplicate(true))
 	sim.normalize_nest_claims()
+	sim.normalize_farm_plots()
 	# Profiles Phase 1: old saves have no workshop_profiles key;
 	# defaults are empty/-1 provisional records normalized from
 	# live workshop buildings, no restriction invented.

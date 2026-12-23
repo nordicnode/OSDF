@@ -3350,6 +3350,16 @@ func _build_tool_command(sid: String, tool: String, wx: int, wy: int, wz: int) -
 				"workshop_type": str(ui_state.get("build_workshop_type", "mason")),
 				"material": int(ui_state.get("build_material", SimWorld.M_STONE_BRICK)),
 			}
+		elif tool == "build_farm_plot":
+			return {
+				"type": "build_farm_plot",
+				"x": wx,
+				"y": wy,
+				"z": wz,
+				"w": 3,
+				"h": 3,
+				"crop_species": "plump_helmet",
+			}
 		elif tool == "build_furniture":
 			return {
 				"type": "build_furniture",
@@ -3464,6 +3474,16 @@ func _enter_build_construction(entry: Dictionary) -> void:
 	ui_state["sub_tool"] = str(entry["id"])
 	ui_state["build_label"] = str(entry["label"])
 	ui_state["build_footprint"] = Vector2i(1, 1)
+	_menu_push("build_place")
+
+
+## M1 Lane 6: Farm Plot placement. Genuine plots are player-sized
+## with seasonal crop assignment; interim default is a 3x3 plot
+## assigned plump helmet all-season until that UI is wired. PARTIAL.
+func _enter_build_farm_plot() -> void:
+	ui_state["sub_tool"] = "build_farm_plot"
+	ui_state["build_label"] = "Farm Plot (3x3)"
+	ui_state["build_footprint"] = Vector2i(3, 3)
 	_menu_push("build_place")
 
 
@@ -3612,6 +3632,8 @@ func _run_menu_action(action_id: String) -> void:
 			_menu_push("build_constructions")
 		"build_pick_depot":
 			_enter_build_depot()
+		"build_pick_farm_plot":
+			_enter_build_farm_plot()
 		"push_stockpile":
 			ui_state["sub_tool"] = "sp_stone"
 			_menu_push("stockpile")

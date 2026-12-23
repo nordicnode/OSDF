@@ -65,6 +65,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"traffic-designations": _traffic(sim, advance)
 		"stockpiles-hauling": _stockpiles(sim, advance)
 		"stockpile-links-take-from": _stockpile_links(sim, advance)
+		"farming-crops": _farming(sim, advance)
 		"activity-zones": _zones(sim, advance)
 		"activity-types-census": _activity_types(sim, advance)
 		"art-image-types-census": _art_image_types(sim, advance)
@@ -213,7 +214,6 @@ const CENSUS := {
 	"display-pedestal-trophy": [["statue"], ["pedestal"], "display assignment not simulated"],
 	"dyeing-textiles": [["dye", "cloth", "thread"], ["dyers_workshop"], "dye reaction not simulated"],
 	"extracts-oils-pressing": [["oil", "extract"], ["screw_press"], "pressing chain not simulated"],
-	"farming-crops": [["plump_helmet", "pig_tail", "cave_wheat", "sweet_pod"], ["farm_plot"], "crop growth not simulated; farmable census pinned R16"],
 	"food-rot-decay": [["prepared_meal", "meat"], [], "rot timers not ticking; miasma vapour exists"],
 	"furniture-statues": [["table", "chair", "bed", "statue", "cabinet"], [], "furniture placement live, room value partial"],
 	"gems-jeweler": [["rough_gem", "cut_gem"], ["jeweler_workshop"], "cutting/encrusting not simulated; gem base value pinned R16"],
@@ -669,6 +669,177 @@ func _stockpile_links(sim, advance: int) -> void:
 	runner.advance(advance)
 	runner.shot("04-advanced")
 	runner.note("genuine 12 checks vs OSDF 6; presets empty, give-to job generation not yet consuming links — PARTIAL")
+
+## M1 Lane 6: live farm loop, not a census. Build via the real input
+## command, planting jobs consume real seed items once per tile,
+## grow_counter ticks to the shipped plump helmet GROWDUR pin
+## (300 x 100 = 30000 ticks), harvest jobs create real plump helmet
+## and seed items, and the crop record survives save/load. Yield
+## (interim 1 helmet + 1 spawn per tile), default 3x3 placement and
+## default plump-helmet assignment are PARTIAL: genuine yield,
+## size selection and seasonal assignment UI are not proven here.
+func _farming(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	# The build menu entry must not be dead.
+	var menu_action := ""
+	var renderer_script = load("res://scripts/fortress_renderer.gd")
+	for entry in renderer_script.BUILD_ROOT_ITEMS:
+		if str(entry.get("kind", "")) == "farm_plot":
+			menu_action = str(entry.get("action", ""))
+	runner.check("farm-menu-live", menu_action == "build_pick_farm_plot",
+		"action=%s" % menu_action)
+	runner.check("growdur-pin", sim.has_method("crop_growdur_ticks")
+		and int(sim.crop_growdur_ticks("plump_helmet")) == 30000,
+		"plump_helmet GROWDUR 300x100=30000")
+	# Find a clear revealed 3x3 near camp.
+	var site := Vector3i(-1, -1, camp.z)
+	for r in range(3, 20):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				if sim.can_place_footprint(camp.x + dx, camp.y + dy, camp.z, 3, 3):
+					site = Vector3i(camp.x + dx, camp.y + dy, camp.z)
+					break
+			if site.x >= 0:
+				break
+		if site.x >= 0:
+			break
+	runner.check("farm-site", site.x >= 0, "site=%s" % str(site))
+	if site.x < 0:
+		return
+	runner.focus = site
+	var seeds_before := 0
+	var helmets_before := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) == "seeds" and "plump helmet" in str(it.get("name", "")).to_lower():
+			seeds_before += 1
+		if str(it.get("kind", "")) == "food" and "plump helmet" in str(it.get("name", "")).to_lower():
+			helmets_before += 1
+	for i in 10:
+		sim.spawn_item("seeds", "plump helmet spawn", 1, camp.x, camp.y, camp.z,
+			{"plant_species": "plump_helmet"})
+	seeds_before += 10
+	sim.queue_input({"type": "build_farm_plot", "x": site.x, "y": site.y,
+		"z": site.z, "w": 3, "h": 3, "crop_species": "plump_helmet"})
+	runner.shot("02-setup")
+	# Build + plant: 1 build job then 9 planting jobs, real dwarves.
+	var plot: Dictionary = {}
+	for step in 120:
+		runner.advance(10)
+		for b in sim.buildings:
+			if str(b.get("kind", "")) == "farm_plot":
+				plot = b
+		if not plot.is_empty():
+			var planted_now := 0
+			for t in plot.get("crop_tiles", []):
+				if bool(t.get("planted", false)):
+					planted_now += 1
+			if planted_now >= 9:
+				break
+	runner.check("farm-plot-built", not plot.is_empty()
+		and str(plot.get("building_type", "")) == "FarmPlot"
+		and int(plot.get("w", 0)) == 3 and int(plot.get("h", 0)) == 3,
+		"type=%s w=%d h=%d" % [str(plot.get("building_type", "")),
+			int(plot.get("w", 0)), int(plot.get("h", 0))])
+	if plot.is_empty():
+		return
+	var tiles: Array = plot.get("crop_tiles", [])
+	var planted := 0
+	for t in tiles:
+		if bool(t.get("planted", false)) \
+				and str(t.get("species", "")) == "plump_helmet" \
+				and int(t.get("growdur_ticks", 0)) == 30000:
+			planted += 1
+	runner.check("crop-tiles-planted", tiles.size() == 9 and planted == 9,
+		"tiles=%d planted=%d" % [tiles.size(), planted])
+	var seeds_after_plant := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) == "seeds" and "plump helmet" in str(it.get("name", "")).to_lower():
+			seeds_after_plant += 1
+	runner.check("seeds-consumed-once-per-tile",
+		seeds_after_plant == seeds_before - 9,
+		"seeds %d->%d" % [seeds_before, seeds_after_plant])
+	# grow_counter ticks exactly once per simulation tick, no early maturity.
+	var counter0: int = int(tiles[0].get("grow_counter", -1))
+	runner.advance(100)
+	var counter1: int = int(tiles[0].get("grow_counter", -1))
+	var any_mature := false
+	for t in tiles:
+		if bool(t.get("mature", false)):
+			any_mature = true
+	runner.check("grow-counter-ticks", counter0 >= 0 and counter1 == counter0 + 100
+		and not any_mature,
+		"counter %d->%d mature=%s" % [counter0, counter1, str(any_mature)])
+	runner.shot("03-mid-advance")
+	# Save/load preserves the crop record exactly.
+	var loaded = Simulation.deserialize(sim.serialize(true))
+	var loaded_plot: Dictionary = {}
+	for b in loaded.buildings:
+		if str(b.get("kind", "")) == "farm_plot":
+			loaded_plot = b
+	var loaded_tiles: Array = loaded_plot.get("crop_tiles", [])
+	var loaded_ok: bool = loaded_tiles.size() == 9
+	if loaded_ok:
+		for i in 9:
+			if int(loaded_tiles[i].get("grow_counter", -1)) != int(tiles[i].get("grow_counter", -2)) \
+					or str(loaded_tiles[i].get("species", "")) != "plump_helmet" \
+					or not bool(loaded_tiles[i].get("planted", false)):
+				loaded_ok = false
+	runner.check("crop-save-load", loaded_ok,
+		"loaded_tiles=%d counter=%d" % [loaded_tiles.size(),
+			int(loaded_tiles[0].get("grow_counter", -1)) if loaded_tiles.size() > 0 else -1])
+	# Maturity boundary: stage counters at 29998, then tick over the pin.
+	for t in tiles:
+		t["grow_counter"] = 29998
+		t["mature"] = false
+	runner.advance(1)
+	var mature_29999 := 0
+	for t in tiles:
+		if bool(t.get("mature", false)):
+			mature_29999 += 1
+	runner.check("not-mature-at-29999", mature_29999 == 0
+		and int(tiles[0].get("grow_counter", -1)) == 29999,
+		"counter=%d mature=%d" % [int(tiles[0].get("grow_counter", -1)), mature_29999])
+	runner.advance(1)
+	var mature_30000 := 0
+	var harvest_jobs := 0
+	for t in tiles:
+		if bool(t.get("mature", false)):
+			mature_30000 += 1
+	for j in sim.jobs:
+		if str(j.get("type", "")) == "harvest_crop" and not bool(j.get("done", false)):
+			harvest_jobs += 1
+	runner.check("mature-at-30000-harvest-queued", mature_30000 == 9
+		and int(tiles[0].get("grow_counter", -1)) == 30000 and harvest_jobs >= 1,
+		"mature=%d harvest_jobs=%d" % [mature_30000, harvest_jobs])
+	# Harvest: real helmet + seed items appear; replanting may already
+	# consume returned seeds, so seeds + replanted tiles is the invariant.
+	var helmets := helmets_before
+	var harvest_start_tick: int = sim.tick
+	for step in 120:
+		runner.advance(10)
+		helmets = 0
+		for it in sim.items:
+			if str(it.get("kind", "")) == "food" and "plump helmet" in str(it.get("name", "")).to_lower():
+				helmets += 1
+		if helmets >= helmets_before + 9:
+			break
+	var seeds_now := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) == "seeds" and "plump helmet" in str(it.get("name", "")).to_lower():
+			seeds_now += 1
+	var replanted := 0
+	for t in tiles:
+		if bool(t.get("planted", false)) and not bool(t.get("mature", false)) and int(t.get("planted_tick", 0)) >= harvest_start_tick:
+			replanted += 1
+	runner.check("harvest-helmets", helmets == helmets_before + 9,
+		"helmets %d->%d" % [helmets_before, helmets])
+	runner.check("harvest-seeds-returned", seeds_now + replanted == seeds_before,
+		"seeds=%d replanted=%d want_total=%d" % [seeds_now, replanted, seeds_before])
+	runner.shot("04-advanced")
+	runner.note("genuine farming 8 checks (DFHack-staged, counter held 100); OSDF live build/plant/grow/harvest, interim yield 1+1 per tile, default 3x3 + plump helmet assignment, soil/light/season validity unproven — PARTIAL")
 
 func _zones(sim, advance: int) -> void:
 	var camp := _camp(sim)

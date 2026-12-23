@@ -31,7 +31,7 @@ func _init() -> void:
 	if R.duplication_pct("battle axe") != 120 or R.duplication_pct("leggings") != 150 or R.duplication_pct("coins") != 110 or R.COIN_SPLIT_MULTIPLIER != 50: fails.append("duplication")
 	if R.FORGE_CRAFTS_MIN != 1 or R.FORGE_CRAFTS_MAX != 3 or R.FORGE_GOBLETS_FLASKS != 3 or R.FORGE_COINS != 500 or R.studding_target_player_chosen(): fails.append("forge crafts")
 	if R.adamantine_chain() != ["boulder", "strand", "wafer_or_cloth"] or R.adamantine_leggings_duplicate() or R.v50_coin_split_removal(): fails.append("adamantine")
-	if R.FIELD_CROPS != 34 or R.GARDEN_PLANTS != 57 or R.crop_season_tokens() or R.crop_growdur_tokens() or R.EXTRACT_PLANTS != 3: fails.append("crop census")
+	if R.FIELD_CROPS != 34 or R.GARDEN_PLANTS != 57 or R.crop_season_tokens() or not R.crop_growdur_tokens() or R.EXTRACT_PLANTS != 3: fails.append("crop census")
 	if R.thread_plants() != ["flax", "jute", "hemp", "cotton", "ramie", "kenaf", "pig tail", "rope reed"]: fails.append("thread plants")
 	if R.farmable_from_seed_raw_alone() or R.farmable("bloated tuber") or R.farmable("muck root") or not R.farmable("plump helmet") or not R.quarry_bush_sole_bag_item(): fails.append("farmability")
 	if R.PROCESS_TO_BAG_LEAVES != 5 or R.PROCESS_TO_BAG_NUTS != 1 or R.make_sheet_labour() != "Papermaking" or R.gnomeblight_workshop() != "still": fails.append("farmer workshop")

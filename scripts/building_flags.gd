@@ -83,7 +83,7 @@ const KIND_TYPES := {
 	"door": "Door", "floodgate": "Floodgate", "box": "Box",
 	"weaponrack": "Weaponrack", "armor_stand": "Armorstand",
 	"cabinet": "Cabinet", "statue": "Statue", "well": "Well",
-	"bridge": "Bridge", "trade_depot": "TradeDepot",
+	"bridge": "Bridge", "trade_depot": "TradeDepot", "farm_plot": "FarmPlot",
 	"nest_box": "NestBox", "nest": "Nest", "slab": "Slab",
 	"traction_bench": "TractionBench", "screw_pump": "ScrewPump",
 	"archery_target": "ArcheryTarget", "chain_restraint": "Chain",

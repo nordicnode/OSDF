@@ -170,7 +170,7 @@ static func v50_coin_split_removal() -> bool: return false
 const FIELD_CROPS := 34
 const GARDEN_PLANTS := 57
 static func crop_season_tokens() -> bool: return false # all 91 all-season
-static func crop_growdur_tokens() -> bool: return false
+static func crop_growdur_tokens() -> bool: return true # shipped plant raws carry GROWDUR (plump helmet 300); M1 Lane 6 correction
 static func thread_plants() -> Array:
 	return ["flax", "jute", "hemp", "cotton", "ramie", "kenaf", "pig tail", "rope reed"]
 const EXTRACT_PLANTS := 3
