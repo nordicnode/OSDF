@@ -72,6 +72,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"site-types-census": _site_types(sim, advance)
 		"location-types-census": _location_types(sim, advance)
 		"agreement-types-census": _agreement_types(sim, advance)
+		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
@@ -239,7 +240,6 @@ const BLOCKED := {
 	"job-labor-types-census": "no job_type/unit_labor/job_skill enum tables (241/84/138 genuine) in OSDF yet",
 	"offsite-raids-missions": "no offsite mission/squad-departure simulation in OSDF yet",
 	"stockpile-links-take-from": "no stockpile pile records or take-from links in OSDF yet",
-	"trade-export-agreements": "no trade agreement entity store in OSDF yet",
 	"falling-object-damage": "no item gravity/falling damage in OSDF yet",
 	"fire": "no ignition/fire spread simulation in OSDF yet (temperature field exists)",
 	"gear-axle-power": "no power network/machines registry in OSDF yet (power values pinned R17)",
@@ -7413,9 +7413,9 @@ func _agreement_types(sim, advance: int) -> void:
 		"agreement-detail-type-count-stable-across-advance",
 		int(recount["distinct_detail_types"]), 9)
 	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
-	runner.note("citizens after advance OSDF=%d vs genuine 7; "
+	runner.note(("citizens after advance OSDF=%d vs genuine 7; "
 		+ "spontaneous fort events during the 600-tick "
-		+ "advance are not genuine-matched — PARTIAL"
+		+ "advance are not genuine-matched — PARTIAL")
 		% _dwarf_citizens(sim).size())
 	runner.check("staged-boulder-survives-advance",
 		not sim.get_item_by_id(int(boulder["id"])).is_empty(),
@@ -7457,6 +7457,250 @@ func _agreement_types(sim, advance: int) -> void:
 		+ "liaison/trade create no agreements yet, detail "
 		+ "data/flags/party ids interim; surfaces exact, "
 		+ "behaviour behind them not simulated — PARTIAL")
+
+
+func _trade_export_agreements(sim, advance: int) -> void:
+	# Genuine PASS 9/0 (5s advance, tick delta 463): 7
+	# citizens, agreement_details_type 16 kinds dense
+	# 0..15 and NONE of them is trade/export/demand/
+	# offer/tribute/peace/alliance, 388 agreements /
+	# 388 details / 677 parties across 9 detail types
+	# (PositionCorruption=264 PlotInfiltrationCoup=43
+	# PlotAssassination=35 PlotConviction=17
+	# PlotFrameTreason=16 PlotStealArtifact=8
+	# DemonicBinding=3 PlotInduceWar=1
+	# PromisePosition=1), civ id=67 MOUNTAIN with 59
+	# entity_links all CHILD and 30 site_links, group
+	# id=601 with 1 entity_link PARENT and 1 site_link,
+	# no trade/demand/export/import/agreement/tribute
+	# fields on civ or group, ui keys caravans +
+	# progress_trade with caravans=0, fresh agreement
+	# id=0 details=0 parties=0 with 8 keys, totals and
+	# citizens held exact after advance. No new trade/
+	# export agreement was negotiated or staged in
+	# genuine either, and no caravan was present to
+	# read demands/offers from.
+	# OSDF now holds the agreement store (c8b09ec), so
+	# the equivalent assertions run on that owner: the
+	# exact 16-kind table with the trade-kind absence
+	# proven by scan and by rejected staging, exact
+	# 8/5/4 field surfaces, fresh defaults, and census
+	# mechanics on a staged fixture (1 agreement per
+	# genuine-present type at its genuine sample party
+	# count: 9 total, 9 details, 9 distinct, 19
+	# parties). The base census is honestly 0: OSDF
+	# does not generate the 388-agreement world
+	# population, has no civ/group entity_link store
+	# (59 CHILD / 1 PARENT unmodelled), no
+	# progress_trade field, and no liaison trade-
+	# agreement negotiation, price alteration, demand
+	# or offer record — all named PARTIAL below, never
+	# asserted as present.
+	var cs := _dwarf_citizens(sim)
+	runner.focus = _camp(sim)
+	runner.eq("citizens-base", cs.size(), 7)
+	runner.ge("agreement-details-enum-readable",
+		AgreementTypes.detail_type_count(), 5)
+	runner.eq("agreement-details-enum-exact",
+		AgreementTypes.detail_type_count(), 16)
+	# Genuine headline: no trade-flavoured detail kind
+	# exists in 0.47.05 at all.
+	var trade_kinds := 0
+	for i in AgreementTypes.detail_type_count():
+		var lk := AgreementTypes.detail_type_name(i).to_lower()
+		for needle in ["trade", "export", "demand", "offer",
+				"tribute", "peace", "alliance"]:
+			if needle in lk:
+				trade_kinds += 1
+	runner.eq("no-trade-detail-kinds", trade_kinds, 0)
+	runner.check("trade-kind-names-absent",
+		AgreementTypes.detail_type_value("Trade") == -1
+		and AgreementTypes.detail_type_value("Export") == -1
+		and AgreementTypes.detail_type_value("Demand") == -1
+		and AgreementTypes.detail_type_value("Offer") == -1
+		and AgreementTypes.detail_type_value("Tribute") == -1
+		and AgreementTypes.detail_type_value("Peace") == -1
+		and AgreementTypes.detail_type_value("Alliance") == -1,
+		"7 candidate names all absent from the 16-kind "
+		+ "table, as genuine")
+	runner.check("agreement-types-validate",
+		AgreementTypes.validate().is_empty(),
+		"owner table dense 16, surfaces 8/5/4, recorded "
+		+ "by-type sums to 388, 9 present + 7 absent")
+	runner.check("field-surfaces-exact",
+		Array(AgreementTypes.AGREEMENT_FIELDS) == ["details",
+			"flags", "id", "next_details_id",
+			"next_party_id", "parties", "unk_1", "unk_2"]
+		and Array(AgreementTypes.DETAIL_FIELDS) == ["data",
+			"id", "type", "year", "year_tick"]
+		and Array(AgreementTypes.PARTY_FIELDS) == [
+			"entity_ids", "histfig_ids", "id", "unk_1"],
+		"agreement 8 / detail 5 / party 4 fields exact "
+		+ "vs genuine samples")
+	var fresh: Dictionary = AgreementTypes.make_agreement(
+		0, [], [])
+	runner.check("fresh-agreement-defaults",
+		int(fresh.get("id", -1)) == 0
+		and (fresh.get("details", [1]) as Array).size() == 0
+		and (fresh.get("parties", [1]) as Array).size() == 0
+		and AgreementTypes.is_valid_record(fresh),
+		"id=0 details=0 parties=0, as genuine")
+	runner.check("genuine-census-recorded",
+		int(AgreementTypes.GENUINE_CENSUS["total"]) == 388
+		and int(AgreementTypes.GENUINE_CENSUS["details"]) == 388
+		and int(AgreementTypes.GENUINE_CENSUS[
+			"distinct_detail_types"]) == 9
+		and int(AgreementTypes.GENUINE_CENSUS["parties"]) == 677,
+		"recorded genuine total=388 details=388 "
+		+ "distinct=9 parties=677, held exact over tick "
+		+ "delta 463 in this scenario; recorded only "
+		+ "— PARTIAL")
+	# Honest base: no world population, no caravan yet.
+	var base: Dictionary = sim.agreement_census()
+	runner.eq("agreements-before-staging",
+		int(base["total"]), 0)
+	runner.note("genuine 388 agreements / 9 types / 677 "
+		+ "parties at load; OSDF base=0, no worldgen "
+		+ "population yet — PARTIAL")
+	var caravans0 := 0
+	for c in sim.creatures:
+		if str(c.get("faction", "")) == "caravan":
+			caravans0 += 1
+	runner.eq("caravans-base", caravans0, 0)
+	runner.note("genuine ui caravans=0 with caravans + "
+		+ "progress_trade keys, civ 59 entity_links all "
+		+ "CHILD, group 1 PARENT, no trade fields on "
+		+ "civ/group; OSDF has no progress_trade field "
+		+ "and no civ/group entity_link store — PARTIAL")
+	# Trade-flavoured staging is rejected whole: there
+	# is no such detail kind to record, as genuine.
+	runner.check("trade-agreements-rejected",
+		sim.record_agreement("Trade", []).is_empty()
+		and sim.record_agreement("Export", []).is_empty()
+		and sim.record_agreement("Demand", []).is_empty()
+		and int(sim.agreement_census()["total"]) == 0,
+		"Trade/Export/Demand stage nothing, total stays 0")
+	# Stage the fixture: 1 agreement per genuine-present
+	# type at its genuine sample party count, parties
+	# referencing citizens in turn.
+	var fixture := [
+		["DemonicBinding", 2], ["PlotAssassination", 3],
+		["PlotConviction", 1], ["PlotFrameTreason", 1],
+		["PlotInduceWar", 2], ["PlotInfiltrationCoup", 2],
+		["PlotStealArtifact", 3], ["PositionCorruption", 1],
+		["PromisePosition", 4],
+	]
+	var staged := 0
+	var first_id := -1
+	for row in fixture:
+		var specs: Array = []
+		for k in int(row[1]):
+			specs.append({"histfig_ids": [
+				int(cs[(staged + k) % cs.size()]["id"])],
+				"entity_ids": []})
+		var rec: Dictionary = sim.record_agreement(
+			str(row[0]), specs)
+		if not rec.is_empty():
+			staged += 1
+			if first_id < 0:
+				first_id = int(rec["id"])
+	runner.eq("fixture-agreements-staged", staged, 9)
+	runner.eq("first-agreement-id", first_id, 0)
+	var census: Dictionary = sim.agreement_census()
+	runner.ge("agreements-total", int(census["total"]), 1)
+	runner.eq("agreements-exact", int(census["total"]), 9)
+	runner.ge("agreement-detail-types-present",
+		int(census["distinct_detail_types"]), 3)
+	runner.eq("agreement-detail-types-exact",
+		int(census["distinct_detail_types"]), 9)
+	runner.check("agreement-census-shape",
+		int(census["details"]) == 9
+		and int(census["parties"]) == 19
+		and int(census["multi_detail"]) == 0
+		and int(census["zero_detail"]) == 0
+		and int(census["bad"]) == 0
+		and (census["samples"] as Dictionary).size() == 9,
+		"details=9 parties=19 multi=0 zero=0 bad=0 "
+		+ "samples=9; genuine 388/388/677 at the same "
+		+ "shape — PARTIAL")
+	runner.check("absent-detail-types-exact",
+		Array(census["absent_detail_types"]) == ["JoinParty",
+			"Residency", "Citizenship", "Parley",
+			"PlotAbduct", "PlotSabotage", "Location"],
+		"same 7 types absent as in the genuine world")
+	var first_rec: Dictionary = sim.get_agreement(first_id)
+	var rec_fields: Array = first_rec.keys()
+	rec_fields.sort()
+	var detail0: Dictionary = first_rec["details"][0]
+	var detail_fields: Array = detail0.keys()
+	detail_fields.sort()
+	var party0: Dictionary = first_rec["parties"][0]
+	var party_fields: Array = party0.keys()
+	party_fields.sort()
+	runner.check("staged-record-fields-exact",
+		rec_fields == Array(AgreementTypes.AGREEMENT_FIELDS)
+		and detail_fields == Array(AgreementTypes.DETAIL_FIELDS)
+		and party_fields == Array(AgreementTypes.PARTY_FIELDS)
+		and AgreementTypes.is_valid_record(first_rec)
+		and int(detail0["type"]) == 1
+		and (first_rec["parties"] as Array).size() == 2,
+		"DemonicBinding=1 detail, 2 parties, fields "
+		+ "8/5/4 exact")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.agreement_census()
+	runner.ge("agreements-held", int(recount["total"]), 9)
+	runner.eq("agreements-held-exact",
+		int(recount["total"]), 9)
+	runner.ge("agreement-detail-types-held",
+		int(recount["distinct_detail_types"]), 9)
+	runner.eq("agreement-detail-types-held-exact",
+		int(recount["distinct_detail_types"]), 9)
+	runner.ge("citizens-held", _dwarf_citizens(sim).size(), 7)
+	runner.note(("citizens after advance OSDF=%d vs genuine "
+		+ "7 held exact; spontaneous fort events during "
+		+ "the advance are not genuine-matched — PARTIAL")
+		% _dwarf_citizens(sim).size())
+	var caravans1 := 0
+	for c in sim.creatures:
+		if str(c.get("faction", "")) == "caravan":
+			caravans1 += 1
+	runner.note(("caravans after advance OSDF=%d vs genuine "
+		+ "0 held; caravan timing/arrival is not "
+		+ "genuine-matched and a caravan creates no "
+		+ "agreement record — PARTIAL") % caravans1)
+	# Save/load keeps the census, never reuses an id,
+	# and trade-flavoured details stay rejected.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.agreement_census()
+	runner.check("agreements-survive-save-load",
+		int(loaded_census["total"]) == 9
+		and int(loaded_census["details"]) == 9
+		and int(loaded_census["parties"]) == 19
+		and int(loaded_census["bad"]) == 0,
+		"total=9 details=9 parties=19 bad=0")
+	runner.check("trade-detail-add-rejected",
+		loaded.add_agreement_detail(0, "Trade").is_empty()
+		and loaded.add_agreement_detail(0, "Export").is_empty()
+		and int(loaded.agreement_census()["details"]) == 9,
+		"Trade/Export details stage nothing, details=9")
+	var extra: Dictionary = loaded.record_agreement(
+		"Parley", [{"histfig_ids": [], "entity_ids": []}])
+	runner.check("agreement-id-not-reused-after-load",
+		int(extra.get("id", -1)) == 9,
+		"next id=9")
+	runner.note("no worldgen 388-agreement population, no "
+		+ "negotiated trade/export agreement, liaison "
+		+ "price alteration, demand or offer record, no "
+		+ "civ/group entity_link or progress_trade store, "
+		+ "detail data/flags/party ids interim; surfaces "
+		+ "and census mechanics exact, behaviour behind "
+		+ "them not simulated — PARTIAL")
 
 
 func _dwarf_citizens(sim) -> Array:
