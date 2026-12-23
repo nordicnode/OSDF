@@ -821,6 +821,17 @@ func _m1_soak(sim, advance: int) -> void:
 			int(c3.get("hunger_counter", 0)),
 			int(c3.get("drowsiness_counter", 0))]
 	runner.note("SOAK dwarves=%s" % diag)
+	var hdiag := ""
+	for c4 in sim.creatures:
+		if bool(c4.get("hostile", false)) \
+				or str(c4.get("faction", "")) == "invader":
+			hdiag += " h%d:%s/%s@%d,%d,%d alive=%s state=%s" % [
+				int(c4.get("id", 0)), str(c4.get("species", "")),
+				str(c4.get("faction", "")), int(c4.get("x", 0)),
+				int(c4.get("y", 0)), int(c4.get("z", 0)),
+				str(bool(c4.get("alive", true))),
+				str(c4.get("state", ""))]
+	runner.note("SOAK hostiles=%s" % hdiag)
 	var ddiag := ""
 	for it3 in sim.items:
 		if str(it3.get("kind", "")) == "drink":
