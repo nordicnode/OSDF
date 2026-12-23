@@ -9,7 +9,7 @@ extends RefCounted
 ## [BIND:FPS_UP][SYM:4:Equals] [BIND:FPS_DOWN][SYM:4:Minus]
 ## init [FPS:NO] [FPS_CAP:100]; d_init [IDLERS:TOP] "IDLERS: <number>".
 ## Captures CONTRADICT spec interim footer: d/b/p/i/q paused show NO
-## Space footer; *PAUSED* top-left (LMAGENTA on RED, col 0) is the
+## Space footer; *PAUSED* top-left (LCYAN on GREEN, row0 x1-8, claim403) is the
 ## indication, Idlers: 17 top-right (YELLOW on olive). Squads alone
 ## shows footer "Space: Resume .: One-Step" (ref 30). Evidence ships;
 ## VRF-14.14-submenu-pause-footer discharged on refs 23/56/34/35/38/30.
@@ -60,13 +60,13 @@ static func announcement_composition(player_paused: bool, announcement_paused: b
 static func footer_for(mode: String, paused: bool) -> String:
  # Exact refs: main + squads only.
  if mode in ["fortress","main","squads"]:
-  return "Space: Resume .: One-Step" if paused else "Space: Pause .: One-Step"
+  return "Space: Resume .: One-Step" if paused else "Space: Pause"
  return ""
 static func indicator_rows() -> Array:
  # arrangement, paused text/colour/cell, idler form/colour/cell, fps
  var rows:Array=[]
  for a in ["menu+minimap","menu-wide","menu-right","map-only","minimap-only"]:
-  rows.append([a,"*PAUSED* LMAGENTA on RED row0 col0","Idlers: n YELLOW on olive row0 right (IDLERS:TOP)","[FPS:NO] default; enabled never displaces"])
+  rows.append([a,"*PAUSED* LCYAN on GREEN row0 x1-8","Idlers: n YELLOW on olive row0 right (IDLERS:TOP)","[FPS:NO] default; enabled never displaces"])
  return rows
 static func toggle_pause(ui: Dictionary) -> bool:
  ui["paused"]=not bool(ui.get("paused",false))

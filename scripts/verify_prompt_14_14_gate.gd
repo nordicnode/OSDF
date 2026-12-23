@@ -5,7 +5,7 @@ func _init() -> void:
   print(("PASS " if c else "FAIL ")+n); if not c: fails+=1
  chk.call("8 mode rows", PauseStepIndicators.MODE_ROWS.size()==8)
  chk.call("6 control rows", PauseStepIndicators.CONTROL_ROWS.size()==6)
- chk.call("footer exact", PauseStepIndicators.footer_for("designate_d",true)=="" and PauseStepIndicators.footer_for("squads",true)=="Space: Resume .: One-Step" and PauseStepIndicators.footer_for("fortress",false)=="Space: Pause .: One-Step")
+ chk.call("footer exact", PauseStepIndicators.footer_for("designate_d",true)=="" and PauseStepIndicators.footer_for("squads",true)=="Space: Resume .: One-Step" and PauseStepIndicators.footer_for("fortress",false)=="Space: Pause" and PauseStepIndicators.footer_for("fortress",true)=="Space: Resume .: One-Step")
  var ui:={"paused":false,"cursor_x":7,"selection":3}
  chk.call("d auto-pause", PauseStepIndicators.enter_menu(ui,"designate") and ui["paused"])
  chk.call("toggle retain", PauseStepIndicators.toggle_pause(ui)==false and ui["cursor_x"]==7 and ui["selection"]==3)
@@ -14,7 +14,7 @@ func _init() -> void:
  chk.call("esc remains paused", PauseStepIndicators.esc_result(true,true)=="remains_paused" and PauseStepIndicators.esc_result(false,false)=="remains_paused")
  var comp:=PauseStepIndicators.announcement_composition(true,true,true)
  chk.call("announcement uncleared", comp["running"]==false and comp["announcement_paused"]==true)
- chk.call("indicators 5 arrangements", PauseStepIndicators.indicator_rows().size()==5)
+ chk.call("indicators 5 arrangements", PauseStepIndicators.indicator_rows().size()==5 and str(PauseStepIndicators.indicator_rows()[0][1])=="*PAUSED* LCYAN on GREEN row0 x1-8")
  chk.call("step counts", TimeControls.step_ticks("fortress",".")==1 and TimeControls.step_ticks("adventure",",")==1 and TimeControls.step_ticks("adventure",".")==10)
  chk.call("cap step cite 14.7", TimeControls.adjust_sim_cap(100,1)==110 and TimeControls.adjust_sim_cap(110,-1)==100)
  var reg:=FileAccess.get_file_as_string("res://data/init/verify_register.txt")

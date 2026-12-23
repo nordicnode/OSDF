@@ -2327,7 +2327,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			[[rx, k_hlp, "Help", true], [col2_narrow_x, k_opt, "Options", true]],
 			[[rx, k_mov, "Movies", true], [col2_narrow_x, k_dep, "Depot Access", has_depot]],
 			[],
-			[[rx, k_pau, pause_lbl, true], [col2_bottom_x, k_stp, "One-Step", true]],
+			[[rx, k_pau, pause_lbl, true]] + ([[col2_bottom_x, k_stp, "One-Step", true]] if paused else []),
 		]
 
 		for r_items in rows_spec:
@@ -2482,7 +2482,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 			_put_key_label(grid, rx, foot_base + 1, right_lim, "ESC", "Done", CP437.WHITE)
 		if foot_base + 2 < max_y:
 			var next_x: int = _put_key_label(grid, rx, foot_base + 2, right_lim, "Space", pause_lbl_s, CP437.WHITE)
-			if next_x + 2 < right_lim:
+			if paused_s and next_x + 2 < right_lim:
 				_put_key_label(grid, next_x + 2, foot_base + 2, right_lim, ".", "One-Step", CP437.WHITE)
 		return
 

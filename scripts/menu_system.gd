@@ -427,7 +427,8 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry(resolve_binding(ui, "main_movies", ";"), "Movies", "push_movies"))
 			entries.append(_entry(resolve_binding(ui, "main_depot", "D"), "Depot Access", "push_depot_access"))
 			entries.append(_entry(resolve_binding(ui, "main_pause", "Space"), pause_label, "toggle_pause"))
-			entries.append(_entry(resolve_binding(ui, "main_one_step", "."), "One-Step", "one_step"))
+			if paused:
+				entries.append(_entry(resolve_binding(ui, "main_one_step", "."), "One-Step", "one_step"))
 
 		"designate":
 			entries.append(_entry("d", "Mine", "tool_mine", true, "", "", sub_tool == "mine"))
@@ -690,8 +691,10 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry("d", "Disband squad", "squad_disband", sq_cnt2 > 0))
 			entries.append(_entry("e", "Assign candidate", "squad_assign_candidate", sq_cnt2 > 0))
 			entries.append(_entry("r", "Remove member", "squad_remove_member", sq_cnt2 > 0))
-			entries.append(_entry(resolve_binding(ui, "main_pause", "Space"), "Pause", "toggle_pause"))
-			entries.append(_entry(resolve_binding(ui, "main_one_step", "."), "One-Step", "one_step"))
+			var paused_sq: bool = bool(ui.get("paused", false))
+			entries.append(_entry(resolve_binding(ui, "main_pause", "Space"), PAUSE_LABEL_WHEN_PAUSED if paused_sq else PAUSE_LABEL_WHEN_UNPAUSED, "toggle_pause"))
+			if paused_sq:
+				entries.append(_entry(resolve_binding(ui, "main_one_step", "."), "One-Step", "one_step"))
 			entries.append(_entry(back_key, "Done", "menu_back"))
 
 		"burrows":

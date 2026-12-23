@@ -1679,7 +1679,7 @@ static func render_arena(grid: TerminalGrid, renderer: FortressRenderer, arena_s
 	var frame_right: int = grid.cols - 1
 	FortressRenderer._draw_top_title(grid, "Dwarf Fortress", 0, frame_right + 1)
 	if bool(arena_ui.get("paused", false)):
-		grid.put_text(0, 0, "*PAUSED*", CP437.LCYAN, CP437.GREEN, 8)
+		grid.put_text(1, 0, "*PAUSED*", CP437.LCYAN, CP437.GREEN, 8)
 	var idl_str: String = " Idlers: 0 "
 	grid.put_text(maxi(1, frame_right - idl_str.length()), 0, idl_str, CP437.YELLOW, CP437.BROWN, idl_str.length())
 	renderer._render_map(grid, arena_sim, arena_ui)
@@ -1722,9 +1722,10 @@ static func render_arena(grid: TerminalGrid, renderer: FortressRenderer, arena_s
 			put_line.call(y, ";", "Movies"); y += 2
 			var p_lbl: String = "Resume" if bool(arena_ui.get("paused", false)) else "Pause"
 			var sp_end: int = _put_key_label(grid, rx, y, "Space", ": %s " % p_lbl, max_x, CP437.LGREEN, CP437.LGRAY)
-			var dot_end: int = _put_key_label(grid, sp_end, y, ".", "", max_x, CP437.LGREEN, CP437.LGRAY)
-			if dot_end < max_x:
-				grid.put_text(dot_end, y, ": One-Step", CP437.LGRAY, CP437.BLACK, max_x - dot_end)
+			if bool(arena_ui.get("paused", false)):
+				var dot_end: int = _put_key_label(grid, sp_end, y, ".", "", max_x, CP437.LGREEN, CP437.LGRAY)
+				if dot_end < max_x:
+					grid.put_text(dot_end, y, ": One-Step", CP437.LGRAY, CP437.BLACK, max_x - dot_end)
 		elif mode == "look":
 			var lines: Array = _arena_look_lines(arena_sim, arena_ui)
 			var ly: int = ry0 + 1
