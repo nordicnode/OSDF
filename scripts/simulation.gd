@@ -8011,7 +8011,7 @@ func _can_dwarf_reach_tile(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok
 		var md: int = maxi(abs(tx - cx), abs(ty - cy))
 		if md == 0 or (adjacent_ok and md <= 1):
 			return true
-	var p: Array = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 8192)
+	var p: Array = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 1024)
 	return not p.is_empty()
 
 
@@ -8214,12 +8214,19 @@ func _evaluate_job_blockers(c: Dictionary, job: Dictionary) -> Dictionary:
 		if not cached.is_empty() and int(c.get("path_rev", 0)) == world.path_revision \
 				and int(c.get("job_id", 0)) == int(job.get("id", 0)):
 			at_site = true
+		# Perf: path test passed for this dwarf+job at this path revision;
+		# do not re-run A* every job step (151s of 168s in soak profile).
+		if int(job.get("blocker_path_rev", -1)) == world.path_revision \
+				and int(job.get("blocker_path_dwarf", 0)) == int(c["id"]):
+			at_site = true
 		if not at_site:
 			if not _has_passable_adjacent_tile(jx, jy, jz) and not world.is_passable(jx, jy, jz, buildings_by_id):
 				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
 			var test_path: Array = find_path(cx, cy, cz, jx, jy, jz, true, 260)
 			if test_path.is_empty() and (cz != jz or (abs(jx - cx) + abs(jy - cy)) <= 28):
 				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
+			job["blocker_path_rev"] = world.path_revision
+			job["blocker_path_dwarf"] = int(c["id"])
 			for step in test_path:
 				var sx: int = int(step[0])
 				var sy: int = int(step[1])
