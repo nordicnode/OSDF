@@ -36,6 +36,7 @@ const BuildingTypes = preload("res://scripts/building_types.gd")
 const MagmaSeaHell = preload("res://scripts/magma_sea_hell.gd")
 const CavernsUnderground = preload("res://scripts/caverns_underground.gd")
 const EmbarkWagonLoadout = preload("res://scripts/embark_wagon_loadout.gd")
+const ItemTypes = preload("res://scripts/item_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -82,6 +83,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"magma-sea-hell-census": _magma_sea_hell(sim, advance)
 		"caverns-underground": _caverns_underground(sim, advance)
 		"embark-wagon-loadout": _embark_wagon_loadout(sim, advance)
+		"item-types-census": _item_types_census(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -8793,6 +8795,237 @@ func _embark_wagon_loadout(sim, advance: int) -> void:
 		+ "1285-item population or wagon construct-refusal "
 		+ "reproduced; held fresh-embark wagon/loadout "
 		+ "census exact for seed 1337 -- PARTIAL")
+
+
+func _item_types_census(sim, advance: int) -> void:
+	# Genuine PASS 17/0 (7s advance, tick delta 412):
+	# 7 citizens, item_type 92 keys NONE=-1 BAR=0 ..
+	# BRANCH=90 (BARREL=17 BOX=30 BIN=31, no LEATHER),
+	# itemdefs 16 categories / 522 definitions
+	# (tools=267 instruments=121 weapons=39 armor=18,
+	# tools_by_type=26 index), stock 1285 items / 35
+	# types, staged granite table + oaken barrel
+	# survive, verify 1288 items / 36 types, citizens
+	# 7. OSDF held scene is a fresh Play Now embark:
+	# 172 held loadout items / 15 genuine types, all
+	# typed from held field/name/kind. Genuine 522
+	# definitions and 1285 stock stay labelled
+	# recorded; OSDF censuses only held items. Item
+	# behaviour, value/volume and generated defs are
+	# not proven here -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census: Dictionary = sim.item_types_census()
+	runner.check("owner-table-valid",
+		ItemTypes.validate().is_empty(),
+		"92-type enum dense -1..90, recorded defs/stock "
+		+ "sums exact, mappings valid")
+	runner.eq("item-types-found",
+		int(census["item_types"]), 92)
+	runner.eq("item-type-barrel-id",
+		ItemTypes.type_value("BARREL"), 17)
+	runner.eq("item-type-box-id",
+		ItemTypes.type_value("BOX"), 30)
+	runner.eq("item-type-bin-id",
+		ItemTypes.type_value("BIN"), 31)
+	runner.check("item-type-ends-exact",
+		ItemTypes.type_value("NONE") == -1
+		and ItemTypes.type_value("BAR") == 0
+		and ItemTypes.type_value("TABLE") == 20
+		and ItemTypes.type_value("BRANCH") == 90
+		and ItemTypes.type_name(17) == "BARREL",
+		"NONE=-1 BAR=0 TABLE=20 BRANCH=90")
+	runner.check("no-leather-type",
+		not ItemTypes.is_valid_type("LEATHER"),
+		"recorded genuine LEATHER=nil; held leather "
+		+ "classifies SKIN_TANNED -- PARTIAL")
+	runner.check("item-type-attrs-fields-exact",
+		ItemTypes.ATTRS_FIELDS == ["caption", "classname",
+			"is_caste_mat", "is_rawable", "is_stackable"],
+		"caption,classname,is_caste_mat,is_rawable,"
+		+ "is_stackable")
+	runner.ge("itemdef-categories-found",
+		int(census["recorded_categories"]), 5)
+	runner.eq("itemdef-categories-exact",
+		int(census["recorded_categories"]), 16)
+	runner.eq("itemdef-nonempty-categories-exact",
+		int(census["recorded_nonempty_categories"]), 14)
+	runner.eq("itemdef-definitions-found",
+		int(census["recorded_definitions"]), 522)
+	var defs: Dictionary = census["recorded_defs_by_category"]
+	runner.check("recorded-defs-by-category-exact",
+		int(defs.get("tools", 0)) == 267
+		and int(defs.get("instruments", 0)) == 121
+		and int(defs.get("weapons", 0)) == 39
+		and int(defs.get("armor", 0)) == 18
+		and int(defs.get("helms", 0)) == 14
+		and int(defs.get("pants", 0)) == 15
+		and int(defs.get("shoes", 0)) == 12
+		and int(defs.get("gloves", 0)) == 9
+		and int(defs.get("ammo", 0)) == 8
+		and int(defs.get("shields", 0)) == 5
+		and int(defs.get("toys", 0)) == 5
+		and int(defs.get("trapcomps", 0)) == 5
+		and int(defs.get("food", 0)) == 3
+		and int(defs.get("siege_ammo", 0)) == 1,
+		"recorded tools=267 instruments=121 weapons=39 "
+		+ "armor=18 helms=14 pants=15 shoes=12 gloves=9 "
+		+ "ammo=8 shields/toys/trapcomps=5 food=3 "
+		+ "siege_ammo=1; recorded only -- PARTIAL")
+	runner.eq("recorded-tools-by-type-exact",
+		int(census["recorded_tools_by_type"]), 26)
+	runner.check("genuine-stock-recorded-valid",
+		int(census["genuine_items"]) == 1285
+		and int(census["genuine_distinct_types"]) == 35
+		and int(ItemTypes.GENUINE_STOCK_BY_TYPE["BOOK"]) == 313
+		and int(ItemTypes.GENUINE_STOCK_BY_TYPE["THREAD"]) == 275
+		and int(ItemTypes.GENUINE_STOCK_BY_TYPE["TOOL"]) == 274
+		and int(ItemTypes.GENUINE_STOCK_BY_TYPE["WOOD"]) == 124,
+		"recorded stock=1285 types=35 BOOK=313 "
+		+ "THREAD=275 TOOL=274 WOOD=124; recorded only")
+	runner.ge("existing-items-found",
+		int(census["total"]), 100)
+	runner.eq("existing-items-exact",
+		int(census["total"]), 172)
+	runner.ge("existing-item-distinct-types",
+		int(census["distinct_types"]), 10)
+	runner.eq("distinct-types-exact",
+		int(census["distinct_types"]), 15)
+	runner.eq("held-typed-exact", int(census["typed"]), 172)
+	runner.eq("held-untyped-exact",
+		int(census["untyped"]), 0)
+	runner.eq("held-bad-exact", int(census["bad"]), 0)
+	runner.eq("distinct-kinds-exact",
+		int(census["distinct_kinds"]), 10)
+	var by_type: Dictionary = census["by_type"]
+	runner.check("held-stock-main-exact",
+		int(by_type.get("DRINK", 0)) == 60
+		and int(by_type.get("SEEDS", 0)) == 30
+		and int(by_type.get("WEAPON", 0)) == 4,
+		"held DRINK=60 SEEDS=30 WEAPON=4; recorded "
+		+ "genuine DRINK=10 SEEDS=35 WEAPON=24")
+	runner.check("held-stock-food-exact",
+		int(by_type.get("FOOD", 0)) == 15
+		and int(by_type.get("FISH", 0)) == 15
+		and int(by_type.get("PLANT", 0)) == 15,
+		"held FOOD=15 FISH=15 PLANT=15; recorded "
+		+ "genuine FISH=2 MEAT=2 PLANT=3, no FOOD row")
+	runner.check("held-stock-cloth-exact",
+		int(by_type.get("THREAD", 0)) == 5
+		and int(by_type.get("CLOTH", 0)) == 5
+		and int(by_type.get("BOX", 0)) == 5
+		and int(by_type.get("TOOL", 0)) == 5,
+		"held THREAD=5 CLOTH=5 BOX=5 TOOL=5; recorded "
+		+ "genuine THREAD=275 CLOTH=5 BOX=11 TOOL=274")
+	runner.check("held-stock-gear-exact",
+		int(by_type.get("QUIVER", 0)) == 3
+		and int(by_type.get("BUCKET", 0)) == 3
+		and int(by_type.get("SPLINT", 0)) == 3
+		and int(by_type.get("CRUTCH", 0)) == 3
+		and int(by_type.get("ANVIL", 0)) == 1,
+		"held QUIVER/BUCKET/SPLINT/CRUTCH=3 ANVIL=1; "
+		+ "recorded genuine same 3/3/3/3/1")
+	runner.note("held items=172 types=15 fresh loadout; "
+		+ "recorded genuine items=1285 types=35 "
+		+ "post-embark stock -- PARTIAL")
+	# Stage the same 2 controls genuine staged (granite
+	# table, oaken barrel), typed explicitly.
+	var staged: Array = []
+	staged.append(sim.spawn_item("table", "granite table",
+		3, camp.x, camp.y, camp.z, {"item_type": "TABLE"}))
+	staged.append(sim.spawn_item("barrel", "oaken barrel",
+		9, camp.x, camp.y, camp.z, {"item_type": "BARREL"}))
+	var staged_ok := 0
+	for it in staged:
+		if not (it as Dictionary).is_empty():
+			staged_ok += 1
+	runner.check("staged-table-is-table",
+		str(staged[0].get("name", "")) == "granite table"
+		and str(staged[0].get("item_type", "")) == "TABLE"
+		and int(staged[0].get("material", 0)) == 3,
+		"granite table TABLE granite; recorded genuine "
+		+ "value=10 volume=3000 not computed -- PARTIAL")
+	runner.check("staged-barrel-is-barrel",
+		str(staged[1].get("name", "")) == "oaken barrel"
+		and str(staged[1].get("item_type", "")) == "BARREL"
+		and int(staged[1].get("material", 0)) == 9,
+		"oaken barrel BARREL oak; recorded genuine "
+		+ "value=10 volume=2000 not computed -- PARTIAL")
+	runner.ge("control-fixtures-staged", staged_ok, 2)
+	runner.eq("control-fixtures-staged-exact", staged_ok, 2)
+	# An item_type outside the genuine enum stages
+	# nothing at all (LEATHER is the recorded nil).
+	var before_bad: int = sim.items.size()
+	var bad_item: Dictionary = sim.spawn_item("leather",
+		"dog leather", 9, camp.x, camp.y, camp.z,
+		{"item_type": "LEATHER"})
+	runner.check("unknown-item-type-stages-nothing",
+		bad_item.is_empty()
+		and sim.items.size() == before_bad,
+		"LEATHER rejected, held count unchanged %d"
+		% before_bad)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.item_types_census()
+	runner.eq("item-type-count-stable",
+		int(recount["item_types"]), 92)
+	runner.ge("items-after", int(recount["total"]), 100)
+	runner.eq("items-after-exact",
+		int(recount["total"]), 175)
+	runner.eq("distinct-types-after-exact",
+		int(recount["distinct_types"]), 17)
+	runner.eq("held-bad-after-exact",
+		int(recount["bad"]), 0)
+	runner.ge("citizens-after",
+		_dwarf_citizens(sim).size(), 6)
+	runner.eq("citizens-after-exact",
+		_dwarf_citizens(sim).size(), 11)
+	runner.note("held citizens 7 -> 11, items 172 -> 175 "
+		+ "across advance; recorded genuine citizens "
+		+ "7 -> 7, items 1285 -> 1288 -- PARTIAL")
+	var survive := 0
+	for it in staged:
+		var want_id := int(it.get("id", -1))
+		var found: Dictionary = sim.get_item_by_id(want_id)
+		runner.check("staged-item-%d-survives-advance"
+			% want_id,
+			not found.is_empty()
+			and str(found.get("name", ""))
+				== str(it.get("name", ""))
+			and str(found.get("item_type", ""))
+				== str(it.get("item_type", "")),
+			str(it.get("name", "")))
+		if not found.is_empty():
+			survive += 1
+	runner.ge("control-fixtures-survive", survive, 2)
+	runner.eq("control-fixtures-survive-exact", survive, 2)
+	# Save/load keeps held stock and explicit types.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.item_types_census()
+	var loaded_by: Dictionary = loaded_census["by_type"]
+	runner.check("item-types-survive-save-load",
+		int(loaded_census["total"])
+			== int(recount["total"])
+		and int(loaded_census["distinct_types"])
+			== int(recount["distinct_types"])
+		and int(loaded_by.get("TABLE", 0)) == 1
+		and int(loaded_by.get("BARREL", 0)) == 1
+		and int(loaded_census["bad"]) == 0,
+		"held total/types kept, TABLE=1 BARREL=1")
+	runner.note("no 522 generated itemdefs, 1285-item "
+		+ "post-embark population, item wear/containment/"
+		+ "quality or value/volume computation "
+		+ "reproduced; held fresh-embark stock census "
+		+ "exact for seed 1337 -- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

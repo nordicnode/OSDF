@@ -73,6 +73,7 @@ const BuildingTypesOwner = preload("res://scripts/building_types.gd") # building
 const MagmaSeaHellOwner = preload("res://scripts/magma_sea_hell.gd") # magma-sea-hell census, genuine staged 2026-12-21
 const CavernsUndergroundOwner = preload("res://scripts/caverns_underground.gd") # caverns-underground census, genuine staged 2026-12-21
 const EmbarkWagonLoadoutOwner = preload("res://scripts/embark_wagon_loadout.gd") # embark-wagon-loadout census, genuine staged 2026-12-21
+const ItemTypesOwner = preload("res://scripts/item_types.gd") # item-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2866,6 +2867,17 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 			itemdef_id)
 		if itemdef_record.is_empty():
 			return {}
+	# Genuine item_type enum (item_types.gd: 92 keys
+	# NONE=-1 .. BRANCH=90). An explicit item_type
+	# outside the enum, or one contradicting a held
+	# armor/clothing itemdef, stages nothing at all.
+	var explicit_item_type := str(extra.get("item_type", ""))
+	if explicit_item_type != "":
+		if not ItemTypesOwner.is_valid_type(explicit_item_type):
+			return {}
+		if not itemdef_record.is_empty() and explicit_item_type \
+				!= str(itemdef_record["item_type"]):
+			return {}
 	if not flag_overrides is Dictionary \
 			or not flag2_overrides is Dictionary \
 			or ItemFlagsOwner.make_flags(flag_overrides).is_empty() \
@@ -3162,6 +3174,34 @@ func embark_wagon_loadout_census() -> Dictionary:
 		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["trader_flag"])
 	held["genuine_units_total"] = int(
 		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["units_total"])
+	return held
+
+
+## Live item-type census (item_types.gd): held items
+## only, by genuine item_type (92-key enum), plus the
+## recorded genuine itemdef counts (16 categories, 522
+## definitions) and stock (1285 items / 35 types)
+## labelled recorded. OSDF does not generate the 522
+## definitions or the post-embark stock population
+## here -- PARTIAL, named in the owner; nothing is
+## staged by this surface.
+func item_types_census() -> Dictionary:
+	var held := ItemTypesOwner.held_census(items)
+	var defs := ItemTypesOwner.recorded_def_census()
+	held["item_types"] = ItemTypesOwner.ITEM_TYPES.size()
+	held["recorded_categories"] = int(defs["categories"])
+	held["recorded_nonempty_categories"] = int(
+		defs["nonempty_categories"])
+	held["recorded_definitions"] = int(defs["definitions"])
+	held["recorded_defs_by_category"] = defs["by_category"]
+	held["recorded_tools_by_type"] = int(
+		defs["tools_by_type"])
+	held["genuine_items"] = int(
+		ItemTypesOwner.GENUINE_CENSUS["items_baseline"])
+	held["genuine_distinct_types"] = int(ItemTypesOwner
+		.GENUINE_CENSUS["distinct_types_baseline"])
+	held["genuine_items_after"] = int(
+		ItemTypesOwner.GENUINE_CENSUS["items_after"])
 	return held
 
 
