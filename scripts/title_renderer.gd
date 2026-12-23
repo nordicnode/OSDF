@@ -338,9 +338,10 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 	# Genuine 0.47.05 Load Game, cell-measured from reference
 	# 10-continue-playing-list.png at 80x25: title row 0 cols
 	# 23-55 white; entry row 2 left x=2 "<fortress>, Dwarf
-	# Fortress", right "<world>. <year>" ending col 69
-	# (Wave V1 census 2026-12-22: genuine "Ilassil. 125" period,
-	# not comma; OSDF comma was defect D3, fixed);
+	# Fortress", right "<world>, <year>" fixed x=50
+	# (claim401 genuine census 2026-12-22, unmatched 0:
+	# "Ilassil, 125" x50-61, glyph 44 comma at x57;
+	# supersedes Wave V1 period/col58 measurement);
 	# "Folder: regionN" row 3 x=3; entries every 2 rows
 	# (genuine multi-entry staged 2026-12-19: region1,
 	# region10, region3 lexicographic); NO footer. Selected
@@ -352,8 +353,8 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 	grid.put_text(maxi(0, (cols - title.length()) / 2), 0,
 		title, CP437.WHITE, CP437.BLACK, cols)
 	if saves.is_empty():
-		grid.put_text(2, 2, "No active games found.", CP437.DGRAY,
-			CP437.BLACK, maxi(1, cols - 2))
+		# Genuine no-save title has no Continue Playing; Load Game
+		# is unreachable. Never invent an empty-state string.
 		return
 	var clamped_sel: int = clampi(sel_idx, 0, saves.size() - 1)
 	var vis_entries: int = maxi(1, (rows - 2) / 2)
@@ -370,9 +371,10 @@ static func render_continue_list(grid: TerminalGrid, saves: Array[Dictionary], s
 		var left_str := "%s, %s" % [str(entry.get("fortress_name", "")),
 			str(entry.get("mode_label", "Dwarf Fortress"))]
 		var world_name := str(entry.get("world_name", ""))
-		var right_str := "%s. %d" % [world_name, int(entry.get("year", 0))] 			if not world_name.is_empty() else str(int(entry.get("year", 0)))
-		# Right string ends at cols-11 (col 69 at 80 wide).
-		var right_x: int = maxi(0, cols - 10 - right_str.length())
+		var right_str := "%s, %d" % [world_name, int(entry.get("year", 0))] 			if not world_name.is_empty() else str(int(entry.get("year", 0)))
+		# Genuine right column is fixed x=50 at 80 wide, not
+		# right-aligned (claim401: Ilassil, 125 x50-61).
+		var right_x: int = mini(50, maxi(0, cols - 1))
 		grid.put_text(2, y, left_str, fg, CP437.BLACK,
 			maxi(1, right_x - 2))
 		grid.put_text(right_x, y, right_str, fg, CP437.BLACK,

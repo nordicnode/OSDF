@@ -116,7 +116,7 @@ func _init() -> void:
 	# Load Game exactness (Mikey 2026-12-18: gate must assert
 	# exact strings/positions/colours, never PASS over a
 	# visible diff). Genuine ref 10 at 80x25: title row 0
-	# cols 22-55, entry row 2 x=1, world/year ending col 69,
+	# cols 22-55, entry row 2 x=1, world/year fixed x50,
 	# Folder row 3 x=2, no footer.
 	var grid = load("res://scripts/terminal_grid.gd").new()
 	grid._rebuild_grid_size()
@@ -171,5 +171,20 @@ func _init() -> void:
 	if int(grid.get_cell_debug(2, 2).get("fg", -1)) != CP.LGRAY 			or int(grid.get_cell_debug(2, 4).get("fg", -1)) != CP.WHITE 			or int(grid.get_cell_debug(2, 6).get("fg", -1)) != CP.LGRAY:
 		fails += 1
 		print("FAIL multi entry colours")
+	# Claim401 genuine exact: Ilassil, 125 fixed x50-61.
+	var claim401: Array[Dictionary] = [{"folder":"region2-00125-04-01","fortress_name":"Erushtathtat","mode_label":"Dwarf Fortress","world_name":"Ilassil","year":125}]
+	TR.render_continue_list(grid, claim401, 0)
+	if row_text.call(2) != "  Erushtathtat, Dwarf Fortress" + " ".repeat(20) + "Ilassil, 125" + " ".repeat(18):
+		fails += 1
+		print("FAIL claim401 right x50-61 [", row_text.call(2), "]")
+	if row_text.call(3) != "   Folder: region2-00125-04-01" + " ".repeat(50):
+		fails += 1
+		print("FAIL claim401 folder [", row_text.call(3), "]")
+	# Genuine no-save: Load Game unreachable, no invented string.
+	var empty_saves: Array[Dictionary] = []
+	TR.render_continue_list(grid, empty_saves, 0)
+	if row_text.call(2).strip_edges() != "":
+		fails += 1
+		print("FAIL empty invented string [", row_text.call(2), "]")
 	print("verify_prompt_20_gate ", "PASS PARTIAL" if fails == 0 else "FAIL", " fails=", fails)
 	quit(1 if fails > 0 else 0)

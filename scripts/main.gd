@@ -5015,6 +5015,8 @@ func _handle_title_key(kc: int, hk: String) -> void:
 		var cid: String = str(chosen["id"])
 		match cid:
 			"continue_playing":
+				if _get_continue_saves().is_empty():
+					return
 				continue_list_sel_idx = 0
 				app_screen = "title_continue_list"
 				audio.play_sfx("select")

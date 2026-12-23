@@ -106,11 +106,13 @@ func _init() -> void:
 		fails.append("load title row0 col23")
 	if _row(lgrid, 2).find("Erushtathtat, Dwarf Fortress") != 2:
 		fails.append("load entry left x2")
-	var right := "Ilassil. 125"
-	if _row(lgrid, 2).find(right) != 58:
-		fails.append("load right period string col58 ends69: " + _row(lgrid, 2))
-	if _row(lgrid, 2).find("Ilassil,") >= 0:
-		fails.append("load right comma regression D3")
+	# Claim401 genuine census supersedes Wave V1 D3 measurement:
+	# "Ilassil, 125" comma glyph 44, fixed x50-61, unmatched 0.
+	var right := "Ilassil, 125"
+	if _row(lgrid, 2).find(right) != 50:
+		fails.append("load right comma string col50 ends61: " + _row(lgrid, 2))
+	if _row(lgrid, 2).find("Ilassil.") >= 0:
+		fails.append("load right period regression claim401")
 	if _fg(lgrid, 2, 2) != CP437.WHITE:
 		fails.append("load selected WHITE")
 	if _row(lgrid, 3).find("Folder: region2-00125-04-01") != 3:
