@@ -2,11 +2,25 @@ extends SceneTree
 ## Prompt 5.8 gate PASS PARTIAL: total order,
 ## both acquisition orders same winner, no
 ## blend, preemption cap alternation, winner
-## clear recovery, loser fate, hazards.
+## clear recovery, loser fate, hazards, plus
+## measured genuine distress evidence from
+## VERIFY-35.17 sequential-48 v15/v22 held
+## crossings, v18 onset, v14/v19/v20/v21
+## absence and 9999/10000 threshold probes.
+## Scope notes: v22 1-cell sampler, anywhere
+## ch=25 not measured; v22 all 5 overlay
+## widgets disabled, overlay glyphs absent by
+## design; v22 shutdown abort after DONE, core
+## PID 136035, is a caveat not a run crash.
+## Mood -1, rating 2, legendary false in both
+## held runs, so rank against mood/legendary
+## stays interim and unproven. PARTIAL.
 const Owner := preload(
 	"res://scripts/flashing_state_precedence.gd")
 var fails := 0
+var checks := 0
 func check(cond: bool, msg: String) -> void:
+	checks += 1
 	if not cond:
 		fails += 1
 		print("FAIL: ", msg)
@@ -73,9 +87,228 @@ func _init() -> void:
 	check(Owner.hazards().size() == 4, "hazards 4")
 	for h in Owner.hazards():
 		check(h[1] == "repaired-interim", "hazard label")
+	# Measured distress threshold: absent below
+	# 10000, entitled at/above 10000 exactly.
+	check(Owner.DISTRESS_STRESS_THRESHOLD == 10000,
+		"distress threshold 10000")
+	check(Owner.DISTRESS_GLYPH == 25, "distress ch25")
+	check(Owner.IDENTITY_GLYPH == 1, "identity ch1")
+	check(not Owner.distress_entitled(286),
+		"baseline 286 not entitled")
+	check(not Owner.distress_entitled(9999),
+		"9999 not entitled")
+	check(Owner.distress_entitled(10000),
+		"10000 entitled")
+	check(Owner.distress_entitled(10002),
+		"v22 crossing 10002 entitled")
+	check(Owner.distress_entitled(10031),
+		"v15 crossing 10031 entitled")
+	var dc: Dictionary = Owner.distress_claimant(10000)
+	check(dc["claimant"] == "distress"
+		and dc["entitled"] == true
+		and dc["glyph"] == 25
+		and dc["identity_glyph"] == 1
+		and dc["threshold"] == 10000
+		and dc["verify"] == Owner.VERIFY_ROW,
+		"distress claimant row")
+	check("interim" in dc["label"],
+		"rank period cap still interim")
+	# Threshold probes: clean 9999 absence 0/2002,
+	# held 10000 presence 299/2001.
+	var ev: Dictionary = Owner.measured_evidence()
+	var probes: Array = ev["threshold_probes"]
+	check(probes.size() == 2, "threshold probes 2")
+	check(probes[0]["stress"] == 9999
+		and probes[0]["ch25"] == 0
+		and probes[0]["total"] == 2002,
+		"clean 9999 absence 0 of 2002")
+	check(probes[1]["stress"] == 10000
+		and probes[1]["ch25"] == 299
+		and probes[1]["total"] == 2001,
+		"held 10000 presence 299 of 2001")
+	# Below-threshold stationary absence rows.
+	var absence: Array = ev["absence"]
+	var want_absence := [
+		["v14", 11740, 4497], ["v19", 24740, 4364],
+		["v20", 19517, 4985], ["v21", 16581, 3950],
+	]
+	check(absence.size() == 4, "absence rows 4")
+	for i in want_absence.size():
+		var a: Dictionary = absence[i]
+		check(a["run"] == want_absence[i][0]
+			and a["stationary_ch25"] == 0
+			and a["stationary_total"]
+				== want_absence[i][1]
+			and a["stress_max"] == want_absence[i][2]
+			and a["stress_max"] < 10000,
+			"absence " + str(want_absence[i][0]))
+		check(Owner.crossing_classification(0,
+			a["stationary_ch25"]) == "absent",
+			"absence class " + str(a["run"]))
+	# v18 onset, distinct from held crossing.
+	var onset: Dictionary = ev["onset"]
+	check(onset["run"] == "v18"
+		and onset["supplied"] == 40
+		and onset["stress_poll"] == 9999
+		and onset["first_ch25_after_poll_ticks"] == 28
+		and onset["identified_ch25"] == 18
+		and onset["identified_total"] == 169913
+		and onset["stationary_ch25"] == 0
+		and onset["stationary_total"] == 127808
+		and onset["crossing_polls"] == 0
+		and onset["ch25_runs"] == 3
+		and onset["ch25_max_run"] == 11
+		and onset["adj_1_to_25"] == 2
+		and onset["adj_25_to_1"] == 0,
+		"v18 onset exact")
+	check(Owner.crossing_classification(
+		onset["crossing_polls"],
+		onset["identified_ch25"])
+		== "onset-not-held", "v18 onset not held")
+	# 2 held crossing runs, exact measured rows.
+	var held: Array = ev["held_runs"]
+	check(held.size() == 2, "held runs 2")
+	var want_held := [
+		{"run": "v15", "span": 144000,
+			"sampler_cells": 25,
+			"overlay_widgets_enabled": 5,
+			"crossing_supplied": 31,
+			"crossing_death": 37, "crossing_wave": 36,
+			"crossing_poll_tick": 210746,
+			"crossing_poll_stress": 10031,
+			"previous_poll_tick": 210641,
+			"previous_poll_stress": 9980,
+			"first_ch25_tick": 210702,
+			"crossing_polls": 571, "polls": 1675,
+			"identified_ch25": 9982,
+			"identified_total": 181388,
+			"anywhere_ch25": 10055,
+			"anywhere_total": 181388,
+			"stationary_ch25": 7096,
+			"stationary_total": 120041,
+			"stationary_ch25_before_crossing": 0,
+			"stationary_before_total": -1,
+			"ch25_runs": 561, "ch25_max_run": 23,
+			"adj_1_to_25": 500, "adj_25_to_1": 493,
+			"stress_max": 11936,
+			"stress_verify": 11936,
+			"mood": -1, "rating": 2,
+			"legendary": false,
+			"shutdown_abort_after_done": false},
+		{"run": "v22", "span": 144000,
+			"sampler_cells": 1,
+			"overlay_widgets_enabled": 0,
+			"crossing_supplied": 38,
+			"crossing_death": 44, "crossing_wave": 43,
+			"crossing_poll_tick": 230712,
+			"crossing_poll_stress": 10002,
+			"previous_poll_tick": 230605,
+			"previous_poll_stress": 9972,
+			"first_ch25_tick": 230732,
+			"crossing_polls": 139, "polls": 1623,
+			"identified_ch25": 5812,
+			"identified_total": 176039,
+			"anywhere_ch25": -1, "anywhere_total": -1,
+			"stationary_ch25": 4026,
+			"stationary_total": 137080,
+			"stationary_ch25_before_crossing": 0,
+			"stationary_before_total": 126756,
+			"ch25_runs": 274, "ch25_max_run": 35,
+			"adj_1_to_25": 252, "adj_25_to_1": 247,
+			"stress_max": 11175,
+			"stress_verify": 11177,
+			"mood": -1, "rating": 2,
+			"legendary": false,
+			"shutdown_abort_after_done": true},
+	]
+	for i in want_held.size():
+		var h: Dictionary = held[i]
+		var w: Dictionary = want_held[i]
+		for k in w:
+			check(h.has(k) and h[k] == w[k],
+				"held " + str(w["run"]) + " " + k)
+		# Stationary absence below crossing, then
+		# recurring ch=25 runs after crossing with
+		# clean ch1 adjacencies both directions.
+		check(h["stationary_ch25_before_crossing"] == 0
+			and h["previous_poll_stress"] < 10000
+			and h["crossing_poll_stress"] >= 10000
+			and h["ch25_runs"] > 1
+			and h["adj_1_to_25"] > 0
+			and h["adj_25_to_1"] > 0
+			and h["identified_ch25"] > 0
+			and h["stationary_ch25"] > 0,
+			"held structure " + str(w["run"]))
+		# First ch=25 inside or immediately after
+		# the crossing poll interval.
+		check(h["first_ch25_tick"]
+				> h["previous_poll_tick"]
+			and h["first_ch25_tick"]
+				- h["crossing_poll_tick"] <= 20,
+			"first ch25 timing " + str(w["run"]))
+		# Unconfounded: no mood/legendary claimant.
+		check(h["mood"] == -1 and h["rating"] == 2
+			and h["legendary"] == false,
+			"unconfounded " + str(w["run"]))
+		check(Owner.crossing_classification(
+			h["crossing_polls"],
+			h["identified_ch25"])
+			== "held-crossing",
+			"held class " + str(w["run"]))
+	# v15 first ch=25 inside interval, v22 20
+	# ticks after crossing poll, exactly.
+	check(held[0]["first_ch25_tick"]
+		< held[0]["crossing_poll_tick"],
+		"v15 first ch25 inside interval")
+	check(held[1]["first_ch25_tick"]
+		- held[1]["crossing_poll_tick"] == 20,
+		"v22 first ch25 20 after poll")
+	# Crossing ranges are trajectory variance,
+	# never a single exact death/supplied/wave.
+	check(ev["crossing_supplied_range"] == [31, 38],
+		"crossing supplied range 31 to 38")
+	check(ev["crossing_death_range"] == [37, 44],
+		"crossing death range 37 to 44")
+	check(ev["crossing_wave_range"] == [36, 43],
+		"crossing wave range 36 to 43")
+	check(held[0]["crossing_death"]
+		!= held[1]["crossing_death"],
+		"crossing death not single exact")
+	# Scope: v22 anywhere not measured, overlay
+	# off, shutdown abort caveat only.
+	check(held[1]["anywhere_ch25"] == -1
+		and held[1]["sampler_cells"] == 1
+		and held[1]["overlay_widgets_enabled"] == 0
+		and held[1]["shutdown_abort_after_done"]
+			== true,
+		"v22 scope notes")
+	check(held[0]["anywhere_ch25"] == 10055
+		and held[0]["sampler_cells"] == 25
+		and held[0]["overlay_widgets_enabled"] == 5,
+		"v15 anywhere measured")
+	# Stress-driven resolution: distress absent
+	# below 10000 even if listed, present and
+	# shown over profession at/above 10000.
+	check(Owner.resolve_at_stress(
+		["distress", "profession"], 9999, 0, 0)
+		["shown"] == "profession",
+		"below 10000 distress absent")
+	check(Owner.resolve_at_stress(
+		["profession"], 9999, 0, 0)
+		["distress_entitled"] == false,
+		"below 10000 not entitled resolve")
+	check(Owner.resolve_at_stress(
+		["profession"], 10000, 0, 0)
+		["shown"] == "distress",
+		"at 10000 distress shown")
+	check(Owner.resolve_at_stress(
+		["profession"], 10031, 0, 0)
+		["distress_entitled"] == true,
+		"above 10000 entitled resolve")
 	if fails == 0:
 		print("verify_prompt_5_8_gate PASS PARTIAL ",
-			Owner.VERIFY_ROW, " pairs=", rows.size())
+			Owner.VERIFY_ROW, " pairs=", rows.size(),
+			" held=2 threshold=10000 checks=", checks)
 	else:
 		print("verify_prompt_5_8_gate FAIL ", fails)
 	quit(0 if fails == 0 else 1)
