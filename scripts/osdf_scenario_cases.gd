@@ -35,6 +35,7 @@ const ArmorClothingTypes = preload("res://scripts/armor_clothing_types.gd")
 const BuildingTypes = preload("res://scripts/building_types.gd")
 const MagmaSeaHell = preload("res://scripts/magma_sea_hell.gd")
 const CavernsUnderground = preload("res://scripts/caverns_underground.gd")
+const EmbarkWagonLoadout = preload("res://scripts/embark_wagon_loadout.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -80,6 +81,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"building-types-census": _building_types(sim, advance)
 		"magma-sea-hell-census": _magma_sea_hell(sim, advance)
 		"caverns-underground": _caverns_underground(sim, advance)
+		"embark-wagon-loadout": _embark_wagon_loadout(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -283,7 +285,6 @@ const BLOCKED := {
 	"night-creatures-census": "no night-creature census tables in OSDF yet",
 	"body-parts-census": "no body-part table in OSDF yet",
 	"creature-raws-census": "no creature raws census in OSDF data yet",
-	"embark-wagon-loadout": "embark loadout live in embark flow, not staged in sim yet",
 	"engraving-art-images-census": "no art-image census in OSDF yet",
 	"entity-types-census": "no entity-type table in OSDF yet",
 	"historical-figures-census": "no histfig entity store in OSDF yet",
@@ -8511,6 +8512,287 @@ func _caverns_underground(sim, advance: int) -> void:
 		+ "discovery behaviour or genuine 197-level depth "
 		+ "reproduced; held cavern tile/flora census exact "
 		+ "for seed 1337 -- PARTIAL")
+
+
+func _embark_wagon_loadout(sim, advance: int) -> void:
+	# Genuine PASS 12/0 (7s advance, tick delta 568):
+	# post-embark fort, 7 citizens, wagons 0 (original
+	# wagon gone, construct refused at 4 spots), vehicles
+	# 0, stock 1285 items / 35 types, trader_flag 272,
+	# contained 52, on_ground 473, 30 non-citizen units,
+	# staged oaken barrel + pig tail seeds + steel battle
+	# axe survive, citizens 7 after. OSDF held scene is a
+	# fresh Play Now embark instead: wagon building 1 at
+	# camp with the 172-item bought loadout inside it, 7
+	# founders, dog 2 cat 2 horse 1 yak bull 1, trader
+	# flag 0, contained 0. Genuine counts stay labelled
+	# recorded; OSDF censuses only held records/items.
+	# Embark-screen points/selection, wagon material/
+	# scatter, founder ages and post-embark stock growth
+	# are not proven here -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census: Dictionary = sim.embark_wagon_loadout_census()
+	runner.check("genuine-census-recorded-valid",
+		EmbarkWagonLoadout.validate().is_empty()
+		and EmbarkWagonLoadout.GENUINE_CITIZENS.size() == 7
+		and EmbarkWagonLoadout.GENUINE_STOCK_BY_TYPE.size() == 35,
+		"recorded citizens=7 stock types=35 sums exact; "
+		+ "recorded only -- PARTIAL")
+	runner.check("founder-professions-exact",
+		census["professions"] == ["Miner", "Woodworker",
+			"Woodcutter", "Stoneworker", "Jeweler",
+			"Fisherdwarf", "Fish Cleaner"],
+		"held %s; recorded genuine MINER/STONEWORKER/"
+		% str(census["professions"])
+		+ "JEWELER/WOODWORKER/FISH_CLEANER/WOODCUTTER/"
+		+ "FISHERMAN post-embark -- PARTIAL")
+	runner.eq("expedition-leaders-exact",
+		int(census["expedition_leaders"]), 1)
+	runner.eq("citizen-children-exact",
+		int(census["citizen_children"]), 0)
+	runner.eq("citizens-skilled-exact",
+		int(census["citizens_skilled"]), 7)
+	runner.check("embark-site-held",
+		int(census["site_id"]) == 1
+		and bool(census["site_is_fortress"])
+		and int(census["site_type"]) == 0,
+		"held site id=1 PlayerFortress name=\"%s\"; "
+		% str(census["site_name"])
+		+ "recorded genuine site 436 Erushtathtat "
+		+ "civ 67 group 601 -- PARTIAL")
+	runner.check("points-pool-exact",
+		int(census["pool_points"]) == 1504
+		and int(census["default_loadout_cost"]) == 1104
+		and int(census["opening_points"]) == 400
+		and int(census["default_items_cost"]) == 1104
+		and int(census["default_animals_cost"]) == 54,
+		"held pool=1504 default=1104 opening=400 "
+		+ "animals=54; genuine scene did not prove "
+		+ "embark-screen points -- PARTIAL")
+	runner.ge("existing-items-found",
+		int(census["items_total"]), 100)
+	runner.eq("existing-items-exact",
+		int(census["items_total"]), 172)
+	runner.ge("existing-item-distinct-types",
+		int(census["distinct_names"]), 10)
+	runner.eq("distinct-names-exact",
+		int(census["distinct_names"]), 24)
+	runner.eq("distinct-kinds-exact",
+		int(census["distinct_kinds"]), 10)
+	runner.note("held items=172 names=24 kinds=10 fresh "
+		+ "loadout; recorded genuine items=1285 types=35 "
+		+ "post-embark stock -- PARTIAL")
+	runner.eq("wagons-held-exact", int(census["wagons"]), 1)
+	runner.eq("wagons-recorded-exact",
+		int(census["genuine_wagons"]), 0)
+	runner.note("held wagon=1 fresh embark; recorded "
+		+ "genuine wagons=0, construct refused at 4 "
+		+ "spots, wagon did not survive post-embark "
+		+ "-- opposite ends, PARTIAL")
+	runner.check("wagon-record-exact",
+		str(census["wagon_name"]) == "Wagon"
+		and str(census["wagon_building_type"]) == "Wagon"
+		and int(census["wagon_w"]) == 3
+		and int(census["wagon_h"]) == 3
+		and int(census["wagon_x"]) == int(census["camp_x"]) - 1
+		and int(census["wagon_y"]) == int(census["camp_y"]) - 3
+		and int(census["wagon_z"]) == int(census["surface_z"]),
+		"held Wagon 3x3 at camp-1,camp-3 surface; "
+		+ "recorded building_type Wagon=32 TradeDepot=6")
+	runner.eq("buildings-total-exact",
+		int(census["buildings_total"]), 1)
+	runner.eq("trade-depots-held-exact",
+		int(census["trade_depots"]), 0)
+	runner.eq("vehicles-held-exact",
+		int(census["vehicles"]), 0)
+	runner.eq("in-wagon-exact", int(census["in_wagon"]), 172)
+	runner.check("in-wagon-all-items",
+		int(census["in_wagon"]) == int(census["items_total"]),
+		"held every tick-0 item in wagon 172/172")
+	var by_kind: Dictionary = census["in_wagon_by_kind"]
+	runner.check("in-wagon-by-kind-exact",
+		int(by_kind.get("weapon", 0)) == 4
+		and int(by_kind.get("furniture", 0)) == 1
+		and int(by_kind.get("drink", 0)) == 60
+		and int(by_kind.get("seeds", 0)) == 30
+		and int(by_kind.get("food", 0)) == 45
+		and int(by_kind.get("cloth", 0)) == 10
+		and int(by_kind.get("bag", 0)) == 5
+		and int(by_kind.get("rope", 0)) == 3
+		and int(by_kind.get("quiver", 0)) == 3
+		and int(by_kind.get("item", 0)) == 11,
+		"held weapon=4 furniture=1 drink=60 seeds=30 "
+		+ "food=45 cloth=10 bag=5 rope=3 quiver=3 item=11")
+	var by_name: Dictionary = census["in_wagon_by_name"]
+	runner.check("loadout-tools-exact",
+		int(by_name.get("copper picks", 0)) == 2
+		and int(by_name.get("copper battle axes", 0)) == 2
+		and int(by_name.get("iron anvil", 0)) == 1
+		and int(by_name.get("wheelbarrow", 0)) == 1
+		and int(by_name.get("stepladder", 0)) == 1,
+		"held picks=2 axes=2 anvil=1 wheelbarrow=1 "
+		+ "stepladder=1; recorded genuine ANVIL=1 "
+		+ "WEAPON=24 TOOL=274")
+	runner.check("loadout-drink-food-exact",
+		int(by_name.get("dwarven wine", 0)) == 40
+		and int(by_name.get("dwarven beer", 0)) == 20
+		and int(by_name.get("prepared reindeer spleen", 0)) == 15
+		and int(by_name.get("cave fish, ♀", 0)) == 15
+		and int(by_name.get("plump helmets", 0)) == 15,
+		"held wine=40 beer=20 spleen=15 cave-fish=15 "
+		+ "plump-helmets=15; recorded genuine DRINK=10 "
+		+ "FOOD=0 FISH=2 MEAT=2")
+	runner.check("loadout-seeds-exact",
+		int(by_name.get("plump helmet spawn", 0)) == 5
+		and int(by_name.get("pig tail seeds", 0)) == 5
+		and int(by_name.get("cave wheat seeds", 0)) == 5
+		and int(by_name.get("sweet pod seeds", 0)) == 5
+		and int(by_name.get("quarry bush seeds", 0)) == 5
+		and int(by_name.get("dimple cup spawn", 0)) == 5,
+		"held 6 seed rows x5=30; recorded genuine "
+		+ "SEEDS=35 PLANT=3")
+	runner.check("loadout-cloth-exact",
+		int(by_name.get("pig tail thread", 0)) == 5
+		and int(by_name.get("pig tail cloth", 0)) == 5
+		and int(by_name.get("pig tail bags", 0)) == 5
+		and int(by_name.get("pig tail ropes", 0)) == 3
+		and int(by_name.get("large rat leather quivers", 0)) == 3
+		and int(by_name.get("wooden buckets", 0)) == 3
+		and int(by_name.get("wooden splints", 0)) == 3
+		and int(by_name.get("wooden crutches", 0)) == 3,
+		"held thread=5 cloth=5 bags=5 ropes=3 quivers=3 "
+		+ "buckets=3 splints=3 crutches=3; recorded "
+		+ "genuine BUCKET=3 BOX=11 BARREL=15")
+	runner.eq("trader-flag-held-gap",
+		int(census["trader_flag"]), 0)
+	runner.eq("trader-flag-recorded-exact",
+		int(census["genuine_trader_flag"]), 272)
+	runner.note("held trader_flag=0; recorded genuine "
+		+ "trader_flag=272 all TOOL stays recorded, no "
+		+ "trader goods at fresh embark -- PARTIAL")
+	runner.eq("contained-held-gap",
+		int(census["contained"]), 0)
+	runner.eq("on-ground-held-exact",
+		int(census["on_ground"]), 172)
+	runner.note("held contained=0 on_ground=172; recorded "
+		+ "genuine contained=52 on_ground=473 -- PARTIAL")
+	runner.check("resource-counters-exact",
+		int(census["food_counter"]) == 45
+		and int(census["drink_counter"]) == 60,
+		"held food=45 drink=60 derived from bought "
+		+ "loadout")
+	var animals: Dictionary = census["animals_by_species"]
+	runner.eq("animals-total-exact",
+		int(census["animals_total"]), 6)
+	runner.check("animals-by-species-exact",
+		int(animals.get("dog", 0)) == 2
+		and int(animals.get("cat", 0)) == 2
+		and int(animals.get("horse", 0)) == 1
+		and int(animals.get("yak bull", 0)) == 1
+		and animals.size() == 4,
+		"held dog=2 cat=2 horse=1 yak-bull=1 free "
+		+ "puller pair once; recorded genuine "
+		+ "non-citizen=30 across 12 creatures incl "
+		+ "CAT=2 DOG=2 YAK=1 -- PARTIAL")
+	runner.eq("units-held-exact",
+		int(census["citizens"]) + int(census["animals_total"]),
+		13)
+	runner.eq("units-recorded-exact",
+		int(census["genuine_units_total"]), 37)
+	# Stage the same 3 loadout control fixtures genuine
+	# staged (oaken barrel, pig tail seeds, steel battle
+	# axe), at camp, and prove they survive the advance.
+	var staged: Array = []
+	staged.append(sim.spawn_item("barrel", "oaken barrel",
+		9, camp.x, camp.y, camp.z))
+	staged.append(sim.spawn_item("seeds", "pig tail seeds",
+		9, camp.x, camp.y, camp.z))
+	staged.append(sim.spawn_item("weapon",
+		"steel battle axe", 46, camp.x, camp.y, camp.z))
+	var staged_ok := 0
+	for it in staged:
+		if not (it as Dictionary).is_empty():
+			staged_ok += 1
+	runner.check("staged-axe-is-axe",
+		str(staged[2].get("name", "")) == "steel battle axe"
+		and str(staged[2].get("kind", "")) == "weapon"
+		and int(staged[2].get("material", 0)) == 46,
+		"steel battle axe")
+	runner.ge("loadout-fixtures-staged", staged_ok, 2)
+	runner.eq("loadout-fixtures-staged-exact", staged_ok, 3)
+	runner.note(("OSDF baseline held citizens=%d wagon=%d "
+		+ "items=%d in_wagon=%d animals=%d trader=%d; "
+		+ "recorded genuine citizens=7 wagons=0 "
+		+ "items=1285 trader=272 -- fresh embark vs "
+		+ "post-embark fort, census shape equivalent, "
+		+ "PARTIAL") % [int(census["citizens"]),
+		int(census["wagons"]), int(census["items_total"]),
+		int(census["in_wagon"]),
+		int(census["animals_total"]),
+		int(census["trader_flag"])])
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.embark_wagon_loadout_census()
+	runner.ge("items-after", int(recount["items_total"]), 100)
+	runner.eq("items-after-exact",
+		int(recount["items_total"]), 176)
+	runner.ge("citizens-after", int(recount["citizens"]), 6)
+	runner.eq("citizens-after-exact",
+		int(recount["citizens"]), 11)
+	runner.note("held citizens 7 -> 11 across advance "
+		+ "(migrants/births in sim); recorded genuine "
+		+ "citizens 7 -> 7 -- PARTIAL")
+	runner.eq("wagons-after-exact", int(recount["wagons"]), 1)
+	runner.eq("in-wagon-after-exact",
+		int(recount["in_wagon"]), 172)
+	runner.eq("animals-after-exact",
+		int(recount["animals_total"]), 6)
+	var survive := 0
+	for it in staged:
+		var want_id := int(it.get("id", -1))
+		var found: Dictionary = {}
+		for held_it in sim.items:
+			if int(held_it.get("id", 0)) == want_id:
+				found = held_it
+				break
+		runner.check("staged-item-%d-survives-advance"
+			% want_id,
+			not found.is_empty()
+			and str(found.get("name", ""))
+				== str(it.get("name", "")),
+			str(it.get("name", "")))
+		if not found.is_empty():
+			survive += 1
+	runner.ge("loadout-fixtures-survive", survive, 2)
+	runner.eq("loadout-fixtures-survive-exact", survive, 3)
+	# Save/load keeps wagon, loadout and founders.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.embark_wagon_loadout_census()
+	runner.check("loadout-survives-save-load",
+		int(loaded_census["wagons"]) == 1
+		and int(loaded_census["in_wagon"]) == 172
+		and int(loaded_census["items_total"])
+			== int(recount["items_total"])
+		and int(loaded_census["citizens"])
+			== int(recount["citizens"])
+		and int(loaded_census["animals_total"]) == 6,
+		"wagon=1 in_wagon=172 items/citizens kept, "
+		+ "animals=6")
+	runner.note("no embark-screen selection proof, trader "
+		+ "goods, vehicles, contained stock, post-embark "
+		+ "1285-item population or wagon construct-refusal "
+		+ "reproduced; held fresh-embark wagon/loadout "
+		+ "census exact for seed 1337 -- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

@@ -72,6 +72,7 @@ const ArmorClothingTypesOwner = preload("res://scripts/armor_clothing_types.gd")
 const BuildingTypesOwner = preload("res://scripts/building_types.gd") # building-types census, genuine staged 2026-12-21
 const MagmaSeaHellOwner = preload("res://scripts/magma_sea_hell.gd") # magma-sea-hell census, genuine staged 2026-12-21
 const CavernsUndergroundOwner = preload("res://scripts/caverns_underground.gd") # caverns-underground census, genuine staged 2026-12-21
+const EmbarkWagonLoadoutOwner = preload("res://scripts/embark_wagon_loadout.gd") # embark-wagon-loadout census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -3127,6 +3128,40 @@ func caverns_underground_census() -> Dictionary:
 		CavernsUndergroundOwner.GENUINE_CENSUS["map_depth"])
 	held["genuine_surface_z"] = int(
 		CavernsUndergroundOwner.GENUINE_CENSUS["surface_z"])
+	return held
+
+
+## Live embark wagon / loadout census
+## (embark_wagon_loadout.gd): held founders, wagon
+## building, in-wagon bought items by kind/name, bought
+## animals, trader/contained/on-ground flags and embark
+## site, plus the recorded genuine post-embark census
+## labelled recorded. OSDF's held scene is a fresh Play
+## Now embark (wagon present, loadout inside it); genuine
+## recorded wagons 0 / trader_flag 272 / stock 1285 are
+## the post-embark fort the wagon did not survive in --
+## PARTIAL, named in the owner; nothing is staged by
+## this surface.
+func embark_wagon_loadout_census() -> Dictionary:
+	var held := EmbarkWagonLoadoutOwner.held_census(self)
+	var loadout: Dictionary = EmbarkLoadoutOwner.census()
+	held["pool_points"] = int(loadout["pool"])
+	held["default_loadout_cost"] = int(loadout["default_cost"])
+	held["opening_points"] = int(loadout["opening"])
+	held["default_items_cost"] = int(loadout["items_cost"])
+	held["default_animals_cost"] = int(loadout["animals_cost"])
+	held["genuine_citizens"] = int(
+		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["citizens"])
+	held["genuine_wagons"] = int(
+		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["wagons"])
+	held["genuine_items"] = int(
+		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["items_baseline"])
+	held["genuine_distinct_types"] = int(
+		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["distinct_types"])
+	held["genuine_trader_flag"] = int(
+		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["trader_flag"])
+	held["genuine_units_total"] = int(
+		EmbarkWagonLoadoutOwner.GENUINE_CENSUS["units_total"])
 	return held
 
 

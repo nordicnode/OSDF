@@ -148,8 +148,9 @@ static func party_from_state(state: Dictionary, play_now: bool) -> Dictionary:
 			items.append({"name": str(row[0]), "qty": int(row[1]), "cost": int(row[2])})
 		for row in DEFAULT_ANIMALS:
 			animals.append({"name": str(row[0]), "qty": int(row[1]), "cost": int(row[2])})
-		for row in FREE_PACK_ANIMALS:
-			animals.append({"name": str(row[0]), "qty": int(row[1]), "cost": 0})
+		# Free wagon-puller pair appended once below, shared with
+		# Prepare Carefully (was appended here too, doubling the
+		# Play Now pair to horse=2 yak=2; fixed 2026-12-22).
 	else:
 		for dw in state.get("dwarves", []):
 			if dw is Dictionary:

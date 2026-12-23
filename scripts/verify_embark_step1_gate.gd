@@ -32,6 +32,11 @@ func _init() -> void:
 	if Owner.items_cost(party["items"]) != 1104: fails.append("playnow items cost")
 	if Owner.items_cost(party["animals"]) != 54: fails.append("playnow animals cost")
 	if int(party["points_remaining"]) != 400: fails.append("playnow points")
+	# Free wagon-puller pair exactly once (dog 2, cat 2, horse 1, yak 1)
+	var animal_qty := 0
+	for an in party["animals"]: animal_qty += int(an["qty"])
+	if party["animals"].size() != 4 or animal_qty != 6:
+		fails.append("playnow animals rows/qty %d/%d want 4/6" % [party["animals"].size(), animal_qty])
 
 	# Carefully edits honoured
 	var state := {
@@ -66,6 +71,10 @@ func _init() -> void:
 				fails.append("expedition leader founder")
 			if int(c.get("age", 0)) < 12: fails.append("founder not adult")
 	if dwarves != 7: fails.append("sim dwarves %d" % dwarves)
+	var sim_animals := 0
+	for c2 in sim.creatures:
+		if str(c2.get("species", "")) != "dwarf": sim_animals += 1
+	if sim_animals != 6: fails.append("sim animals %d want 6" % sim_animals)
 	var wagons := 0
 	for b in sim.buildings:
 		if str(b.get("kind", "")) == "embark_wagon": wagons += 1
