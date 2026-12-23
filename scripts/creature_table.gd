@@ -801,7 +801,12 @@ static func resolve_creature_visual(c: Dictionary) -> Dictionary:
 		# berserk (mood-failure outcome) outrank
 		# distress; distress outranks legendary,
 		# notable and undead identity flashes.
-		flash_mode = TerminalGrid.FLASH_BOTH
+		# Own duty cycle, measured genuine 40
+		# identity / 20 distress graphical ticks
+		# (owner distress_phase_at); fire,
+		# berserk, legendary, notable and undead
+		# keep the global 50/50 flash phase.
+		flash_mode = TerminalGrid.FLASH_DISTRESS
 		alt_glyph = FlashingStatePrecedence.DISTRESS_GLYPH
 		alt_fg = FlashingStatePrecedence.DISTRESS_DISPLAY_FG
 		alt_bg = FlashingStatePrecedence.DISTRESS_DISPLAY_BG

@@ -340,8 +340,10 @@ func _init() -> void:
 			vis["alt_glyph"], vis["alt_fg"],
 			vis["alt_bg"])
 		grid.set_flash_phase(false)
+		grid.set_distress_phase(false)
 		var ph0: Dictionary = grid.get_resolved_cell(12, 12)
 		grid.set_flash_phase(true)
+		grid.set_distress_phase(true)
 		var ph1: Dictionary = grid.get_resolved_cell(12, 12)
 		check(ph0["glyph"] == 1 and ph0["fg"] == 7
 			and ph0["bg"] == 0,
@@ -357,7 +359,7 @@ func _init() -> void:
 				"live phase1 below " + str(stress))
 		else:
 			check(vis["flash_mode"]
-				== TerminalGrid.FLASH_BOTH
+				== TerminalGrid.FLASH_DISTRESS
 				and vis["alt_glyph"] == 25
 				and vis["alt_fg"] == 12
 				and vis["alt_bg"] == 0,
@@ -428,6 +430,122 @@ func _init() -> void:
 		== TerminalGrid.FLASH_COLOR
 		and v_und["alt_glyph"] == 1,
 		"precedence undead last calm")
+	# Flash duty cycle (VERIFY-35.17): measured
+	# genuine stressed 20000 succession identity
+	# 40 ticks then distress 20, cycle 60, 14
+	# clean cycles; combined outer 40/20 with
+	# legendary phase inside; held 10000 ch25
+	# 299 of 2001, 19 runs, 10 exact-20 runs,
+	# adjacencies 4 and 6. Implemented in
+	# graphical ticks; phase origin and exact
+	# graphical-frame to game-tick mapping at
+	# every speed stay PARTIAL. Other overlays
+	# keep global 50/50 and are not distress mode.
+	check(Owner.DISTRESS_IDENTITY_TICKS == 40
+		and Owner.DISTRESS_TICKS == 20
+		and Owner.DISTRESS_CYCLE_TICKS == 60,
+		"duty constants 40/20/60")
+	var md: Dictionary = Owner.MEASURED_DUTY
+	check(int(md["clean_cycles"]) == 14
+		and int(md["combined_clean_cycles_total"]) == 15
+		and int(md["held_ch25"]) == 299
+		and int(md["held_total"]) == 2001
+		and int(md["held_runs"]) == 19
+		and int(md["held_exact_20_runs"]) == 10
+		and int(md["held_adj_1_to_25"]) == 4
+		and int(md["held_adj_25_to_1"]) == 6,
+		"measured duty evidence rows")
+	check(not Owner.distress_phase_at(0)
+		and not Owner.distress_phase_at(39)
+		and Owner.distress_phase_at(40)
+		and Owner.distress_phase_at(59)
+		and not Owner.distress_phase_at(60)
+		and not Owner.distress_phase_at(99)
+		and Owner.distress_phase_at(100)
+		and Owner.distress_phase_at(119)
+		and not Owner.distress_phase_at(120),
+		"duty boundaries 0/39/40/59/60/99/100/119/120")
+	var id_count := 0
+	var dis_count := 0
+	var runs: Array = []
+	var adj_1_25 := 0
+	var adj_25_1 := 0
+	var prev_g := -1
+	var run_len := 0
+	for t in range(180):
+		var g: int = Owner.distress_glyph_at(11936, t)
+		if g == 1:
+			id_count += 1
+		else:
+			dis_count += 1
+		if g == prev_g:
+			run_len += 1
+		else:
+			if prev_g != -1:
+				runs.append(run_len)
+				if prev_g == 1:
+					adj_1_25 += 1
+				else:
+					adj_25_1 += 1
+			prev_g = g
+			run_len = 1
+	runs.append(run_len)
+	check(id_count == 120 and dis_count == 60,
+		"duty counts 180 ticks 120/60")
+	check(runs == [40, 20, 40, 20, 40, 20],
+		"duty runs 40/20 recurring " + str(runs))
+	check(adj_1_25 == 3 and adj_25_1 == 2,
+		"duty adjacencies clean 3/2 in 180")
+	for stress in [286, 9999]:
+		var below_ok := true
+		for t in range(180):
+			if Owner.distress_glyph_at(stress, t) != 1:
+				below_ok = false
+		check(below_ok,
+			"duty below threshold never distress "
+			+ str(stress))
+	for stress in [10000, 10031, 11936]:
+		var c25 := 0
+		for t in range(60):
+			if Owner.distress_glyph_at(stress, t) == 25:
+				c25 += 1
+		check(c25 == 20,
+			"duty at/above 20 of 60 stress "
+			+ str(stress))
+	# Grid level: global phase alone never shows
+	# distress, distress phase alone does, and a
+	# FLASH_BOTH berserk-style cell follows only
+	# the global phase (divergence at tick 60:
+	# global true, distress false).
+	var dvis: Dictionary = CreatureTable\
+		.resolve_creature_visual(base)
+	var dgrid = TerminalGrid.new()
+	dgrid.size = Vector2(
+		80 * TerminalGrid.BASE_CELL_W,
+		25 * TerminalGrid.BASE_CELL_H)
+	dgrid._rebuild_grid_size()
+	dgrid.set_flashing_cell(12, 12, dvis["glyph"],
+		dvis["fg"], dvis["bg"], dvis["flash_mode"],
+		dvis["alt_glyph"], dvis["alt_fg"],
+		dvis["alt_bg"])
+	dgrid.set_flashing_cell(13, 12, 1, 7, 0,
+		TerminalGrid.FLASH_BOTH, CP437.G_AT, 12, 0)
+	dgrid.set_flash_phase(true)
+	dgrid.set_distress_phase(false)
+	check(dgrid.get_resolved_cell(12, 12)["glyph"] == 1
+		and dgrid.get_resolved_cell(13, 12)["glyph"]
+		== CP437.G_AT,
+		"global phase only: identity plus berserk alt")
+	dgrid.set_flash_phase(false)
+	dgrid.set_distress_phase(true)
+	check(dgrid.get_resolved_cell(12, 12)["glyph"] == 25
+		and dgrid.get_resolved_cell(12, 12)["fg"] == 12
+		and dgrid.get_resolved_cell(13, 12)["glyph"] == 1,
+		"distress phase only: ch25, berserk identity")
+	check(v_fire["flash_mode"] != TerminalGrid.FLASH_DISTRESS
+		and v_ber["flash_mode"] != TerminalGrid.FLASH_DISTRESS
+		and v_leg["flash_mode"] != TerminalGrid.FLASH_DISTRESS,
+		"fire berserk legendary not distress duty")
 	# Stress accumulation live path (VERIFY-35.17):
 	# measured founder jump means 588.2 to 602.5,
 	# window means 594.5 to 617.3; supplied jump
@@ -528,7 +646,7 @@ func _init() -> void:
 		.resolve_creature_visual(witness)
 	check(wvis["alt_glyph"] == 25
 		and wvis["alt_fg"] == 12
-		and wvis["flash_mode"] == TerminalGrid.FLASH_BOTH,
+		and wvis["flash_mode"] == TerminalGrid.FLASH_DISTRESS,
 		"accumulated stress renders ch25")
 	# Uninduced drift: baseline 286, 20000 ticks,
 	# no deaths; final inside measured bounds

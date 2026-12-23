@@ -87,6 +87,52 @@ const DISTRESS_BG := 0
 const DISTRESS_BOLD := true
 const DISTRESS_DISPLAY_FG := 12
 const DISTRESS_DISPLAY_BG := 0
+## Measured genuine distress duty cycle
+## (2026-12-22 corrected stressed-only run,
+## stress 20000, sampler span 2000 game ticks,
+## 2002 samples): identity ch=1 for 40 ticks
+## then distress ch=25 for 20 ticks, a repeated
+## 60 tick succession, 14 clean 40/20 cycles,
+## for example ch=1 ticks 101954 to 101993
+## then ch=25 101994 to 102013. Combined
+## legendary plus stressed kept the same outer
+## 40/20 succession (14 clean moving cycles, 15
+## across the run) with the legendary phase
+## inside the identity windows, so distress
+## duty is its own cycle and does not suppress
+## or get suppressed by legendary phase.
+## Held stress 10000: ch=25 in 299 of 2001
+## samples, 19 runs, 10 exact-20 runs,
+## adjacencies ch1 to ch25 4 and ch25 to ch1
+## 6. Paused display frames in the combined
+## run also showed ch=25 runs of 20 frames and
+## identity runs of 40 frames (22 bold true
+## plus 18 bold false), so the 40/20 proportion
+## is implemented in OSDF graphical ticks.
+## PARTIAL bound: sampler runs are measured in
+## game ticks and samples, and the exact phase
+## origin and graphical-frame to game-tick
+## mapping at every simulation speed are not
+## proven; the implemented bound is identity
+## shown twice as long as distress, 40 then 20
+## graphical ticks, recurring. Rank, alternate
+## period 20 and preemption cap 200 above stay
+## interim and are not this duty cycle.
+const DISTRESS_IDENTITY_TICKS := 40
+const DISTRESS_TICKS := 20
+const DISTRESS_CYCLE_TICKS := 60
+const MEASURED_DUTY := {
+	"stressed_stress": 20000,
+	"identity_ticks": 40, "distress_ticks": 20,
+	"cycle_ticks": 60, "clean_cycles": 14,
+	"combined_clean_cycles_moving": 14,
+	"combined_clean_cycles_total": 15,
+	"held_stress": 10000, "held_ch25": 299,
+	"held_total": 2001, "held_runs": 19,
+	"held_exact_20_runs": 10,
+	"held_adj_1_to_25": 4,
+	"held_adj_25_to_1": 6,
+}
 ## Crossing point varied by trajectory across the
 ## 2 held runs; ranges, never a single death.
 const CROSSING_SUPPLIED_RANGE := [31, 38]
@@ -196,6 +242,26 @@ const MEASURED_THRESHOLD_PROBES := [
 ## the measured stress threshold, absent below.
 static func distress_entitled(stress: int) -> bool:
 	return stress >= DISTRESS_STRESS_THRESHOLD
+
+## Distress duty phase at a graphical tick:
+## false (identity) for ticks 0 to 39 of each
+## 60 tick cycle, true (distress) for 40 to 59.
+static func distress_phase_at(
+		graphical_tick: int) -> bool:
+	return posmod(graphical_tick,
+		DISTRESS_CYCLE_TICKS) \
+		>= DISTRESS_IDENTITY_TICKS
+
+## Glyph shown for a stressed creature at a
+## graphical tick: identity below threshold at
+## every tick, 40 identity then 20 distress
+## at or above threshold.
+static func distress_glyph_at(stress: int,
+		graphical_tick: int) -> int:
+	if distress_entitled(stress) \
+			and distress_phase_at(graphical_tick):
+		return DISTRESS_GLYPH
+	return IDENTITY_GLYPH
 
 static func distress_claimant(stress: int) -> Dictionary:
 	return {

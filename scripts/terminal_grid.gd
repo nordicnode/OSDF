@@ -32,6 +32,13 @@ const FLASH_NONE := 0
 const FLASH_GLYPH := 1
 const FLASH_COLOR := 2
 const FLASH_BOTH := 3
+## Distress duty flash: glyph plus colour bits
+## plus the distress bit, so the cell follows
+## distress_phase (40 identity / 20 distress
+## graphical ticks, owner FlashingStatePrecedence)
+## instead of the global 50/50 flash_phase that
+## every other overlay keeps.
+const FLASH_DISTRESS := 7
 
 @export var zoom_step: int = 1:
 	set(v):
@@ -87,6 +94,7 @@ var _flashing_cells: PackedInt32Array
 var _flashing_count: int = 0
 var _flashing_flags: PackedByteArray
 var flash_phase: bool = false
+var distress_phase: bool = false
 
 # Live dirty-cell redraw telemetry
 var last_dirty_count: int = 0
@@ -468,7 +476,7 @@ func set_flashing_cell(
 	var g: int = glyph & 255
 	var f: int = fg & 15
 	var b: int = bg & 15
-	var fm: int = flash_mode & 3
+	var fm: int = flash_mode & 7
 	var ag: int = alt_glyph & 255
 	var af: int = alt_fg & 15
 	var ab: int = alt_bg & 15
@@ -594,7 +602,24 @@ func set_flash_phase(phase: bool) -> int:
 	if not _all_dirty:
 		for k in range(_flashing_count):
 			var idx: int = _flashing_cells[k]
-			if _flash_modes[idx] != FLASH_NONE:
+			if _flash_modes[idx] != FLASH_NONE \
+					and _flash_modes[idx] \
+					!= FLASH_DISTRESS:
+				_mark_dirty(idx)
+	return commit()
+
+
+## Updates only the distress duty phase and
+## redraws only distress cells; other flashing
+## overlays keep the global 50/50 phase.
+func set_distress_phase(phase: bool) -> int:
+	if distress_phase == phase:
+		return 0
+	distress_phase = phase
+	if not _all_dirty:
+		for k in range(_flashing_count):
+			var idx: int = _flashing_cells[k]
+			if _flash_modes[idx] == FLASH_DISTRESS:
 				_mark_dirty(idx)
 	return commit()
 
@@ -700,7 +725,9 @@ func _blit_all_cells(phase: bool, total: int) -> int:
 			var efg: int = fgs[i]
 			var ebg: int = bgs[i]
 			var fm: int = flash_modes[i]
-			if phase and fm != FLASH_NONE:
+			var cell_phase: bool = distress_phase \
+				if fm == FLASH_DISTRESS else phase
+			if cell_phase and fm != FLASH_NONE:
 				if (fm & FLASH_GLYPH) != 0:
 					eg = alt_glyphs[i]
 				if (fm & FLASH_COLOR) != 0:
@@ -730,7 +757,9 @@ func _blit_cell_if_changed(i: int, phase: bool) -> bool:
 	var efg: int = _fgs[i]
 	var ebg: int = _bgs[i]
 	var fm: int = _flash_modes[i]
-	if phase and fm != FLASH_NONE:
+	var cell_phase: bool = distress_phase \
+		if fm == FLASH_DISTRESS else phase
+	if cell_phase and fm != FLASH_NONE:
 		if (fm & FLASH_GLYPH) != 0:
 			eg = _alt_glyphs[i]
 		if (fm & FLASH_COLOR) != 0:
@@ -794,7 +823,9 @@ func get_resolved_cell(x: int, y: int) -> Dictionary:
 	var efg: int = _fgs[i]
 	var ebg: int = _bgs[i]
 	var fm: int = _flash_modes[i]
-	if flash_phase and fm != FLASH_NONE:
+	var cell_phase: bool = distress_phase \
+		if fm == FLASH_DISTRESS else flash_phase
+	if cell_phase and fm != FLASH_NONE:
 		if (fm & FLASH_GLYPH) != 0:
 			eg = _alt_glyphs[i]
 		if (fm & FLASH_COLOR) != 0:

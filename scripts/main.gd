@@ -453,7 +453,16 @@ func _update_follow_camera() -> void:
 func _compute_flash_phase() -> bool:
 	# Prompt 16.2 interim VRF-16.2-flash-marker-timing: graphical
 	# ticks (rendered frames, incl. paused), 50 normal / 50 swapped.
+	# Distress alone uses its measured 40/20 duty below; every
+	# other flashing overlay keeps this 50/50 phase.
 	return (int(ui_state.get("graphical_tick", 0)) / 50) % 2 == 1
+
+
+func _compute_distress_phase() -> bool:
+	# VERIFY-35.17 measured genuine duty: identity 40 graphical
+	# ticks, distress 20, cycle 60 (owner FlashingStatePrecedence).
+	return FlashingStatePrecedence.distress_phase_at(
+		int(ui_state.get("graphical_tick", 0)))
 
 
 func _is_options_flow_open() -> bool:
@@ -544,9 +553,12 @@ func _process(delta: float) -> void:
 		_update_follow_camera()
 
 	var new_phase: bool = _compute_flash_phase()
-	var phase_changed: bool = (new_phase != bool(ui_state["blink_phase"]))
+	var new_distress: bool = _compute_distress_phase()
+	var phase_changed: bool = (new_phase != bool(ui_state["blink_phase"])) \
+		or (new_distress != bool(ui_state.get("distress_phase", false)))
 	if phase_changed:
 		ui_state["blink_phase"] = new_phase
+		ui_state["distress_phase"] = new_distress
 
 	var dirty_render: bool = sim != null and sim.world != null and sim.world.has_dirty_render()
 	if _process_new_announcements():
@@ -581,6 +593,7 @@ func _process(delta: float) -> void:
 		_refresh_screen()
 	elif phase_changed and terminal != null:
 		terminal.set_flash_phase(new_phase)
+		terminal.set_distress_phase(new_distress)
 
 
 ## Syncs any pending 8-category report flags from Simulation into main-view ui_state.
@@ -821,6 +834,9 @@ func _refresh_screen() -> void:
 	var phase: bool = _compute_flash_phase()
 	ui_state["blink_phase"] = phase
 	terminal.flash_phase = phase
+	var distress: bool = _compute_distress_phase()
+	ui_state["distress_phase"] = distress
+	terminal.distress_phase = distress
 	_sync_ui_from_menu()
 	renderer.render(terminal, sim, ui_state)
 	sim.world.consume_dirty_render()

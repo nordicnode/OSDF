@@ -47,15 +47,17 @@ func _init() -> void:
   grid._rebuild_grid_size()
   grid.set_flashing_cell(12,12,vis.glyph,vis.fg,vis.bg,vis.flash_mode,vis.alt_glyph,vis.alt_fg,vis.alt_bg)
   grid.set_flash_phase(false)
+  grid.set_distress_phase(false)
   var ph0 = grid.get_resolved_cell(12,12)
   grid.set_flash_phase(true)
+  grid.set_distress_phase(true)
   var ph1 = grid.get_resolved_cell(12,12)
   if ph0.glyph != 1 or ph0.fg != 7 or ph0.bg != 0: f.append("live phase0 "+str(stress))
   if stress < 10000:
    if vis.flash_mode != TerminalGrid.FLASH_NONE or vis.alt_glyph != 1: f.append("live below distress "+str(stress))
    if ph1.glyph != 1 or ph1.fg != 7: f.append("live phase1 below "+str(stress))
   else:
-   if vis.flash_mode != TerminalGrid.FLASH_BOTH or vis.alt_glyph != 25 or vis.alt_fg != 12 or vis.alt_bg != 0: f.append("live distress "+str(stress)+" "+str(vis))
+   if vis.flash_mode != TerminalGrid.FLASH_DISTRESS or vis.alt_glyph != 25 or vis.alt_fg != 12 or vis.alt_bg != 0: f.append("live distress "+str(stress)+" "+str(vis))
    if ph1.glyph != 25 or ph1.fg != 12 or ph1.bg != 0: f.append("live phase1 ch25 "+str(stress))
  var calm = {"species":"dwarf","profession":"Miner","stress":286}
  var hot = {"species":"dwarf","profession":"Miner","stress":11936}
@@ -66,6 +68,15 @@ func _init() -> void:
  if CreatureTable.resolve_creature_visual(calm.merged({"legendary":true,"notable":true,"undead":true},true)).alt_glyph != 1: f.append("precedence legendary calm")
  if CreatureTable.resolve_creature_visual(calm.merged({"notable":true,"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence notable calm")
  if CreatureTable.resolve_creature_visual(calm.merged({"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence undead calm")
+ # duty cycle 40 identity / 20 distress graphical ticks, cycle 60
+ if FlashingStatePrecedence.DISTRESS_IDENTITY_TICKS != 40 or FlashingStatePrecedence.DISTRESS_TICKS != 20 or FlashingStatePrecedence.DISTRESS_CYCLE_TICKS != 60: f.append("duty constants")
+ var dc := 0
+ for t in range(180):
+  if FlashingStatePrecedence.distress_glyph_at(11936,t) == 25: dc += 1
+  if FlashingStatePrecedence.distress_glyph_at(9999,t) != 1: f.append("duty below 9999")
+  if FlashingStatePrecedence.distress_glyph_at(286,t) != 1: f.append("duty below 286")
+ if dc != 60: f.append("duty count 60 of 180")
+ if FlashingStatePrecedence.distress_phase_at(39) or not FlashingStatePrecedence.distress_phase_at(40) or not FlashingStatePrecedence.distress_phase_at(59) or FlashingStatePrecedence.distress_phase_at(60): f.append("duty boundaries")
  if FlashingStatePrecedence.DISTRESS_FG != 4 or FlashingStatePrecedence.DISTRESS_BG != 0 or not FlashingStatePrecedence.DISTRESS_BOLD or FlashingStatePrecedence.DISTRESS_DISPLAY_FG != 12: f.append("pinned ch25 colour")
  # stress accumulation constants in measured ranges
  if Simulation.STRESS_KNOWN_JUMP < 588 or Simulation.STRESS_KNOWN_JUMP > 603: f.append("known jump range")
