@@ -31,6 +31,7 @@ const WrittenContentTypes = preload("res://scripts/written_content_types.gd")
 const SiteTypes = preload("res://scripts/site_types.gd")
 const LocationTypes = preload("res://scripts/location_types.gd")
 const AgreementTypes = preload("res://scripts/agreement_types.gd")
+const ArmorClothingTypes = preload("res://scripts/armor_clothing_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -72,6 +73,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"site-types-census": _site_types(sim, advance)
 		"location-types-census": _location_types(sim, advance)
 		"agreement-types-census": _agreement_types(sim, advance)
+		"armor-clothing-types-census": _armor_clothing_types(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -7457,6 +7459,235 @@ func _agreement_types(sim, advance: int) -> void:
 		+ "liaison/trade create no agreements yet, detail "
 		+ "data/flags/party ids interim; surfaces exact, "
 		+ "behaviour behind them not simulated — PARTIAL")
+
+
+func _armor_clothing_types(sim, advance: int) -> void:
+	# Genuine PASS 14/0 (8s advance, tick delta 551): 7
+	# citizens, itemdefs armor=18 helms=14 gloves=9
+	# shoes=12 pants=15 total=68 all 5 categories
+	# nonempty, props surface [coverage,flags,layer,
+	# layer_permit,layer_size] in every category, stock
+	# ARMOR=15 HELM=7 GLOVES=15 SHOES=28 PANTS=8, staged
+	# steel mail shirt value=600 / iron helm value=120 /
+	# dog leather cloak value=26 all surviving, itemdefs
+	# 68->68, citizens 7. Of the 68, 38 are standard
+	# (armor=12 helms=8 gloves=3 shoes=6 pants=9) and 30
+	# are generated civ variants (HF281/HF182/HF118, 6
+	# per category) duplicating standard rows under
+	# generated ids. OSDF holds the exact 38-row standard
+	# table and stages held items by itemdef_id live; it
+	# does NOT generate the 30 variants, so its own def
+	# census is honestly 38 and the genuine >=10 defs
+	# threshold is asserted on the standard table, never
+	# presented as 68. Nothing worn/struck/worn out.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.check("citizen-present", not cs.is_empty(),
+		"citizens=%d" % cs.size())
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census: Dictionary = sim.armor_clothing_census()
+	runner.ge("armor-clothing-categories-nonempty",
+		int(census["nonempty_categories"]), 4)
+	runner.eq("armor-clothing-categories-exact",
+		int(census["nonempty_categories"]), 5)
+	runner.ge("armor-clothing-itemdefs-found",
+		int(census["defs_total"]), 10)
+	runner.eq("armor-clothing-standard-defs-exact",
+		int(census["defs_total"]), 38)
+	runner.check("standard-defs-by-category-exact",
+		int(census["defs_by_category"]["armor"]) == 12
+		and int(census["defs_by_category"]["helms"]) == 8
+		and int(census["defs_by_category"]["gloves"]) == 3
+		and int(census["defs_by_category"]["shoes"]) == 6
+		and int(census["defs_by_category"]["pants"]) == 9,
+		"armor=12 helms=8 gloves=3 shoes=6 pants=9; "
+		+ "genuine 18/14/9/12/15 with generated variants")
+	runner.check("armor-clothing-types-validate",
+		ArmorClothingTypes.validate().is_empty(),
+		"38 unique ids, surfaces 18/14/15/15/17, props "
+		+ "5, layer 0..3, coverage 25..150, recorded "
+		+ "68=38+30, stock sums 73, 3 fixtures")
+	runner.check("genuine-census-recorded",
+		int(ArmorClothingTypes.GENUINE_CENSUS["total"]) == 68
+		and int(ArmorClothingTypes.GENUINE_CENSUS[
+			"generated"]) == 30
+		and int(ArmorClothingTypes.GENUINE_CENSUS[
+			"tick_delta"]) == 551,
+		"recorded genuine total=68 standard=38 generated="
+		+ "30 tick delta=551; recorded only — PARTIAL")
+	runner.check("field-surfaces-exact",
+		(ArmorClothingTypes.FIELD_SURFACES["armor"]
+			as Array).size() == 18
+		and (ArmorClothingTypes.FIELD_SURFACES["helms"]
+			as Array).size() == 14
+		and (ArmorClothingTypes.FIELD_SURFACES["gloves"]
+			as Array).size() == 15
+		and (ArmorClothingTypes.FIELD_SURFACES["shoes"]
+			as Array).size() == 15
+		and (ArmorClothingTypes.FIELD_SURFACES["pants"]
+			as Array).size() == 17
+		and Array(ArmorClothingTypes.PROPS_FIELDS)
+			== ["coverage", "flags", "layer",
+				"layer_permit", "layer_size"],
+		"armor 18 / helms 14 / gloves 15 / shoes 15 / "
+		+ "pants 17 fields, props 5, exact vs genuine")
+	var bp: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_ARMOR_BREASTPLATE")
+	var mail_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_ARMOR_MAIL_SHIRT")
+	var cloak_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_ARMOR_CLOAK")
+	runner.check("armor-def-rows-exact",
+		int(bp["armorlevel"]) == 3
+		and int(bp["material_size"]) == 9
+		and int(bp["value"]) == 15
+		and int(bp["props"]["layer"]) == 2
+		and int(bp["props"]["coverage"]) == 100
+		and int(bp["props"]["layer_size"]) == 20
+		and int(bp["props"]["layer_permit"]) == 50
+		and int(mail_def["armorlevel"]) == 2
+		and int(mail_def["props"]["layer"]) == 1
+		and int(mail_def["props"]["layer_size"]) == 15
+		and int(cloak_def["armorlevel"]) == 0
+		and int(cloak_def["props"]["layer"]) == 3
+		and int(cloak_def["props"]["layer_permit"]) == 150,
+		"breastplate lvl3 ms9 v15 layer2 cov100 ls20 "
+		+ "lp50; mail shirt lvl2 layer1 ls15; cloak "
+		+ "lvl0 layer3 lp150, as genuine")
+	var helm_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_HELM_HELM")
+	var gaunt_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_GLOVES_GAUNTLETS")
+	var mitten_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_GLOVES_MITTENS")
+	var greave_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_PANTS_GREAVES")
+	var loin_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_PANTS_LOINCLOTH")
+	var thong_def: Dictionary = ArmorClothingTypes.get_def(
+		"ITEM_PANTS_THONG")
+	runner.check("helm-glove-pants-rows-exact",
+		int(helm_def["armorlevel"]) == 1
+		and int(helm_def["props"]["layer"]) == 2
+		and int(helm_def["props"]["layer_size"]) == 30
+		and int(gaunt_def["armorlevel"]) == 2
+		and int(mitten_def["props"]["coverage"]) == 150
+		and int(greave_def["armorlevel"]) == 3
+		and int(loin_def["props"]["layer"]) == 0
+		and int(loin_def["props"]["coverage"]) == 50
+		and int(thong_def["props"]["coverage"]) == 25,
+		"helm lvl1 layer2 ls30; gauntlets lvl2; mittens "
+		+ "cov150; greaves lvl3; loincloth layer0 cov50; "
+		+ "thong cov25, as genuine")
+	runner.note(("genuine stock ARMOR=15 HELM=7 GLOVES=15 "
+		+ "SHOES=28 PANTS=8 at load; OSDF base held "
+		+ "armor/clothing=%d, embark clothing stock not "
+		+ "itemdef-staged yet — PARTIAL")
+		% int(census["held_total"]))
+	# Unknown / generated-variant ids stage nothing.
+	var items_before: int = sim.items.size()
+	runner.check("unknown-itemdef-rejected",
+		sim.spawn_item("mail_shirt", "bogus mail shirt", 1,
+			camp.x, camp.y, camp.z,
+			{"itemdef_id": "ITEM_ARMOR_BOGUS"}).is_empty()
+		and sim.spawn_item("breastplate", "generated bp", 1,
+			camp.x, camp.y, camp.z,
+			{"itemdef_id": "HF281 EI1AAR1"}).is_empty()
+		and sim.items.size() == items_before,
+		"unknown id and generated-variant id stage nothing")
+	# Genuine fixtures at the first citizen.
+	var mail: Dictionary = sim.spawn_item("mail_shirt",
+		"steel mail shirt", 1, camp.x, camp.y, camp.z,
+		{"itemdef_id": "ITEM_ARMOR_MAIL_SHIRT"})
+	var helm: Dictionary = sim.spawn_item("helm",
+		"iron helm", 1, camp.x, camp.y, camp.z,
+		{"itemdef_id": "ITEM_HELM_HELM"})
+	var cloak: Dictionary = sim.spawn_item("cloak",
+		"dog leather cloak", 1, camp.x, camp.y, camp.z,
+		{"itemdef_id": "ITEM_ARMOR_CLOAK"})
+	var staged: Array = [mail, helm, cloak]
+	var staged_ok := 0
+	for it in staged:
+		if not (it as Dictionary).is_empty():
+			staged_ok += 1
+	runner.ge("armor-clothing-fixtures-staged", staged_ok, 2)
+	runner.eq("armor-clothing-fixtures-staged-exact",
+		staged_ok, 3)
+	runner.check("staged-mail-shirt-armor-clothing-type",
+		str(mail.get("item_type", "")) == "ARMOR"
+		and int(mail.get("armorlevel", -1)) == 2,
+		"steel mail shirt ARMOR armorlevel=2; genuine "
+		+ "value=600 not computed in OSDF — PARTIAL")
+	runner.check("staged-helm-armor-clothing-type",
+		str(helm.get("item_type", "")) == "HELM"
+		and int(helm.get("armorlevel", -1)) == 1,
+		"iron helm HELM armorlevel=1; genuine value=120 "
+		+ "not computed in OSDF — PARTIAL")
+	runner.check("staged-cloak-armor-clothing-type",
+		str(cloak.get("item_type", "")) == "ARMOR"
+		and int(cloak.get("armorlevel", -1)) == 0
+		and int((cloak.get("itemdef_props", {}) as Dictionary)
+			.get("layer", -1)) == 3,
+		"dog leather cloak ARMOR armorlevel=0 layer=3; "
+		+ "genuine value=26 not computed — PARTIAL")
+	var held: Dictionary = sim.armor_clothing_census()
+	runner.check("held-census-by-category",
+		int(held["held_total"]) == 3
+		and int(held["held_bad"]) == 0
+		and int(held["held_by_category"]["armor"]) == 2
+		and int(held["held_by_category"]["helms"]) == 1
+		and int(held["held_by_category"]["gloves"]) == 0
+		and int(held["held_by_category"]["shoes"]) == 0
+		and int(held["held_by_category"]["pants"]) == 0,
+		"held=3 bad=0 armor=2 helms=1 gloves=0 shoes=0 "
+		+ "pants=0")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.armor_clothing_census()
+	runner.eq("itemdef-count-stable-across-advance",
+		int(recount["defs_total"]), 38)
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for it in staged:
+		var found: Dictionary = sim.get_item_by_id(
+			int((it as Dictionary)["id"]))
+		if not found.is_empty():
+			alive += 1
+	runner.check("staged-mail-shirt-survives-advance",
+		not sim.get_item_by_id(int(mail["id"])).is_empty(),
+		"steel mail shirt")
+	runner.check("staged-helm-survives-advance",
+		not sim.get_item_by_id(int(helm["id"])).is_empty(),
+		"iron helm")
+	runner.check("staged-cloak-survives-advance",
+		not sim.get_item_by_id(int(cloak["id"])).is_empty(),
+		"dog leather cloak")
+	runner.ge("armor-clothing-fixtures-survive", alive, 2)
+	runner.eq("armor-clothing-fixtures-survive-exact", alive, 3)
+	# Save/load keeps itemdef identity and held census.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.armor_clothing_census()
+	runner.check("armor-clothing-survives-save-load",
+		int(loaded_census["defs_total"]) == 38
+		and int(loaded_census["held_total"]) == 3
+		and int(loaded_census["held_bad"]) == 0
+		and str(loaded.get_item_by_id(int(mail["id"]))
+			.get("itemdef_id", ""))
+			== "ITEM_ARMOR_MAIL_SHIRT",
+		"defs=38 held=3 bad=0 mail shirt itemdef kept")
+	runner.note("no generated civ-variant defs (genuine "
+		+ "30 of 68), no worn/struck/worn-out behaviour, "
+		+ "protection/layering-in-use/wear rates and "
+		+ "genuine item values unproven, embark clothing "
+		+ "stock not itemdef-staged; standard table exact "
+		+ "— PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

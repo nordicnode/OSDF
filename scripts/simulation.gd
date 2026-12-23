@@ -68,6 +68,7 @@ const WrittenContentTypesOwner = preload("res://scripts/written_content_types.gd
 const SiteTypesOwner = preload("res://scripts/site_types.gd") # site-types census, genuine staged 2026-12-21
 const LocationTypesOwner = preload("res://scripts/location_types.gd") # location-types census, genuine staged 2026-12-21
 const AgreementTypesOwner = preload("res://scripts/agreement_types.gd") # agreement-types census, genuine staged 2026-12-21
+const ArmorClothingTypesOwner = preload("res://scripts/armor_clothing_types.gd") # armor-clothing-types census, genuine staged 2026-12-20
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2849,6 +2850,18 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 			material_id)
 		if material_record.is_empty():
 			return {}
+	# Genuine armor/clothing itemdef (armor_clothing_types.gd:
+	# 38 standard defs across armor/helms/gloves/shoes/pants).
+	# An itemdef_id outside the table stages nothing at all,
+	# like an unknown material_id. Generated civ-variant defs
+	# are not held yet -- PARTIAL.
+	var itemdef_id := str(extra.get("itemdef_id", ""))
+	var itemdef_record: Dictionary = {}
+	if itemdef_id != "":
+		itemdef_record = ArmorClothingTypesOwner.get_def(
+			itemdef_id)
+		if itemdef_record.is_empty():
+			return {}
 	if not flag_overrides is Dictionary \
 			or not flag2_overrides is Dictionary \
 			or ItemFlagsOwner.make_flags(flag_overrides).is_empty() \
@@ -2881,6 +2894,15 @@ func spawn_item(kind: String, item_name: String, mat: int, x: int, y: int, z: in
 		item["material_value"] = int(
 			material_record["material_value"])
 		item["material_flags"] = material_record["flags"]
+	if not itemdef_record.is_empty():
+		item["itemdef_id"] = itemdef_id
+		item["itemdef_category"] = str(
+			itemdef_record["category"])
+		item["item_type"] = str(itemdef_record["item_type"])
+		item["armorlevel"] = int(
+			itemdef_record["armorlevel"])
+		item["itemdef_props"] = (
+			itemdef_record["props"] as Dictionary).duplicate()
 	items.append(item)
 	items_by_id[iid] = item
 	world.add_item_occupant(x, y, z, iid)
@@ -10406,6 +10428,28 @@ func get_agreement(agreement_id: int) -> Dictionary:
 ## and is never presented as this count -- PARTIAL.
 func agreement_census() -> Dictionary:
 	return AgreementTypesOwner.census(agreements)
+
+
+## Live armor/clothing census (armor_clothing_types.gd):
+## the held standard def table (38 across armor=12
+## helms=8 gloves=3 shoes=6 pants=9) plus held items
+## staged with an itemdef_id, by category. The recorded
+## genuine 68 defs (38 standard + 30 generated civ
+## variants) and stock 15/7/15/28/8 stay labelled in the
+## owner and are never presented as these counts; nothing
+## is worn or struck yet -- PARTIAL.
+func armor_clothing_census() -> Dictionary:
+	var defs := ArmorClothingTypesOwner.census()
+	var held := ArmorClothingTypesOwner.held_census(items)
+	return {
+		"defs_total": int(defs["total"]),
+		"nonempty_categories": int(
+			defs["nonempty_categories"]),
+		"defs_by_category": defs["by_category"],
+		"held_total": int(held["total"]),
+		"held_bad": int(held["bad"]),
+		"held_by_category": held["by_category"],
+	}
 
 func _sentence_mandate_violation(m: Dictionary) -> void:
 	# Staged genuine 2026-12-20: expiry sentencing is gated on
