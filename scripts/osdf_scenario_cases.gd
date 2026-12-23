@@ -40,6 +40,7 @@ const ItemTypes = preload("res://scripts/item_types.gd")
 const GemTypes = preload("res://scripts/gem_types.gd")
 const FallingObject = preload("res://scripts/falling_object_damage.gd")
 const NeedsThoughts = preload("res://scripts/needs_thoughts_stress.gd")
+const TantrumInsanity = preload("res://scripts/tantrum_insanity.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -90,6 +91,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"gem-types-census": _gem_types_census(sim, advance)
 		"falling-object-damage": _falling_object_damage(sim, advance)
 		"needs-thoughts-stress": _needs_thoughts_stress(sim, advance)
+		"tantrum-insanity": _tantrum_insanity(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -279,7 +281,6 @@ const BLOCKED := {
 	"egg-hatching-incubation": "no egg incubation/hatching simulation in OSDF yet",
 	"hospital-injury": "no wound/treatment simulation in OSDF yet",
 	"skill-rust-attribute-decay": "no skill rust/attribute decay ticking in OSDF yet",
-	"tantrum-insanity": "no tantrum/insanity behaviour simulation in OSDF yet",
 	"fruit-nut-harvest": "no tree fruit/nut harvest simulation in OSDF yet",
 	"plant-growth-wither": "no plant growth/wither ticking in OSDF yet",
 	"reaction-list-census": "no reaction table (449 genuine) in OSDF yet",
@@ -9903,14 +9904,364 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 	runner.note("facet/value-driven need selection, "
 		+ "initial focus distribution, thought "
 		+ "generation from events, emotion expiry, "
-		+ "focus work penalties, stress breakdown/"
-		+ "tantrum behaviour not modelled; focus decay "
+		+ "focus work penalties not modelled; stress "
+		+ "breakdown/tantrum ticks live interim in "
+		+ "tantrum_insanity.gd; focus decay "
 		+ "1/50 ticks and stress decay 1/168 ticks "
 		+ "interim vs recorded genuine deltas -14/-23 "
 		+ "over 5s wall advance with no tick count; "
 		+ "need records, satisfied +400, floors, "
 		+ "emotion ageing and counters tick live "
 		+ "-- PARTIAL")
+
+
+func _tantrum_insanity(sim, advance: int) -> void:
+	# Genuine PASS 8/0 (tick delta 656): 7 citizens,
+	# base stress 286/239/273/0/207/56/296,
+	# stress_boost 52100-80100, stress_drain
+	# 12450-24500, mood_type -1=None..9=Traumatized
+	# (11 entries, insanity in mood_type, no
+	# insanity_type/soldier_mood_type enums), every
+	# citizen mood=-1 soldier_mood=-1 countdown=0;
+	# staged citizen 1 stress=150000 exact read back
+	# 100000 (delta -50000 every run), survived,
+	# citizens 7, announcements 4 base + 0 new final
+	# run, depression + soldier_mood=3 in 1 of 3 runs.
+	# OSDF stages the same 150000 on a fresh embark:
+	# stress clamps to the recorded 100000 cap on the
+	# first tick then decays 1/168 ticks, breakdown
+	# rolls every 100 ticks at the recorded 1-of-3
+	# shape, and controls prove a live temporary
+	# breakdown and permanent insanity. Recorded
+	# counts stay labelled recorded; threshold,
+	# chance, duration and kind selection are interim
+	# and NOT proven equal -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizen-present", cs.size(), 1)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.check("owner-table-valid",
+		TantrumInsanity.validate().is_empty(),
+		"recorded genuine census/enum/chance exact")
+	var census0: Dictionary = \
+		sim.tantrum_insanity_census()
+	var recorded: Dictionary = census0["recorded"]
+	runner.check("recorded-genuine-exact",
+		int(recorded["citizens"]) == 7
+		and int(recorded["staged_stress"]) == 150000
+		and int(recorded["stress_after"]) == 100000
+		and int(recorded["stress_delta"]) == -50000
+		and int(recorded["tick_delta"]) == 656
+		and int(recorded["announcements_base"]) == 4
+		and int(recorded["announcements_new"]) == 0
+		and int(recorded["breakdown_runs"]) == 1
+		and int(recorded["breakdown_of_runs"]) == 3
+		and int(recorded["depression_soldier_mood"]) \
+			== 3
+		and int(recorded["mood_after"]) == -1,
+		"recorded citizens=7 staged=150000 after="
+		+ "100000 delta=-50000 ticks=656 ann=4+0 "
+		+ "depression 1/3 runs soldier_mood=3; "
+		+ "recorded only")
+	runner.check("recorded-personality-exact",
+		(recorded["stress"] as Array) == [286, 239,
+			273, 0, 207, 56, 296]
+		and (recorded["stress_boost"] as Array) \
+			== [78300, 79350, 75900, 77850, 52100,
+				69750, 80100]
+		and (recorded["stress_drain"] as Array) \
+			== [22650, 24500, 23500, 22300, 20400,
+				12450, 21550],
+		"recorded stress/boost/drain per citizen "
+		+ "exact; recorded only")
+	runner.check("mood-type-enum-exact",
+		TantrumInsanity.MOOD_TYPES.size() == 11
+		and str(TantrumInsanity.MOOD_TYPES[-1]) \
+			== "None"
+		and str(TantrumInsanity.MOOD_TYPES[0]) == "Fey"
+		and str(TantrumInsanity.MOOD_TYPES[5]) \
+			== "Melancholy"
+		and str(TantrumInsanity.MOOD_TYPES[6]) \
+			== "Raving"
+		and str(TantrumInsanity.MOOD_TYPES[7]) \
+			== "Berserk"
+		and str(TantrumInsanity.MOOD_TYPES[9]) \
+			== "Traumatized",
+		"mood_type 11 entries -1=None 0=Fey "
+		+ "5=Melancholy 6=Raving 7=Berserk "
+		+ "9=Traumatized; recorded genuine exact")
+	runner.check("held-census-base-exact",
+		int(census0["citizens"]) == 7
+		and int(census0["stress_min"]) == 0
+		and int(census0["stress_max"]) == 0
+		and int(census0["distressed"]) == 0
+		and int(census0["breakdowns"]) == 0
+		and int(census0["in_breakdown"]) == 0
+		and int(census0["insane"]) == 0
+		and int(census0["bad"]) == 0,
+		"held citizens=7 stress=0 distressed=0 "
+		+ "breakdowns=0 insane=0 bad=0; recorded "
+		+ "genuine base stress 0-296 mature fort "
+		+ "-- PARTIAL")
+	var fields_ok := true
+	for c in cs:
+		if int(c.get("stress_boost", 0)) \
+				< TantrumInsanity.BOOST_MIN \
+				or int(c.get("stress_boost", 0)) \
+					> TantrumInsanity.BOOST_MAX \
+				or int(c.get("stress_drain", 0)) \
+					< TantrumInsanity.DRAIN_MIN \
+				or int(c.get("stress_drain", 0)) \
+					> TantrumInsanity.DRAIN_MAX \
+				or int(c.get("mood_type", 0)) != -1 \
+				or int(c.get("soldier_mood", 0)) != -1 \
+				or int(c.get(
+					"soldier_mood_countdown", -1)) != 0:
+			fields_ok = false
+	runner.check("field-set-held-all-citizens",
+		fields_ok,
+		"stress_boost 52100-80100 stress_drain "
+		+ "12450-24500 mood_type=-1 soldier_mood=-1 "
+		+ "countdown=0 on all 7 held citizens, as "
+		+ "recorded genuine ranges/defaults")
+	runner.check("breakdown-chance-exact",
+		TantrumInsanity.breakdown_chance_bp(9999) == 0
+		and TantrumInsanity.breakdown_chance_bp(
+			24999) == 0
+		and TantrumInsanity.breakdown_chance_bp(
+			25000) == 150
+		and TantrumInsanity.breakdown_chance_bp(
+			50000) == 300
+		and TantrumInsanity.breakdown_chance_bp(
+			100000) == 600
+		and TantrumInsanity.breakdown_chance_bp(
+			150000) == 600,
+		"chance bp/100 ticks 0 below 25000, "
+		+ "150/300/600 at 25000/50000/100000 cap; "
+		+ "about 31% over 600 ticks vs recorded "
+		+ "1/3 runs -- PARTIAL interim")
+	runner.check("kinds-exact",
+		TantrumInsanity.BREAKDOWN_KINDS == ["tantrum",
+			"depression", "oblivious"]
+		and TantrumInsanity.INSANITY_KINDS \
+			== ["melancholy", "stark_raving_mad",
+				"berserk", "catatonic"]
+		and int(TantrumInsanity.INSANITY_MOOD_TYPES[
+			"melancholy"]) == 5
+		and int(TantrumInsanity.INSANITY_MOOD_TYPES[
+			"stark_raving_mad"]) == 6
+		and int(TantrumInsanity.INSANITY_MOOD_TYPES[
+			"berserk"]) == 7,
+		"breakdown tantrum/depression/oblivious, "
+		+ "insanity melancholy/raving/berserk/"
+		+ "catatonic mood_type 5/6/7 exact")
+	# Stage citizen 0 exactly as genuine staged
+	# citizen 1: stress_level=150000.
+	var u: Dictionary = cs[0]
+	runner.focus = Vector3i(int(u["x"]), int(u["y"]),
+		int(u["z"]))
+	u["stress"] = 150000
+	runner.eq("stress-staged-exact",
+		int(u["stress"]), 150000)
+	# Controls: below breakdown threshold, distress
+	# threshold, live temporary breakdown, and
+	# repeated breakdowns into permanent insanity.
+	var below_c: Dictionary = cs[1]
+	below_c["stress"] = 24999
+	runner.eq("below-threshold-staged-exact",
+		int(below_c["stress"]), 24999)
+	var distress_c: Dictionary = cs[2]
+	distress_c["stress"] = 10000
+	runner.eq("distress-staged-exact",
+		int(distress_c["stress"]), 10000)
+	var break_c: Dictionary = cs[3]
+	break_c["job_id"] = 999
+	var break_kind: String = sim.start_breakdown(
+		break_c)
+	runner.check("breakdown-started-exact",
+		break_kind in TantrumInsanity.BREAKDOWN_KINDS
+		and int(break_c["breakdown_count"]) == 1
+		and int(break_c["soldier_mood_countdown"]) \
+			== TantrumInsanity \
+				.BREAKDOWN_DURATION_TICKS
+		and int(break_c["job_id"]) == 0
+		and sim.breakdown_incapacitated(break_c)
+		and int(break_c["soldier_mood"]) \
+			== (3 if break_kind == "depression"
+				else -1),
+		"held breakdown kind=%s count=1 countdown=%d "
+		% [break_kind, int(break_c[
+			"soldier_mood_countdown"])]
+		+ "job cancelled soldier_mood=%d "
+		% int(break_c["soldier_mood"])
+		+ "(depression=3 recorded exact)")
+	var insane_c: Dictionary = cs[4]
+	insane_c["stress"] = 100000
+	sim.start_breakdown(insane_c)
+	sim.start_breakdown(insane_c)
+	sim.start_breakdown(insane_c)
+	insane_c["soldier_mood_countdown"] = 1
+	runner.check("repeated-breakdowns-staged-exact",
+		int(insane_c["breakdown_count"]) == 3
+		and int(insane_c["stress"]) == 100000
+		and int(insane_c["soldier_mood_countdown"]) \
+			== 1
+		and str(insane_c.get("insanity_kind", "")) \
+			== "",
+		"held 3 breakdowns staged compressed at "
+		+ "stress=100000 countdown=1, insanity "
+		+ "not yet fired -- PARTIAL staging")
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	var decays: int = advance / 168
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d advance=%d" % [sim.tick, advance])
+	runner.check("staged-citizen-survives",
+		bool(u.get("alive", true))
+		and int(u.get("mood_type", 0)) == -1,
+		"held staged citizen alive mood_type=-1/None, "
+		+ "as recorded genuine")
+	runner.eq("stress-clamped-decayed-exact",
+		int(u["stress"]), 100000 - decays)
+	runner.note("held staged stress 150000->%d "
+		% int(u["stress"])
+		+ "(clamp 100000 first tick, decay 1/168); "
+		+ "recorded genuine 150000->100000 over 656 "
+		+ "ticks -- PARTIAL")
+	runner.eq("below-threshold-decayed-exact",
+		int(below_c["stress"]), 24999 - decays)
+	runner.check("below-threshold-no-breakdown",
+		int(below_c.get("breakdown_count", 0)) == 0
+		and str(below_c.get("insanity_kind", "")) \
+			== "",
+		"held stress %d breakdowns=0 insane=0"
+		% int(below_c["stress"]))
+	runner.eq("distress-decayed-exact",
+		int(distress_c["stress"]), 10000 - decays)
+	runner.check("breakdown-held-exact",
+		int(break_c["soldier_mood_countdown"]) \
+			== TantrumInsanity \
+				.BREAKDOWN_DURATION_TICKS - advance
+		and int(break_c["job_id"]) == 0
+		and sim.breakdown_incapacitated(break_c),
+		"held breakdown countdown %d->%d job=0 "
+		% [TantrumInsanity.BREAKDOWN_DURATION_TICKS,
+			int(break_c["soldier_mood_countdown"])]
+		+ "incapacitated through advance")
+	var insane_kind: String = str(insane_c.get(
+		"insanity_kind", ""))
+	runner.check("insanity-fired-exact",
+		insane_kind in TantrumInsanity.INSANITY_KINDS
+		and int(insane_c["mood_type"]) \
+			== int(TantrumInsanity \
+				.INSANITY_MOOD_TYPES[insane_kind])
+		and int(insane_c["soldier_mood_countdown"]) \
+			== 0
+		and int(insane_c["job_id"]) == 0
+		and sim.breakdown_incapacitated(insane_c)
+		and int(insane_c["stress"]) \
+			== 100000 - decays,
+		"held insanity kind=%s mood_type=%d "
+		% [insane_kind, int(insane_c["mood_type"])]
+		+ "countdown=0 job=0 permanent through "
+		+ "advance; thresholds interim -- PARTIAL")
+	var u_breakdowns: int = int(u.get(
+		"breakdown_count", 0))
+	runner.check("staged-breakdown-roll-held",
+		u_breakdowns <= 1
+		and (u_breakdowns == 0
+			or int(u["soldier_mood_countdown"]) > 0),
+		"held staged breakdowns=%d countdown=%d; "
+		% [u_breakdowns,
+			int(u.get("soldier_mood_countdown", 0))]
+		+ "recorded genuine depression 1/3 runs, "
+		+ "0 final run -- RNG, not asserted exact")
+	var ann_breakdown := 0
+	for a in sim.announcements:
+		var text: String = str(a.get("text", "")) \
+			.to_lower()
+		if "tantrum" in text or "depression" in text \
+				or "obliviously" in text \
+				or "melancholy" in text \
+				or "stark raving" in text \
+				or "berserk" in text \
+				or "catatonic" in text:
+			ann_breakdown += 1
+	runner.eq("breakdown-announcements-exact",
+		ann_breakdown, 5 + u_breakdowns)
+	var citizens_after: int = _dwarf_citizens(sim).size()
+	runner.ge("citizens-after", citizens_after, 6)
+	runner.ge("citizens-held-after-exact",
+		citizens_after, 7)
+	var census: Dictionary = \
+		sim.tantrum_insanity_census()
+	runner.check("held-census-after-exact",
+		int(census["citizens"]) == citizens_after
+		and int(census["stress_max"]) \
+			== 100000 - decays
+		and int(census["distressed"]) == 3
+		and int(census["breakdowns"]) \
+			== 4 + u_breakdowns
+		and int(census["in_breakdown"]) \
+			== 1 + u_breakdowns
+		and int(census["insane"]) == 1
+		and int(census["bad"]) == 0,
+		"held citizens=%d stress_max=%d distressed=3 "
+		% [citizens_after, int(census["stress_max"])]
+		+ "breakdowns=%d in_breakdown=%d insane=1 "
+		% [int(census["breakdowns"]),
+			int(census["in_breakdown"])]
+		+ "bad=0; held only, recorded genuine "
+		+ "citizens 7->7 -- PARTIAL")
+	runner.check("tantrum-evidence",
+		int(u["stress"]) == 100000 - decays
+		and int(census["insane"]) == 1
+		and int(census["bad"]) == 0,
+		"stress 150000->%d insane=1 bad=0"
+		% int(u["stress"]))
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.tantrum_insanity_census()
+	var loaded_u: Dictionary = \
+		loaded.get_creature_by_id(int(u["id"]))
+	var loaded_break: Dictionary = \
+		loaded.get_creature_by_id(int(break_c["id"]))
+	var loaded_insane: Dictionary = \
+		loaded.get_creature_by_id(int(insane_c["id"]))
+	runner.check("tantrum-state-survives-save-load",
+		int(loaded_census["citizens"]) \
+			== int(census["citizens"])
+		and int(loaded_census["breakdowns"]) \
+			== int(census["breakdowns"])
+		and int(loaded_census["insane"]) == 1
+		and int(loaded_census["bad"]) == 0
+		and int(loaded_u.get("stress", -1)) \
+			== 100000 - decays
+		and int(loaded_break.get(
+			"soldier_mood_countdown", -1)) \
+			== TantrumInsanity \
+				.BREAKDOWN_DURATION_TICKS - advance
+		and str(loaded_insane.get(
+			"insanity_kind", "")) == insane_kind
+		and int(loaded_insane.get("mood_type", 0)) \
+			== int(insane_c["mood_type"]),
+		"held stress/breakdown countdown/insanity "
+		+ "kind+mood_type kept across save/load")
+	runner.note("breakdown threshold 25000, roll "
+		+ "100 ticks, chance shape, duration 1200, "
+		+ "kind rotation vs personality, 3-breakdown "
+		+ "insanity at stress 75000 and personality "
+		+ "generation interim; tantrum throwing/"
+		+ "attacking, oblivious wandering, melancholy "
+		+ "death-seeking and raving item-stripping "
+		+ "not modelled; stress clamp 100000, "
+		+ "depression soldier_mood=3, mood_type enum, "
+		+ "job cancellation and permanent insanity "
+		+ "tick live -- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

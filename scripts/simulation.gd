@@ -77,6 +77,7 @@ const ItemTypesOwner = preload("res://scripts/item_types.gd") # item-types censu
 const GemTypesOwner = preload("res://scripts/gem_types.gd") # gem-types census, genuine staged 2026-12-21
 const FallingObjectOwner = preload("res://scripts/falling_object_damage.gd") # falling-object-damage, genuine staged 2026-12-21
 const NeedsThoughtsOwner = preload("res://scripts/needs_thoughts_stress.gd") # needs-thoughts-stress, genuine staged 2026-12-21
+const TantrumInsanityOwner = preload("res://scripts/tantrum_insanity.gd") # tantrum-insanity, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -695,6 +696,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 		}
 		for sk in ConversationTypesOwner.empty_social_fields():
 			c[sk] = []
+		ensure_breakdown_fields(c)
 		c["color"] = CreatureTable.resolve_dwarf_profession_color(c, false)
 		_sync_unit_flags(c)
 		creatures.append(c)
@@ -3750,6 +3752,163 @@ func needs_thoughts_census() -> Dictionary:
 	return held
 
 
+## Ensure a citizen holds the genuine stress/breakdown
+## field set (tantrum_insanity.gd): stress_boost/
+## stress_drain inside the genuine observed ranges,
+## mood_type -1/None, soldier_mood -1,
+## soldier_mood_countdown 0, no breakdown/insanity.
+## Old saves and any spawn path that missed them.
+func ensure_breakdown_fields(c: Dictionary) -> void:
+	if str(c.get("species", "")) != "dwarf" \
+			or str(c.get("faction", "")) \
+				not in ["fortress", "citizen"]:
+		return
+	if not c.has("stress_boost") \
+			or not c.has("stress_drain"):
+		var p := TantrumInsanityOwner \
+			.generate_personality(int(c.get("id", 0)))
+		if not c.has("stress_boost"):
+			c["stress_boost"] = p["stress_boost"]
+		if not c.has("stress_drain"):
+			c["stress_drain"] = p["stress_drain"]
+	if not c.has("mood_type"):
+		c["mood_type"] = -1
+	if not c.has("soldier_mood"):
+		c["soldier_mood"] = -1
+	if not c.has("soldier_mood_countdown"):
+		c["soldier_mood_countdown"] = 0
+	if not c.has("breakdown_kind"):
+		c["breakdown_kind"] = ""
+	if not c.has("breakdown_count"):
+		c["breakdown_count"] = 0
+	if not c.has("insanity_kind"):
+		c["insanity_kind"] = ""
+
+
+## A citizen in a temporary breakdown or permanent
+## insanity performs no job and does not eat, drink
+## or sleep (genuine-pinned forms, citizen_failure).
+func breakdown_incapacitated(c: Dictionary) -> bool:
+	return int(c.get("soldier_mood_countdown", 0)) > 0 \
+		or str(c.get("insanity_kind", "")) != ""
+
+
+## Start a temporary breakdown on a citizen: kind by
+## deterministic rotation (genuine is personality-
+## driven, PARTIAL), job cancelled, countdown held,
+## depression soldier_mood=3 exact as recorded, one
+## announcement on entry via the stress-state labels.
+func start_breakdown(c: Dictionary) -> String:
+	ensure_breakdown_fields(c)
+	var count: int = int(c.get("breakdown_count", 0))
+	var kind: String = TantrumInsanityOwner \
+		.breakdown_kind(int(c.get("id", 0)), count)
+	c["breakdown_kind"] = kind
+	c["breakdown_count"] = count + 1
+	c["soldier_mood"] = 3 if kind == "depression" \
+		else -1
+	c["soldier_mood_countdown"] = \
+		TantrumInsanityOwner.BREAKDOWN_DURATION_TICKS
+	c["job_id"] = 0
+	c["path"] = []
+	set_citizen_stress_state(int(c.get("id", 0)),
+		str(TantrumInsanityOwner.BREAKDOWN_STATES[kind]))
+	return kind
+
+
+## Repeated breakdowns under still-extreme stress end
+## in permanent insanity: 1 of the 4 genuine-pinned
+## forms, mood_type 5/6/7 exact (catatonic keeps -1,
+## no observed enum value), berserk hostile, no
+## recovery countdown. Thresholds interim, PARTIAL.
+func start_insanity(c: Dictionary) -> String:
+	ensure_breakdown_fields(c)
+	var kind: String = TantrumInsanityOwner \
+		.insanity_kind(int(c.get("id", 0)))
+	c["insanity_kind"] = kind
+	c["mood_type"] = int(TantrumInsanityOwner \
+		.INSANITY_MOOD_TYPES[kind])
+	c["soldier_mood_countdown"] = 0
+	c["breakdown_kind"] = ""
+	c["job_id"] = 0
+	c["path"] = []
+	set_citizen_stress_state(int(c.get("id", 0)), kind)
+	return kind
+
+
+## One tick of stress breakdown/insanity
+## (tantrum_insanity.gd): stress clamped to the
+## recorded 100000 readback cap every tick (staged
+## 150000 reads back 100000 in genuine), breakdown
+## countdown returns composure, and a citizen at or
+## above the interim breakdown stress rolls every
+## 100 ticks at a chance scaled to the recorded
+## 1-of-3-runs shape. Called from step_tick beside
+## _step_stress_tick/_step_needs_tick.
+func _step_breakdown_tick() -> void:
+	for c in creatures:
+		if not is_citizen_hint(c) \
+				or not bool(c.get("alive", true)):
+			continue
+		ensure_breakdown_fields(c)
+		c["stress"] = clamp_stress(
+			int(c.get("stress", 0)))
+		if str(c.get("insanity_kind", "")) != "":
+			c["job_id"] = 0
+			c["path"] = []
+			continue
+		var countdown: int = int(c.get(
+			"soldier_mood_countdown", 0))
+		if countdown > 0:
+			countdown -= 1
+			c["soldier_mood_countdown"] = countdown
+			c["job_id"] = 0
+			c["path"] = []
+			if countdown == 0:
+				c["breakdown_kind"] = ""
+				c["soldier_mood"] = -1
+				set_citizen_stress_state(
+					int(c.get("id", 0)), "normal")
+				# Still-extreme stress after repeated
+				# breakdowns: permanent insanity.
+				if int(c.get("breakdown_count", 0)) \
+						>= TantrumInsanityOwner \
+							.INSANITY_BREAKDOWNS \
+						and int(c.get("stress", 0)) \
+							>= TantrumInsanityOwner \
+								.INSANITY_STRESS:
+					start_insanity(c)
+			continue
+		if tick % TantrumInsanityOwner \
+				.BREAKDOWN_ROLL_TICKS != 0:
+			continue
+		var chance: int = TantrumInsanityOwner \
+			.breakdown_chance_bp(
+				int(c.get("stress", 0)))
+		if chance > 0 \
+				and rng_events.next_int(0, 9999) \
+					< chance:
+			start_breakdown(c)
+
+
+## Live tantrum/insanity census
+## (tantrum_insanity.gd): held citizens and their
+## stress/breakdown fields only, plus the recorded
+## genuine staged scene (7 citizens, staged stress
+## 150000 -> 100000 over 656 ticks, depression in
+## 1 of 3 runs) labelled recorded. Breakdown
+## threshold/chance/duration/kind selection are
+## interim -- PARTIAL, named in the owner.
+func tantrum_insanity_census() -> Dictionary:
+	for c in creatures:
+		ensure_breakdown_fields(c)
+	var held := TantrumInsanityOwner \
+		.held_census(creatures)
+	held["recorded"] = TantrumInsanityOwner \
+		.GENUINE_CENSUS.duplicate(true)
+	return held
+
+
 func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
 	var c: Dictionary = get_creature_by_id(cid)
 	if c.is_empty():
@@ -4043,6 +4202,7 @@ func spawn_creature(species_id: String, cname: String, prof: String, faction: St
 	if species_id == "dwarf" and faction in ["fortress", "citizen"]:
 		c["needs"] = NeedsThoughtsOwner.generate_needs(cid)
 		c["emotions"] = []
+		ensure_breakdown_fields(c)
 	for k in extra.keys():
 		c[k] = extra[k]
 	var vis: Dictionary = CreatureTable.resolve_creature_visual(c)
@@ -6473,6 +6633,7 @@ func step_tick() -> void:
 	_step_6_update_events()
 	_step_stress_tick()
 	_step_needs_tick()
+	_step_breakdown_tick()
 	_step_entity_positions()
 	_in_tick_phase = false
 	_step_7_commit_tick_announcements()
@@ -8401,6 +8562,17 @@ func _step_2_update_creatures() -> void:
 		var ai_mode: String = str(c.get("ai_mode", "worker"))
 		if ai_mode != "worker":
 			_step_edge_visitor_ai(c)
+			continue
+
+		# Breakdown/insanity: no job, eat, drink or
+		# sleep until composure returns (insanity
+		# permanent); need counters still rise.
+		if breakdown_incapacitated(c):
+			c["hunger_counter"] = int(c.get("hunger_counter", int(c.get("hunger", 15)) * 450)) + 1
+			c["thirst_counter"] = int(c.get("thirst_counter", 0)) + 1
+			c["drowsiness_counter"] = int(c.get("drowsiness_counter", 0)) + 1
+			c["job_id"] = 0
+			c["path"] = []
 			continue
 
 		# R7 genuine need counters +1/tick; eat/drink -50000, sleep -19/tick.
@@ -12206,6 +12378,7 @@ static func deserialize(data: Dictionary) -> Simulation:
 					cd["needs"] = NeedsThoughtsOwner.generate_needs(int(cd.get("id", 0))) if str(cd.get("species", "")) == "dwarf" and str(cd.get("faction", "")) in ["fortress", "citizen"] else []
 				if not cd.has("emotions"):
 					cd["emotions"] = []
+				sim.ensure_breakdown_fields(cd)
 				if not cd.has("founder"):
 					cd["founder"] = false
 				cd["color"] = CP437.clamp_slot(int(cd.get("color", CP437.LIGHT_GREY)))

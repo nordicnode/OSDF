@@ -46,9 +46,10 @@ extends RefCounted
 ## StayOccupied 2, most others 1, PrayOrMeditate 5);
 ## facet/value-driven selection, initial focus
 ## distribution, thought generation from events, emotion
-## expiry, focus penalties on work, stress breakdown
-## thresholds and tantrum/insanity behaviour are NOT
-## modelled. Fresh OSDF citizens start with 0 emotions
+## expiry and focus penalties on work are NOT
+## modelled; stress breakdown/tantrum/insanity tick
+## live in tantrum_insanity.gd, interim thresholds.
+## Fresh OSDF citizens start with 0 emotions
 ## and stress 0; the genuine mature-fort counts (71
 ## emotions, stress up to 296) are recorded only.
 

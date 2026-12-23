@@ -991,7 +991,7 @@ static func get_table() -> Array[Dictionary]:
 		["CITIZEN_OBLIVIOUS", "A/D", "Citizen stumbles around obliviously (once on entry; no PAUSE/BOX)", "<name>, <Profession> is stumbling around obliviously!", CP437.LBLUE, "[CITIZEN_OBLIVIOUS:A_D:D_D]"],
 		["CITIZEN_STARK_RAVING_MAD", "A/D", "Citizen goes stark raving mad (once on entry; no PAUSE/BOX)", "<name>, <Profession> has gone stark raving mad!", CP437.LMAGENTA, "[CITIZEN_STARK_RAVING_MAD:A_D:D_D]"],
 		["CITIZEN_MELANCHOLY", "A/D", "Citizen stricken by melancholy (once on entry; no PAUSE/BOX)", "<name>, <Profession> has been stricken by melancholy!", CP437.LBLUE, "[CITIZEN_MELANCHOLY:A_D:D_D]"],
-		["CITIZEN_DEPRESSED", "A/D", "Citizen falls into depression (once on entry; no PAUSE/BOX)", "<name>, <Profession> has become depressed.", CP437.LBLUE, "[CITIZEN_DEPRESSED:A_D:D_D]"],
+		["CITIZEN_DEPRESSED", "A/D", "Citizen falls into depression (once on entry; no PAUSE/BOX)", "<name>, <Profession> has slipped into depression.", CP437.LBLUE, "[CITIZEN_DEPRESSED:A_D:D_D]"],
 		["CITIZEN_CATATONIC", "A/D", "Citizen becomes catatonic (once on entry; no PAUSE/BOX)", "<name>, <Profession> has become catatonic!", CP437.LBLUE, "[CITIZEN_CATATONIC:A_D:D_D]"],
 		["CITIZEN_ENRAGED", "A/D", "Citizen becomes enraged (once on entry; no PAUSE/BOX)", "<name>, <Profession> has become enraged!", CP437.LRED, "[CITIZEN_ENRAGED:A_D:D_D]"],
 		["PERFORMANCE_STARTED", "D", "Citizen or visitor begins a performance", "<name>, <Profession> has begun a performance.", CP437.LCYAN, "[PERFORMANCE_STARTED:D_D]"],
