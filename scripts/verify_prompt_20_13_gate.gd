@@ -169,8 +169,8 @@ func _init() -> void:
 		fails += 1; lines.append("migration defaults")
 	# Neighbours preserved: revealed mask owner 2.3 and
 	# corrupt-save neighbour 20.12 validate.
-	if not load("res://scripts/revealed_flag_census.gd") \
-			.validate().is_empty():
+	if not bool(load("res://scripts/revealed_flag_census.gd") \
+			.validate_census()["ok"]):
 		fails += 1; lines.append("neighbour 2.3 validate")
 	var reg: String = FileAccess.get_file_as_string(
 		"res://data/init/verify_register.txt")
