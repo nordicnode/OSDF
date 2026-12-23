@@ -465,6 +465,15 @@ func _compute_distress_phase() -> bool:
 		int(ui_state.get("graphical_tick", 0)))
 
 
+func _compute_legendary_phase() -> bool:
+	# VERIFY-35.17 measured genuine legendary phase: grey 66
+	# graphical ticks, white 34, cycle 100, offset so combined
+	# legendary plus distress slices match genuine exactly
+	# (owner FlashingStatePrecedence).
+	return FlashingStatePrecedence.legendary_phase_at(
+		int(ui_state.get("graphical_tick", 0)))
+
+
 func _is_options_flow_open() -> bool:
 	if menu == null:
 		return false
@@ -554,11 +563,14 @@ func _process(delta: float) -> void:
 
 	var new_phase: bool = _compute_flash_phase()
 	var new_distress: bool = _compute_distress_phase()
+	var new_legendary: bool = _compute_legendary_phase()
 	var phase_changed: bool = (new_phase != bool(ui_state["blink_phase"])) \
-		or (new_distress != bool(ui_state.get("distress_phase", false)))
+		or (new_distress != bool(ui_state.get("distress_phase", false))) \
+		or (new_legendary != bool(ui_state.get("legendary_phase", false)))
 	if phase_changed:
 		ui_state["blink_phase"] = new_phase
 		ui_state["distress_phase"] = new_distress
+		ui_state["legendary_phase"] = new_legendary
 
 	var dirty_render: bool = sim != null and sim.world != null and sim.world.has_dirty_render()
 	if _process_new_announcements():
@@ -594,6 +606,7 @@ func _process(delta: float) -> void:
 	elif phase_changed and terminal != null:
 		terminal.set_flash_phase(new_phase)
 		terminal.set_distress_phase(new_distress)
+		terminal.set_legendary_phase(new_legendary)
 
 
 ## Syncs any pending 8-category report flags from Simulation into main-view ui_state.
@@ -837,6 +850,9 @@ func _refresh_screen() -> void:
 	var distress: bool = _compute_distress_phase()
 	ui_state["distress_phase"] = distress
 	terminal.distress_phase = distress
+	var legendary: bool = _compute_legendary_phase()
+	ui_state["legendary_phase"] = legendary
+	terminal.legendary_phase = legendary
 	_sync_ui_from_menu()
 	renderer.render(terminal, sim, ui_state)
 	sim.world.consume_dirty_render()

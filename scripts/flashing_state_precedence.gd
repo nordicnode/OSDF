@@ -133,6 +133,70 @@ const MEASURED_DUTY := {
 	"held_adj_1_to_25": 4,
 	"held_adj_25_to_1": 6,
 }
+## Measured genuine legendary phase (2026-12-22
+## corrected legendary-only run, rating 15, stress
+## unchanged 286, sampler span 2000 ticks, 2002
+## samples): ch=1 in 1937 of 2002, ch=25 in 0,
+## identity foreground 7 background 0 bold false
+## (grey, display slot 7) for 66 to 70 ticks then
+## bold true (white, display slot 15) for 32 to
+## 34 ticks, roughly 100 tick cycles, more than
+## 10 full cycles; clean examples bold false
+## 101891 to 101960 then bold true 101961 to
+## 101994, and bold false 102995 to 103059 then
+## bold true 103060 to 103093. Combined rating
+## 15 plus stress 20000 kept the outer 40/20
+## succession (14 clean moving cycles, 15 total)
+## with legendary slices inside the 40 tick
+## identity blocks, in order over each roughly
+## 300 tick recurrence: 20 bold true plus 20 bold
+## false, 26 bold false plus 14 bold true, 40
+## bold false, 6 bold false plus 34 bold true, 40
+## bold false (for example blocks starting ticks
+## 102008, 102068, 102128, 102188, 102248).
+## Moving combined ch=1 was foreground 7
+## background 0 in all 1072 samples, bold false
+## 709, bold true 363; ch=25 foreground 4
+## background 0 bold true in all 574. A 66 grey /
+## 34 white legendary cycle of 100 ticks, offset
+## so white runs graphical ticks 86 to 119 of
+## each 100, reproduces all 5 combined slices
+## exactly against the 40/20 distress cycle and
+## sits inside the measured alone ranges (66 in
+## 66 to 70, 34 in 32 to 34). Implemented in
+## graphical ticks with the same PARTIAL bound as
+## distress duty: relative phase between the 2
+## cycles is measured, absolute phase origin and
+## graphical-frame to game-tick mapping at every
+## speed are not proven. Profession colour is not
+## the moving legendary substrate: genuine moving
+## identity was foreground 7 in every sample.
+const LEGENDARY_GREY_TICKS := 66
+const LEGENDARY_WHITE_TICKS := 34
+const LEGENDARY_CYCLE_TICKS := 100
+const LEGENDARY_FG := 7
+const LEGENDARY_BG := 0
+const LEGENDARY_GREY_BOLD := false
+const LEGENDARY_WHITE_BOLD := true
+const LEGENDARY_GREY_DISPLAY_FG := 7
+const LEGENDARY_WHITE_DISPLAY_FG := 15
+const LEGENDARY_DISPLAY_BG := 0
+const MEASURED_LEGENDARY := {
+	"alone_ch1": 1937, "alone_total": 2002,
+	"alone_ch25": 0, "alone_stress": 286,
+	"grey_min": 66, "grey_max": 70,
+	"white_min": 32, "white_max": 34,
+	"combined_clean_moving": 14,
+	"combined_clean_total": 15,
+	"combined_moving_ch1": 1072,
+	"combined_moving_bold_false": 709,
+	"combined_moving_bold_true": 363,
+	"combined_ch25": 574,
+	"combined_slice_grey_white": [
+		[20, 20], [26, 14], [40, 0],
+		[6, 34], [40, 0],
+	],
+}
 ## Crossing point varied by trajectory across the
 ## 2 held runs; ranges, never a single death.
 const CROSSING_SUPPLIED_RANGE := [31, 38]
@@ -262,6 +326,41 @@ static func distress_glyph_at(stress: int,
 			and distress_phase_at(graphical_tick):
 		return DISTRESS_GLYPH
 	return IDENTITY_GLYPH
+
+## Legendary white phase at a graphical tick:
+## true (foreground 7 bold true, display slot
+## 15) for ticks 86 to 99 and 0 to 19 of each
+## 100 tick cycle, false (bold false, display
+## slot 7) for ticks 20 to 85. The offset is the
+## measured relative phase against the distress
+## cycle, reproducing the 5 combined identity
+## slices exactly; absolute origin stays PARTIAL.
+static func legendary_phase_at(
+		graphical_tick: int) -> bool:
+	return posmod(graphical_tick + 14,
+		LEGENDARY_CYCLE_TICKS) \
+		< LEGENDARY_WHITE_TICKS
+
+## Cell shown for a legendary creature at a
+## graphical tick as [glyph, display_fg,
+## display_bg]: distress ch=25 slot 12 in the
+## 20 tick distress window at/above threshold,
+## otherwise identity glyph 1 in legendary grey
+## slot 7 or white slot 15 by legendary phase.
+## Below threshold legendary grey/white shows at
+## every tick and ch=25 never shows.
+static func legendary_cell_at(stress: int,
+		graphical_tick: int) -> Array:
+	if distress_entitled(stress) \
+			and distress_phase_at(graphical_tick):
+		return [DISTRESS_GLYPH,
+			DISTRESS_DISPLAY_FG,
+			DISTRESS_DISPLAY_BG]
+	return [IDENTITY_GLYPH,
+		LEGENDARY_WHITE_DISPLAY_FG
+		if legendary_phase_at(graphical_tick)
+		else LEGENDARY_GREY_DISPLAY_FG,
+		LEGENDARY_DISPLAY_BG]
 
 static func distress_claimant(stress: int) -> Dictionary:
 	return {

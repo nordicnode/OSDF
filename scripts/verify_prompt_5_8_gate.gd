@@ -404,7 +404,10 @@ func _init() -> void:
 				"undead": true}, true))
 	check(v_dis["alt_glyph"] == 25
 		and v_dis["alt_fg"] == 12
-		and v_dis["alt_bg"] == 0,
+		and v_dis["alt_bg"] == 0
+		and v_dis["flash_mode"]
+			== TerminalGrid.FLASH_LEGENDARY_DISTRESS
+		and v_dis["fg"] == 7 and v_dis["bg"] == 0,
 		"precedence distress over legendary notable undead")
 	var calm := {"species": "dwarf",
 		"profession": "Miner", "stress": 286}
@@ -413,8 +416,11 @@ func _init() -> void:
 			{"legendary": true, "notable": true,
 				"undead": true}, true))
 	check(v_leg["flash_mode"]
-		== TerminalGrid.FLASH_COLOR
-		and v_leg["alt_glyph"] == 1,
+		== TerminalGrid.FLASH_LEGENDARY
+		and v_leg["alt_glyph"] == 1
+		and v_leg["fg"] == 7 and v_leg["bg"] == 0
+		and v_leg["alt_fg"] == 15
+		and v_leg["alt_bg"] == 0,
 		"precedence legendary when calm")
 	var v_not: Dictionary = CreatureTable\
 		.resolve_creature_visual(calm.merged(
@@ -546,6 +552,180 @@ func _init() -> void:
 		and v_ber["flash_mode"] != TerminalGrid.FLASH_DISTRESS
 		and v_leg["flash_mode"] != TerminalGrid.FLASH_DISTRESS,
 		"fire berserk legendary not distress duty")
+	# Legendary phase inside distress identity
+	# (VERIFY-35.17): genuine legendary alone
+	# ch=1 1937 of 2002, ch=25 0, foreground 7
+	# background 0 bold false 66 to 70 ticks then
+	# bold true 32 to 34, cycle about 100;
+	# combined outer 40/20, 14 clean moving and
+	# 15 total cycles, identity slices in order
+	# 20 white plus 20 grey, 26 grey plus 14
+	# white, 40 grey, 6 grey plus 34 white, 40
+	# grey, recurring about 300 ticks. Model 66
+	# grey / 34 white offset white ticks 86 to
+	# 119 reproduces all 5 slices exactly.
+	# Absolute origin and frame mapping PARTIAL.
+	check(Owner.LEGENDARY_GREY_TICKS == 66
+		and Owner.LEGENDARY_WHITE_TICKS == 34
+		and Owner.LEGENDARY_CYCLE_TICKS == 100
+		and Owner.LEGENDARY_FG == 7
+		and Owner.LEGENDARY_BG == 0
+		and Owner.LEGENDARY_GREY_DISPLAY_FG == 7
+		and Owner.LEGENDARY_WHITE_DISPLAY_FG == 15,
+		"legendary constants 66/34/100 slots 7/15")
+	var ml: Dictionary = Owner.MEASURED_LEGENDARY
+	check(int(ml["alone_ch1"]) == 1937
+		and int(ml["alone_total"]) == 2002
+		and int(ml["alone_ch25"]) == 0
+		and int(ml["grey_min"]) == 66
+		and int(ml["grey_max"]) == 70
+		and int(ml["white_min"]) == 32
+		and int(ml["white_max"]) == 34
+		and int(ml["combined_moving_bold_false"]) == 709
+		and int(ml["combined_moving_bold_true"]) == 363
+		and int(ml["combined_ch25"]) == 574,
+		"measured legendary evidence rows")
+	check(Owner.legendary_phase_at(0)
+		and Owner.legendary_phase_at(19)
+		and not Owner.legendary_phase_at(20)
+		and not Owner.legendary_phase_at(85)
+		and Owner.legendary_phase_at(86)
+		and Owner.legendary_phase_at(99)
+		and Owner.legendary_phase_at(100)
+		and Owner.legendary_phase_at(119)
+		and not Owner.legendary_phase_at(120),
+		"legendary boundaries 0/19/20/85/86/119/120")
+	for stress in [286, 9999]:
+		var grey := 0
+		var white := 0
+		var ch25 := 0
+		for t in range(100):
+			var cell: Array = Owner.legendary_cell_at(stress, t)
+			if cell[0] == 25:
+				ch25 += 1
+			elif cell[1] == 15:
+				white += 1
+			elif cell[1] == 7:
+				grey += 1
+		check(grey == 66 and white == 34 and ch25 == 0,
+			"legendary alone 66/34 no ch25 stress "
+			+ str(stress))
+	for stress in [10000, 10031, 11936]:
+		var grey2 := 0
+		var white2 := 0
+		var ch25b := 0
+		for t in range(300):
+			var cell2: Array = Owner.legendary_cell_at(stress, t)
+			if cell2[0] == 25 and cell2[1] == 12:
+				ch25b += 1
+			elif cell2[0] == 1 and cell2[1] == 15:
+				white2 += 1
+			elif cell2[0] == 1 and cell2[1] == 7:
+				grey2 += 1
+		check(ch25b == 100 and grey2 == 132
+			and white2 == 68,
+			"combined 300 ticks ch25 100 grey 132 white 68 stress "
+			+ str(stress))
+	var slices: Array = []
+	for block in range(5):
+		var sg := 0
+		var sw := 0
+		for t in range(block * 60, block * 60 + 40):
+			var cell3: Array = Owner.legendary_cell_at(11936, t)
+			if cell3[1] == 15:
+				sw += 1
+			elif cell3[1] == 7:
+				sg += 1
+		slices.append([sg, sw])
+	check(slices == ml["combined_slice_grey_white"],
+		"combined identity slices exact " + str(slices))
+	check(Owner.legendary_cell_at(11936, 0) == [1, 15, 0]
+		and Owner.legendary_cell_at(11936, 20) == [1, 7, 0]
+		and Owner.legendary_cell_at(11936, 40) == [25, 12, 0]
+		and Owner.legendary_cell_at(11936, 60) == [1, 7, 0]
+		and Owner.legendary_cell_at(11936, 86) == [1, 15, 0]
+		and Owner.legendary_cell_at(11936, 120) == [1, 7, 0]
+		and Owner.legendary_cell_at(11936, 180) == [1, 7, 0]
+		and Owner.legendary_cell_at(11936, 186) == [1, 15, 0]
+		and Owner.legendary_cell_at(11936, 240) == [1, 7, 0]
+		and Owner.legendary_cell_at(11936, 280) == [25, 12, 0],
+		"combined slice positions and colours")
+	# Grid level combined cycle: global phase held
+	# true throughout proves neither distress nor
+	# legendary follows the global 50/50 phase.
+	var farmer_leg := {"species": "dwarf",
+		"profession": "Farmer", "stress": 11936,
+		"legendary": true}
+	var fvis: Dictionary = CreatureTable\
+		.resolve_creature_visual(farmer_leg)
+	check(fvis["fg"] == 7 and fvis["bg"] == 0
+		and fvis["flash_mode"]
+			== TerminalGrid.FLASH_LEGENDARY_DISTRESS,
+		"legendary farmer identity grey not profession")
+	var lgrid = TerminalGrid.new()
+	lgrid.size = Vector2(
+		80 * TerminalGrid.BASE_CELL_W,
+		25 * TerminalGrid.BASE_CELL_H)
+	lgrid._rebuild_grid_size()
+	lgrid.set_flashing_cell(12, 12, fvis["glyph"],
+		fvis["fg"], fvis["bg"], fvis["flash_mode"],
+		fvis["alt_glyph"], fvis["alt_fg"],
+		fvis["alt_bg"])
+	var g_grey := 0
+	var g_white := 0
+	var g_ch25 := 0
+	for t in range(300):
+		lgrid.set_flash_phase(true)
+		lgrid.set_distress_phase(Owner.distress_phase_at(t))
+		lgrid.set_legendary_phase(Owner.legendary_phase_at(t))
+		var rc: Dictionary = lgrid.get_resolved_cell(12, 12)
+		if rc["glyph"] == 25 and rc["fg"] == 12:
+			g_ch25 += 1
+		elif rc["glyph"] == 1 and rc["fg"] == 15:
+			g_white += 1
+		elif rc["glyph"] == 1 and rc["fg"] == 7:
+			g_grey += 1
+	check(g_ch25 == 100 and g_grey == 132
+		and g_white == 68,
+		"grid combined 300 ticks 100/132/68 global ignored")
+	# Legendary alone on grid: distress phase and
+	# global phase never change grey/white.
+	var avis: Dictionary = CreatureTable\
+		.resolve_creature_visual(
+			{"species": "dwarf", "profession": "Farmer",
+			"stress": 286, "legendary": true})
+	check(avis["fg"] == 7
+		and avis["flash_mode"]
+			== TerminalGrid.FLASH_LEGENDARY
+		and avis["alt_fg"] == 15,
+		"legendary alone farmer grey/white mode")
+	lgrid.set_flashing_cell(12, 12, avis["glyph"],
+		avis["fg"], avis["bg"], avis["flash_mode"],
+		avis["alt_glyph"], avis["alt_fg"],
+		avis["alt_bg"])
+	lgrid.set_flash_phase(true)
+	lgrid.set_distress_phase(true)
+	lgrid.set_legendary_phase(false)
+	check(lgrid.get_resolved_cell(12, 12)["fg"] == 7,
+		"legendary alone grey ignores global distress")
+	lgrid.set_legendary_phase(true)
+	check(lgrid.get_resolved_cell(12, 12)["fg"] == 15
+		and lgrid.get_resolved_cell(12, 12)["glyph"] == 1,
+		"legendary alone white slot 15")
+	# Non-legendary distress unchanged: profession
+	# identity colour and FLASH_DISTRESS mode.
+	var nvis: Dictionary = CreatureTable\
+		.resolve_creature_visual(
+			{"species": "dwarf", "profession": "Farmer",
+			"stress": 11936})
+	check(nvis["flash_mode"] == TerminalGrid.FLASH_DISTRESS
+		and nvis["fg"] == CP437.BROWN,
+		"non-legendary distress unchanged profession")
+	check((v_fire["flash_mode"] & 12) == 0
+		and (v_ber["flash_mode"] & 12) == 0
+		and (v_not["flash_mode"] & 12) == 0
+		and (v_und["flash_mode"] & 12) == 0,
+		"fire berserk notable undead no legendary distress bits")
 	# Stress accumulation live path (VERIFY-35.17):
 	# measured founder jump means 588.2 to 602.5,
 	# window means 594.5 to 617.3; supplied jump

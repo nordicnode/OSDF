@@ -788,16 +788,27 @@ func resolve_map_tile_visual(
 			flash_mode = TerminalGrid.FLASH_NONE
 
 	# Resolve flash phase identically to TerminalGrid._blit_cell_if_changed;
-	# distress cells follow the measured 40/20 duty at the graphical
-	# tick (snapshot callers without one keep alt/base intent).
+	# distress cells follow the measured 40/20 duty and legendary
+	# cells the measured 66/34 grey/white phase at the graphical
+	# tick, combined cells distress window first then legendary
+	# phase inside identity (snapshot callers without a graphical
+	# tick keep alt/base intent through tick 40 or 20).
 	var eg: int = glyph & 255
 	var efg: int = fg & 15
 	var ebg: int = bg & 15
-	var cell_phase: bool = flash_phase
-	if flash_mode == TerminalGrid.FLASH_DISTRESS:
-		cell_phase = FlashingStatePrecedence.distress_phase_at(
-			int(ui.get("graphical_tick", 40 if flash_phase else 0)))
-	if cell_phase and flash_mode != TerminalGrid.FLASH_NONE:
+	var gtick: int = int(ui.get("graphical_tick",
+		40 if flash_phase else 20))
+	if (flash_mode & TerminalGrid.FLASH_DISTRESS_BIT) != 0 \
+			and FlashingStatePrecedence.distress_phase_at(gtick):
+		eg = alt_glyph & 255
+		efg = alt_fg & 15
+		ebg = alt_bg & 15
+	elif (flash_mode & TerminalGrid.FLASH_LEGENDARY_BIT) != 0:
+		if FlashingStatePrecedence.legendary_phase_at(gtick):
+			efg = efg | 8
+	elif (flash_mode & TerminalGrid.FLASH_DISTRESS_BIT) != 0:
+		pass
+	elif flash_phase and flash_mode != TerminalGrid.FLASH_NONE:
 		if (flash_mode & TerminalGrid.FLASH_GLYPH) != 0:
 			eg = alt_glyph & 255
 		if (flash_mode & TerminalGrid.FLASH_COLOR) != 0:

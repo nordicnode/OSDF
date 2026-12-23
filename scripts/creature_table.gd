@@ -803,17 +803,41 @@ static func resolve_creature_visual(c: Dictionary) -> Dictionary:
 		# notable and undead identity flashes.
 		# Own duty cycle, measured genuine 40
 		# identity / 20 distress graphical ticks
-		# (owner distress_phase_at); fire,
-		# berserk, legendary, notable and undead
-		# keep the global 50/50 flash phase.
-		flash_mode = TerminalGrid.FLASH_DISTRESS
+		# (owner distress_phase_at); fire and
+		# berserk keep the global 50/50 phase.
+		# Combined legendary plus stressed keeps
+		# the outer 40/20 succession with the
+		# legendary grey/white phase inside the
+		# identity windows (owner
+		# legendary_phase_at, 66 grey slot 7 /
+		# 34 white slot 15, cycle 100): identity
+		# base is foreground 7 background 0, the
+		# measured moving genuine colour, not
+		# profession colour. Distress window
+		# still shows ch=25 slot 12.
+		if bool(c.get("legendary", false)):
+			fg = FlashingStatePrecedence.LEGENDARY_GREY_DISPLAY_FG
+			bg = FlashingStatePrecedence.LEGENDARY_DISPLAY_BG
+			flash_mode = TerminalGrid.FLASH_LEGENDARY_DISTRESS
+		else:
+			flash_mode = TerminalGrid.FLASH_DISTRESS
 		alt_glyph = FlashingStatePrecedence.DISTRESS_GLYPH
 		alt_fg = FlashingStatePrecedence.DISTRESS_DISPLAY_FG
 		alt_bg = FlashingStatePrecedence.DISTRESS_DISPLAY_BG
 	elif bool(c.get("legendary", false)):
-		flash_mode = TerminalGrid.FLASH_COLOR
+		# Legendary alone: measured genuine
+		# grey/white alternation, foreground 7
+		# background 0 bold false 66 ticks then
+		# bold true 34 ticks (display slots 7
+		# then 15), cycle 100, ch=25 in 0 of
+		# 2002 samples. Not profession colour
+		# and not the global 50/50 phase.
+		fg = FlashingStatePrecedence.LEGENDARY_GREY_DISPLAY_FG
+		bg = FlashingStatePrecedence.LEGENDARY_DISPLAY_BG
+		flash_mode = TerminalGrid.FLASH_LEGENDARY
 		alt_glyph = glyph
-		alt_fg = CP437.YELLOW if fg != CP437.YELLOW else CP437.WHITE
+		alt_fg = FlashingStatePrecedence.LEGENDARY_WHITE_DISPLAY_FG
+		alt_bg = FlashingStatePrecedence.LEGENDARY_DISPLAY_BG
 	elif bool(c.get("notable", false)):
 		flash_mode = TerminalGrid.FLASH_COLOR
 		alt_glyph = glyph

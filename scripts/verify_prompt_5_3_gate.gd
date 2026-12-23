@@ -65,7 +65,9 @@ func _init() -> void:
  if CreatureTable.resolve_creature_visual(hot.merged({"berserk":true,"legendary":true},true)).alt_glyph != CP437.G_AT: f.append("precedence berserk")
  var vd = CreatureTable.resolve_creature_visual(hot.merged({"legendary":true,"notable":true,"undead":true},true))
  if vd.alt_glyph != 25 or vd.alt_fg != 12 or vd.alt_bg != 0: f.append("precedence distress")
- if CreatureTable.resolve_creature_visual(calm.merged({"legendary":true,"notable":true,"undead":true},true)).alt_glyph != 1: f.append("precedence legendary calm")
+ var vl = CreatureTable.resolve_creature_visual(calm.merged({"legendary":true,"notable":true,"undead":true},true))
+ if vl.alt_glyph != 1 or vl.flash_mode != TerminalGrid.FLASH_LEGENDARY or vl.fg != 7 or vl.alt_fg != 15: f.append("precedence legendary calm")
+ if vd.flash_mode != TerminalGrid.FLASH_LEGENDARY_DISTRESS or vd.fg != 7 or vd.bg != 0: f.append("precedence combined legendary distress")
  if CreatureTable.resolve_creature_visual(calm.merged({"notable":true,"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence notable calm")
  if CreatureTable.resolve_creature_visual(calm.merged({"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence undead calm")
  # duty cycle 40 identity / 20 distress graphical ticks, cycle 60
@@ -77,6 +79,24 @@ func _init() -> void:
   if FlashingStatePrecedence.distress_glyph_at(286,t) != 1: f.append("duty below 286")
  if dc != 60: f.append("duty count 60 of 180")
  if FlashingStatePrecedence.distress_phase_at(39) or not FlashingStatePrecedence.distress_phase_at(40) or not FlashingStatePrecedence.distress_phase_at(59) or FlashingStatePrecedence.distress_phase_at(60): f.append("duty boundaries")
+ # legendary phase: 66 grey slot7 / 34 white slot15 cycle 100, combined slices over 300
+ if FlashingStatePrecedence.LEGENDARY_GREY_TICKS != 66 or FlashingStatePrecedence.LEGENDARY_WHITE_TICKS != 34 or FlashingStatePrecedence.LEGENDARY_CYCLE_TICKS != 100: f.append("legendary constants")
+ var lg := 0; var lw := 0; var l25 := 0
+ for t in range(300):
+  var cell = FlashingStatePrecedence.legendary_cell_at(11936,t)
+  if cell[0] == 25 and cell[1] == 12: l25 += 1
+  elif cell[0] == 1 and cell[1] == 15: lw += 1
+  elif cell[0] == 1 and cell[1] == 7: lg += 1
+ if l25 != 100 or lg != 132 or lw != 68: f.append("combined 300 counts "+str([l25,lg,lw]))
+ for stress in [286,9999]:
+  var bg2 := 0; var bw2 := 0
+  for t in range(100):
+   var c2 = FlashingStatePrecedence.legendary_cell_at(stress,t)
+   if c2[0] == 25: f.append("legendary below ch25 "+str(stress))
+   elif c2[1] == 15: bw2 += 1
+   elif c2[1] == 7: bg2 += 1
+  if bg2 != 66 or bw2 != 34: f.append("legendary alone 66/34 "+str(stress))
+ if not FlashingStatePrecedence.legendary_phase_at(19) or FlashingStatePrecedence.legendary_phase_at(20) or FlashingStatePrecedence.legendary_phase_at(85) or not FlashingStatePrecedence.legendary_phase_at(86) or not FlashingStatePrecedence.legendary_phase_at(119) or FlashingStatePrecedence.legendary_phase_at(120): f.append("legendary boundaries")
  if FlashingStatePrecedence.DISTRESS_FG != 4 or FlashingStatePrecedence.DISTRESS_BG != 0 or not FlashingStatePrecedence.DISTRESS_BOLD or FlashingStatePrecedence.DISTRESS_DISPLAY_FG != 12: f.append("pinned ch25 colour")
  # stress accumulation constants in measured ranges
  if Simulation.STRESS_KNOWN_JUMP < 588 or Simulation.STRESS_KNOWN_JUMP > 603: f.append("known jump range")
