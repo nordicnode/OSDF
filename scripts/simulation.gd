@@ -8865,23 +8865,46 @@ func _step_2_update_creatures() -> void:
 		# Legacy hunger/energy percents derived for display only.
 		c["hunger_counter"] = int(c.get("hunger_counter", int(c.get("hunger", 15)) * 450)) + 1
 		c["thirst_counter"] = int(c.get("thirst_counter", 0)) + 1
+		# M1 Lane 3: sleep drains only while a real sleep job
+		# is in rest (claimed bed) or ground phase; anywhere-
+		# Resting abstract sleep is gone. A Resting state with
+		# no sleep job (old save) falls back to Idle.
 		if str(c["state"]) == "Resting":
-			c["drowsiness_counter"] = maxi(0, int(c.get("drowsiness_counter", 0)) - R7Owner.SLEEP_DRAIN)
-			if int(c["drowsiness_counter"]) <= 0: c["state"] = "Idle"
+			var sjob := _find_need_job("sleep", cid)
+			if sjob.is_empty() or str(sjob.get("phase", "")) not in ["rest", "ground"]:
+				c["state"] = "Idle"
+				c["drowsiness_counter"] = int(c.get("drowsiness_counter", 0)) + 1
+			else:
+				c["drowsiness_counter"] = maxi(0, int(c.get("drowsiness_counter", 0)) - R7Owner.SLEEP_DRAIN)
+				if int(c["drowsiness_counter"]) <= 0:
+					_finish_need_job(c, sjob, "completed")
+					c["state"] = "Idle"
 		else:
 			c["drowsiness_counter"] = int(c.get("drowsiness_counter", 0)) + 1
-			if int(c["drowsiness_counter"]) >= R7Owner.DROWSINESS_DECIDE and int(c["job_id"]) == 0:
-				c["state"] = "Resting"
-		if int(c["hunger_counter"]) >= R7Owner.HUNGER_DECIDE and int(resources["food"]) > 0:
-			resources["food"] = int(resources["food"]) - 1
-			c["hunger_counter"] = maxi(0, int(c["hunger_counter"]) - R7Owner.NEED_RESET)
-			satisfy_need(c, "EatGoodMeal")
-		# M1 Lane 3: thirst is satisfied only by a real drink
-		# job claiming a real drink item (see _ensure_drink_job).
-		# The abstract resources["drink"] counter is a derived
-		# total of real drink items, never decremented here.
+		# M1 Lane 3: hunger/thirst/drowsiness are satisfied
+		# only by real personal jobs claiming a real food
+		# item / drink item / bed (see _ensure_eat_job,
+		# _ensure_drink_job, _ensure_sleep_job). The abstract
+		# resources counters are derived totals of real
+		# items, never decremented here.
 		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE:
 			_ensure_drink_job(c)
+		if int(c["hunger_counter"]) >= R7Owner.HUNGER_DECIDE:
+			_ensure_eat_job(c)
+		if int(c["drowsiness_counter"]) >= R7Owner.DROWSINESS_DECIDE:
+			_ensure_sleep_job(c)
+		else:
+			# Resume an orphaned sleep job (external systems
+			# such as strange mood clear job_id mid-rest while
+			# the counter is already below DECIDE).
+			var orphan_sleep: Dictionary = _find_need_job("sleep", cid) if int(c.get("job_id", 0)) == 0 else {}
+			if not orphan_sleep.is_empty() \
+					and str(c.get("strange_mood", "")).is_empty() \
+					and str(orphan_sleep.get("phase", "")) in ["seek", "rest", "ground"]:
+				orphan_sleep["assigned_id"] = cid
+				c["job_id"] = int(orphan_sleep["id"])
+				c["state"] = "Resting" if str(orphan_sleep.get("phase", "")) in ["rest", "ground"] else "Sleep: seeking"
+				c["path"] = []
 		c["hunger"] = mini(100, int(c["hunger_counter"]) * 100 / R7Owner.HUNGER_FAT_BURN)
 		c["energy"] = clampi(100 - int(c["drowsiness_counter"]) * 100 / 65000, 0, 100)
 
@@ -9058,7 +9081,8 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 			return
 		if abs(cx - target_pos.x) + abs(cy - target_pos.y) <= 6:
 			# Distinct depot_arrival moment: merchants (or pack animals if wagons bypassed) reach depot & unload
-			resources["food"] = int(resources["food"]) + 8
+			spawn_item("food", "caravan plump helmets", SimWorld.M_WOOD, cx, cy, cz, {"quantity": 8})
+			_recount_food_resource()
 			spawn_item("drink", "caravan ale", SimWorld.M_WOOD, cx, cy, cz, {"quantity": 8})
 			_recount_drink_resource()
 			resources["wood"] = int(resources["wood"]) + 6
@@ -9646,6 +9670,355 @@ func _step_farm_crops() -> void:
 					newly_mature = true
 		if newly_mature or tick % 50 == 0:
 			_ensure_farm_jobs(b)
+## M1 Lane 3 eat + sleep real jobs (PARTIAL, FULL 0),
+## mirroring the drink job. Eat DUE at hunger_counter >=
+## HUNGER_DECIDE (45000): 1 personal eat job per dwarf,
+## SEEK real food (prepared meal before raw plump/food/
+## meat; stockpile then wagon then kitchen then loose),
+## WAIT ladder 50000/60000/75000 stamps hungry thought +
+## stress_pending while no source claimable, atomic
+## claimed_by_job_id, PATH adjacent, CONSUME quantity-1
+## exactly once, hunger -NEED_RESET, EatGoodMeal focus
+## SET 400, hungry thoughts cleared, tombstone.
+## resources["food"] is a derived total of real food
+## items, never decremented abstractly. Sleep DUE at
+## drowsiness_counter >= DROWSINESS_DECIDE (54000): 1
+## personal sleep job, SEEK an unclaimed reachable bed
+## (own bed first), claim it, PATH adjacent, REST drains
+## SLEEP_DRAIN (19) per tick until 0, then tombstone and
+## release the bed. No bed claimable: sleep on the ground
+## where the dwarf stands, with a no-bedroom thought +
+## stress_pending, still draining. Priority: need jobs
+## assign immediately when free, preempt ordinary work
+## only at EAT_PREEMPT_HUNGER / SLEEP_PREEMPT_DROWSINESS,
+## and never preempt another need job. Genuine duration,
+## source order, ladder and thought/stress exactness
+## unproven.
+const EAT_WAIT_LADDER: Array[int] = [50000, 60000, 75000]
+const EAT_PREEMPT_HUNGER := 60000
+const EAT_CONSUME_REQUIRED := 10
+const SLEEP_PREEMPT_DROWSINESS := 65000
+const NEED_SEEK_RETRY_TICKS := 50
+const FOOD_KINDS: Array[String] = ["food", "prepared_meal", "meal", "plump_helmet", "meat"]
+
+func _find_need_job(jtype: String, cid: int) -> Dictionary:
+	for j in jobs:
+		if str(j.get("type", "")) == jtype \
+				and int(j.get("need_creature_id", 0)) == cid \
+				and not bool(j.get("done", false)):
+			return j
+	return {}
+
+func _recount_food_resource() -> void:
+	var total := 0
+	for it in items:
+		if str(it.get("kind", "")) in FOOD_KINDS:
+			total += _drink_quantity(it)
+	resources["food"] = total
+
+func _release_need_claim(job: Dictionary) -> void:
+	var iid := int(job.get("claimed_item_id", 0))
+	if iid > 0:
+		var it := get_item_by_id(iid)
+		if not it.is_empty() and int(it.get("claimed_by_job_id", 0)) == int(job["id"]):
+			it["claimed_by_job_id"] = 0
+	var bid := int(job.get("building_id", 0))
+	if bid > 0:
+		var b := get_building_by_id(bid)
+		if not b.is_empty() and int(b.get("claimed_by_job_id", 0)) == int(job["id"]):
+			b["claimed_by_job_id"] = 0
+	job["claimed_item_id"] = 0
+	job["item_id"] = 0
+	job["building_id"] = 0
+	job["progress"] = 0
+
+func _finish_need_job(c: Dictionary, job: Dictionary, outcome: String) -> void:
+	_release_need_claim(job)
+	job["done"] = true
+	job_tombstones = JobIdentityOwner.tombstone(job_tombstones, job, outcome)
+	jobs.erase(job)
+	if int(c.get("job_id", 0)) == int(job["id"]):
+		c["job_id"] = 0
+	c["path"] = []
+
+func _assign_need_job(c: Dictionary, job: Dictionary, counter: int, preempt_at: int, state_name: String) -> bool:
+	var cid := int(c["id"])
+	if int(job.get("assigned_id", 0)) == cid and int(c.get("job_id", 0)) == int(job["id"]):
+		return true
+	var cur_jid := int(c.get("job_id", 0))
+	if cur_jid == 0 or cur_jid == int(job["id"]):
+		job["assigned_id"] = cid
+		c["job_id"] = int(job["id"])
+		c["state"] = state_name
+		c["path"] = []
+		return true
+	var cur := _find_job(cur_jid)
+	if str(cur.get("type", "")) in ["drink", "eat", "sleep"]:
+		return false
+	if counter >= preempt_at:
+		if not cur.is_empty() and int(cur.get("assigned_id", 0)) == cid:
+			cur["assigned_id"] = 0
+			cur["progress"] = 0
+		job["assigned_id"] = cid
+		c["job_id"] = int(job["id"])
+		c["state"] = state_name
+		c["path"] = []
+		return true
+	return false
+
+func _food_source_kind(it: Dictionary) -> String:
+	var ix := int(it["x"])
+	var iy := int(it["y"])
+	var iz := int(it["z"])
+	if _pile_id_at(ix, iy, iz) > 0 or (world.in_bounds(ix, iy, iz) \
+			and world.stockpile[world.idx(ix, iy, iz)] == SimWorld.S_FOOD):
+		return "stockpile"
+	if bool(it.get("in_wagon", false)):
+		return "wagon"
+	for b in buildings:
+		var bx := int(b.get("x", -999))
+		var by := int(b.get("y", -999))
+		if int(b.get("z", -999)) != iz \
+				or ix < bx or ix > bx + 2 or iy < by or iy > by + 2:
+			continue
+		if str(b.get("kind", "")) == "embark_wagon":
+			return "wagon"
+		if str(b.get("workshop_type", "")) == "kitchen":
+			return "kitchen"
+	return "loose"
+
+func _seek_food_source(c: Dictionary, job: Dictionary) -> bool:
+	var rank := {"stockpile": 0, "wagon": 1, "kitchen": 2, "loose": 3}
+	var kind_rank := {"prepared_meal": 0, "meal": 0, "food": 1, "plump_helmet": 1, "meat": 2}
+	var best: Dictionary = {}
+	var best_key := 999999999
+	for it in items:
+		if str(it.get("kind", "")) not in FOOD_KINDS \
+				or _drink_quantity(it) <= 0 \
+				or int(it.get("carried_by", 0)) != 0 \
+				or bool(it.get("forbidden", false)) \
+				or int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])]:
+			continue
+		var ix := int(it["x"])
+		var iy := int(it["y"])
+		var iz := int(it["z"])
+		if not world.is_revealed(ix, iy, iz) or is_forbidden_area(ix, iy, iz):
+			continue
+		var dist: int = abs(ix - int(c["x"])) + abs(iy - int(c["y"])) \
+			+ abs(iz - int(c["z"])) * 12
+		var key: int = int(rank[_food_source_kind(it)]) * 10000000 \
+			+ int(kind_rank[str(it.get("kind", ""))]) * 1000000 + dist
+		if key >= best_key:
+			continue
+		if dist > 1 and find_path(int(c["x"]), int(c["y"]), int(c["z"]), \
+				ix, iy, iz, true).is_empty():
+			continue
+		best = it
+		best_key = key
+	if best.is_empty():
+		return false
+	best["claimed_by_job_id"] = int(job["id"])
+	job["item_id"] = int(best["id"])
+	job["claimed_item_id"] = int(best["id"])
+	job["item_name"] = str(best.get("name", "food"))
+	job["source_kind"] = _food_source_kind(best)
+	job["x"] = int(best["x"])
+	job["y"] = int(best["y"])
+	job["z"] = int(best["z"])
+	job["phase"] = "seek"
+	return true
+
+func _ensure_eat_job(c: Dictionary) -> Dictionary:
+	var cid := int(c["id"])
+	if not _find_nearby_hostile(c, 10).is_empty():
+		return {}
+	var job := _find_need_job("eat", cid)
+	if job.is_empty():
+		job = queue_job("eat", int(c["x"]), int(c["y"]), int(c["z"]), {
+			"need_creature_id": cid,
+			"phase": "wait",
+			"priority": 1,
+			"required": EAT_CONSUME_REQUIRED,
+			"source": "need",
+		})
+		if job.is_empty():
+			return {}
+	_recount_food_resource()
+	_assign_need_job(c, job, int(c["hunger_counter"]), EAT_PREEMPT_HUNGER, "Eat")
+	if int(job.get("claimed_item_id", 0)) == 0 \
+			and tick >= int(job.get("retry_after_tick", 0)):
+		if not _seek_food_source(c, job):
+			job["phase"] = "wait"
+			job["retry_after_tick"] = tick + NEED_SEEK_RETRY_TICKS
+			var rung := 0
+			for r in EAT_WAIT_LADDER:
+				if int(c["hunger_counter"]) >= r:
+					rung = r
+			if rung > int(job.get("wait_rung", 0)):
+				job["wait_rung"] = rung
+				add_thought(c, "Discomfort", "hungry", 50, 50)
+				c["stress_pending"] = int(c.get("stress_pending", 0)) + 50
+	return job
+
+func _creature_step_eat(c: Dictionary, job: Dictionary) -> void:
+	c["move_cd"] = 2
+	if not _find_nearby_hostile(c, 10).is_empty():
+		_finish_need_job(c, job, "interrupted")
+		c["state"] = "Fleeing"
+		c["move_cd"] = 1
+		return
+	var iid := int(job.get("claimed_item_id", 0))
+	if iid == 0:
+		if tick >= int(job.get("retry_after_tick", 0)):
+			_ensure_eat_job(c)
+		c["state"] = "Eat: waiting"
+		return
+	var it := get_item_by_id(iid)
+	if it.is_empty() or _drink_quantity(it) <= 0 \
+			or bool(it.get("forbidden", false)) \
+			or int(it.get("claimed_by_job_id", 0)) != int(job["id"]):
+		_release_need_claim(job)
+		job["phase"] = "wait"
+		job["retry_after_tick"] = tick + NEED_SEEK_RETRY_TICKS
+		c["state"] = "Eat: waiting"
+		_recount_food_resource()
+		return
+	job["x"] = int(it["x"])
+	job["y"] = int(it["y"])
+	job["z"] = int(it["z"])
+	var adjacent: bool = int(c["z"]) == int(it["z"]) \
+		and abs(int(it["x"]) - int(c["x"])) + abs(int(it["y"]) - int(c["y"])) <= 1
+	if not adjacent:
+		job["phase"] = "seek"
+		c["state"] = "Eat: seeking"
+		_follow_path_toward(c, int(it["x"]), int(it["y"]), int(it["z"]), true)
+		return
+	job["phase"] = "consume"
+	c["state"] = "Eat"
+	job["progress"] = int(job.get("progress", 0)) + 1
+	if int(job["progress"]) < int(job.get("required", EAT_CONSUME_REQUIRED)):
+		return
+	var qty := _drink_quantity(it) - 1
+	it["quantity"] = qty
+	if it.has("stack_count"):
+		it["stack_count"] = qty
+	if qty <= 0:
+		destroy_item(iid)
+	c["hunger_counter"] = maxi(0, int(c["hunger_counter"]) - R7Owner.NEED_RESET)
+	satisfy_need(c, "EatGoodMeal")
+	if c.get("emotions") is Array:
+		var kept: Array = []
+		for e in c["emotions"]:
+			if not ("hungr" in str(e.get("thought", ""))):
+				kept.append(e)
+		c["emotions"] = kept
+	_finish_need_job(c, job, "completed")
+	c["state"] = "Idle"
+	_recount_food_resource()
+
+func _seek_bed(c: Dictionary, job: Dictionary) -> bool:
+	var cid := int(c["id"])
+	var best: Dictionary = {}
+	var best_key := 999999999
+	for b in buildings:
+		if str(b.get("kind", "")) != "bed" \
+				or int(b.get("claimed_by_job_id", 0)) not in [0, int(job["id"])]:
+			continue
+		var owner := int(b.get("owner_id", b.get("assigned_id", 0)))
+		if owner != 0 and owner != cid:
+			continue
+		var bx := int(b["x"])
+		var by := int(b["y"])
+		var bz := int(b["z"])
+		if not world.is_revealed(bx, by, bz) or is_forbidden_area(bx, by, bz):
+			continue
+		var dist: int = abs(bx - int(c["x"])) + abs(by - int(c["y"])) \
+			+ abs(bz - int(c["z"])) * 12
+		var key: int = (0 if owner == cid else 1000000) + dist
+		if key >= best_key:
+			continue
+		if dist > 1 and find_path(int(c["x"]), int(c["y"]), int(c["z"]), \
+				bx, by, bz, true).is_empty():
+			continue
+		best = b
+		best_key = key
+	if best.is_empty():
+		return false
+	best["claimed_by_job_id"] = int(job["id"])
+	job["building_id"] = int(best["id"])
+	job["x"] = int(best["x"])
+	job["y"] = int(best["y"])
+	job["z"] = int(best["z"])
+	job["phase"] = "seek"
+	return true
+
+func _ensure_sleep_job(c: Dictionary) -> Dictionary:
+	var cid := int(c["id"])
+	if not _find_nearby_hostile(c, 10).is_empty():
+		return {}
+	var job := _find_need_job("sleep", cid)
+	if job.is_empty():
+		job = queue_job("sleep", int(c["x"]), int(c["y"]), int(c["z"]), {
+			"need_creature_id": cid,
+			"phase": "wait",
+			"priority": 1,
+			"source": "need",
+		})
+		if job.is_empty():
+			return {}
+	var assigned := _assign_need_job(c, job, int(c["drowsiness_counter"]), SLEEP_PREEMPT_DROWSINESS, "Sleep")
+	if assigned and int(job.get("building_id", 0)) == 0 \
+			and str(job.get("phase", "")) not in ["rest", "ground"] \
+			and tick >= int(job.get("retry_after_tick", 0)):
+		if not _seek_bed(c, job):
+			job["phase"] = "ground"
+			job["x"] = int(c["x"])
+			job["y"] = int(c["y"])
+			job["z"] = int(c["z"])
+			if not bool(job.get("ground_thought_done", false)):
+				job["ground_thought_done"] = true
+				add_thought(c, "Discomfort", "slept without a proper bedroom", 50, 50)
+				c["stress_pending"] = int(c.get("stress_pending", 0)) + 50
+	return job
+
+func _creature_step_sleep(c: Dictionary, job: Dictionary) -> void:
+	c["move_cd"] = 2
+	if not _find_nearby_hostile(c, 10).is_empty():
+		_finish_need_job(c, job, "interrupted")
+		c["state"] = "Fleeing"
+		c["move_cd"] = 1
+		return
+	var phase := str(job.get("phase", "wait"))
+	if phase == "ground":
+		c["state"] = "Resting"
+		return
+	var bid := int(job.get("building_id", 0))
+	if bid == 0:
+		_ensure_sleep_job(c)
+		if str(job.get("phase", "")) == "ground":
+			c["state"] = "Resting"
+		else:
+			c["state"] = "Sleep: waiting"
+		return
+	var b := get_building_by_id(bid)
+	if b.is_empty() or int(b.get("claimed_by_job_id", 0)) != int(job["id"]):
+		_release_need_claim(job)
+		job["phase"] = "wait"
+		job["retry_after_tick"] = tick + NEED_SEEK_RETRY_TICKS
+		c["state"] = "Sleep: waiting"
+		return
+	job["x"] = int(b["x"])
+	job["y"] = int(b["y"])
+	job["z"] = int(b["z"])
+	var adjacent: bool = int(c["z"]) == int(b["z"]) \
+		and abs(int(b["x"]) - int(c["x"])) + abs(int(b["y"]) - int(c["y"])) <= 1
+	if not adjacent:
+		job["phase"] = "seek"
+		c["state"] = "Sleep: seeking"
+		_follow_path_toward(c, int(b["x"]), int(b["y"]), int(b["z"]), true)
+		return
+	job["phase"] = "rest"
+	c["state"] = "Resting"
 
 
 func _pick_job_for_creature(c: Dictionary) -> Dictionary:
@@ -9676,8 +10049,8 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 		var jy: int = int(j["y"])
 		var jz: int = int(j["z"])
 		var jtype: String = str(j["type"])
-		if jtype == "drink":
-			continue # personal need job, assigned in _ensure_drink_job
+		if jtype in ["drink", "eat", "sleep"]:
+			continue # personal need job, assigned in its _ensure_*_job
 		# Creature vision / hidden-state enforcement:
 		# Creatures only claim jobs on revealed tiles (or mine targets with a revealed passable neighbor).
 		if jtype == "mine":
@@ -9716,6 +10089,12 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 func _creature_step_job(c: Dictionary, job: Dictionary) -> void:
 	if str(job.get("type", "")) == "drink":
 		_creature_step_drink(c, job)
+		return
+	if str(job.get("type", "")) == "eat":
+		_creature_step_eat(c, job)
+		return
+	if str(job.get("type", "")) == "sleep":
+		_creature_step_sleep(c, job)
 		return
 	# Honest 25-reason blocker evaluation before stepping or completing the job
 	var blocker_res: Dictionary = _evaluate_job_blockers(c, job)
@@ -10659,7 +11038,10 @@ func _step_6_update_events() -> void:
 		trigger_siege_event()
 
 	if tick % (TICKS_PER_HOUR * HOURS_PER_DAY) == 0:
-		resources["food"] = int(resources["food"]) + rng_events.next_int(1, 3)
+		# Interim daily supply as real food items at camp,
+		# not an abstract counter (M1 Lane 3, PARTIAL).
+		spawn_item("food", "plump helmet", SimWorld.M_WOOD, world.camp_x, world.camp_y, world.surface_z, {"quantity": rng_events.next_int(1, 3)})
+		_recount_food_resource()
 
 
 func _has_trade_depot() -> bool:

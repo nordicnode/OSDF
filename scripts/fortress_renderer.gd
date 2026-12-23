@@ -1008,12 +1008,12 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 							ov_bg = CP437.BLUE
 
 						if (desig & SimWorld.DF_MARKER) != 0: # marker cyan
-						ov_fg = CP437.LCYAN
-						ov_bg = CP437.CYAN
-					elif (desig & SimWorld.DF_AUTOMINE) != 0: # automining green
-						ov_fg = CP437.LIGHT_GREEN
-						ov_bg = CP437.GREEN
-					if show_desig_priority:
+							ov_fg = CP437.LCYAN
+							ov_bg = CP437.CYAN
+						elif (desig & SimWorld.DF_AUTOMINE) != 0: # automining green
+							ov_fg = CP437.LIGHT_GREEN
+							ov_bg = CP437.GREEN
+						if show_desig_priority:
 							var prio: int = w.get_designation_priority(wx, wy, cur_z)
 							glyph = CP437.digit_code(prio)
 							fg = CP437.WHITE

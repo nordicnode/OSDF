@@ -11205,6 +11205,48 @@ func _drink_reset(sim, camp: Vector3i) -> Array:
 		c["emotions"] = []
 	return cs
 
+func _need_jobs(sim, jtype: String, cid: int = 0) -> Array:
+	var out: Array = []
+	for j in sim.jobs:
+		if str(j.get("type", "")) == jtype and not bool(j.get("done", false)):
+			if cid == 0 or int(j.get("need_creature_id", 0)) == cid:
+				out.append(j)
+	return out
+
+func _food_total(sim) -> int:
+	var total := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) in ["food", "prepared_meal", "meal", "plump_helmet", "meat"]:
+			total += int(it.get("quantity", it.get("stack_count", 1)))
+	return total
+
+func _need_reset(sim, camp: Vector3i) -> Array:
+	for it in sim.items.duplicate():
+		if str(it.get("kind", "")) in ["drink", "food", "prepared_meal", "meal", "plump_helmet", "meat"]:
+			sim.destroy_item(int(it["id"]))
+	for b in sim.buildings.duplicate():
+		if str(b.get("kind", "")) == "bed":
+			sim.remove_building_by_id(int(b["id"]))
+	sim.jobs.clear()
+	sim.job_tombstones.clear()
+	var cs := _dwarf_citizens(sim)
+	for i in cs.size():
+		var c: Dictionary = cs[i]
+		c["x"] = camp.x + (i % 3) - 1
+		c["y"] = camp.y + i / 3
+		c["z"] = camp.z
+		c["hunger_counter"] = 0
+		c["thirst_counter"] = 0
+		c["drowsiness_counter"] = 0
+		c["job_id"] = 0
+		c["state"] = "Idle"
+		c["move_cd"] = 0
+		c["path"] = []
+		c["emotions"] = []
+		c["stress"] = 0
+		c["stress_pending"] = 0
+	return cs
+
 func _hunger(sim, advance: int) -> void:
 	var camp := Vector3i(sim.world.camp_x, sim.world.camp_y, sim.world.surface_z)
 	runner.focus = camp
@@ -11339,9 +11381,160 @@ func _hunger(sim, advance: int) -> void:
 		c["thirst_counter"] = 20000
 	runner.advance(3000)
 	runner.check("drink-soak", _dwarf_citizens(sim).size() >= 7 and _drink_total(sim) < 60 and int(sim.resources.get("drink", -1)) == _drink_total(sim), "citizens=%d total=%d resources=%d" % [_dwarf_citizens(sim).size(), _drink_total(sim), int(sim.resources.get("drink", -1))])
+	# --- eat real job: boundary + claim + consume once ---
+	cs = _need_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	var meal: Dictionary = sim.spawn_item("prepared_meal", "dwarven roast", 1, camp.x + 3, camp.y, camp.z, {"quantity": 3})
+	var plump: Dictionary = sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 4})
+	sim.add_thought(subj, "Discomfort", "hungry", 50, 50)
+	subj["hunger_counter"] = 44998
+	runner.advance(1)
+	runner.check("eat-boundary-below", _need_jobs(sim, "eat", sid).is_empty() and _food_total(sim) == 7, "hunger=%d jobs=%d" % [int(subj["hunger_counter"]), _need_jobs(sim, "eat", sid).size()])
+	runner.advance(1)
+	var ej := _need_jobs(sim, "eat", sid)
+	runner.check("eat-boundary-due", ej.size() == 1 and int(subj["job_id"]) == int(ej[0]["id"]) and int(meal.get("claimed_by_job_id", 0)) == int(ej[0]["id"]) and _food_total(sim) == 7, "jobs=%d claimed_meal=%d total=%d" % [ej.size(), int(meal.get("claimed_by_job_id", 0)), _food_total(sim)])
+	var eat_jid := int(ej[0]["id"]) if ej.size() == 1 else -1
+	runner.advance(5)
+	runner.check("eat-dedupe", _need_jobs(sim, "eat", sid).size() == 1, "jobs=%d" % _need_jobs(sim, "eat", sid).size())
+	for i in 300:
+		if _need_jobs(sim, "eat", sid).is_empty():
+			break
+		runner.advance(1)
+	var efocus := -99999
+	for rec in subj.get("needs", []):
+		if str(rec.get("id", "")) == "EatGoodMeal":
+			efocus = int(rec.get("focus_level", -99999))
+	var hungry_left := 0
+	for e in subj.get("emotions", []):
+		if "hungr" in str(e.get("thought", "")):
+			hungry_left += 1
+	runner.check("eat-consume-once", int(meal.get("quantity", 0)) == 2 and int(plump.get("quantity", 0)) == 4 and _need_jobs(sim, "eat", sid).is_empty() and sim.job_tombstones.has(str(eat_jid)) and int(subj["hunger_counter"]) < 1000 and efocus >= 398 and hungry_left == 0 and int(sim.resources.get("food", -1)) == _food_total(sim), "meal=%d plump=%d hunger=%d focus=%d thoughts=%d resources=%d total=%d" % [int(meal.get("quantity", 0)), int(plump.get("quantity", 0)), int(subj["hunger_counter"]), efocus, hungry_left, int(sim.resources.get("food", -1)), _food_total(sim)])
+	# eat no source: WAIT + hungry thought + stress pending, no abstract eat
+	cs = _need_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	sim.resources["food"] = 99
+	subj["hunger_counter"] = 49999
+	runner.advance(2)
+	ej = _need_jobs(sim, "eat", sid)
+	var hungry_thought := 0
+	for e in subj.get("emotions", []):
+		if "hungr" in str(e.get("thought", "")):
+			hungry_thought += 1
+	runner.check("eat-no-source-wait", ej.size() == 1 and str(ej[0].get("phase", "")) == "wait" and int(subj["hunger_counter"]) >= 50000 and hungry_thought >= 1 and int(subj.get("stress_pending", 0)) > 0 and int(sim.resources.get("food", -1)) == 0, "jobs=%d phase=%s hunger=%d thoughts=%d pending=%d food=%d" % [ej.size(), str(ej[0].get("phase", "")) if ej.size() == 1 else "none", int(subj["hunger_counter"]), hungry_thought, int(subj.get("stress_pending", 0)), int(sim.resources.get("food", -1))])
+	sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
+	runner.advance(300)
+	runner.check("eat-delayed-supply", _food_total(sim) == 1 and _need_jobs(sim, "eat", sid).is_empty(), "total=%d jobs=%d" % [_food_total(sim), _need_jobs(sim, "eat", sid).size()])
+	# eat forbidden skipped, contended single unit eaten once
+	cs = _need_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	plump = sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 1})
+	sim.set_item_forbidden(int(plump["id"]), true)
+	subj["hunger_counter"] = 45000
+	cs[1]["hunger_counter"] = 45000
+	runner.advance(30)
+	var eforb_ok: bool = int(plump.get("claimed_by_job_id", 0)) == 0 and _food_total(sim) == 1
+	sim.set_item_forbidden(int(plump["id"]), false)
+	runner.advance(300)
+	runner.check("eat-forbidden-contended", eforb_ok and _food_total(sim) == 0 and _need_jobs(sim, "eat").size() == 1, "total=%d jobs=%d" % [_food_total(sim), _need_jobs(sim, "eat").size()])
+	# eat save mid-job survives, consume once after load
+	cs = _need_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	sim.spawn_item("food", "plump helmet", 1, camp.x + 4, camp.y, camp.z, {"quantity": 3})
+	subj["hunger_counter"] = 45000
+	runner.advance(3)
+	ej = _need_jobs(sim, "eat", sid)
+	var saved_ejid := int(ej[0]["id"]) if ej.size() == 1 else -1
+	var sim3 = Simulation.deserialize(sim.serialize(true))
+	var loaded_eat := _need_jobs(sim3, "eat", sid)
+	var loaded_eok: bool = loaded_eat.size() == 1 and int(loaded_eat[0]["id"]) == saved_ejid
+	for i in 300:
+		sim3.step_tick()
+	var loaded_subj: Dictionary = sim3.get_creature_by_id(sid)
+	runner.check("eat-save-load", loaded_eok and _need_jobs(sim3, "eat", sid).is_empty() and sim3.job_tombstones.has(str(saved_ejid)) and int(loaded_subj.get("hunger_counter", 99999)) < 1000, "loaded=%s total=%d hunger=%d" % [str(loaded_eok), _food_total(sim3), int(loaded_subj.get("hunger_counter", -1))])
+	# --- sleep real job: bed claim + path + rest drain ---
+	cs = _need_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	var bed: Dictionary = sim.spawn_building("bed", "Oak Wood Bed", 1, camp.x + 4, camp.y, camp.z)
+	subj["drowsiness_counter"] = 53998
+	runner.advance(1)
+	runner.check("sleep-boundary-below", _need_jobs(sim, "sleep", sid).is_empty(), "drowsy=%d jobs=%d" % [int(subj["drowsiness_counter"]), _need_jobs(sim, "sleep", sid).size()])
+	runner.advance(1)
+	var sj := _need_jobs(sim, "sleep", sid)
+	runner.check("sleep-bed-claim", sj.size() == 1 and int(subj["job_id"]) == int(sj[0]["id"]) and int(bed.get("claimed_by_job_id", 0)) == int(sj[0]["id"]), "jobs=%d bed_claimed=%d" % [sj.size(), int(bed.get("claimed_by_job_id", 0))])
+	var sleep_jid := int(sj[0]["id"]) if sj.size() == 1 else -1
+	var rested_at_bed := false
+	for i in 400:
+		runner.advance(1)
+		if str(subj.get("state", "")) == "Resting" and abs(int(subj["x"]) - int(bed["x"])) + abs(int(subj["y"]) - int(bed["y"])) <= 1:
+			rested_at_bed = true
+			break
+	var drowsy_mid := int(subj["drowsiness_counter"])
+	runner.advance(100)
+	runner.check("sleep-rest-drain", rested_at_bed and int(subj["drowsiness_counter"]) < drowsy_mid - 1000, "at_bed=%s drowsy %d->%d state=%s" % [str(rested_at_bed), drowsy_mid, int(subj["drowsiness_counter"]), str(subj.get("state", ""))])
+	for i in 4000:
+		if _need_jobs(sim, "sleep", sid).is_empty():
+			break
+		subj["strange_mood"] = "" # staging: mood event must not hijack the sleep leg
+		runner.advance(1)
+	var sj_left := _need_jobs(sim, "sleep", sid)
+	runner.check("sleep-complete", sj_left.is_empty() and sim.job_tombstones.has(str(sleep_jid)) and int(subj["drowsiness_counter"]) < 1000 and int(bed.get("claimed_by_job_id", 0)) == 0, "drowsy=%d bed_claimed=%d state=%s phase=%s job_id=%d tick=%d" % [int(subj["drowsiness_counter"]), int(bed.get("claimed_by_job_id", 0)), str(subj.get("state", "")), str(sj_left[0].get("phase", "")) if sj_left.size() == 1 else "none", int(subj.get("job_id", -1)), int(sim.tick)])
+	# sleep no bed: ground rest + bad thought + stress, still drains
+	cs = _need_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	subj["drowsiness_counter"] = 54000
+	runner.advance(5)
+	sj = _need_jobs(sim, "sleep", sid)
+	var ground_thought := 0
+	for e in subj.get("emotions", []):
+		if "bedroom" in str(e.get("thought", "")) or "ground" in str(e.get("thought", "")):
+			ground_thought += 1
+	var ground_ok: bool = sj.size() == 1 and str(sj[0].get("phase", "")) == "ground" and ground_thought >= 1 and int(subj.get("stress_pending", 0)) > 0
+	var drowsy_g := int(subj["drowsiness_counter"])
+	runner.advance(100)
+	runner.check("sleep-no-bed-ground", ground_ok and int(subj["drowsiness_counter"]) < drowsy_g - 1000, "phase=%s thoughts=%d pending=%d drowsy %d->%d" % [str(sj[0].get("phase", "")) if sj.size() == 1 else "none", ground_thought, int(subj.get("stress_pending", 0)), drowsy_g, int(subj["drowsiness_counter"])])
+	# sleep contended bed: one claims bed, other ground
+	cs = _need_reset(sim, camp)
+	bed = sim.spawn_building("bed", "Oak Wood Bed", 1, camp.x + 4, camp.y, camp.z)
+	cs[0]["drowsiness_counter"] = 54000
+	cs[1]["drowsiness_counter"] = 54000
+	runner.advance(5)
+	var phases: Array = []
+	for j in _need_jobs(sim, "sleep"):
+		phases.append(str(j.get("phase", "")))
+	runner.check("sleep-contended-bed", _need_jobs(sim, "sleep").size() == 2 and int(bed.get("claimed_by_job_id", 0)) > 0 and phases.has("ground"), "jobs=%d bed_claimed=%d phases=%s" % [_need_jobs(sim, "sleep").size(), int(bed.get("claimed_by_job_id", 0)), str(phases)])
+	# sleep save mid-rest: job + bed claim survive
+	cs = _need_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	bed = sim.spawn_building("bed", "Oak Wood Bed", 1, camp.x + 3, camp.y, camp.z)
+	subj["drowsiness_counter"] = 54000
+	runner.advance(3)
+	sj = _need_jobs(sim, "sleep", sid)
+	var saved_sjid := int(sj[0]["id"]) if sj.size() == 1 else -1
+	var sim4 = Simulation.deserialize(sim.serialize(true))
+	var loaded_sleep := _need_jobs(sim4, "sleep", sid)
+	runner.check("sleep-save-load", loaded_sleep.size() == 1 and int(loaded_sleep[0]["id"]) == saved_sjid and int(loaded_sleep[0].get("building_id", 0)) == int(bed["id"]), "loaded=%d" % loaded_sleep.size())
+	# soak eat+sleep+drink supply present, counters == items, alive
+	cs = _need_reset(sim, camp)
+	sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 60})
+	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y + 1, camp.z, {"quantity": 60})
+	for i in 3:
+		sim.spawn_building("bed", "Oak Wood Bed", 1, camp.x + 4 + i, camp.y + 2, camp.z)
+	for c in cs:
+		c["hunger_counter"] = 44000
+		c["thirst_counter"] = 21000
+		c["drowsiness_counter"] = 53000
+	runner.advance(6000)
+	runner.check("eat-sleep-soak", _dwarf_citizens(sim).size() >= 7 and _food_total(sim) < 60 and _drink_total(sim) < 60 and int(sim.resources.get("food", -1)) == _food_total(sim), "citizens=%d food=%d drink=%d resources_food=%d" % [_dwarf_citizens(sim).size(), _food_total(sim), _drink_total(sim), int(sim.resources.get("food", -1))])
 	runner.shot("04-advanced")
 	runner.check("citizens-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
-	runner.note("drink real job PARTIAL: genuine duration/source-order/thought exactness unproven, PASS is not parity — FULL 0")
+	runner.note("drink/eat/sleep real jobs PARTIAL: genuine duration/source-order/thought exactness unproven, PASS is not parity — FULL 0")
 
 func _marriage(sim, advance: int) -> void:
 	runner.focus = _camp(sim)
