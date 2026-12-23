@@ -7999,7 +7999,9 @@ func _can_dwarf_reach_tile(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok
 	var cy: int = int(c["y"])
 	var cz: int = int(c["z"])
 	if cz == tz:
-		var md: int = abs(tx - cx) + abs(ty - cy)
+		# Diagonal adjacency counts: find_path(adjacent_ok) returns []
+		# when already beside the target, diagonal included.
+		var md: int = maxi(abs(tx - cx), abs(ty - cy))
 		if md == 0 or (adjacent_ok and md <= 1):
 			return true
 	var p: Array = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 8192)
@@ -8198,7 +8200,7 @@ func _evaluate_job_blockers(c: Dictionary, job: Dictionary) -> Dictionary:
 			return {"reason_id": "FORBIDDEN_AREA", "ctx": {}, "remove_job": false}
 		if _is_tile_dangerous(jx, jy, jz):
 			return {"reason_id": "DANGEROUS_TERRAIN", "ctx": {}, "remove_job": false}
-		var at_site: bool = (cz == jz and (abs(jx - cx) + abs(jy - cy)) <= 1)
+		var at_site: bool = (cz == jz and maxi(abs(jx - cx), abs(jy - cy)) <= 1)
 		if not at_site:
 			if not _has_passable_adjacent_tile(jx, jy, jz) and not world.is_passable(jx, jy, jz, buildings_by_id):
 				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
