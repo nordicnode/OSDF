@@ -1,14 +1,14 @@
 class_name StartPlayingFlow
 extends RefCounted
 ## Prompt 10.3 sole owner. Evidence refs 02/70 title, 10 load list, 71 mode, 09 about.
-## Spec six-entry/no-Continue candidate CONTRADICTED by refs: Continue+Start both present.
+## Claim404 genuine: Continue xor Start xor neither.
 const MODE_NO_ACTIVE: Array[String] = ["Dwarf Fortress", "Adventurer", "Legends"]
 const WORLD_ROW_FIELDS: Array[String] = ["site_name", "mode_label", "world_name", "year", "folder"]
 const UNAVAILABLE: Array = [
- ["Start Playing","no_saved_worlds","greyed_refused_VERIFY"],
+ ["Start Playing","no_saved_worlds_or_active_game","absent_claim404"],
  ["Legends","active_game","absent"],
  ["Arena","any","available_interim_10.5"],
- ["Continue Playing","no_active_game","absent_ref70_has_both_when_active"],
+ ["Continue Playing","no_active_game","absent_claim404"],
 ]
 const TRANSITIONS: Array = [
  ["none","fortress","embark_commit","active_mode=fortress"],
@@ -27,6 +27,6 @@ static func mode_labels(active_mode: String) -> Array[String]:
 static func esc_destination(screen: String) -> String:
 	match screen:
 		"title_world_list": return "title"
-		"title_mode_select": return "title_world_list"
+		"title_mode_select": return "title"
 		"title_about": return "title"
 		_: return "title"

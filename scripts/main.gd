@@ -339,7 +339,7 @@ func get_title_entries() -> Array[Dictionary]:
 	# Prompt 20.12 staged genuine: with no listable save
 	# (incl. only-corrupt), Start Playing is absent entirely
 	# and no explanatory line is printed.
-	if has_worlds:
+	if has_worlds and continue_folder.is_empty():
 		out.append({
 			"id": "start_playing",
 			"label": "Start Playing",
