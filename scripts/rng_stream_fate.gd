@@ -631,7 +631,7 @@ func load_snapshot(snapshot: Dictionary,
 					"position": 0,
 				}
 			"presentation_stream":
-				var successor := (session_seed \
+				var successor: int = (session_seed \
 					* 31 + name.hash() \
 					+ load_counter) & 0x7fffffff
 				restored[name] = {
@@ -677,7 +677,7 @@ func mode_transfer(session_seed: int) -> Dictionary:
 		var stream: Dictionary = streams[name]
 		if kind_of(str(stream["stream_class"])) \
 				== "presentation_stream":
-			var successor := (session_seed * 17 \
+			var successor: int = (session_seed * 17 \
 				+ name.hash()) & 0x7fffffff
 			stream["seed"] = successor
 			stream["state"] = successor
@@ -722,7 +722,7 @@ func attempt_reseed(name: String,
 		return {"standing": "rejected_reseed",
 			"name": name,
 			"position": int(stream["position"])}
-	var successor := (session_seed * 31 \
+	var successor: int = (session_seed * 31 \
 		+ name.hash()) & 0x7fffffff
 	stream["seed"] = successor
 	stream["state"] = successor
