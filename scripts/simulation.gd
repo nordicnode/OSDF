@@ -11924,8 +11924,11 @@ func _step_6_update_events() -> void:
 	if (tick == 180 or (tick > 180 and tick % 500 == 0)) and _has_noble():
 		trigger_mandate_event()
 
-	# 5) Dwarven Caravan arrives at a map edge
-	if (tick == 220 or (tick > 220 and tick % 540 == 0)) and _count_faction("caravan") == 0:
+	# 5) Dwarven caravan: seasonal, interim autumn arrival (embark is
+	# spring; autumn begins 2 seasons in, then yearly). Genuine exact
+	# arrival tick unpinned, PARTIAL. No 540-tick demo caravans.
+	if tick >= 201600 and (tick - 201600) % 403200 == 0 \
+			and _count_faction("caravan") == 0:
 		trigger_caravan_arrival("the Mountainhomes", true)
 
 	# 6) Strange mood: interim population gate 20 (genuine threshold

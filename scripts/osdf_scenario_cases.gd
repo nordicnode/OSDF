@@ -564,7 +564,7 @@ func _m1_soak(sim, advance: int) -> void:
 	var dig_queued := 0
 	if stair.x >= 0:
 		sim.queue_input({"type": "designate_down_stair", "x": stair.x,
-			"y": stair.y, "z": camp.z, "priority": 4})
+			"y": stair.y, "z": camp.z, "priority": 1})
 		dig_queued += 1
 	if channel.x >= 0:
 		sim.queue_input({"type": "designate_channel", "x": channel.x,
@@ -636,11 +636,15 @@ func _m1_soak(sim, advance: int) -> void:
 		if _soak_kind_count(sim, "blocks") < 24:
 			_soak_queue_repeat(sim, "make_blocks", "mason")
 		# Chop more trees when logs run low (beds/barrels compete).
-		if _soak_kind_count(sim, "log") < 4:
+		var live_chop := 0
+		for jc in sim.jobs:
+			if str(jc.get("type", "")) == "chop" and not bool(jc.get("done", false)):
+				live_chop += 1
+		if _soak_kind_count(sim, "log") < 4 and live_chop < 4:
 			var chopped := 0
 			for dy in range(-24, 25):
 				for dx in range(-24, 25):
-					if chopped >= 8:
+					if chopped >= 4:
 						break
 					var tx3: int = camp.x + dx
 					var ty3: int = camp.y + dy
@@ -672,7 +676,7 @@ func _m1_soak(sim, advance: int) -> void:
 						designated[Vector3i(stair.x, stair.y, lz)] = true
 						sim.queue_input({"type": "designate_down_stair",
 							"x": stair.x, "y": stair.y, "z": lz,
-							"priority": 4})
+							"priority": 1})
 				for dy in range(-3, 4):
 					for dx in range(-3, 4):
 						if mined >= 16:
@@ -784,8 +788,9 @@ func _m1_soak(sim, advance: int) -> void:
 		runner.check("soak-migrant-wave",
 			int(sim.get("migrant_waves_count")) >= 1,
 			"waves=%d" % int(sim.get("migrant_waves_count")))
-	runner.check("soak-caravan", int(sim.get("caravan_arrivals_count")) >= 1,
-		"caravans=%d" % int(sim.get("caravan_arrivals_count")))
+	if target >= 201600:
+		runner.check("soak-caravan", int(sim.get("caravan_arrivals_count")) >= 1,
+			"caravans=%d" % int(sim.get("caravan_arrivals_count")))
 	if target >= SOAK_TWIN_TICKS * 2:
 		runner.check("soak-save-load-twin-deterministic", twin_done and twin_equal,
 			twin_detail)
@@ -851,7 +856,9 @@ func _m1_soak(sim, advance: int) -> void:
 	var jdiag := ""
 	for j4 in sim.jobs:
 		if str(j4.get("type", "")).begins_with("build_") \
-				or str(j4.get("type", "")) in ["drink", "eat", "sleep"]:
+				or str(j4.get("type", "")) in ["drink", "eat", "sleep",
+					"make_bed", "make_barrel", "make_blocks", "brew_drink",
+					"prepare_meal"]:
 			jdiag += " %s@%d,%d,%d a=%d susp=%s cancel=%d/%s item=%d" % [
 				str(j4.get("type", "")), int(j4.get("x", 0)),
 				int(j4.get("y", 0)), int(j4.get("z", 0)),
@@ -859,7 +866,7 @@ func _m1_soak(sim, advance: int) -> void:
 				str(bool(j4.get("suspended", false))),
 				int(j4.get("cancel_count", 0)),
 				str(j4.get("last_cancel_reason", "")),
-				int(j4.get("claimed_item_id", 0))]
+				int(j4.get("claimed_item_id", 0))] + " wait=%s" % str(j4.get("wait_reason", ""))
 	runner.note("SOAK build_need_jobs=%s" % jdiag)
 	runner.note("M1 soak PARTIAL: player-surrogate management every 600 ticks, interim daily food supply/caravan/siege schedules and production rates unproven vs genuine 0.47.05; PASS is not parity, FULL 0")
 
