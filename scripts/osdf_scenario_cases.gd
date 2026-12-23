@@ -49,6 +49,7 @@ func run(id: String, advance: int) -> bool:
 func run_case(id: String, sim, advance: int) -> void:
 	match id:
 		"smoke-base-fort": _smoke(sim, advance)
+		"m1-first-fortress-soak": _m1_soak(sim, advance)
 		"caravan-arrival": _caravan(sim, advance)
 		"trading-depot": _trading_depot(sim, advance)
 		"migrants-arrival": _migrants(sim, advance)
@@ -375,6 +376,398 @@ func _smoke(sim, advance: int) -> void:
 	runner.check("citizens-present", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
 	runner.check("tick-advanced", sim.tick >= advance, "tick=%d" % sim.tick)
 	runner.note("genuine base: 7 citizens y125; OSDF fort scale differs — PARTIAL")
+
+## M1 First Fortress Loop soak (PARTIAL, FULL 0): fixed-seed
+## embark (runner Simulation.new(1337) = standard wagon loadout,
+## 7 founders) driven only through live player input commands
+## (queue_input build/designate/stockpile/queue-workshop-job)
+## plus the sim's own migrant/caravan schedules. A management
+## pass every 600 ticks re-queues production the way a player
+## would; it never spawns items/creatures or edits counters.
+## advance = target ticks (403200 = 1 year, 100800 = 1 season).
+## Reports exact ticks/alive/food/drink and the first failure;
+## PASS here is not parity and not a FULL claim.
+const SOAK_YEAR_TICKS := 403200
+const SOAK_SEASON_TICKS := 100800
+const SOAK_MANAGE_EVERY := 600
+const SOAK_TWIN_TICKS := 1200
+
+func _soak_qty(sim, kinds: Array) -> int:
+	var total := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) in kinds:
+			total += maxi(1, int(it.get("quantity", 1)))
+	return total
+
+func _soak_kind_count(sim, kind: String) -> int:
+	var n := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) == kind:
+			n += 1
+	return n
+
+func _soak_alive_dwarves(sim) -> Array:
+	var out: Array = []
+	for c in sim.creatures:
+		if str(c.get("species", "")) == "dwarf" \
+				and str(c.get("faction", "")) in ["fortress", "citizen"] \
+				and bool(c.get("alive", true)):
+			out.append(c)
+	return out
+
+func _soak_summary(sim) -> String:
+	var parts: Array = ["tick=%d" % sim.tick,
+		"food=%d" % int(sim.resources.get("food", 0)),
+		"drink=%d" % int(sim.resources.get("drink", 0)),
+		"waves=%d" % int(sim.get("migrant_waves_count")),
+		"caravans=%d" % int(sim.get("caravan_arrivals_count"))]
+	for c in sim.creatures:
+		parts.append("c%d:%s:%d,%d,%d:%d:%d:%d:%d" % [int(c.get("id", 0)),
+			str(c.get("faction", "")), int(c.get("x", 0)), int(c.get("y", 0)),
+			int(c.get("z", 0)), 1 if bool(c.get("alive", true)) else 0,
+			int(c.get("hunger_counter", 0)), int(c.get("thirst_counter", 0)),
+			int(c.get("drowsiness_counter", 0))])
+	for it in sim.items:
+		parts.append("i%d:%s:%d:%d,%d,%d" % [int(it.get("id", 0)),
+			str(it.get("kind", "")), maxi(1, int(it.get("quantity", 1))),
+			int(it.get("x", 0)), int(it.get("y", 0)), int(it.get("z", 0))])
+	for j in sim.jobs:
+		parts.append("j%d:%s:%d:%d,%d,%d" % [int(j.get("id", 0)),
+			str(j.get("type", "")), int(j.get("assigned_id", 0)),
+			int(j.get("x", 0)), int(j.get("y", 0)), int(j.get("z", 0))])
+	return "\n".join(parts)
+
+func _soak_sites(sim, camp: Vector3i, count: int, w: int, h: int,
+		reserved: Array) -> Array:
+	var sites: Array = []
+	for r in range(3, 28):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r or sites.size() >= count:
+					continue
+				var sx: int = camp.x + dx
+				var sy: int = camp.y + dy
+				if not sim.can_place_footprint(sx, sy, camp.z, w, h):
+					continue
+				var clash := false
+				for rect in reserved:
+					if sx < rect.x + w + 1 and sx + w + 1 > rect.x \
+							and sy < rect.y + h + 1 and sy + h + 1 > rect.y:
+						clash = true
+				if clash:
+					continue
+				sites.append(Vector3i(sx, sy, camp.z))
+				reserved.append(Vector3i(sx, sy, camp.z))
+		if sites.size() >= count:
+			break
+	return sites
+
+func _soak_workshop_center(sim, wtype: String) -> Vector3i:
+	for b in sim.buildings:
+		if str(b.get("kind", "")) == "workshop" \
+				and str(b.get("workshop_type", "")) == wtype \
+				and not bool(b.get("deconstructed", false)):
+			return Vector3i(int(b.get("x", 0)) + 1, int(b.get("y", 0)) + 1,
+				int(b.get("z", 0)))
+	return Vector3i(-1, -1, -1)
+
+func _soak_job_live(sim, jtype: String) -> bool:
+	for j in sim.jobs:
+		if str(j.get("type", "")) == jtype and not bool(j.get("done", false)):
+			return true
+	return false
+
+func _soak_queue_repeat(sim, jtype: String, wtype: String) -> void:
+	if _soak_job_live(sim, jtype):
+		return
+	var c := _soak_workshop_center(sim, wtype)
+	if c.x < 0:
+		return
+	sim.queue_input({"type": "queue_workshop_job", "job_type": jtype,
+		"x": c.x, "y": c.y, "z": c.z, "repeat": true})
+
+func _m1_soak(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	var target: int = maxi(advance, 1)
+	var founders: Array = _soak_alive_dwarves(sim)
+	var founder_ids: Dictionary = {}
+	for c in founders:
+		founder_ids[int(c.get("id", 0))] = str(c.get("name", "?"))
+	var food0: int = _soak_qty(sim, ["food", "prepared_meal", "meal", "meat"])
+	var drink0: int = _soak_qty(sim, ["drink"])
+	var seeds0: int = _soak_kind_count(sim, "seeds")
+	var wagon := 0
+	for b in sim.buildings:
+		if str(b.get("kind", "")) == "embark_wagon":
+			wagon += 1
+	runner.check("soak-embark-7-founders", founders.size() == 7 and wagon >= 1,
+		"founders=%d wagon=%d camp=%s seed=1337" % [founders.size(), wagon, str(camp)])
+	runner.check("soak-standard-loadout", food0 > 0 and drink0 > 0 and seeds0 > 0,
+		"food=%d drink=%d seeds=%d items=%d" % [food0, drink0, seeds0, sim.items.size()])
+	# Player plan, all via live input commands.
+	var reserved: Array = []
+	var shop_sites := _soak_sites(sim, camp, 4, 3, 3, reserved)
+	var farm_sites := _soak_sites(sim, camp, 1, 3, 3, reserved)
+	var depot_sites := _soak_sites(sim, camp, 1, 5, 5, reserved)
+	runner.check("soak-sites", shop_sites.size() == 4 and farm_sites.size() == 1,
+		"shops=%d farm=%d depot=%d" % [shop_sites.size(), farm_sites.size(),
+			depot_sites.size()])
+	var wtypes := ["carpenter", "mason", "still", "kitchen"]
+	for i in mini(4, shop_sites.size()):
+		sim.queue_input({"type": "build_workshop", "workshop_type": wtypes[i],
+			"x": shop_sites[i].x, "y": shop_sites[i].y, "z": camp.z})
+	if not farm_sites.is_empty():
+		sim.queue_input({"type": "build_farm_plot", "x": farm_sites[0].x,
+			"y": farm_sites[0].y, "z": camp.z, "w": 3, "h": 3,
+			"crop_species": "plump_helmet"})
+	if not depot_sites.is_empty():
+		sim.queue_input({"type": "build_trade_depot", "x": depot_sites[0].x,
+			"y": depot_sites[0].y, "z": camp.z})
+	# Stockpiles: food, wood, stone 3x3 patches on clear floor.
+	var pile_kinds := [SimWorld.S_FOOD, SimWorld.S_WOOD, SimWorld.S_STONE]
+	var pile_tiles := 0
+	for pk in pile_kinds:
+		var ps := _soak_sites(sim, camp, 1, 3, 3, reserved)
+		if ps.is_empty():
+			continue
+		for dy in 3:
+			for dx in 3:
+				sim.queue_input({"type": "set_stockpile", "x": ps[0].x + dx,
+					"y": ps[0].y + dy, "z": camp.z, "kind": pk})
+				pile_tiles += 1
+	# Digging: down stair near camp, channel on a clear floor tile,
+	# chop designations on nearby trees for logs.
+	var stair := Vector3i(-1, -1, camp.z)
+	var channel := Vector3i(-1, -1, camp.z)
+	for r in range(4, 16):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var tx: int = camp.x + dx
+				var ty: int = camp.y + dy
+				if not sim.world.in_bounds(tx, ty, camp.z):
+					continue
+				var ti: int = sim.world.idx(tx, ty, camp.z)
+				if sim.world.shape[ti] != SimWorld.SHAPE_FLOOR:
+					continue
+				if GlyphTable.is_flora_tree(sim.world.flora[ti]):
+					continue
+				if stair.x < 0 and sim.can_place_footprint(tx, ty, camp.z, 1, 1):
+					stair = Vector3i(tx, ty, camp.z)
+				elif channel.x < 0 and stair.x >= 0 \
+						and absi(tx - stair.x) + absi(ty - stair.y) > 4:
+					channel = Vector3i(tx, ty, camp.z)
+		if stair.x >= 0 and channel.x >= 0:
+			break
+	var dig_queued := 0
+	if stair.x >= 0:
+		sim.queue_input({"type": "designate_down_stair", "x": stair.x,
+			"y": stair.y, "z": camp.z, "priority": 4})
+		dig_queued += 1
+	if channel.x >= 0:
+		sim.queue_input({"type": "designate_channel", "x": channel.x,
+			"y": channel.y, "z": camp.z, "priority": 4})
+		dig_queued += 1
+	var chop_queued := 0
+	for dy in range(-16, 17):
+		for dx in range(-16, 17):
+			if chop_queued >= 24:
+				break
+			var tx2: int = camp.x + dx
+			var ty2: int = camp.y + dy
+			if not sim.world.in_bounds(tx2, ty2, camp.z):
+				continue
+			var ti2: int = sim.world.idx(tx2, ty2, camp.z)
+			if GlyphTable.is_flora_tree(sim.world.flora[ti2]):
+				sim.queue_input({"type": "designate_chop", "x": tx2,
+					"y": ty2, "z": camp.z, "priority": 4})
+				chop_queued += 1
+	runner.check("soak-plan-queued", dig_queued >= 1 and pile_tiles >= 9,
+		"dig=%d chop=%d pile_tiles=%d stair=%s channel=%s" % [dig_queued,
+			chop_queued, pile_tiles, str(stair), str(channel)])
+	runner.shot("02-setup")
+	# Main loop: manage every 600 ticks, sample, first failure.
+	var first_failure := ""
+	var min_food := food0
+	var min_drink := drink0
+	var max_hunger := 0
+	var max_thirst := 0
+	var max_drowsy := 0
+	var need_seen := {"eat": 0, "drink": 0, "sleep": 0}
+	var job_seen := {}
+	var twin_done := false
+	var twin_equal := false
+	var twin_detail := "not-run"
+	var samples := 0
+	var start_tick: int = sim.tick
+	while sim.tick - start_tick < target:
+		var step: int = mini(SOAK_MANAGE_EVERY,
+			target - (sim.tick - start_tick))
+		# Deterministic save/load twin at the midpoint: serialize,
+		# deserialize, advance both copies the same ticks, compare
+		# exact summaries. Twin ticks count toward the soak total.
+		if not twin_done and sim.tick - start_tick >= target / 2 \
+				and target >= SOAK_TWIN_TICKS * 2:
+			twin_done = true
+			var twin = Simulation.deserialize(sim.serialize(true))
+			var twin_start: int = twin.tick
+			for i in SOAK_TWIN_TICKS:
+				sim.step_tick()
+				twin.step_tick()
+			var a := _soak_summary(sim)
+			var b := _soak_summary(twin)
+			twin_equal = a == b and twin.tick - twin_start == SOAK_TWIN_TICKS
+			twin_detail = "twin_ticks=%d equal=%s hash=%d/%d" % [
+				SOAK_TWIN_TICKS, str(twin_equal), a.hash(), b.hash()]
+			if not twin_equal and first_failure == "":
+				first_failure = "save-load-twin-diverged at tick %d" % sim.tick
+			continue
+		runner.advance(step)
+		samples += 1
+		# Management pass (player surrogate).
+		_soak_queue_repeat(sim, "brew_drink", "still")
+		_soak_queue_repeat(sim, "prepare_meal", "kitchen")
+		_soak_queue_repeat(sim, "make_barrel", "carpenter")
+		if _soak_kind_count(sim, "bed") < _soak_alive_dwarves(sim).size():
+			_soak_queue_repeat(sim, "make_bed", "carpenter")
+		if _soak_kind_count(sim, "blocks") < 24:
+			_soak_queue_repeat(sim, "make_blocks", "mason")
+		# Dig deeper for stone: down stairs at the stair column on
+		# each revealed floor below, mine revealed walls around it.
+		# Soil/clay/sand yield no boulder (Lane 2), so 1 level is
+		# not enough for the mason.
+		if stair.x >= 0 and camp.z > 0:
+			var mined := 0
+			for dz in range(1, 6):
+				var lz: int = camp.z - dz
+				if lz < 0:
+					break
+				if sim.world.in_bounds(stair.x, stair.y, lz):
+					var si: int = sim.world.idx(stair.x, stair.y, lz)
+					if sim.world.shape[si] == SimWorld.SHAPE_FLOOR \
+							and sim.world.is_revealed(stair.x, stair.y, lz):
+						sim.queue_input({"type": "designate_down_stair",
+							"x": stair.x, "y": stair.y, "z": lz,
+							"priority": 4})
+				for dy in range(-3, 4):
+					for dx in range(-3, 4):
+						if mined >= 16:
+							break
+						var mx: int = stair.x + dx
+						var my: int = stair.y + dy
+						if not sim.world.in_bounds(mx, my, lz):
+							continue
+						var mi: int = sim.world.idx(mx, my, lz)
+						if sim.world.shape[mi] == SimWorld.SHAPE_WALL \
+								and sim.world.is_revealed(mx, my, lz):
+							sim.queue_input({"type": "designate_mine",
+								"x": mx, "y": my, "z": lz, "priority": 4})
+							mined += 1
+		# Sample state / first failure.
+		var alive := _soak_alive_dwarves(sim)
+		var food_now: int = _soak_qty(sim,
+			["food", "prepared_meal", "meal", "meat"])
+		var drink_now: int = _soak_qty(sim, ["drink"])
+		min_food = mini(min_food, food_now)
+		min_drink = mini(min_drink, drink_now)
+		for c in alive:
+			max_hunger = maxi(max_hunger, int(c.get("hunger_counter", 0)))
+			max_thirst = maxi(max_thirst, int(c.get("thirst_counter", 0)))
+			max_drowsy = maxi(max_drowsy, int(c.get("drowsiness_counter", 0)))
+		for j in sim.jobs:
+			var jt: String = str(j.get("type", ""))
+			if need_seen.has(jt):
+				need_seen[jt] = int(need_seen[jt]) + 1
+			job_seen[jt] = int(job_seen.get(jt, 0)) + 1
+		if first_failure == "":
+			for fid in founder_ids.keys():
+				var fc: Dictionary = sim.get_creature_by_id(int(fid))
+				if fc.is_empty() or not bool(fc.get("alive", true)):
+					first_failure = "founder-death id=%d name=%s tick=%d" % [
+						int(fid), str(founder_ids[fid]), sim.tick]
+					break
+		if first_failure == "" and alive.is_empty():
+			first_failure = "all-dwarves-dead tick=%d" % sim.tick
+		if first_failure == "" and food_now == 0 and drink_now == 0:
+			first_failure = "food-and-drink-zero tick=%d" % sim.tick
+		if alive.is_empty():
+			break
+	runner.shot("04-advanced")
+	var alive_end := _soak_alive_dwarves(sim)
+	var founders_alive := 0
+	for fid2 in founder_ids.keys():
+		var fc2: Dictionary = sim.get_creature_by_id(int(fid2))
+		if not fc2.is_empty() and bool(fc2.get("alive", true)):
+			founders_alive += 1
+	var food_end: int = _soak_qty(sim, ["food", "prepared_meal", "meal", "meat"])
+	var drink_end: int = _soak_qty(sim, ["drink"])
+	var shops_built := 0
+	var farm_built := 0
+	var depot_built := 0
+	for b2 in sim.buildings:
+		if str(b2.get("kind", "")) == "workshop":
+			shops_built += 1
+		elif str(b2.get("kind", "")) == "farm_plot":
+			farm_built += 1
+		elif str(b2.get("kind", "")) == "trade_depot":
+			depot_built += 1
+	var hauled := 0
+	for it2 in sim.items:
+		if int(it2.get("carried_by", 0)) != 0:
+			continue
+		var ix: int = int(it2.get("x", -1))
+		var iy: int = int(it2.get("y", -1))
+		var iz: int = int(it2.get("z", -1))
+		if sim.world.in_bounds(ix, iy, iz) \
+				and sim.world.stockpile[sim.world.idx(ix, iy, iz)] != SimWorld.S_NONE:
+			hauled += 1
+	var elapsed: int = sim.tick - start_tick
+	runner.note("SOAK ticks=%d/%d alive=%d founders_alive=%d/7 food=%d min_food=%d drink=%d min_drink=%d waves=%d caravans=%d first_failure=%s" % [
+		elapsed, target, alive_end.size(), founders_alive, food_end, min_food,
+		drink_end, min_drink, int(sim.get("migrant_waves_count")),
+		int(sim.get("caravan_arrivals_count")),
+		first_failure if first_failure != "" else "none"])
+	runner.check("soak-ticks-complete", elapsed >= target,
+		"ticks=%d target=%d samples=%d" % [elapsed, target, samples])
+	runner.check("soak-dwarves-alive", alive_end.size() >= 7
+		and founders_alive == 7,
+		"alive=%d founders_alive=%d/7 first_failure=%s" % [alive_end.size(),
+			founders_alive, first_failure if first_failure != "" else "none"])
+	runner.check("soak-food-drink-economy", food_end > 0 and drink_end > 0,
+		"food=%d min=%d drink=%d min=%d" % [food_end, min_food, drink_end,
+			min_drink])
+	runner.check("soak-built", shops_built >= 4 and farm_built >= 1,
+		"workshops=%d farm=%d depot=%d" % [shops_built, farm_built, depot_built])
+	runner.check("soak-production", _soak_kind_count(sim, "bed") >= 1
+		and _soak_kind_count(sim, "barrel") >= 1
+		and _soak_kind_count(sim, "blocks") >= 4,
+		"beds=%d barrels=%d blocks=%d meals=%d logs=%d stone=%d" % [
+			_soak_kind_count(sim, "bed"), _soak_kind_count(sim, "barrel"),
+			_soak_kind_count(sim, "blocks"),
+			_soak_kind_count(sim, "prepared_meal"),
+			_soak_kind_count(sim, "log"), _soak_kind_count(sim, "stone")])
+	runner.check("soak-hauled-to-stockpile", hauled >= 1,
+		"items_on_stockpile=%d" % hauled)
+	if target >= 33600:
+		runner.check("soak-needs-observed", int(need_seen["eat"]) > 0
+			and int(need_seen["drink"]) > 0 and int(need_seen["sleep"]) > 0,
+			"eat_samples=%d drink_samples=%d sleep_samples=%d max_hunger=%d max_thirst=%d max_drowsy=%d" % [
+				int(need_seen["eat"]), int(need_seen["drink"]),
+				int(need_seen["sleep"]), max_hunger, max_thirst, max_drowsy])
+	if target >= SOAK_SEASON_TICKS:
+		runner.check("soak-migrant-wave",
+			int(sim.get("migrant_waves_count")) >= 1,
+			"waves=%d" % int(sim.get("migrant_waves_count")))
+	runner.check("soak-caravan", int(sim.get("caravan_arrivals_count")) >= 1,
+		"caravans=%d" % int(sim.get("caravan_arrivals_count")))
+	if target >= SOAK_TWIN_TICKS * 2:
+		runner.check("soak-save-load-twin-deterministic", twin_done and twin_equal,
+			twin_detail)
+	runner.note("SOAK jobs_seen=%s stair_shape=%d" % [str(job_seen), sim.world.shape[sim.world.idx(stair.x, stair.y, camp.z)] if stair.x >= 0 else -1])
+	runner.note("M1 soak PARTIAL: player-surrogate management every 600 ticks, interim daily food supply/caravan/siege schedules and production rates unproven vs genuine 0.47.05; PASS is not parity, FULL 0")
+
 
 func _caravan(sim, advance: int) -> void:
 	# M1 Lane 6: genuine assert-8 shape (claim 549 FAIL 4/8 on the old

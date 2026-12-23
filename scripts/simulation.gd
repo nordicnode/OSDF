@@ -11004,8 +11004,8 @@ func _pile_id_at(x: int, y: int, z: int) -> int:
 func _find_stockpile_tile_for_kind(kind: String, source_pile_id: int = -1) -> Vector3i:
 	var target_sp: int = SimWorld.S_STONE
 	match kind:
-		"wood": target_sp = SimWorld.S_WOOD
-		"food": target_sp = SimWorld.S_FOOD
+		"wood", "log": target_sp = SimWorld.S_WOOD
+		"food", "prepared_meal", "meal", "meat": target_sp = SimWorld.S_FOOD
 		"ore": target_sp = SimWorld.S_ORE
 		_: target_sp = SimWorld.S_STONE
 	# Search near camp first for fast O(1) lookup on large maps
@@ -11024,6 +11024,59 @@ func _find_stockpile_tile_for_kind(kind: String, source_pile_id: int = -1) -> Ve
 						return Vector3i(x, y, z)
 	return Vector3i(-1, -1, -1)
 
+
+
+## M1 soak blocker fix: stockpile hauling job generation.
+## Haul jobs were only created at dig/chop completion, so loose
+## food/logs/stone (wagon loadout, daily supply, farm harvest,
+## workshop products) never moved to a designated stockpile and
+## the M1 hauling row could not pass in a live fort. Every 120
+## ticks, generate haul jobs for loose, unforbidden, uncarried
+## items not already on a matching pile and not already targeted
+## by a live haul job. Destination selection reuses the Lane 4
+## link-aware _find_stockpile_tile_for_kind. Capped per pass so
+## a big loose pile cannot flood the job list in one tick;
+## genuine generation cadence/capacity rules stay PARTIAL.
+const STOCKPILE_HAUL_EVERY_TICKS := 120
+const STOCKPILE_HAUL_MAX_PER_PASS := 8
+const STOCKPILE_HAUL_KINDS: Array[String] = ["food", "prepared_meal",
+	"meal", "meat", "log", "wood", "stone", "blocks", "ore"]
+
+func _step_stockpile_hauling() -> void:
+	if tick <= 0 or tick % STOCKPILE_HAUL_EVERY_TICKS != 0:
+		return
+	var targeted: Dictionary = {}
+	for j in jobs:
+		if str(j.get("type", "")) == "haul" and not bool(j.get("done", false)):
+			targeted[int(j.get("item_id", 0))] = true
+	var made := 0
+	for it in items:
+		if made >= STOCKPILE_HAUL_MAX_PER_PASS:
+			break
+		var kind: String = str(it.get("kind", ""))
+		if kind not in STOCKPILE_HAUL_KINDS:
+			continue
+		if bool(it.get("forbidden", false)) \
+				or int(it.get("carried_by", 0)) != 0 \
+				or int(it.get("container_id", 0)) != 0 \
+				or targeted.has(int(it.get("id", 0))):
+			continue
+		var ix: int = int(it.get("x", -1))
+		var iy: int = int(it.get("y", -1))
+		var iz: int = int(it.get("z", -1))
+		if not world.in_bounds(ix, iy, iz) \
+				or not world.is_revealed(ix, iy, iz):
+			continue
+		var src_pile: int = _pile_id_at(ix, iy, iz)
+		var dest: Vector3i = _find_stockpile_tile_for_kind(kind, src_pile)
+		if dest.x < 0:
+			continue
+		if dest.x == ix and dest.y == iy and dest.z == iz:
+			continue
+		_ensure_job("haul", dest.x, dest.y, dest.z,
+			{"item_id": int(it.get("id", 0))})
+		targeted[int(it.get("id", 0))] = true
+		made += 1
 
 ## M1 Lane2 VRF-8.4 paired-tile conversion: completing a down/UD stair
 ## creates the up leg below, up/UD creates the down leg above, so the
@@ -11754,6 +11807,8 @@ func _step_5_update_temperature() -> void:
 ## STEP 6: Periodic fortress events, edge creature traffic, biome plant growth & calendar using rng_events.
 func _step_6_update_events() -> void:
 	_step_caravans()
+	if not acceptance_scene_active:
+		_step_stockpile_hauling()
 	# -1) Deterministic scripted tick bursts (Prompt 12.10 testing & save/load straddling)
 	_drain_scripted_tick_bursts()
 
