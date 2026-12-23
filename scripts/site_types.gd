@@ -37,9 +37,9 @@ extends RefCounted
 ## founded, grown, conquered or generated live, and
 ## unloaded-site populations are not modelled. A record's
 ## name is an interim plain string (genuine holds a language
-## name structure), buildings are interim abstract-building
-## type values only (no location entity store yet, so
-## location-types-census stays BLOCKED), entity_links are
+## name structure), buildings mirror the type values of
+## the location records in location_types.gd (unnamed
+## when staged through record_world_site), entity_links are
 ## interim entity ids only (no link record shape measured),
 ## the embark site carries 0 entity links against the
 ## genuine 2, and pos is -1,-1 unless embark region

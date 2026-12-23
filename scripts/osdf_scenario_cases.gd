@@ -29,6 +29,7 @@ const CrimeTypes = preload("res://scripts/crime_types.gd")
 const BiomeTypes = preload("res://scripts/biome_types.gd")
 const WrittenContentTypes = preload("res://scripts/written_content_types.gd")
 const SiteTypes = preload("res://scripts/site_types.gd")
+const LocationTypes = preload("res://scripts/location_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -68,6 +69,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"biome-types-census": _biome_types(sim, advance)
 		"written-content-types-census": _written_content_types(sim, advance)
 		"site-types-census": _site_types(sim, advance)
+		"location-types-census": _location_types(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
@@ -282,7 +284,6 @@ const BLOCKED := {
 	"unit-professions-census": "no profession enum table in OSDF yet",
 	"weapon-types-census": "no weapon-type census in OSDF yet",
 	"agreement-types-census": "no agreement entity store (388 genuine, 16 detail types) in OSDF yet",
-	"location-types-census": "no abstract-building/location entity store (215 genuine, 13 types) in OSDF yet (fort locations live only)",
 	"thought-emotion-types-census": "no thought/emotion type tables (277/130 genuine keys) in OSDF yet",
 	"personality-facets-census": "facet count pinned 50 (R9) but no per-dwarf facet values in OSDF yet",
 	"skill-types-census": "no job_skill enum table (138 genuine) in OSDF yet (skill xp live only)",
@@ -3388,8 +3389,8 @@ func _site_types(sim, advance: int) -> void:
 		+ "; genuine samples e.g. Town id=7 pos=11,42 "
 		+ "civ_id=69 cur_owner_id=70, Cave id=1 pos=23,46, "
 		+ "embark id=436 — staged names are fixtures, "
-		+ "buildings are type values only, no location "
-		+ "entity store yet")
+		+ "buildings are unnamed location records "
+		+ "(location_types.gd)")
 	runner.check("invalid-live-site-stages-nothing",
 		probe.record_world_site(
 			"Bogus", "x", 0, 0, -1, -1, 1).is_empty()
@@ -3471,12 +3472,436 @@ func _site_types(sim, advance: int) -> void:
 		+ "Cave=5, PlayerFortress=1; 215 buildings, 2262 "
 		+ "entity links) and no site is visited, founded, "
 		+ "grown or conquered live; name is an interim "
-		+ "string, buildings are abstract-building type "
-		+ "values only (location-types-census stays "
-		+ "BLOCKED), entity_links are interim ids and "
+		+ "string, buildings are unnamed abstract-"
+		+ "building records (location_types.gd), "
+		+ "entity_links are interim ids and "
 		+ "unloaded-site populations are not modelled; "
 		+ "type surface and store exact, world population "
 		+ "behind them not simulated — PARTIAL")
+
+
+func _location_types(sim, advance: int) -> void:
+	# Genuine PASS 14/0 (8s advance, tick delta 893): 7
+	# citizens, abstract_building_type 13 keys dense
+	# 0..12 (MEAD_HALL=0 KEEP=1 TEMPLE=2 DARK_TOWER=3
+	# MARKET=4 TOMB=5 DUNGEON=6 UNDERWORLD_SPIRE=7
+	# INN_TAVERN=8 LIBRARY=9 COUNTING_HOUSE=10
+	# GUILDHALL=11 TOWER=12), world_site_type 11 keys
+	# dense 0..10, 436 sites (121 with locations), 215
+	# locations across 12 distinct types, 215 named,
+	# absent [DARK_TOWER] (MEAD_HALL=76 INN_TAVERN=46
+	# MARKET=23 GUILDHALL=18 TEMPLE=16 TOMB=13 KEEP=9
+	# COUNTING_HOUSE=5 DUNGEON=3 UNDERWORLD_SPIRE=3
+	# LIBRARY=2 TOWER=1), embark site id=436 with no
+	# abstract locations, 1 sample per present type with
+	# exact field surface, granite boulder + steel bars
+	# controls survive, total/distinct stable 215->215
+	# and 12->12, citizens 7.
+	# OSDF holds the exact type table, the exact measured
+	# per-type field surfaces and a live location store
+	# tied to the world-site store; it does NOT generate
+	# the 215-location world population, so the base
+	# census below is honestly 0 locations / 0 types
+	# (matching the genuine embark breakdown) and the
+	# genuine >=10 sites / >=10 locations thresholds are
+	# named on the base, not asserted. Census mechanics
+	# are proven on a staged fixture (1 named record per
+	# genuine-present type plus a second INN_TAVERN, 13
+	# total at 3 staged sites) on a loaded copy, never
+	# presented as the genuine population.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("abstract-building-enum-keys",
+		LocationTypes.type_count(), 8)
+	runner.eq("abstract-building-enum-keys-exact",
+		LocationTypes.type_count(), 13)
+	runner.check("abstract-building-type-exact-values",
+		LocationTypes.type_value("MEAD_HALL") == 0
+		and LocationTypes.type_value("KEEP") == 1
+		and LocationTypes.type_value("TEMPLE") == 2
+		and LocationTypes.type_value("DARK_TOWER") == 3
+		and LocationTypes.type_value("MARKET") == 4
+		and LocationTypes.type_value("TOMB") == 5
+		and LocationTypes.type_value("DUNGEON") == 6
+		and LocationTypes.type_value(
+			"UNDERWORLD_SPIRE") == 7
+		and LocationTypes.type_value("INN_TAVERN") == 8
+		and LocationTypes.type_value("LIBRARY") == 9
+		and LocationTypes.type_value(
+			"COUNTING_HOUSE") == 10
+		and LocationTypes.type_value("GUILDHALL") == 11
+		and LocationTypes.type_value("TOWER") == 12
+		and LocationTypes.type_name(13) == ""
+		and LocationTypes.type_name(-1) == ""
+		and LocationTypes.type_value("Tavern") == -1
+		and LocationTypes.type_value("Bogus") == -1,
+		"MEAD_HALL=0 KEEP=1 TEMPLE=2 DARK_TOWER=3 "
+		+ "MARKET=4 TOMB=5 DUNGEON=6 UNDERWORLD_SPIRE=7 "
+		+ "INN_TAVERN=8 LIBRARY=9 COUNTING_HOUSE=10 "
+		+ "GUILDHALL=11 TOWER=12 dense, as genuine; "
+		+ "fort kind names are not abstract types")
+	runner.ge("world-site-enum-keys",
+		SiteTypes.site_type_count(), 5)
+	runner.eq("world-site-enum-keys-exact",
+		SiteTypes.site_type_count(), 11)
+	runner.check("location-types-validate",
+		LocationTypes.validate().is_empty(),
+		"owner table dense 13, every surface sorted with "
+		+ "the 15 common fields, fresh records exact "
+		+ "per-type shape, recorded by-type sums to 215, "
+		+ "by-site-type sums to 436, 12 present + 1 absent "
+		+ "= 13, 12 samples")
+	runner.check("genuine-census-recorded",
+		int(LocationTypes.GENUINE_CENSUS["type_keys"]) == 13
+		and int(LocationTypes.GENUINE_CENSUS[
+			"site_type_keys"]) == 11
+		and int(LocationTypes.GENUINE_CENSUS["sites"]) == 436
+		and int(LocationTypes.GENUINE_CENSUS[
+			"sites_with_locations"]) == 121
+		and int(LocationTypes.GENUINE_CENSUS["total"]) == 215
+		and int(LocationTypes.GENUINE_CENSUS[
+			"distinct_types"]) == 12
+		and int(LocationTypes.GENUINE_CENSUS["named"]) == 215
+		and int(LocationTypes.GENUINE_CENSUS[
+			"tick_delta"]) == 893
+		and int(LocationTypes.GENUINE_CENSUS[
+			"our_site_id"]) == 436
+		and (LocationTypes.GENUINE_CENSUS["our_site"]
+			as Dictionary).is_empty(),
+		"recorded genuine keys=13/11 sites=436 "
+		+ "sites_with_locations=121 total=215 distinct=12 "
+		+ "named=215 tick delta=893 our_site_id=436 "
+		+ "our_site=[]; recorded only — PARTIAL")
+	# Exact measured field surfaces, 1 sample type at a
+	# time against the genuine readback.
+	runner.check("base-field-surfaces",
+		LocationTypes.field_surface(
+			LocationTypes.type_value("KEEP"))
+			== Array(LocationTypes.BASE_FIELDS)
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("MARKET"))
+			== Array(LocationTypes.BASE_FIELDS)
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("COUNTING_HOUSE"))
+			== Array(LocationTypes.BASE_FIELDS)
+		and LocationTypes.BASE_FIELDS.size() == 15,
+		"KEEP/MARKET/COUNTING_HOUSE exactly the 15 common "
+		+ "fields [child_building_ids, flags, id, "
+		+ "inhabitants, name, occupations, "
+		+ "parent_building_id, pos, reputation_reports, "
+		+ "scribeinfo, site_id, site_owner_id, unk1, "
+		+ "unk2, unk_v42_3], as genuine")
+	runner.check("subclass-field-surfaces",
+		LocationTypes.field_surface(
+			LocationTypes.type_value("MEAD_HALL")).size() == 17
+		and "item1" in LocationTypes.field_surface(
+			LocationTypes.type_value("MEAD_HALL"))
+		and "item2" in LocationTypes.field_surface(
+			LocationTypes.type_value("MEAD_HALL"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("TEMPLE")).size() == 18
+		and "deity_type" in LocationTypes.field_surface(
+			LocationTypes.type_value("TEMPLE"))
+		and "contents" in LocationTypes.field_surface(
+			LocationTypes.type_value("TEMPLE"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("TOMB")).size() == 17
+		and "entombed" in LocationTypes.field_surface(
+			LocationTypes.type_value("TOMB"))
+		and "precedence" in LocationTypes.field_surface(
+			LocationTypes.type_value("TOMB"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("DUNGEON")).size() == 21
+		and "dungeon_type" in LocationTypes.field_surface(
+			LocationTypes.type_value("DUNGEON"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value(
+				"UNDERWORLD_SPIRE")).size() == 16
+		and "unk_bc" in LocationTypes.field_surface(
+			LocationTypes.type_value("UNDERWORLD_SPIRE"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("INN_TAVERN")).size() == 18
+		and "room_info" in LocationTypes.field_surface(
+			LocationTypes.type_value("INN_TAVERN"))
+		and "next_room_info_id" in LocationTypes.field_surface(
+			LocationTypes.type_value("INN_TAVERN"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("LIBRARY")).size() == 21
+		and "copied_artifacts" in LocationTypes.field_surface(
+			LocationTypes.type_value("LIBRARY"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("GUILDHALL")).size() == 16
+		and "contents" in LocationTypes.field_surface(
+			LocationTypes.type_value("GUILDHALL"))
+		and LocationTypes.field_surface(
+			LocationTypes.type_value("TOWER")).size() == 16
+		and "unk_1" in LocationTypes.field_surface(
+			LocationTypes.type_value("TOWER")),
+		"MEAD_HALL=17 TEMPLE=18 TOMB=17 DUNGEON=21 "
+		+ "UNDERWORLD_SPIRE=16 INN_TAVERN=18 LIBRARY=21 "
+		+ "GUILDHALL=16 TOWER=16 fields with the genuine "
+		+ "subclass fields; DARK_TOWER absent in genuine, "
+		+ "surface common-15 only, subclass unmeasured "
+		+ "— PARTIAL")
+	runner.check("invalid-locations-rejected",
+		LocationTypes.make_record(13, 0, 1, "x").is_empty()
+		and LocationTypes.make_record(-1, 0, 1, "x").is_empty()
+		and LocationTypes.make_record(8, -1, 1, "x").is_empty()
+		and LocationTypes.make_record(8, 0, 0, "x").is_empty()
+		and LocationTypes.make_record(
+			8, 0, 1, "x", -1, -1, -1, -2).is_empty(),
+		"type 13/-1, building id -1, site id 0 and "
+		+ "parent -2 stage nothing")
+	# Base census before staging, as genuine read it.
+	# OSDF generates no world location population yet, so
+	# this is honestly 0, not the genuine 215; the embark
+	# breakdown is empty in both.
+	var base: Dictionary = sim.world_location_census()
+	runner.eq("locations-in-base-save",
+		int(base["total"]), 0)
+	runner.eq("location-types-in-base-save",
+		int(base["distinct_types"]), 0)
+	runner.eq("named-locations-in-base-save",
+		int(base["named"]), 0)
+	runner.eq("sites-with-locations-in-base-save",
+		int(base["sites_with_locations"]), 0)
+	runner.check("our-site-empty-in-base-save",
+		(base["our_site"] as Dictionary).is_empty()
+		and sim.embark_site_id >= 1
+		and (sim.embark_world_site()["buildings"]
+			as Array).is_empty(),
+		"embark site id=%d holds no abstract locations, "
+		% sim.embark_site_id
+		+ "as genuine id=436 our_site=[]")
+	runner.note("OSDF base locations=0 distinct=0 named=0 "
+		+ "sites=1 sites_with_locations=0; genuine base "
+		+ "sites=436 sites_with_locations=121 total=215 "
+		+ "distinct=12 named=215 absent=[DARK_TOWER] — "
+		+ "no worldgen/history population generated yet, "
+		+ "genuine >=10 sites and >=10 locations "
+		+ "thresholds not met on the base and not "
+		+ "asserted there — PARTIAL")
+	# Census mechanics on a loaded copy: 3 staged sites
+	# holding 1 named record per genuine-present type
+	# plus a second INN_TAVERN (13 total). Staged fixture
+	# only; names are fixtures, not genuine names.
+	var probe = Simulation.deserialize(sim.serialize())
+	var town: Dictionary = probe.record_world_site(
+		"Town", "Staged Town", 11, 42, 69, 70, 1)
+	var halls: Dictionary = probe.record_world_site(
+		"MountainHalls", "Staged MountainHalls",
+		44, 43, 67, 68, 1)
+	var dark: Dictionary = probe.record_world_site(
+		"DarkFortress", "Staged DarkFortress",
+		3, 50, 75, 76, 1)
+	var fixture: Array = [
+		[town, "MEAD_HALL"], [town, "MARKET"],
+		[town, "INN_TAVERN"], [town, "INN_TAVERN"],
+		[town, "COUNTING_HOUSE"], [town, "TEMPLE"],
+		[halls, "GUILDHALL"], [halls, "LIBRARY"],
+		[halls, "KEEP"], [dark, "DUNGEON"],
+		[dark, "TOMB"], [dark, "TOWER"],
+		[dark, "UNDERWORLD_SPIRE"],
+	]
+	var staged := 0
+	for spec in fixture:
+		var site: Dictionary = spec[0]
+		var rec: Dictionary = probe.record_world_location(
+			int(site["id"]), str(spec[1]),
+			"Staged " + str(spec[1]))
+		if not rec.is_empty() \
+				and LocationTypes.is_valid_record(rec):
+			staged += 1
+	runner.eq("staged-locations", staged, 13)
+	var probe_census: Dictionary = \
+		probe.world_location_census()
+	runner.eq("staged-world-sites-found",
+		probe.world_sites.size(), 4)
+	runner.ge("locations-found",
+		int(probe_census["total"]), 10)
+	runner.ge("location-types-present",
+		int(probe_census["distinct_types"]), 3)
+	runner.check("staged-location-census",
+		int(probe_census["total"]) == 13
+		and int(probe_census["bad"]) == 0
+		and int(probe_census["distinct_types"]) == 12
+		and int(probe_census["named"]) == 13
+		and int(probe_census["sites_with_locations"]) == 3
+		and (probe_census["samples"] as Dictionary).size()
+			== 12
+		and (probe_census["our_site"] as Dictionary).is_empty(),
+		"staged census total=13 bad=0 distinct=12 "
+		+ "named=13 sites_with_locations=3 samples=12 "
+		+ "our_site=[]; fixture only, genuine population "
+		+ "215/12/215 at 121 of 436 sites not reproduced "
+		+ "— PARTIAL")
+	runner.check("staged-absent-types-match-genuine",
+		Array(probe_census["absent_types"]) == Array(
+			LocationTypes.GENUINE_CENSUS["absent_types"]),
+		"absent=[DARK_TOWER], the genuine 1")
+	var by_type: Dictionary = probe_census["by_type"]
+	runner.check("staged-per-type-aggregates",
+		int(by_type["INN_TAVERN"]["count"]) == 2
+		and int(by_type["INN_TAVERN"]["named"]) == 2
+		and int(by_type["MEAD_HALL"]["count"]) == 1
+		and int(by_type["TOWER"]["count"]) == 1
+		and int(by_type["LIBRARY"]["count"]) == 1,
+		"per-type count/named in genuine shape; genuine "
+		+ "MEAD_HALL=76 INN_TAVERN=46 MARKET=23 "
+		+ "GUILDHALL=18 TEMPLE=16 TOMB=13 KEEP=9 "
+		+ "COUNTING_HOUSE=5 DUNGEON=3 UNDERWORLD_SPIRE=3 "
+		+ "LIBRARY=2 TOWER=1 — PARTIAL")
+	# Per-site ids and the site buildings mirror.
+	var town_rec: Dictionary = probe.get_world_site(
+		int(town["id"]))
+	runner.check("per-site-building-ids",
+		int(town_rec["next_building_id"]) == 6
+		and (town_rec["buildings"] as Array).size() == 6
+		and int(probe.get_world_location(
+			int(town["id"]), 2)["type"])
+			== LocationTypes.type_value("INN_TAVERN")
+		and int(probe.get_world_location(
+			int(town["id"]), 3)["type"])
+			== LocationTypes.type_value("INN_TAVERN")
+		and probe.get_world_location(
+			int(town["id"]), 6).is_empty()
+		and int(probe.world_site_census()["buildings"]) == 13,
+		"town building ids 0..5, next_building_id=6, "
+		+ "site buildings mirror 6 types, world-site "
+		+ "census buildings=13 = location total; genuine "
+		+ "sample building ids ran 0..4 within site")
+	runner.note("staged samples="
+		+ str(probe_census["samples"])
+		+ "; genuine samples e.g. INN_TAVERN site_id=6 "
+		+ "building_id=3, LIBRARY site_id=17 building_id=3 "
+		+ "name=\"Ettad Sula\", TOWER site_id=17 "
+		+ "building_id=4 — staged names are fixtures, "
+		+ "name/pos/defaults interim — PARTIAL")
+	runner.check("invalid-live-location-stages-nothing",
+		probe.record_world_location(
+			int(town["id"]), "Bogus", "x").is_empty()
+		and probe.record_world_location(
+			9999, "KEEP", "x").is_empty()
+		and int(probe.world_location_census()["total"]) == 13
+		and int(probe.get_world_site(
+			int(town["id"]))["next_building_id"]) == 6,
+		"unknown type and unheld site record nothing, "
+		+ "total stays 13, building id not consumed")
+	# Save/load keeps the staged records and counters.
+	var reloaded = Simulation.deserialize(probe.serialize())
+	var reloaded_census: Dictionary = \
+		reloaded.world_location_census()
+	runner.check("locations-survive-save-load",
+		int(reloaded_census["total"]) == 13
+		and int(reloaded_census["distinct_types"]) == 12
+		and int(reloaded_census["bad"]) == 0
+		and reloaded_census["by_type"] \
+			== probe_census["by_type"]
+		and reloaded_census["absent_types"] \
+			== probe_census["absent_types"]
+		and int(reloaded.get_world_site(
+			int(town["id"]))["next_building_id"]) == 6
+		and not reloaded.get_world_location(
+			int(town["id"]), 5).is_empty(),
+		"13 locations / 12 types / 0 bad after save/load, "
+		+ "by-type and absent unchanged, per-site id "
+		+ "counter not reissued")
+	var after_reload: Dictionary = \
+		reloaded.record_world_location(
+			int(town["id"]), "KEEP", "Staged KEEP 2")
+	runner.eq("building-id-after-reload",
+		int(after_reload.get("id", -1)), 6)
+	# Fort locations wire live into the store at the
+	# embark site, on a separate loaded copy.
+	var fort = Simulation.deserialize(sim.serialize())
+	var tavern: Dictionary = fort.add_location(
+		"The Copper Mug", "Tavern")
+	var fort_census: Dictionary = fort.world_location_census()
+	runner.check("fort-location-records-abstract-building",
+		not tavern.is_empty()
+		and int(fort_census["total"]) == 1
+		and int(fort_census["by_type"]["INN_TAVERN"][
+			"count"]) == 1
+		and int(fort_census["our_site"]["INN_TAVERN"]) == 1
+		and str(fort.get_world_location(
+			fort.embark_site_id, 0)["name"])
+			== "The Copper Mug"
+		and (fort.embark_world_site()["buildings"]
+			as Array) == [LocationTypes.type_value(
+				"INN_TAVERN")],
+		"fort Tavern records INN_TAVERN building_id=0 at "
+		+ "the embark site, our_site={INN_TAVERN: 1}; "
+		+ "genuine embark held 0 and no tavern behaviour "
+		+ "is simulated — PARTIAL")
+	fort.rename_location(int(tavern["id"]), "The Iron Mug")
+	runner.check("fort-location-rename-syncs-record",
+		str(fort.get_world_location(
+			fort.embark_site_id, 0)["name"])
+			== "The Iron Mug",
+		"rename_location keeps the abstract record name "
+		+ "in step")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	var tick0: int = sim.tick
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick > tick0,
+		"delta=%d" % (sim.tick - tick0))
+	var recount: Dictionary = sim.world_location_census()
+	runner.eq("location-count-stable-across-advance",
+		int(recount["total"]), int(base["total"]))
+	runner.eq("location-type-count-stable-across-advance",
+		int(recount["distinct_types"]),
+		int(base["distinct_types"]))
+	runner.note("OSDF locations "
+		+ str(int(base["total"])) + "->"
+		+ str(int(recount["total"])) + " distinct "
+		+ str(int(base["distinct_types"])) + "->"
+		+ str(int(recount["distinct_types"])) + " across "
+		+ str(sim.tick - tick0) + " ticks; genuine "
+		+ "215->215 distinct 12->12 across 893 ticks — "
+		+ "no location founded, assigned or visited in "
+		+ "either scene — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for item in [boulder, bar]:
+		if not sim.get_item_by_id(
+				int(item["id"])).is_empty():
+			alive += 1
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(
+			int(boulder["id"])).is_empty(), "granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(
+			int(bar["id"])).is_empty(), "steel bars")
+	runner.ge("control-fixtures-survive", alive, 2)
+	runner.note("no worldgen/history generator produces "
+		+ "the genuine 215 locations (MEAD_HALL=76, "
+		+ "INN_TAVERN=46, MARKET=23, GUILDHALL=18, "
+		+ "TEMPLE=16, TOMB=13, KEEP=9, COUNTING_HOUSE=5, "
+		+ "DUNGEON=3, UNDERWORLD_SPIRE=3, LIBRARY=2, "
+		+ "TOWER=1, DARK_TOWER=0) at 121 of 436 sites and "
+		+ "no location is founded, assigned, visited or "
+		+ "used live beyond fort-location wiring; "
+		+ "inhabitants, occupations, reputation, contents "
+		+ "and room/deity/entombed behaviour are not "
+		+ "simulated, DARK_TOWER subclass fields are "
+		+ "unmeasured, and name/pos/type-discriminator/"
+		+ "defaults are interim; type and field surfaces "
+		+ "and store exact, world population behind them "
+		+ "not simulated — PARTIAL")
 
 
 func _world_sites_structures(sim, advance: int) -> void:

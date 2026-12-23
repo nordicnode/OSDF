@@ -66,6 +66,7 @@ const CrimeTypesOwner = preload("res://scripts/crime_types.gd") # crime-types ce
 const BiomeTypesOwner = preload("res://scripts/biome_types.gd") # biome-types census, genuine staged 2026-12-21
 const WrittenContentTypesOwner = preload("res://scripts/written_content_types.gd") # written-content-types census, genuine staged 2026-12-21
 const SiteTypesOwner = preload("res://scripts/site_types.gd") # site-types census, genuine staged 2026-12-21
+const LocationTypesOwner = preload("res://scripts/location_types.gd") # location-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -302,6 +303,7 @@ var next_crime_id: int = 1
 var written_contents: Array[Dictionary] = [] # live written-content records, genuine 14-field shape; worldgen population/writing chain PARTIAL (written_content_types.gd)
 var next_written_content_id: int = 0 # genuine ids start at 0 (MusicalComposition id=0 sample)
 var world_sites: Array[Dictionary] = [] # live world-site records, genuine 84-field shape; worldgen population PARTIAL (site_types.gd)
+var world_locations: Array[Dictionary] = [] # live abstract-building/location records at world sites, genuine per-type field shape; worldgen population PARTIAL (location_types.gd)
 var next_world_site_id: int = 1 # genuine sample ids ran 1..436 (Cave id=1, embark id=436)
 var embark_site_id: int = -1 # genuine ui.site_id; the seeded PlayerFortress record
 var petitions: Array[Dictionary] = []
@@ -483,6 +485,7 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	written_contents.clear()
 	next_written_content_id = 0
 	world_sites.clear()
+	world_locations.clear()
 	next_world_site_id = 1
 	embark_site_id = -1
 	petitions.clear()
@@ -1968,6 +1971,16 @@ func add_location(p_name: String = "", p_kind: String = "Tavern") -> Dictionary:
 	var final_name: String = TextEntry.sanitize_for_field("location_name", p_name, gen)
 	var loc: Dictionary = {"id": lid, "name": final_name, "kind": p_kind, "value": 0, "members": 0, "level": 0}
 	locations.append(loc)
+	# A fort location is an abstract building at the embark
+	# site (location_types.gd): Tavern/Temple/Library/
+	# Guildhall record INN_TAVERN/TEMPLE/LIBRARY/GUILDHALL.
+	# No location behaviour is simulated by this record.
+	var abstract_kind: String = {"Tavern": "INN_TAVERN",
+		"Temple": "TEMPLE", "Library": "LIBRARY",
+		"Guildhall": "GUILDHALL"}.get(p_kind, "")
+	if abstract_kind != "" and embark_site_id >= 1:
+		record_world_location(embark_site_id, abstract_kind,
+			final_name)
 	sync_legends()
 	return loc
 
@@ -2179,7 +2192,23 @@ func conversation_census() -> Dictionary:
 func rename_location(loc_id: int, raw: String) -> Dictionary:
 	for loc in locations:
 		if int(loc["id"]) == loc_id:
-			loc["name"] = TextEntry.sanitize_for_field("location_name", raw, str(loc["name"]))
+			var old_name := str(loc["name"])
+			loc["name"] = TextEntry.sanitize_for_field("location_name", raw, old_name)
+			# Keep the embark abstract-building record's
+			# name in step (first same-kind, same-name
+			# record at the embark site).
+			var abstract_kind: String = {
+				"Tavern": "INN_TAVERN", "Temple": "TEMPLE",
+				"Library": "LIBRARY",
+				"Guildhall": "GUILDHALL"}.get(
+					str(loc.get("kind", "")), "")
+			for rec in world_locations:
+				if int(rec.get("site_id", -1)) == embark_site_id \
+						and LocationTypesOwner.type_name(
+							int(rec.get("type", -1))) == abstract_kind \
+						and str(rec.get("name", "")) == old_name:
+					rec["name"] = str(loc["name"])
+					break
 			sync_legends()
 			return loc
 	return {}
@@ -10205,6 +10234,16 @@ func record_world_site(type_name: String, site_name: String,
 		return {}
 	next_world_site_id += 1
 	world_sites.append(rec)
+	# Buildings are abstract-building/location records
+	# (location_types.gd), not bare type values: each
+	# staged building type records an unnamed location
+	# at this site, mirroring its type back into the
+	# site's buildings list in the same order.
+	var staged_types: Array = (rec["buildings"] as Array).duplicate()
+	rec["buildings"] = []
+	for building_v in staged_types:
+		record_world_location(int(rec["id"]),
+			LocationTypesOwner.type_name(int(building_v)), "")
 	return rec
 
 
@@ -10230,6 +10269,57 @@ func embark_world_site() -> Dictionary:
 ## presented as this count -- PARTIAL.
 func world_site_census() -> Dictionary:
 	return SiteTypesOwner.census(world_sites)
+
+
+## Record one abstract building/location at a held world
+## site (location_types.gd): type by genuine name, taking
+## the site's next_building_id as its per-site id and
+## mirroring its type into the site's buildings list.
+## Unknown type or unheld site stages nothing and returns
+## {}. No worldgen/history generator produces the genuine
+## 215-location population yet and no location is founded,
+## assigned, visited or used live beyond fort locations
+## -- PARTIAL.
+func record_world_location(site_id: int, type_name: String,
+		loc_name: String, pos_x: int = -1, pos_y: int = -1,
+		site_owner_id: int = -1,
+		parent_building_id: int = -1) -> Dictionary:
+	var site := get_world_site(site_id)
+	if site.is_empty():
+		return {}
+	var rec := LocationTypesOwner.make_record(
+		LocationTypesOwner.type_value(type_name),
+		int(site.get("next_building_id", 0)), site_id,
+		loc_name, pos_x, pos_y, site_owner_id,
+		parent_building_id)
+	if rec.is_empty():
+		return {}
+	site["next_building_id"] = int(site["next_building_id"]) + 1
+	(site["buildings"] as Array).append(int(rec["type"]))
+	world_locations.append(rec)
+	return rec
+
+
+func get_world_location(site_id: int,
+		building_id: int) -> Dictionary:
+	for rec in world_locations:
+		if int(rec.get("site_id", -1)) == site_id \
+				and int(rec.get("id", -1)) == building_id:
+			return rec
+	return {}
+
+
+## Live location census in the genuine readback shape
+## (location_types.gd census()): total, bad, distinct
+## types, named, sites with locations, per-type
+## aggregates, absent types, one sample per type present
+## and the embark site's own breakdown. The recorded
+## genuine base 215 locations / 12 types / 215 named
+## stays labelled in the owner and is never presented
+## as this count -- PARTIAL.
+func world_location_census() -> Dictionary:
+	return LocationTypesOwner.census(world_locations,
+		embark_site_id)
 
 func _sentence_mandate_violation(m: Dictionary) -> void:
 	# Staged genuine 2026-12-20: expiry sentencing is gated on
@@ -11255,6 +11345,7 @@ func serialize(compact: bool = false) -> Dictionary:
 		"written_contents": written_contents.duplicate(true),
 		"next_written_content_id": next_written_content_id,
 		"world_sites": world_sites.duplicate(true),
+		"world_locations": world_locations.duplicate(true),
 		"next_world_site_id": next_world_site_id,
 		"embark_site_id": embark_site_id,
 		"conversation_state": conversation_state.duplicate(true),
@@ -11685,6 +11776,36 @@ static func deserialize(data: Dictionary) -> Simulation:
 		if not seeded.is_empty():
 			seeded["name"] = sim.fortress_native_name
 			seeded["created_year"] = sim.start_year
+	# World locations persist with their sites: only
+	# records in the genuine per-type field shape load.
+	# Old saves have no key: locations are reconstructed
+	# unnamed from each loaded site's buildings type
+	# list (type and site are known, the name is not
+	# invented), keeping site buildings and the location
+	# store in step. Each site's next_building_id never
+	# reissues a live per-site id.
+	sim.world_locations.clear()
+	if data.get("world_locations") is Array:
+		for rec in data["world_locations"]:
+			if LocationTypesOwner.is_valid_record(rec):
+				sim.world_locations.append(
+					(rec as Dictionary).duplicate(true))
+	else:
+		for site in sim.world_sites:
+			var building_id := 0
+			for building_v in site["buildings"]:
+				var rec := LocationTypesOwner.make_record(
+					int(building_v), building_id,
+					int(site["id"]), "")
+				if not rec.is_empty():
+					sim.world_locations.append(rec)
+				building_id += 1
+	for site in sim.world_sites:
+		for rec in sim.world_locations:
+			if int(rec["site_id"]) == int(site["id"]):
+				site["next_building_id"] = maxi(
+					int(site.get("next_building_id", 0)),
+					int(rec["id"]) + 1)
 	if data.get("conversation_state") is Dictionary \
 			and ConversationTypesOwner.is_valid_conversation_state(
 				data["conversation_state"]):
