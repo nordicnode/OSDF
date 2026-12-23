@@ -32,6 +32,7 @@ const SiteTypes = preload("res://scripts/site_types.gd")
 const LocationTypes = preload("res://scripts/location_types.gd")
 const AgreementTypes = preload("res://scripts/agreement_types.gd")
 const ArmorClothingTypes = preload("res://scripts/armor_clothing_types.gd")
+const BuildingTypes = preload("res://scripts/building_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -74,6 +75,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"location-types-census": _location_types(sim, advance)
 		"agreement-types-census": _agreement_types(sim, advance)
 		"armor-clothing-types-census": _armor_clothing_types(sim, advance)
+		"building-types-census": _building_types(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -7688,6 +7690,308 @@ func _armor_clothing_types(sim, advance: int) -> void:
 		+ "genuine item values unproven, embark clothing "
 		+ "stock not itemdef-staged; standard table exact "
 		+ "— PARTIAL")
+
+
+
+func _building_types(sim, advance: int) -> void:
+	# Genuine PASS 16/0 (7s advance, tick delta 291): 7
+	# citizens, building_type 56 keys NONE=-1 Chair=0 ..
+	# OfferingPlace=54 (Workshop=13, Furnace=5), attrs[0]
+	# fields [classname, name], 8 readable subtype enums
+	# (workshop 25, furnace 8, trap 6, siegeengine 2,
+	# civzone 59 sparse 0..68, construction 38, screw pump
+	# direction 4, shop 4; 146 keys), custom workshops 2
+	# [SOAP_MAKER, SCREW_PRESS] and custom furnaces 0,
+	# exactly 1 existing building Workshop:Carpenters id=7
+	# x=92-94 y=104-106 z=175 distinct types 1, granite door
+	# + granite table item controls staged and surviving,
+	# types 56->56, buildings 1->1, citizens 7. OSDF holds
+	# the exact type table (building_flags.gd) and subtype
+	# tables (building_types.gd), validates staged subtype
+	# pairs live and censuses only buildings it actually
+	# holds; its embark/starter population differs from the
+	# genuine 1-building fort and is named, never presented
+	# as that count. Nothing placed/operated by this surface.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census: Dictionary = sim.building_type_census()
+	runner.eq("building-types-found",
+		int(census["building_types"]), 56)
+	runner.eq("building-type-workshop-id",
+		BuildingFlags.building_type_value("Workshop"), 13)
+	runner.eq("building-type-furnace-id",
+		BuildingFlags.building_type_value("Furnace"), 5)
+	var known := {
+		"Stockpile": 29, "TradeDepot": 6, "Civzone": 30,
+		"Trap": 23, "Bridge": 19, "FarmPlot": 4, "Door": 8,
+		"Bed": 1, "Table": 2, "Chair": 0, "Wagon": 32,
+		"Well": 18, "RoadPaved": 21, "RoadDirt": 20,
+		"Construction": 34, "ScrewPump": 33, "WaterWheel": 43,
+		"Windmill": 44, "AxleHorizontal": 41,
+		"GearAssembly": 40, "Support": 25, "Cage": 28,
+		"Chain": 27, "NestBox": 48, "Hive": 49,
+		"ArcheryTarget": 26, "Instrument": 51,
+		"DisplayFurniture": 53, "NONE": -1,
+		"OfferingPlace": 54,
+	}
+	var known_ok := 0
+	for n in known:
+		if BuildingFlags.building_type_value(str(n)) \
+				== int(known[n]):
+			known_ok += 1
+	runner.ge("known-building-types-found", known_ok, 6)
+	runner.eq("known-building-types-exact", known_ok, known.size())
+	runner.check("building-type-attrs-fields-exact",
+		Array(BuildingTypes.ATTRS_FIELDS)
+			== ["classname", "name"],
+		"attrs[0] fields=[classname, name] as genuine")
+	runner.ge("subtype-enums-found",
+		int(census["subtype_enums"]), 3)
+	runner.eq("subtype-enums-exact",
+		int(census["subtype_enums"]), 8)
+	runner.eq("subtype-keys-exact",
+		int(census["subtype_keys"]), 146)
+	runner.check("building-types-validate",
+		BuildingTypes.validate().is_empty()
+		and BuildingFlags.validate().is_empty(),
+		"8 enums 25/8/6/2/59/38/4/4=146 keys, civzone "
+		+ "gaps 4/5/6/22/47-52, custom raws 2/0")
+	runner.check("subtype-enum-counts-exact",
+		BuildingTypes.subtype_count("workshop_type") == 25
+		and BuildingTypes.subtype_count("furnace_type") == 8
+		and BuildingTypes.subtype_count("trap_type") == 6
+		and BuildingTypes.subtype_count("siegeengine_type") == 2
+		and BuildingTypes.subtype_count("civzone_type") == 59
+		and BuildingTypes.subtype_count("construction_type") == 38
+		and BuildingTypes.subtype_count(
+			"screw_pump_direction") == 4
+		and BuildingTypes.subtype_count("shop_type") == 4,
+		"workshop 25 furnace 8 trap 6 siegeengine 2 civzone "
+		+ "59 construction 38 pump direction 4 shop 4")
+	runner.check("workshop-furnace-subtype-rows-exact",
+		BuildingTypes.subtype_value("workshop_type",
+			"Carpenters") == 0
+		and BuildingTypes.subtype_value("workshop_type",
+			"Custom") == 23
+		and BuildingTypes.subtype_value("workshop_type",
+			"Tool") == 24
+		and BuildingTypes.subtype_value("furnace_type",
+			"WoodFurnace") == 0
+		and BuildingTypes.subtype_value("furnace_type",
+			"MagmaKiln") == 6
+		and BuildingTypes.subtype_value("furnace_type",
+			"Custom") == 7,
+		"Carpenters=0 Custom=23 Tool=24; WoodFurnace=0 "
+		+ "MagmaKiln=6 Custom=7, as genuine")
+	runner.check("trap-siege-subtype-rows-exact",
+		BuildingTypes.subtype_value("trap_type", "Lever") == 0
+		and BuildingTypes.subtype_value("trap_type",
+			"TrackStop") == 5
+		and BuildingTypes.subtype_value("siegeengine_type",
+			"Catapult") == 0
+		and BuildingTypes.subtype_value("siegeengine_type",
+			"Ballista") == 1,
+		"Lever=0 TrackStop=5; Catapult=0 Ballista=1")
+	runner.check("civzone-subtype-sparse-exact",
+		BuildingTypes.subtype_value("civzone_type", "Home") == 0
+		and BuildingTypes.subtype_value("civzone_type",
+			"NobleQuarters") == 3
+		and BuildingTypes.subtype_value("civzone_type",
+			"MeadHall") == 7
+		and BuildingTypes.subtype_value("civzone_type",
+			"MarketStall") == 21
+		and BuildingTypes.subtype_value("civzone_type",
+			"Campground") == 23
+		and BuildingTypes.subtype_value("civzone_type",
+			"FightingPit") == 46
+		and BuildingTypes.subtype_value("civzone_type",
+			"AnimalWorkshop") == 53
+		and BuildingTypes.subtype_value("civzone_type",
+			"ForgingWorkshop") == 68
+		and BuildingTypes.subtype_name("civzone_type", 4) == ""
+		and BuildingTypes.subtype_name("civzone_type", 69) == "",
+		"59 sparse ids 0..68, gaps at 4/5/6/22/47-52")
+	runner.check("construction-pump-shop-rows-exact",
+		BuildingTypes.subtype_value("construction_type",
+			"NONE") == -1
+		and BuildingTypes.subtype_value("construction_type",
+			"Fortification") == 0
+		and BuildingTypes.subtype_value("construction_type",
+			"TrackRampNSEW") == 36
+		and BuildingTypes.subtype_value(
+			"screw_pump_direction", "FromWest") == 3
+		and BuildingTypes.subtype_value("shop_type",
+			"ExoticClothingShop") == 3,
+		"construction NONE=-1 Fortification=0 "
+		+ "TrackRampNSEW=36; FromWest=3; "
+		+ "ExoticClothingShop=3")
+	runner.check("custom-building-raws-exact",
+		int(census["custom_workshops"]) == 2
+		and int(census["custom_furnaces"]) == 0
+		and str(BuildingTypes.CUSTOM_WORKSHOPS.get(
+			"SOAP_MAKER", "")) == "Soap Maker's Workshop"
+		and str(BuildingTypes.CUSTOM_WORKSHOPS.get(
+			"SCREW_PRESS", "")) == "Screw Press",
+		"custom workshops=2 [SOAP_MAKER, SCREW_PRESS], "
+		+ "custom furnaces=0, as genuine")
+	runner.check("genuine-census-recorded",
+		int(BuildingTypes.GENUINE_CENSUS["existing_buildings"]) == 1
+		and int(BuildingTypes.GENUINE_CENSUS["distinct_types"]) == 1
+		and str(BuildingTypes.GENUINE_CENSUS["existing_subtype"])
+			== "Carpenters"
+		and int(BuildingTypes.GENUINE_CENSUS["tick_delta"]) == 291,
+		"recorded genuine existing=1 Workshop:Carpenters "
+		+ "tick delta=291; recorded only — PARTIAL")
+	var base: Dictionary = sim.building_type_census()
+	runner.ge("existing-buildings-found",
+		int(base["held_total"]), 1)
+	runner.ge("existing-building-distinct-types",
+		int(base["held_distinct_types"]), 1)
+	runner.note(("OSDF baseline held buildings=%d distinct=%d "
+		+ "by-type=%s subtyped=%d bad=%d; genuine 1 "
+		+ "Workshop:Carpenters only — embark/starter "
+		+ "population differs, census shape equivalent, "
+		+ "PARTIAL") % [int(base["held_total"]),
+		int(base["held_distinct_types"]), str(base["held_by_type"]),
+		int(base["held_subtyped"]), int(base["held_bad"])])
+	# Unknown / mismatched / unmeasured-custom staging
+	# is rejected whole, nothing half-created.
+	runner.check("unknown-subtype-rejected",
+		sim.spawn_building("workshop", "Bogus Workshop", 1,
+			camp.x + 4, camp.y, camp.z,
+			{"subtype_enum": "workshop_type",
+			"subtype": "Bogus"}).is_empty()
+		and sim.spawn_building("workshop", "Wrong Enum", 1,
+			camp.x + 4, camp.y, camp.z,
+			{"subtype_enum": "trap_type",
+			"subtype": "Lever"}).is_empty()
+		and sim.spawn_building("workshop", "Bogus Custom", 1,
+			camp.x + 4, camp.y, camp.z,
+			{"subtype_enum": "workshop_type",
+			"subtype": "Custom",
+			"custom_building_id": "BOGUS"}).is_empty()
+		and int(sim.building_type_census()["held_total"])
+			== int(base["held_total"]),
+		"unknown subtype, wrong-enum pair and unmeasured "
+		+ "custom raw stage no building")
+	# Stage the equivalent of genuine's sample plus 1
+	# measured custom workshop, records only.
+	var shop: Dictionary = sim.spawn_building("workshop",
+		"Carpenter's Workshop", 1, camp.x + 4, camp.y, camp.z,
+		{"workshop_type": "carpenter",
+		"subtype_enum": "workshop_type",
+		"subtype": "Carpenters"})
+	var soap: Dictionary = sim.spawn_building("workshop",
+		"Soap Maker's Workshop", 1, camp.x + 8, camp.y, camp.z,
+		{"subtype_enum": "workshop_type", "subtype": "Custom",
+		"custom_building_id": "SOAP_MAKER"})
+	runner.check("workshop-sample-staged",
+		not shop.is_empty()
+		and str(shop.get("building_type", "")) == "Workshop"
+		and str(shop.get("subtype", "")) == "Carpenters"
+		and int(shop.get("subtype_value", -1)) == 0
+		and int(shop.get("w", 0)) == 3
+		and int(shop.get("h", 0)) == 3,
+		"Workshop:Carpenters subtype_value=0 footprint 3x3; "
+		+ "genuine id=7 x=92-94 y=104-106 z=175")
+	runner.check("custom-workshop-staged",
+		not soap.is_empty()
+		and str(soap.get("subtype", "")) == "Custom"
+		and int(soap.get("subtype_value", -1)) == 23
+		and str(soap.get("custom_building_id", ""))
+			== "SOAP_MAKER",
+		"Custom=23 SOAP_MAKER record held; custom reactions/"
+		+ "jobs not simulated — PARTIAL")
+	var staged_census: Dictionary = sim.building_type_census()
+	runner.check("held-census-by-type-and-subtype",
+		int(staged_census["held_total"])
+			== int(base["held_total"]) + 2
+		and int((staged_census["held_by_type"] as Dictionary)
+			.get("Workshop", 0))
+			== int((base["held_by_type"] as Dictionary)
+				.get("Workshop", 0)) + 2
+		and int((staged_census["held_by_subtype"] as Dictionary)
+			.get("workshop_type:Carpenters", 0))
+			== int((base["held_by_subtype"] as Dictionary)
+				.get("workshop_type:Carpenters", 0)) + 1
+		and int((staged_census["held_by_subtype"] as Dictionary)
+			.get("workshop_type:Custom", 0))
+			== int((base["held_by_subtype"] as Dictionary)
+				.get("workshop_type:Custom", 0)) + 1
+		and int(staged_census["held_subtyped"])
+			== int(base["held_subtyped"]) + 2,
+		"held +2, Workshop +2, Carpenters +1, Custom +1, "
+		+ "by-type=" + str(staged_census["held_by_type"]))
+	# Genuine item controls at the first citizen.
+	var door: Dictionary = sim.spawn_item("door",
+		"granite door", 1, camp.x, camp.y, camp.z)
+	var table: Dictionary = sim.spawn_item("table",
+		"granite table", 1, camp.x, camp.y, camp.z)
+	var controls := (0 if door.is_empty() else 1) \
+		+ (0 if table.is_empty() else 1)
+	runner.ge("control-fixtures-staged", controls, 2)
+	runner.eq("control-fixtures-staged-exact", controls, 2)
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.building_type_census()
+	runner.eq("building-type-count-stable",
+		int(recount["building_types"]), 56)
+	runner.eq("subtype-key-count-stable",
+		int(recount["subtype_keys"]), 146)
+	runner.ge("buildings-after", int(recount["held_total"]), 1)
+	runner.eq("buildings-recounted-across-advance",
+		int(recount["held_total"]),
+		int(staged_census["held_total"]))
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.ge("citizens-after-no-loss",
+		_dwarf_citizens(sim).size(), 7)
+	runner.check("staged-granite-door-survives-advance",
+		not sim.get_item_by_id(int(door["id"])).is_empty(),
+		"granite door")
+	runner.check("staged-granite-table-survives-advance",
+		not sim.get_item_by_id(int(table["id"])).is_empty(),
+		"granite table")
+	var alive := (0 if sim.get_item_by_id(
+		int(door["id"])).is_empty() else 1) \
+		+ (0 if sim.get_item_by_id(
+			int(table["id"])).is_empty() else 1)
+	runner.ge("control-fixtures-survive", alive, 2)
+	runner.eq("control-fixtures-survive-exact", alive, 2)
+	var held_shop: Dictionary = sim.get_building_by_id(
+		int(shop["id"]))
+	runner.check("workshop-survives-advance-subtype-intact",
+		not held_shop.is_empty()
+		and str(held_shop.get("building_type", "")) == "Workshop"
+		and str(held_shop.get("subtype", "")) == "Carpenters",
+		"Workshop:Carpenters after advance")
+	# Save/load keeps type/subtype identity and census.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = loaded.building_type_census()
+	runner.check("building-types-survive-save-load",
+		int(loaded_census["building_types"]) == 56
+		and int(loaded_census["subtype_keys"]) == 146
+		and int(loaded_census["held_total"])
+			== int(recount["held_total"])
+		and str(loaded.get_building_by_id(int(shop["id"]))
+			.get("subtype", "")) == "Carpenters"
+		and str(loaded.get_building_by_id(int(soap["id"]))
+			.get("custom_building_id", "")) == "SOAP_MAKER",
+		"types=56 subtype keys=146 held kept, Carpenters "
+		+ "and SOAP_MAKER identity kept")
+	runner.note("no build-menu availability, placement rules, "
+		+ "per-subtype footprints beyond the workshop 3x3, "
+		+ "custom-workshop reactions/jobs, or civzone/"
+		+ "construction/shop behaviour simulated, and the "
+		+ "genuine 1-building base population is not "
+		+ "reproduced; type/subtype surfaces exact — PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

@@ -69,6 +69,7 @@ const SiteTypesOwner = preload("res://scripts/site_types.gd") # site-types censu
 const LocationTypesOwner = preload("res://scripts/location_types.gd") # location-types census, genuine staged 2026-12-21
 const AgreementTypesOwner = preload("res://scripts/agreement_types.gd") # agreement-types census, genuine staged 2026-12-21
 const ArmorClothingTypesOwner = preload("res://scripts/armor_clothing_types.gd") # armor-clothing-types census, genuine staged 2026-12-20
+const BuildingTypesOwner = preload("res://scripts/building_types.gd") # building-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2949,6 +2950,30 @@ func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: i
 	if not flag_overrides is Dictionary \
 			or BuildingFlagsOwner.make_flags(flag_overrides).is_empty():
 		return {}
+	# Genuine building subtype (building_types.gd: 8 subtype
+	# enums, 146 keys). A subtype_enum/subtype pair outside
+	# the measured tables, a pair that does not belong to
+	# this kind's genuine building_type, or a custom raw id
+	# that is not measured stages nothing at all.
+	var subtype_enum := str(extra.get("subtype_enum", ""))
+	var subtype := str(extra.get("subtype", ""))
+	var custom_building_id := str(
+		extra.get("custom_building_id", ""))
+	var genuine_type := BuildingFlagsOwner.type_name_for_kind(kind)
+	if (subtype_enum == "") != (subtype == ""):
+		return {}
+	if subtype_enum != "":
+		if not BuildingTypesOwner.is_valid_subtype(
+				subtype_enum, subtype):
+			return {}
+		if str(BuildingTypesOwner.TYPE_SUBTYPE_ENUM.get(
+				genuine_type, "")) != subtype_enum:
+			return {}
+		if not BuildingTypesOwner.is_valid_custom(
+				subtype_enum, subtype, custom_building_id):
+			return {}
+	elif custom_building_id != "":
+		return {}
 	var bid: int = next_building_id
 	next_building_id += 1
 	var b: Dictionary = {
@@ -2964,6 +2989,10 @@ func spawn_building(kind: String, b_name: String, mat: int, x: int, y: int, z: i
 	}
 	for k in extra.keys():
 		b[k] = extra[k]
+	b["building_type"] = genuine_type
+	if subtype_enum != "":
+		b["subtype_value"] = BuildingTypesOwner.subtype_value(
+			subtype_enum, subtype)
 	b["flags"] = BuildingFlagsOwner.make_flags(flag_overrides)
 	var fp: Vector2i = GlyphTable.get_building_footprint(b)
 	b["w"] = fp.x
@@ -3005,6 +3034,30 @@ func set_building_flag(bid: int, flag_name: String, value: bool) -> bool:
 ## types, by-type, exists_true, per-flag true counts.
 func building_flag_census() -> Dictionary:
 	return BuildingFlagsOwner.census(buildings)
+
+
+## Live building type/subtype census (building_types.gd):
+## held buildings by genuine building_type and by measured
+## subtype, plus the exact subtype-table sizes. The recorded
+## genuine 1 existing Workshop:Carpenters and 2 custom
+## workshops / 0 custom furnaces stay labelled in the owner
+## and are never presented as these counts; nothing is
+## placed or operated by this surface -- PARTIAL.
+func building_type_census() -> Dictionary:
+	var held := BuildingTypesOwner.held_census(buildings)
+	return {
+		"building_types": BuildingFlagsOwner.building_type_count(),
+		"subtype_enums": BuildingTypesOwner.SUBTYPE_ENUMS.size(),
+		"subtype_keys": BuildingTypesOwner.subtype_keys_total(),
+		"custom_workshops": BuildingTypesOwner.CUSTOM_WORKSHOPS.size(),
+		"custom_furnaces": BuildingTypesOwner.CUSTOM_FURNACES.size(),
+		"held_total": int(held["total"]),
+		"held_distinct_types": int(held["distinct_types"]),
+		"held_by_type": held["by_type"],
+		"held_subtyped": int(held["subtyped"]),
+		"held_by_subtype": held["by_subtype"],
+		"held_bad": int(held["bad"]),
+	}
 
 
 ## Live creature-raw census in the genuine readback shape
