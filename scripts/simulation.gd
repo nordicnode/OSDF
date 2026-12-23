@@ -8002,7 +8002,7 @@ func _can_dwarf_reach_tile(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok
 		var md: int = abs(tx - cx) + abs(ty - cy)
 		if md == 0 or (adjacent_ok and md <= 1):
 			return true
-	var p: Array = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok)
+	var p: Array = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 8192)
 	return not p.is_empty()
 
 
@@ -8202,7 +8202,7 @@ func _evaluate_job_blockers(c: Dictionary, job: Dictionary) -> Dictionary:
 		if not at_site:
 			if not _has_passable_adjacent_tile(jx, jy, jz) and not world.is_passable(jx, jy, jz, buildings_by_id):
 				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
-			var test_path: Array = find_path(cx, cy, cz, jx, jy, jz, true)
+			var test_path: Array = find_path(cx, cy, cz, jx, jy, jz, true, 8192)
 			if test_path.is_empty() and (cz != jz or (abs(jx - cx) + abs(jy - cy)) <= 28):
 				return {"reason_id": "NO_PATH", "ctx": {}, "remove_job": false}
 			for step in test_path:
@@ -9086,7 +9086,10 @@ func _step_2_update_creatures() -> void:
 				continue
 
 		# Try to claim an unassigned job
-		var claimed: Dictionary = _pick_job_for_creature(c)
+		# Babies/children do no labour (genuine: children only haul/
+		# harvest at most; interim no jobs at all, PARTIAL).
+		var claimed: Dictionary = {} if bool(c.get("child", false)) \
+			else _pick_job_for_creature(c)
 		if not claimed.is_empty():
 			claimed["assigned_id"] = int(c["id"])
 			c["job_id"] = int(claimed["id"])
@@ -11847,6 +11850,16 @@ func _step_5_update_temperature() -> void:
 			temp_queue.append(i)
 
 
+func _has_noble() -> bool:
+	for c in creatures:
+		if str(c.get("species", "")) == "dwarf" \
+				and str(c.get("faction", "")) == "fortress" \
+				and bool(c.get("noble", false)) \
+				and bool(c.get("alive", true)):
+			return true
+	return false
+
+
 ## STEP 6: Periodic fortress events, edge creature traffic, biome plant growth & calendar using rng_events.
 func _step_6_update_events() -> void:
 	_step_caravans()
@@ -11894,9 +11907,9 @@ func _step_6_update_events() -> void:
 			[_make_entity_ref(int(wc["id"]), sp_name, "creature")]
 		)
 
-	# 2) Dwarf Birth among adult fortress citizens
-	if (tick == 90 or (tick > 90 and tick % 480 == 0)) and _count_faction("fortress") < 20:
-		trigger_birth_event()
+	# 2) Dwarf birth: no periodic demo births. Genuine birth needs a
+	# married, pregnant mother (not modelled, not M1); trigger_birth_event
+	# remains for explicit staged scenes only. Interim, PARTIAL.
 
 	# 3) Migrant wave arrives at a map edge on the interim
 	# seasonal schedule. The schedule is consumed/advanced
@@ -11906,20 +11919,27 @@ func _step_6_update_events() -> void:
 		_schedule_next_migrant_wave()
 		trigger_migrants_event("danger" if siege_active else "normal")
 
-	# 4) Noble Mandate issued by Expedition Leader / Noble
-	if tick == 180 or (tick > 180 and tick % 500 == 0):
+	# 4) Noble mandate: only a real noble mandates. No noble in a
+	# first-year fort, so no periodic demo mandates. PARTIAL.
+	if (tick == 180 or (tick > 180 and tick % 500 == 0)) and _has_noble():
 		trigger_mandate_event()
 
 	# 5) Dwarven Caravan arrives at a map edge
 	if (tick == 220 or (tick > 220 and tick % 540 == 0)) and _count_faction("caravan") == 0:
 		trigger_caravan_arrival("the Mountainhomes", true)
 
-	# 6) Strange Mood & Artifact crafting
-	if tick == 260 or (tick > 260 and tick % 600 == 0):
+	# 6) Strange mood: interim population gate 20 (genuine threshold
+	# unpinned in shipped text, VERIFY; a 7-dwarf embark must not mood).
+	if (tick == 260 or (tick > 260 and tick % 600 == 0)) \
+			and _migrant_population_count() >= 20:
 		trigger_strange_mood_event()
 
 	# 7) Siege / Invading force arrives at a map edge (classic DF 0.47.05 Goblin 'g'; NO SIEGE label)
-	if (tick == 320 or (tick > 320 and tick % 660 == 0)) and _count_faction("invader") == 0:
+	# Interim population gate 80: shipped POP_SIEGE 3 token only, level
+	# mapping unpinned (batch 239); first-year small forts are not besieged.
+	if (tick == 320 or (tick > 320 and tick % 660 == 0)) \
+			and _count_faction("invader") == 0 \
+			and _migrant_population_count() >= 80:
 		trigger_siege_event()
 
 	if tick % (TICKS_PER_HOUR * HOURS_PER_DAY) == 0:

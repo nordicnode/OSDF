@@ -209,6 +209,7 @@ const FURNITURE_PLACEMENT_JOB_TYPES: Array[String] = [
 	"build_floodgate",
 	"build_hatch",
 	"build_workshop",
+	"build_farm_plot",
 	"build_trade_depot",
 ]
 
