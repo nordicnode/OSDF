@@ -14,8 +14,8 @@ func _init() -> void:
 	if Owner.default_items_cost() != 1104: fails.append("items 1104 got %d" % Owner.default_items_cost())
 	if Owner.default_animals_cost() != 54: fails.append("animals 54 got %d" % Owner.default_animals_cost())
 	if Owner.FOUNDER_COUNT != 7: fails.append("founders 7")
-	if Owner.clamp_rect(1) != 2 or Owner.clamp_rect(17) != 16 or Owner.clamp_rect(4) != 4:
-		fails.append("rect clamp 2-16")
+	if Owner.clamp_rect(1) != 1 or Owner.clamp_rect(0) != 1 or Owner.clamp_rect(17) != 16 or Owner.clamp_rect(4) != 4:
+		fails.append("rect clamp manual 1-16 genuine")
 	for k in ["pool_1504_evidenced", "opening_pts_400_evidenced",
 			"seven_peasant_founders_evidenced", "child_animal_adult_price_evidenced",
 			"arrival_15_granite_paused_evidenced"]:

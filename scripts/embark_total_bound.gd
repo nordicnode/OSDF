@@ -11,8 +11,8 @@ extends RefCounted
 ## consumers and 38.2/42.4 final form). PARTIAL while open.
 const EG = preload("res://scripts/embark_geometry.gd")
 const ET = preload("res://scripts/embark_transform.gd")
-const AXIS_MIN := 2 # genuine d_init starting rectangle
-const AXIS_MAX := 16 # genuine d_init starting rectangle
+const AXIS_MIN := EG.CONFIG_AXIS_MIN # genuine d_init starting rectangle
+const AXIS_MAX := EG.CONFIG_AXIS_MAX # genuine d_init starting rectangle
 const VERIFY_ROW := "VRF-3.3-embark-total-tiles"
 const INTERIM := "interim project-chosen non-classic PARTIAL"
 # Interim bytes-per-tile estimate for allocation refusal only; never
@@ -87,7 +87,7 @@ static func check_configuration(ew: int, eh: int, ext: Dictionary,
 	if ew < AXIS_MIN or ew > AXIS_MAX or eh < AXIS_MIN or eh > AXIS_MAX:
 		return {"ok": false, "stage": "configuration",
 			"message": refusal_message(ew, eh, ext,
-				"embark axis outside 2 to 16"),
+				"embark axis outside %d to %d" % [AXIS_MIN, AXIS_MAX]),
 			"partial_world": false, "shrunk": false}
 	var d := derived_total(ew, eh, ext)
 	if alloc_budget_bytes >= 0 and int(d["total_tiles"]) * BYTES_PER_TILE > alloc_budget_bytes:

@@ -27,9 +27,10 @@ const SKILL_LEVEL_CAP := 5
 const PER_DWARF_SKILL_POINTS := 10
 const ARRIVAL_DAY := 15
 const ARRIVAL_TICK_OFFSET := 14 * 1200 # 1 Granite tick 0 -> 15 Granite
-const RECT_MIN := 2
-const RECT_MAX := 16
-const RECT_DEFAULT := 4
+# Rect geometry owned by EmbarkGeometry; manual/launched axis 1..16.
+const RECT_MIN := EmbarkGeometry.AXIS_MIN
+const RECT_MAX := EmbarkGeometry.AXIS_MAX
+const RECT_DEFAULT := EmbarkGeometry.DEFAULT_AXIS
 
 const GENUINE := {
 	"pool_1504_evidenced": true,
@@ -130,7 +131,7 @@ static func skill_rank_cost(current_level: int) -> int:
 	return SKILL_RANK_COSTS[current_level]
 
 static func clamp_rect(v: int) -> int:
-	return clampi(v, RECT_MIN, RECT_MAX)
+	return EmbarkGeometry.clamp_axis(v)
 
 ## Party dict honoured by Simulation.reset via params["embark_party"].
 ## state: embark_site_state (carefully edits) or {} for Play Now defaults.

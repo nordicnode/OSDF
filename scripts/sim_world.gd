@@ -7,14 +7,15 @@ extends RefCounted
 ## parameters: Sky, Surface, Soil, Stone, Caverns, Magma Sea, and Underworld.
 ## Shared by rendering, pathfinding, fluids, temperature, jobs, and inspection.
 
-const BLOCK_SIZE := 48
-const DEFAULT_EMBARK_BLOCKS_X := 4 # genuine default embark square 4x4; minimap 22x22
-const DEFAULT_EMBARK_BLOCKS_Y := 4
-const MIN_EMBARK_BLOCKS := 1
-const MAX_EMBARK_BLOCKS := 16 # Prompt 3.1: 16x16 embark must be embarkable
+# Geometry owned by EmbarkGeometry (M1 Lane 1 consolidation); aliases only.
+const BLOCK_SIZE := EmbarkGeometry.TILES_PER_EMBARK_TILE
+const DEFAULT_EMBARK_BLOCKS_X := EmbarkGeometry.DEFAULT_AXIS
+const DEFAULT_EMBARK_BLOCKS_Y := EmbarkGeometry.DEFAULT_AXIS
+const MIN_EMBARK_BLOCKS := EmbarkGeometry.AXIS_MIN
+const MAX_EMBARK_BLOCKS := EmbarkGeometry.AXIS_MAX
 
 # Default vertical stratum counts (all configurable via worldgen_params)
-const DEFAULT_SKY_LEVELS := 15
+const DEFAULT_SKY_LEVELS := EmbarkGeometry.LEVELS_ABOVE_GROUND
 const DEFAULT_SOIL_LEVELS := 2
 const DEFAULT_STONE_LEVELS := 4
 const DEFAULT_CAVERN_LEVELS := 3
@@ -315,8 +316,8 @@ func _init(params: Dictionary = {}) -> void:
 
 
 func _configure_from_params(params: Dictionary) -> void:
-	embark_blocks_x = clampi(int(params.get("embark_blocks_x", DEFAULT_EMBARK_BLOCKS_X)), MIN_EMBARK_BLOCKS, MAX_EMBARK_BLOCKS)
-	embark_blocks_y = clampi(int(params.get("embark_blocks_y", DEFAULT_EMBARK_BLOCKS_Y)), MIN_EMBARK_BLOCKS, MAX_EMBARK_BLOCKS)
+	embark_blocks_x = EmbarkGeometry.clamp_axis(int(params.get("embark_blocks_x", DEFAULT_EMBARK_BLOCKS_X)))
+	embark_blocks_y = EmbarkGeometry.clamp_axis(int(params.get("embark_blocks_y", DEFAULT_EMBARK_BLOCKS_Y)))
 	var bkey: String = str(params.get("primary_biome", "temperate_grassland"))
 	var bdef: Dictionary = BiomeTable.get_embark_biome(bkey)
 	primary_biome = str(bdef["key"])
@@ -333,8 +334,9 @@ func _configure_from_params(params: Dictionary) -> void:
 	local_map = (params.get("local_map", {}) as Dictionary).duplicate(true) \
 		if params.get("local_map") is Dictionary else {}
 
-	width = embark_blocks_x * BLOCK_SIZE
-	height = embark_blocks_y * BLOCK_SIZE
+	var tile_dims := EmbarkGeometry.tile_dims(embark_blocks_x, embark_blocks_y)
+	width = tile_dims.x
+	height = tile_dims.y
 
 	z_underworld_min = 0
 	z_underworld_max = underworld_levels - 1

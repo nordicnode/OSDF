@@ -23,6 +23,7 @@ const LocalMapOwner = preload("res://scripts/local_map_fields.gd") # Slice Step 
 const WorldHistOwner = preload("res://scripts/world_history.gd") # Slice Step 4
 const WorldGenParamsOwner = preload("res://scripts/world_gen_params.gd") # Slice Step 5
 const EmbarkLoadout = preload("res://scripts/embark_loadout.gd") # Slice Step 1 explicit preload
+const EmbarkGeo = preload("res://scripts/embark_geometry.gd") # M1 Lane 1 geometry owner
 const ReclaimOwner = preload("res://scripts/reclaim_unretire.gd") # Slice Step 6
 
 @onready var terminal: TerminalGrid = $TerminalGrid
@@ -5418,14 +5419,19 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 				var vals: Array = cd.get("values", ["N/A"])
 				var delta: int = -1 if (kc == KEY_LEFT or kc == KEY_KP_4) else 1
 				cd["idx"] = (int(cd.get("idx", 0)) + delta + vals.size()) % vals.size()
-				if fidx == 0:
-					embark_site_state["loc_w"] = clampi(int(vals[int(cd["idx"])]), 2, 16)
-				elif fidx == 1:
-					embark_site_state["loc_h"] = clampi(int(vals[int(cd["idx"])]), 2, 16)
+				# Genuine: finder dimension change does not touch live rect pre-search.
 				audio.play_sfx("select")
 				_refresh_screen()
 			return
 		if _is_enter(kc):
+			# Search applies finder dimensions to the rect (not pre-search).
+			if crits.size() >= 2:
+				var xv: Array = crits[0].get("values", [])
+				var yv: Array = crits[1].get("values", [])
+				if not xv.is_empty(): embark_site_state["loc_w"] = EmbarkGeo.clamp_axis(int(xv[int(crits[0].get("idx", 0))]))
+				if not yv.is_empty(): embark_site_state["loc_h"] = EmbarkGeo.clamp_axis(int(yv[int(crits[1].get("idx", 0))]))
+				embark_site_state["loc_x"] = EmbarkGeo.clamp_origin(int(embark_site_state.get("loc_x", 3)), int(embark_site_state["loc_w"]))
+				embark_site_state["loc_y"] = EmbarkGeo.clamp_origin(int(embark_site_state.get("loc_y", 9)), int(embark_site_state["loc_h"]))
 			# Step 3: finder actually searches the whole world.
 			var wp: Dictionary = selected_world_record.get(
 				"worldgen_params", {})
@@ -5569,31 +5575,16 @@ func _handle_embark_site_key(kc: int, hk: String) -> void:
 		_refresh_screen()
 		return
 
-	match hk:
-		"u":
-			embark_site_state["loc_y"] = maxi(0, int(embark_site_state.get("loc_y", 9)) - 1)
-			_refresh_screen()
-		"m":
-			embark_site_state["loc_y"] = mini(16 - int(embark_site_state.get("loc_h", 4)), int(embark_site_state.get("loc_y", 9)) + 1)
-			_refresh_screen()
-		"h":
-			embark_site_state["loc_x"] = maxi(0, int(embark_site_state.get("loc_x", 3)) - 1)
-			_refresh_screen()
-		"k":
-			embark_site_state["loc_x"] = mini(16 - int(embark_site_state.get("loc_w", 4)), int(embark_site_state.get("loc_x", 3)) + 1)
-			_refresh_screen()
-		"U":
-			embark_site_state["loc_h"] = maxi(2, int(embark_site_state.get("loc_h", 4)) - 1)
-			_refresh_screen()
-		"M":
-			embark_site_state["loc_h"] = mini(16, int(embark_site_state.get("loc_h", 4)) + 1)
-			_refresh_screen()
-		"H":
-			embark_site_state["loc_w"] = maxi(2, int(embark_site_state.get("loc_w", 4)) - 1)
-			_refresh_screen()
-		"K":
-			embark_site_state["loc_w"] = mini(16, int(embark_site_state.get("loc_w", 4)) + 1)
-			_refresh_screen()
+	if hk in ["u", "m", "h", "k"]:
+		var moved := EmbarkGeo.move_rect(embark_site_state, hk)
+		embark_site_state["loc_x"] = moved["loc_x"]; embark_site_state["loc_y"] = moved["loc_y"]
+		embark_site_state["loc_w"] = moved["loc_w"]; embark_site_state["loc_h"] = moved["loc_h"]
+		_refresh_screen()
+	elif hk in ["U", "M", "H", "K"]:
+		var resized := EmbarkGeo.resize_rect(embark_site_state, hk)
+		embark_site_state["loc_x"] = resized["loc_x"]; embark_site_state["loc_y"] = resized["loc_y"]
+		embark_site_state["loc_w"] = resized["loc_w"]; embark_site_state["loc_h"] = resized["loc_h"]
+		_refresh_screen()
 
 
 func _handle_prepare_embark_key(kc: int, hk: String) -> void:
@@ -6388,13 +6379,13 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 			"name": str(embark_site_state.get("civ_native", "")),
 			"translated": str(embark_site_state.get("civ_name", ""))}
 		params["embark_arrival"] = true
-		params["embark_blocks_x"] = EmbarkLoadout.clamp_rect(int(embark_site_state.get("loc_w", 4)))
-		params["embark_blocks_y"] = EmbarkLoadout.clamp_rect(int(embark_site_state.get("loc_h", 4)))
+		params["embark_blocks_x"] = EmbarkGeo.clamp_axis(int(embark_site_state.get("loc_w", EmbarkGeo.DEFAULT_AXIS)))
+		params["embark_blocks_y"] = EmbarkGeo.clamp_axis(int(embark_site_state.get("loc_h", EmbarkGeo.DEFAULT_AXIS)))
 		params["embark_site"] = {
 			"reg_x": int(embark_site_state.get("reg_x", 12)),
 			"reg_y": int(embark_site_state.get("reg_y", 8)),
-			"loc_x": int(embark_site_state.get("loc_x", 3)),
-			"loc_y": int(embark_site_state.get("loc_y", 9)),
+			"loc_x": EmbarkGeo.clamp_origin(int(embark_site_state.get("loc_x", 3)), int(params["embark_blocks_x"])),
+			"loc_y": EmbarkGeo.clamp_origin(int(embark_site_state.get("loc_y", 9)), int(params["embark_blocks_y"])),
 			"site_name": str(embark_site_state.get("site_name", "")),
 			"region_name": str(embark_site_state.get("region_name", "")),
 		}
@@ -6429,10 +6420,10 @@ func _launch_fortress_for_world(folder: String, unretire: bool = false) -> void:
 				"magma_levels": int(params.get("magma_levels", 2)),
 				"underworld_levels": int(params.get("underworld_levels", 2)),
 				"stone_levels": int(params.get("stone_levels", 4)),
-				"rect_x": int(embark_site_state.get("loc_x", 3)),
-				"rect_y": int(embark_site_state.get("loc_y", 9)),
-				"rect_w": int(embark_site_state.get("loc_w", 4)),
-				"rect_h": int(embark_site_state.get("loc_h", 4))})
+				"rect_x": EmbarkGeo.clamp_origin(int(embark_site_state.get("loc_x", 3)), int(params["embark_blocks_x"])),
+				"rect_y": EmbarkGeo.clamp_origin(int(embark_site_state.get("loc_y", 9)), int(params["embark_blocks_y"])),
+				"rect_w": int(params["embark_blocks_x"]),
+				"rect_h": int(params["embark_blocks_y"])})
 			if not (params["local_map"] as Dictionary).is_empty():
 				params["primary_biome"] = str(
 					params["local_map"].get("biome", params["primary_biome"]))

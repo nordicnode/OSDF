@@ -6,6 +6,7 @@ const SiteSel = preload("res://scripts/site_selection.gd") # Slice Step 3
 const WorldHist = preload("res://scripts/world_history.gd") # Slice Step 4
 const WorldGenParamsOwner = preload("res://scripts/world_gen_params.gd") # Slice Step 5
 const ReclaimOwner = preload("res://scripts/reclaim_unretire.gd") # Slice Step 6
+const EmbarkGeo = preload("res://scripts/embark_geometry.gd") # M1 Lane 1 geometry owner
 
 static var _hist_cache_key: String = ""
 static var _hist_cache: Dictionary = {}
@@ -2559,9 +2560,10 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 	var region_names: Array[String] = ["The Land of Numbers", "The Whispering Hills", "The Sunken Plains", "The Frostbound Reach"]
 	var brook_names: Array[String] = ["Wnngdclnd th Tl Crck", "Olon Brook", "Bömbek Stream", "Rith Creek"]
 
+	var cfg_rect := InitConfig.embark_rectangle()
 	var criteria: Array[Dictionary] = [
-		{"label": "X Dimension", "values": ["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"], "idx": 2},
-		{"label": "Y Dimension", "values": ["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"], "idx": 2},
+		{"label": "X Dimension", "values": EmbarkGeo.finder_values(), "idx": cfg_rect.x - EmbarkGeo.AXIS_MIN},
+		{"label": "Y Dimension", "values": EmbarkGeo.finder_values(), "idx": cfg_rect.y - EmbarkGeo.AXIS_MIN},
 		{"label": "Savagery", "values": ["N/A", "Low", "Medium", "High"], "idx": 0},
 		{"label": "Evil", "values": ["N/A", "Low", "Medium", "High"], "idx": 0},
 		{"label": "Elevation", "values": ["N/A", "Low", "Medium", "High"], "idx": 0},
@@ -2678,8 +2680,8 @@ static func build_default_embark_state(record: Dictionary) -> Dictionary:
 		"reg_y": reg_y,
 		"loc_x": 3,
 		"loc_y": 9,
-		"loc_w": 4,
-		"loc_h": 4,
+		"loc_w": cfg_rect.x,
+		"loc_h": cfg_rect.y,
 		"finder_open": false,
 		"mode_idx": 0,
 		"biome_idx": 0,
@@ -2856,10 +2858,10 @@ static func render_embark_site(grid: TerminalGrid, record: Dictionary, state: Di
 	var dim_y: int = int(bundle.get("dim_y", 17))
 	var rx: int = clampi(int(state.get("reg_x", dim_x / 2)), 0, dim_x - 1)
 	var ry: int = clampi(int(state.get("reg_y", dim_y / 2)), 0, dim_y - 1)
-	var lw: int = clampi(int(state.get("loc_w", 4)), 2, 16)
-	var lh: int = clampi(int(state.get("loc_h", 4)), 2, 16)
-	var lx: int = clampi(int(state.get("loc_x", 3)), 0, 16 - lw)
-	var ly: int = clampi(int(state.get("loc_y", 9)), 0, 16 - lh)
+	var lw: int = EmbarkGeo.clamp_axis(int(state.get("loc_w", EmbarkGeo.DEFAULT_AXIS)))
+	var lh: int = EmbarkGeo.clamp_axis(int(state.get("loc_h", EmbarkGeo.DEFAULT_AXIS)))
+	var lx: int = EmbarkGeo.clamp_origin(int(state.get("loc_x", 3)), lw)
+	var ly: int = EmbarkGeo.clamp_origin(int(state.get("loc_y", 9)), lh)
 	var mode_idx: int = clampi(int(state.get("mode_idx", 0)), 0, 4)
 	var matches: Array = state.get("finder_matches", [])
 

@@ -9,7 +9,7 @@ extends RefCounted
 ## VRF-3.2-embark-transform (owner 3.2, deadline before 42.13).
 ## Consumers cite these equations, never re-derive. PARTIAL while open.
 const EG = preload("res://scripts/embark_geometry.gd")
-const TILES := 48
+const TILES := EmbarkGeometry.TILES_PER_EMBARK_TILE
 const VERIFY_ROW := "VRF-3.2-embark-transform"
 const INTERIM := "interim candidate project-chosen non-classic PARTIAL"
 

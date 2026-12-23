@@ -652,4 +652,12 @@ static func parse_d_init_txt_string(raw_text: String, source_path: String = "d_i
 		elif parts[0] == "POPULATION_CAP" and parts.size() > 1 and parts[1].is_valid_int(): pop = int(parts[1])
 		elif parts[0] == "STRICT_POPULATION_CAP" and parts.size() > 1 and parts[1].is_valid_int(): strict = int(parts[1])
 		elif parts[0] == "BABY_CHILD_CAP" and parts.size() > 2: baby = parts[1] + ":" + parts[2]
-	return {"ok": errors.is_empty(), "errors": errors, "population_cap": pop, "strict_population_cap": strict, "baby_child_cap": baby}
+	var rect := EmbarkGeometry.parse_embark_rectangle(raw_text)
+	return {"ok": errors.is_empty(), "errors": errors, "population_cap": pop, "strict_population_cap": strict, "baby_child_cap": baby, "embark_rectangle": rect}
+
+## Starting embark rectangle from shipped d_init.txt [EMBARK_RECTANGLE],
+## clamped 2..16 by EmbarkGeometry; default 4:4 when absent/unreadable.
+static func embark_rectangle(path: String = "res://data/init/d_init.txt") -> Vector2i:
+	if FileAccess.file_exists(path):
+		return EmbarkGeometry.parse_embark_rectangle(FileAccess.get_file_as_string(path))
+	return Vector2i(EmbarkGeometry.DEFAULT_AXIS, EmbarkGeometry.DEFAULT_AXIS)
