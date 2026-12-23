@@ -11735,15 +11735,328 @@ func _woodcutting(sim, advance: int) -> void:
 	runner.check("trees-present", trees > 0, "wood_tiles_near_camp=%d" % trees)
 	runner.note("felling job/log yield partial — PARTIAL")
 
+func _prod_count(sim, kind: String) -> int:
+	var n := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) == kind:
+			n += 1
+	return n
+
+func _prod_job(sim, jid: int) -> Dictionary:
+	for j in sim.jobs:
+		if int(j.get("id", 0)) == jid:
+			return j
+	return {}
+
 func _workshops(sim, advance: int) -> void:
+	# M1 Lane 5 live production loop (PARTIAL, FULL 0): canonical
+	# workshops, player queue validation, labour/fetch/consume-once
+	# for bed/barrel/blocks/drink5+seeds/meal, repeat, suspend,
+	# insufficient-input/barrel waits, cancel claim release, and
+	# save/load mid-job. Genuine recipe/labour/timing unproven.
 	var camp := _camp(sim)
 	runner.focus = camp
-	var b: Dictionary = sim.spawn_building("carpenter_workshop", "Carpenter's Workshop", 1, camp.x + 3, camp.y, camp.z)
+	runner.check("queue-workshop-job-live",
+		sim.has_method("queue_workshop_job"),
+		"player queue entry exists")
+	if not sim.has_method("queue_workshop_job"):
+		runner.note("no live workshop production queue — PARTIAL")
+		return
+	var cs := _citizens(sim)
+	var profs := ["Carpenter", "Mason", "Brewer", "Cook",
+		"Peasant", "Peasant", "Peasant"]
+	for i in cs.size():
+		cs[i]["profession"] = profs[i % profs.size()]
+		cs[i]["thirst_counter"] = 0
+		cs[i]["hunger_counter"] = 0
+		cs[i]["hunger"] = 0
+	# Four clear non-overlapping 3x3 workshop sites near camp.
+	var sites: Array = []
+	var reserved: Array = []
+	for r in range(3, 24):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r or sites.size() >= 4:
+					continue
+				var sx: int = camp.x + dx
+				var sy: int = camp.y + dy
+				if not sim.can_place_footprint(sx, sy, camp.z, 3, 3):
+					continue
+				var clash := false
+				for rect in reserved:
+					if sx < rect.x + 4 and sx + 4 > rect.x \
+							and sy < rect.y + 4 and sy + 4 > rect.y:
+						clash = true
+				if clash:
+					continue
+				sites.append(Vector3i(sx, sy, camp.z))
+				reserved.append(Vector3i(sx, sy, camp.z))
+		if sites.size() >= 4:
+			break
+	runner.check("workshop-sites", sites.size() == 4, "sites=%d" % sites.size())
+	if sites.size() < 4:
+		return
+	var wtypes := ["carpenter", "mason", "still", "kitchen"]
+	var wnames := ["Carpenter's Workshop", "Mason's Workshop",
+		"Still", "Kitchen"]
+	var shops: Array = []
+	for i in 4:
+		shops.append(sim.spawn_building("workshop", wnames[i], 9,
+			sites[i].x, sites[i].y, sites[i].z,
+			{"workshop_type": wtypes[i]}))
+	var centers: Array = []
+	for i in 4:
+		centers.append(Vector3i(sites[i].x + 1, sites[i].y + 1, sites[i].z))
+	runner.check("canonical-workshops", shops.size() == 4
+		and str(shops[0].get("kind", "")) == "workshop"
+		and str(shops[0].get("workshop_type", "")) == "carpenter"
+		and int(shops[0].get("w", 0)) == 3,
+		"kind=%s type=%s" % [str(shops[0].get("kind", "")),
+			str(shops[0].get("workshop_type", ""))])
+	# Queue validation: wrong workshop / no workshop / unknown job.
+	runner.check("queue-validation",
+		sim.queue_workshop_job("make_bed", centers[1].x, centers[1].y,
+			centers[1].z).is_empty()
+		and sim.queue_workshop_job("make_bed", camp.x, camp.y, camp.z).is_empty()
+		and sim.queue_workshop_job("make_artifact", centers[0].x,
+			centers[0].y, centers[0].z).is_empty(),
+		"wrong/no workshop and unknown job queue nothing")
+	# q-menu entries are live for the cursor workshop.
+	sim.camera.z = camp.z
+	var entries: Array = MenuSystem.get_screen_entries("building_query", sim,
+		{"cursor_x": centers[0].x, "cursor_y": centers[0].y})
+	var actions: Array = []
+	for e in entries:
+		actions.append(str(e.get("action", "")))
+	runner.check("q-menu-workshop-keys",
+		"workshop_queue_primary" in actions
+		and "workshop_queue_secondary" in actions
+		and "workshop_cancel_task" in actions
+		and "workshop_toggle_repeat" in actions
+		and "workshop_toggle_suspend" in actions,
+		"actions=%s" % str(actions))
 	runner.shot("02-setup")
-	runner.advance(advance)
+	# --- Repeat make_bed: 2 logs -> 2 beds, forbidden log untouched,
+	# then insufficient-input wait with worker released.
+	var log_a: Dictionary = sim.spawn_item("log", "Oak Log", 9,
+		sites[0].x - 1, sites[0].y + 1, camp.z)
+	var log_b: Dictionary = sim.spawn_item("log", "Oak Log", 9,
+		sites[0].x - 1, sites[0].y + 2, camp.z)
+	var log_ctrl: Dictionary = sim.spawn_item("log", "Oak Log", 9,
+		sites[0].x - 1, sites[0].y, camp.z, {"forbidden": true})
+	sim.queue_input({"type": "queue_workshop_job", "job_type": "make_bed",
+		"x": centers[0].x, "y": centers[0].y, "z": centers[0].z,
+		"repeat": true})
+	var bed_job: Dictionary = {}
+	for step in 200:
+		runner.advance(10)
+		if bed_job.is_empty():
+			for j in sim.jobs:
+				if str(j.get("type", "")) == "make_bed":
+					bed_job = j
+		if _prod_count(sim, "bed") >= 2:
+			break
+	runner.check("bed-repeat-io", _prod_count(sim, "bed") == 2
+		and sim.get_item_by_id(int(log_a["id"])).is_empty()
+		and sim.get_item_by_id(int(log_b["id"])).is_empty()
+		and not sim.get_item_by_id(int(log_ctrl["id"])).is_empty(),
+		"beds=%d logs consumed once each, forbidden control held"
+			% _prod_count(sim, "bed"))
+	# Repeat cycle now waits: only the forbidden log remains.
+	for step in 40:
+		runner.advance(10)
+		bed_job = _prod_job(sim, int(bed_job.get("id", 0)))
+		if str(bed_job.get("wait_reason", "")) == "insufficient_input":
+			break
+	runner.check("insufficient-input-waits", not bed_job.is_empty()
+		and bool(bed_job.get("repeat", false))
+		and str(bed_job.get("wait_reason", "")) == "insufficient_input"
+		and int(bed_job.get("assigned_id", -1)) == 0
+		and _prod_count(sim, "bed") == 2,
+		"wait=%s assigned=%d beds=%d" % [
+			str(bed_job.get("wait_reason", "")),
+			int(bed_job.get("assigned_id", -1)), _prod_count(sim, "bed")])
+	sim.queue_input({"type": "cancel_job", "job_id": int(bed_job["id"]),
+		"x": centers[0].x, "y": centers[0].y, "z": centers[0].z})
+	runner.advance(5)
+	runner.check("cancel-repeat-job",
+		_prod_job(sim, int(bed_job["id"])).is_empty()
+		and _prod_count(sim, "bed") == 2, "job cancelled, no third bed")
+	# --- make_barrel: live empty-barrel source for brewing.
+	var log_c: Dictionary = sim.spawn_item("log", "Oak Log", 9,
+		sites[0].x - 1, sites[0].y + 1, camp.z)
+	var barrel_job: Dictionary = sim.queue_workshop_job("make_barrel",
+		centers[0].x, centers[0].y, centers[0].z)
+	for step in 200:
+		runner.advance(10)
+		if _prod_count(sim, "barrel") >= 1:
+			break
+	var barrel: Dictionary = {}
+	for it in sim.items:
+		if str(it.get("kind", "")) == "barrel":
+			barrel = it
+	runner.check("barrel-io", not barrel_job.is_empty()
+		and _prod_count(sim, "barrel") == 1
+		and not bool(barrel.get("filled", true))
+		and sim.get_item_by_id(int(log_c["id"])).is_empty(),
+		"barrels=%d empty=%s" % [_prod_count(sim, "barrel"),
+			str(not bool(barrel.get("filled", true)))])
+	# --- make_blocks: boulder -> blocks stack 4, control held.
+	var stone_a: Dictionary = sim.spawn_item("stone", "Granite Boulder", 2,
+		sites[1].x - 1, sites[1].y + 1, camp.z)
+	var stone_ctrl: Dictionary = sim.spawn_item("stone", "Granite Boulder", 2,
+		sites[1].x - 1, sites[1].y, camp.z, {"forbidden": true})
+	sim.queue_workshop_job("make_blocks", centers[1].x, centers[1].y,
+		centers[1].z)
+	for step in 200:
+		runner.advance(10)
+		if _prod_count(sim, "blocks") >= 1:
+			break
+	var blocks: Dictionary = {}
+	for it in sim.items:
+		if str(it.get("kind", "")) == "blocks":
+			blocks = it
+	runner.check("blocks-io", _prod_count(sim, "blocks") == 1
+		and int(blocks.get("quantity", 0)) == 4
+		and sim.get_item_by_id(int(stone_a["id"])).is_empty()
+		and not sim.get_item_by_id(int(stone_ctrl["id"])).is_empty(),
+		"blocks qty=%d" % int(blocks.get("quantity", 0)))
+	# --- Suspend/resume: suspended job produces nothing.
+	var stone_b: Dictionary = sim.spawn_item("stone", "Granite Boulder", 2,
+		sites[1].x - 1, sites[1].y + 1, camp.z)
+	var susp_job: Dictionary = sim.queue_workshop_job("make_blocks",
+		centers[1].x, centers[1].y, centers[1].z)
+	sim.queue_input({"type": "toggle_job_suspend",
+		"job_id": int(susp_job["id"]), "x": centers[1].x,
+		"y": centers[1].y, "z": centers[1].z})
+	runner.advance(120)
+	runner.check("suspend-holds", _prod_count(sim, "blocks") == 1
+		and bool(_prod_job(sim, int(susp_job["id"])).get("suspended", false))
+		and not sim.get_item_by_id(int(stone_b["id"])).is_empty(),
+		"blocks=%d suspended, input held" % _prod_count(sim, "blocks"))
+	sim.queue_input({"type": "toggle_job_suspend",
+		"job_id": int(susp_job["id"]), "x": centers[1].x,
+		"y": centers[1].y, "z": centers[1].z})
+	for step in 200:
+		runner.advance(10)
+		if _prod_count(sim, "blocks") >= 2:
+			break
+	runner.check("resume-produces", _prod_count(sim, "blocks") == 2
+		and sim.get_item_by_id(int(stone_b["id"])).is_empty(),
+		"blocks=%d after resume" % _prod_count(sim, "blocks"))
+	runner.shot("03-mid-advance")
+	# --- brew_drink: plump helmet + made barrel -> drink qty 5 in
+	# the barrel plus seeds returned; forbidden plump held.
+	var seeds_before := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) == "seeds" \
+				and "plump helmet" in str(it.get("name", "")).to_lower():
+			seeds_before += 1
+	var drink_before: int = int(sim.resources.get("drink", 0))
+	var plump_a: Dictionary = sim.spawn_item("food", "plump helmet", 1,
+		sites[2].x - 1, sites[2].y + 1, camp.z,
+		{"plant_species": "plump_helmet"})
+	var plump_ctrl: Dictionary = sim.spawn_item("food", "plump helmet", 1,
+		sites[2].x - 1, sites[2].y, camp.z,
+		{"plant_species": "plump_helmet", "forbidden": true})
+	for it in sim.items:
+		if str(it.get("kind", "")) == "food" \
+				and "plump helmet" in str(it.get("name", "")).to_lower() \
+				and int(it["id"]) not in [int(plump_a["id"]), int(plump_ctrl["id"])]:
+			it["forbidden"] = true
+	sim.queue_workshop_job("brew_drink", centers[2].x, centers[2].y,
+		centers[2].z)
+	var brewed: Dictionary = {}
+	for step in 300:
+		runner.advance(10)
+		for it in sim.items:
+			if str(it.get("kind", "")) == "drink" \
+					and int(it.get("container_id", 0)) == int(barrel["id"]):
+				brewed = it
+		if not brewed.is_empty():
+			break
+	var barrel_now: Dictionary = sim.get_item_by_id(int(barrel["id"]))
+	var seeds_after := 0
+	for it in sim.items:
+		if str(it.get("kind", "")) == "seeds" \
+				and "plump helmet" in str(it.get("name", "")).to_lower():
+			seeds_after += 1
+	runner.check("brew-io", not brewed.is_empty()
+		and int(brewed.get("quantity", 0)) == 5
+		and bool(barrel_now.get("filled", false))
+		and int(barrel_now.get("contained_drink_id", 0)) == int(brewed["id"])
+		and sim.get_item_by_id(int(plump_a["id"])).is_empty()
+		and not sim.get_item_by_id(int(plump_ctrl["id"])).is_empty()
+		and seeds_after == seeds_before + 1
+		and int(sim.resources.get("drink", 0)) == drink_before + 5,
+		"drink qty=%d seeds %d->%d resource %d->%d" % [
+			int(brewed.get("quantity", 0)), seeds_before, seeds_after,
+			drink_before, int(sim.resources.get("drink", 0))])
+	# --- Insufficient barrel: plump claimed, never consumed.
+	var plump_b: Dictionary = sim.spawn_item("food", "plump helmet", 1,
+		sites[2].x - 1, sites[2].y + 1, camp.z,
+		{"plant_species": "plump_helmet"})
+	var brew2: Dictionary = sim.queue_workshop_job("brew_drink",
+		centers[2].x, centers[2].y, centers[2].z)
+	for step in 60:
+		runner.advance(10)
+		brew2 = _prod_job(sim, int(brew2["id"]))
+		if str(brew2.get("wait_reason", "")) == "insufficient_barrel":
+			break
+	var plump_b_now: Dictionary = sim.get_item_by_id(int(plump_b["id"]))
+	runner.check("insufficient-barrel-waits",
+		str(brew2.get("wait_reason", "")) == "insufficient_barrel"
+		and int(brew2.get("assigned_id", -1)) == 0
+		and not plump_b_now.is_empty(),
+		"wait=%s plump held" % str(brew2.get("wait_reason", "")))
+	sim.queue_input({"type": "cancel_job", "job_id": int(brew2["id"]),
+		"x": centers[2].x, "y": centers[2].y, "z": centers[2].z})
+	runner.advance(5)
+	plump_b_now = sim.get_item_by_id(int(plump_b["id"]))
+	runner.check("cancel-releases-claims",
+		_prod_job(sim, int(brew2["id"])).is_empty()
+		and not plump_b_now.is_empty()
+		and int(plump_b_now.get("claimed_by_job_id", 0)) == 0,
+		"job_gone=%s plump_claim=%d" % [
+			str(_prod_job(sim, int(brew2["id"])).is_empty()),
+			int(plump_b_now.get("claimed_by_job_id", 0))])
+	# --- prepare_meal + save/load mid-job in the loaded sim.
+	var fish: Dictionary = sim.spawn_item("food", "cave fish", 1,
+		sites[3].x - 1, sites[3].y + 1, camp.z)
+	for it in sim.items:
+		if str(it.get("kind", "")) in ["food", "meat"] \
+				and int(it["id"]) != int(fish["id"]):
+			it["forbidden"] = true
+	var meal_job: Dictionary = sim.queue_workshop_job("prepare_meal",
+		centers[3].x, centers[3].y, centers[3].z)
+	var meal_job_id: int = int(meal_job.get("id", 0))
+	for step in 240:
+		runner.advance(1)
+		meal_job = _prod_job(sim, meal_job_id)
+		if int(meal_job.get("input_item_id", 0)) == int(fish["id"]):
+			break
+	runner.check("meal-claims-input",
+		int(meal_job.get("input_item_id", 0)) == int(fish["id"])
+		and int(sim.get_item_by_id(int(fish["id"])).get(
+			"claimed_by_job_id", 0)) == int(meal_job["id"]),
+		"phase=%s" % str(meal_job.get("phase", "")))
+	var loaded = Simulation.deserialize(sim.serialize(true))
+	var loaded_job: Dictionary = _prod_job(loaded, meal_job_id)
+	runner.check("production-save-load", not loaded_job.is_empty()
+		and int(loaded_job.get("building_id", 0)) == int(shops[3]["id"])
+		and int(loaded_job.get("input_item_id", 0)) == int(fish["id"]),
+		"loaded phase=%s" % str(loaded_job.get("phase", "")))
+	for step in 300:
+		for i in 10:
+			loaded.step_tick()
+		if _prod_count(loaded, "prepared_meal") >= 1:
+			break
+	runner.check("meal-io-loaded", _prod_count(loaded, "prepared_meal") == 1
+		and loaded.get_item_by_id(int(fish["id"])).is_empty(),
+		"meals=%d ingredient consumed once" % _prod_count(loaded,
+			"prepared_meal"))
 	runner.shot("04-advanced")
-	runner.check("workshop-held", not sim.get_building_by_id(int(b["id"])).is_empty(), "workshop present")
-	runner.note("production queue/products partial — PARTIAL")
+	runner.note("live queue/fetch/consume-once bed/barrel/blocks4/drink5+seeds/meal, repeat/suspend/insufficient/cancel/save-load; genuine recipe set, labour restriction, durations and meal size unproven — PARTIAL")
 
 func _legends(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

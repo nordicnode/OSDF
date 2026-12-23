@@ -579,8 +579,30 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 
 		"building_query":
 			var has_bld_q: bool = false
+			var ws_type_q: String = ""
+			var ws_tasks_q: int = 0
 			if sim != null and sim.world != null and sim.world.is_revealed(cx, cy, cz):
 				has_bld_q = (not sim.world.get_buildings_at(cx, cy, cz).is_empty()) or (not FortressRenderer._wagon_visual_at(sim, cx, cy, cz).is_empty())
+				var bids_q: Array = sim.world.get_buildings_at(cx, cy, cz)
+				if not bids_q.is_empty():
+					var bld_q: Dictionary = sim.get_building_by_id(int(bids_q[0]))
+					if str(bld_q.get("kind", "")) == "workshop":
+						ws_type_q = str(bld_q.get("workshop_type", ""))
+						for j_q in sim.get_active_jobs():
+							if int(j_q.get("building_id", -2)) == int(bld_q.get("id", -1)):
+								ws_tasks_q += 1
+			# M1 Lane 5: workshop task keys drawn by the q panel are live.
+			# a queues the workshop's M1 job (PARTIAL: genuine opens a
+			# task list; carpenter A queues Make Barrel).
+			var ws_label_q: String = {"carpenter": "Add Task: Make Bed",
+				"mason": "Add Task: Make Blocks", "still": "Add Task: Brew Drink",
+				"kitchen": "Add Task: Prepare Meal"}.get(ws_type_q, "Add new task")
+			entries.append(_entry("a", ws_label_q, "workshop_queue_primary", ws_type_q != ""))
+			if ws_type_q == "carpenter":
+				entries.append(_entry("A", "Add Task: Make Barrel", "workshop_queue_secondary", true))
+			entries.append(_entry("c", "Cancel task", "workshop_cancel_task", ws_tasks_q > 0))
+			entries.append(_entry("r", "Repeat", "workshop_toggle_repeat", ws_tasks_q > 0))
+			entries.append(_entry("s", "Suspend", "workshop_toggle_suspend", ws_tasks_q > 0))
 			entries.append(_entry("n", "Name Building", "building_rename_at_cursor", has_bld_q))
 			entries.append(_entry("x", "Remove Building", "building_remove_at_cursor", has_bld_q))
 			entries.append(_entry("t", "View Items in Buildings", "push_building_items", has_bld_q))

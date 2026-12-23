@@ -3115,7 +3115,16 @@ func _render_building_query_panel(grid: TerminalGrid, sim: Simulation, ui: Dicti
 		y += 1
 	if y < max_y:
 		grid.put_text(rx, y, str(bld.get("name", "Workshop")), CP437.LBLUE, CP437.BLACK, rw)
-		y += 2
+		y += 1
+	# M1 Lane 5: name the live a-key job for this workshop (PARTIAL
+	# vs genuine task-list picker).
+	var ws_hint: String = {"carpenter": "a: Make Bed  A: Make Barrel",
+		"mason": "a: Make Blocks", "still": "a: Brew Drink",
+		"kitchen": "a: Prepare Meal"}.get(str(bld.get("workshop_type", "")), "")
+	if ws_hint != "" and str(bld.get("kind", "")) == "workshop" and y < max_y:
+		grid.put_text(rx, y, ws_hint, CP437.WHITE, CP437.BLACK, rw)
+		y += 1
+	y += 1
 
 	# Collect any active tasks associated with this building
 	var bld_id: int = int(bld.get("id", -1))

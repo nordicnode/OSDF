@@ -6909,6 +6909,36 @@ func _apply_input_command(cmd: Dictionary) -> void:
 				add_announcement("Queued %s at (%d,%d,Z%d)." % [wname, x, y, z], CP437.LIGHT_CYAN)
 			else:
 				add_announcement("Cannot place %s at (%d,%d,Z%d): 3x3 area blocked." % [wname, x, y, z], CP437.LIGHT_RED)
+		"queue_workshop_job":
+			var qjtype: String = str(cmd.get("job_type", ""))
+			var qjob: Dictionary = queue_workshop_job(qjtype, x, y, z,
+				{"repeat": bool(cmd.get("repeat", false))})
+			if qjob.is_empty():
+				add_announcement("Cannot queue %s here: no matching workshop." % qjtype, CP437.LIGHT_RED)
+			else:
+				add_announcement("Queued %s." % str(qjob.get("label", qjtype)), CP437.LIGHT_CYAN)
+		"cancel_job":
+			cancel_job_by_id(int(cmd.get("job_id", 0)))
+		"toggle_job_repeat":
+			var rjob: Dictionary = _find_job(int(cmd.get("job_id", 0)))
+			if not rjob.is_empty():
+				rjob["repeat"] = not bool(rjob.get("repeat", false))
+				_sync_job_flag(rjob, "repeat", bool(rjob["repeat"]))
+		"toggle_job_suspend":
+			var sjob: Dictionary = _find_job(int(cmd.get("job_id", 0)))
+			if not sjob.is_empty():
+				if bool(sjob.get("suspended", false)):
+					resume_suspended_job(int(sjob["id"]))
+				else:
+					sjob["suspended"] = true
+					_sync_job_flag(sjob, "suspend", true)
+					if int(sjob.get("assigned_id", 0)) > 0:
+						var sw: Dictionary = get_creature_by_id(int(sjob["assigned_id"]))
+						if not sw.is_empty() and int(sw.get("job_id", 0)) == int(sjob["id"]):
+							sw["job_id"] = 0
+							sw["state"] = "Idle"
+							sw["path"] = []
+					sjob["assigned_id"] = 0
 		"build_trade_depot":
 			if can_place_footprint(x, y, z, 5, 5):
 				_ensure_job("build_trade_depot", x, y, z)
@@ -7142,6 +7172,8 @@ func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) 
 func _cancel_jobs_at(x: int, y: int, z: int) -> void:
 	for j in jobs:
 		if int(j["x"]) == x and int(j["y"]) == y and int(j["z"]) == z:
+			if not workshop_job_def(str(j.get("type", ""))).is_empty():
+				_release_production_claims(j)
 			j["done"] = true
 			var cid: int = int(j["assigned_id"])
 			if cid > 0:
@@ -7221,6 +7253,14 @@ func cancel_job_by_id(jid: int, reason: String = "") -> bool:
 				if not cit.is_empty() and int(cit.get("claimed_by_job_id", 0)) == jid:
 					cit["claimed_by_job_id"] = 0
 				j["claimed_item_id"] = 0
+			if not workshop_job_def(jtype).is_empty():
+				if cid > 0:
+					var wc: Dictionary = get_creature_by_id(cid)
+					if not wc.is_empty() and int(wc.get("carrying_item_id", 0)) in [
+							int(j.get("input_item_id", 0)),
+							int(j.get("barrel_item_id", 0))]:
+						drop_item(wc, int(wc["x"]), int(wc["y"]), int(wc["z"]))
+				_release_production_claims(j)
 			j["cancel_reason"] = reason
 			# 18.12: release order above (worker before material)
 			# is the owner order; record termination, tombstone last.
@@ -8121,6 +8161,8 @@ func cancel_job_with_reason(
 		if not cit.is_empty() and int(cit.get("claimed_by_job_id", 0)) == int(job.get("id", 0)):
 			cit["claimed_by_job_id"] = 0
 		job["claimed_item_id"] = 0
+	if not workshop_job_def(str(job.get("type", ""))).is_empty():
+		_release_production_claims(job)
 
 	# Unassign dwarf cleanly
 	c["job_id"] = 0
@@ -9480,7 +9522,13 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 	if it.has("stack_count"):
 		it["stack_count"] = qty
 	if qty <= 0:
+		var container_id: int = int(it.get("container_id", 0))
 		destroy_item(iid)
+		if container_id > 0:
+			var barrel: Dictionary = get_item_by_id(container_id)
+			if not barrel.is_empty():
+				barrel["filled"] = false
+				barrel["contained_drink_id"] = 0
 	c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
 	satisfy_need(c, "DrinkAlcohol")
 	if c.get("emotions") is Array:
@@ -10052,6 +10100,414 @@ func _creature_step_sleep(c: Dictionary, job: Dictionary) -> void:
 	c["state"] = "Resting"
 
 
+# --- M1 Lane 5: live workshop production (PARTIAL, FULL 0) ---
+# One owner for the 5 M1 production jobs. queue_workshop_job is the
+# player/UI entry: it validates a real canonical workshop (kind
+# "workshop" + workshop_type) covering the tile. Generic/manager
+# queue_job production jobs bind the nearest matching workshop when
+# stepped. A worker claims the nearest eligible input (plus an empty
+# barrel for brewing), fetches it to the workshop centre, works, and
+# completion revalidates building + claimed inputs and consumes
+# exactly 1 input unit exactly once. Insufficient input / missing
+# workshop / missing barrel never completes and never consumes: the
+# job stays queued with retry backoff and the worker is released.
+# Interim/PARTIAL: recipe set, work durations (required=5), labour
+# restriction (profession preference only, any dwarf may work),
+# output quantities beyond blocks stack 4 / drink quantity 5, meal
+# size, and genuine fetch/labour field shapes are unproven vs
+# 0.47.05. make_barrel exists so brewing has a live empty-barrel
+# source (embark loadout carries no barrel items).
+const WORKSHOP_JOB_DEFS := {
+	"make_bed": {"workshop_type": "carpenter", "profession": "Carpenter",
+		"label": "Make Bed", "input": "log", "resource": "wood"},
+	"make_barrel": {"workshop_type": "carpenter", "profession": "Carpenter",
+		"label": "Make Barrel", "input": "log", "resource": "wood"},
+	"make_blocks": {"workshop_type": "mason", "profession": "Mason",
+		"label": "Make Blocks", "input": "boulder", "resource": "stone"},
+	"brew_drink": {"workshop_type": "still", "profession": "Brewer",
+		"label": "Brew Drink", "input": "plump_helmet", "resource": "food",
+		"needs_barrel": true},
+	"prepare_meal": {"workshop_type": "kitchen", "profession": "Cook",
+		"label": "Prepare Meal", "input": "food_ingredient", "resource": "food"},
+}
+const WORKSHOP_WAIT_RETRY_TICKS := 50
+
+func workshop_job_def(jtype: String) -> Dictionary:
+	return WORKSHOP_JOB_DEFS.get(jtype, {})
+
+func _workshop_covering(x: int, y: int, z: int, wtype: String) -> Dictionary:
+	for b in buildings:
+		if str(b.get("kind", "")) != "workshop":
+			continue
+		if wtype != "" and str(b.get("workshop_type", "")) != wtype:
+			continue
+		if int(b.get("z", -1)) != z or bool(b.get("deconstructed", false)):
+			continue
+		var bx: int = int(b.get("x", 0))
+		var by: int = int(b.get("y", 0))
+		if x >= bx and x < bx + int(b.get("w", 3)) \
+				and y >= by and y < by + int(b.get("h", 3)):
+			return b
+	return {}
+
+func _workshop_center(b: Dictionary) -> Vector3i:
+	return Vector3i(int(b.get("x", 0)) + (int(b.get("w", 3)) - 1) / 2,
+		int(b.get("y", 0)) + (int(b.get("h", 3)) - 1) / 2,
+		int(b.get("z", world.surface_z)))
+
+## Player/UI queue entry. Returns {} (queues nothing) when the tile
+## is not covered by a live workshop of the type the job needs.
+func queue_workshop_job(jtype: String, x: int, y: int, z: int,
+		extra: Dictionary = {}) -> Dictionary:
+	var def: Dictionary = workshop_job_def(jtype)
+	if def.is_empty():
+		return {}
+	var b: Dictionary = _workshop_covering(x, y, z, str(def["workshop_type"]))
+	if b.is_empty():
+		return {}
+	var center := _workshop_center(b)
+	var ex: Dictionary = extra.duplicate(true)
+	ex["building_id"] = int(b["id"])
+	ex["workshop_type"] = str(def["workshop_type"])
+	ex["required_building_kind"] = str(def["workshop_type"])
+	ex["label"] = str(def["label"])
+	ex["phase"] = "fetch_input"
+	if str(ex.get("source", "")) == "":
+		ex["source"] = "player_workshop"
+	return queue_job(jtype, center.x, center.y, center.z, ex)
+
+## Bind a generic/manager production job to a workshop: the one
+## covering its tile if any, else nearest matching on its z-level.
+func _bind_workshop_job(job: Dictionary) -> Dictionary:
+	var def: Dictionary = workshop_job_def(str(job.get("type", "")))
+	if def.is_empty():
+		return {}
+	var wtype: String = str(def["workshop_type"])
+	var bid: int = int(job.get("building_id", 0))
+	if bid > 0:
+		var bound: Dictionary = get_building_by_id(bid)
+		if not bound.is_empty() and str(bound.get("kind", "")) == "workshop" \
+				and str(bound.get("workshop_type", "")) == wtype \
+				and not bool(bound.get("deconstructed", false)):
+			return bound
+		job["building_id"] = 0
+		job.erase("required_building_kind")
+	var b: Dictionary = _workshop_covering(int(job["x"]), int(job["y"]),
+		int(job["z"]), wtype)
+	if b.is_empty():
+		var best_d: int = 999999
+		for cand in buildings:
+			if str(cand.get("kind", "")) != "workshop" \
+					or str(cand.get("workshop_type", "")) != wtype \
+					or int(cand.get("z", -1)) != int(job["z"]) \
+					or bool(cand.get("deconstructed", false)):
+				continue
+			var cc := _workshop_center(cand)
+			var d: int = abs(cc.x - int(job["x"])) + abs(cc.y - int(job["y"]))
+			if d < best_d:
+				best_d = d
+				b = cand
+	if b.is_empty():
+		return {}
+	var center := _workshop_center(b)
+	job["building_id"] = int(b["id"])
+	job["workshop_type"] = wtype
+	job["required_building_kind"] = wtype
+	job["x"] = center.x
+	job["y"] = center.y
+	job["z"] = center.z
+	if str(job.get("label", "")) == "":
+		job["label"] = str(def["label"])
+	return b
+
+func _production_input_matches(def: Dictionary, it: Dictionary) -> bool:
+	var kind: String = str(it.get("kind", ""))
+	var name: String = str(it.get("name", "")).to_lower()
+	match str(def.get("input", "")):
+		"log":
+			return kind == "log" or (kind == "wood" and "log" in name)
+		"boulder":
+			return kind in ["stone", "boulder"] and kind != "blocks"
+		"plump_helmet":
+			return kind == "food" and "spawn" not in name and (
+				str(it.get("plant_species", "")) == "plump_helmet"
+				or "plump helmet" in name)
+		"food_ingredient":
+			return kind in ["food", "meat"] and "spawn" not in name
+	return false
+
+func _production_barrel_matches(it: Dictionary) -> bool:
+	var kind: String = str(it.get("kind", ""))
+	if kind != "barrel" and not (kind == "item"
+			and "barrel" in str(it.get("name", "")).to_lower()):
+		return false
+	return not bool(it.get("filled", false)) \
+		and int(it.get("contained_drink_id", 0)) == 0
+
+func _production_item_eligible(it: Dictionary, job: Dictionary) -> bool:
+	if it.is_empty() or bool(it.get("forbidden", false)):
+		return false
+	var claim: int = int(it.get("claimed_by_job_id", 0))
+	if claim != 0 and claim != int(job["id"]):
+		return false
+	if int(it.get("carried_by", 0)) != 0:
+		return false
+	if int(it.get("quantity", it.get("stack_count", 1))) <= 0:
+		return false
+	var ix: int = int(it["x"])
+	var iy: int = int(it["y"])
+	var iz: int = int(it["z"])
+	if is_forbidden_area(ix, iy, iz) or not world.is_revealed(ix, iy, iz):
+		return false
+	return true
+
+## Claim the nearest eligible input/barrel for this job, or return
+## {} leaving the job unclaimed. An existing still-valid claim is
+## kept; a stale claim is released before reseeking.
+func _seek_production_item(c: Dictionary, job: Dictionary,
+		which: String) -> Dictionary:
+	var def: Dictionary = workshop_job_def(str(job.get("type", "")))
+	var id_key: String = "input_item_id" if which == "input" else "barrel_item_id"
+	var existing_id: int = int(job.get(id_key, 0))
+	if existing_id > 0:
+		var existing: Dictionary = get_item_by_id(existing_id)
+		var carried_by_me: bool = not existing.is_empty() \
+			and int(existing.get("carried_by", 0)) == int(c["id"])
+		if carried_by_me or _production_item_eligible(existing, job):
+			if int(existing.get("claimed_by_job_id", 0)) == int(job["id"]):
+				return existing
+		if not existing.is_empty() \
+				and int(existing.get("claimed_by_job_id", 0)) == int(job["id"]):
+			existing["claimed_by_job_id"] = 0
+		job[id_key] = 0
+		if which == "input":
+			job["claimed_item_id"] = 0
+			job["input_delivered"] = false
+		else:
+			job["barrel_delivered"] = false
+	var cands: Array = []
+	for it in items:
+		var matches: bool = _production_barrel_matches(it) if which == "barrel" \
+			else _production_input_matches(def, it)
+		if matches and _production_item_eligible(it, job):
+			cands.append(it)
+	cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da: int = abs(int(a["x"]) - int(c["x"])) + abs(int(a["y"]) - int(c["y"])) \
+			+ abs(int(a["z"]) - int(c["z"])) * 12
+		var db: int = abs(int(b["x"]) - int(c["x"])) + abs(int(b["y"]) - int(c["y"])) \
+			+ abs(int(b["z"]) - int(c["z"])) * 12
+		return da < db)
+	var checked: int = 0
+	for it in cands:
+		if checked >= 8:
+			break
+		checked += 1
+		if not _can_dwarf_reach_tile(c, int(it["x"]), int(it["y"]),
+				int(it["z"]), true):
+			continue
+		it["claimed_by_job_id"] = int(job["id"])
+		job[id_key] = int(it["id"])
+		if which == "input":
+			job["claimed_item_id"] = int(it["id"])
+		return it
+	return {}
+
+func _release_production_claims(job: Dictionary) -> void:
+	for id_key in ["input_item_id", "barrel_item_id", "claimed_item_id"]:
+		var iid: int = int(job.get(id_key, 0))
+		if iid > 0:
+			var it: Dictionary = get_item_by_id(iid)
+			if not it.is_empty() \
+					and int(it.get("claimed_by_job_id", 0)) == int(job["id"]):
+				it["claimed_by_job_id"] = 0
+	job["input_item_id"] = 0
+	job["barrel_item_id"] = 0
+	job["claimed_item_id"] = 0
+	job["input_delivered"] = false
+	job["barrel_delivered"] = false
+	job["phase"] = "fetch_input"
+	job["progress"] = 0
+
+## Insufficient input/workshop/barrel: stay queued, consume nothing,
+## release the worker so nobody stands stuck on the job.
+func _production_wait(c: Dictionary, job: Dictionary, reason: String) -> void:
+	job["wait_reason"] = reason
+	job["retry_after_tick"] = tick + WORKSHOP_WAIT_RETRY_TICKS
+	job["assigned_id"] = 0
+	job["progress"] = 0
+	if int(c.get("job_id", 0)) == int(job["id"]):
+		c["job_id"] = 0
+	c["state"] = "Idle"
+	c["path"] = []
+	c["move_cd"] = 2
+
+func _production_fetch_step(c: Dictionary, job: Dictionary,
+		it: Dictionary, center: Vector3i, delivered_key: String,
+		next_phase: String) -> void:
+	var iid: int = int(it["id"])
+	c["move_cd"] = 2
+	if int(c.get("carrying_item_id", 0)) == iid:
+		if int(c["z"]) == center.z and maxi(abs(center.x - int(c["x"])),
+				abs(center.y - int(c["y"]))) <= 1:
+			drop_item(c, center.x, center.y, center.z)
+			job[delivered_key] = true
+			job["phase"] = next_phase
+			c["path"] = []
+		else:
+			c["state"] = "Fetching: %s" % str(it.get("name", "item"))
+			_follow_path_toward(c, center.x, center.y, center.z, true)
+		return
+	if int(c["z"]) == int(it["z"]) and maxi(abs(int(it["x"]) - int(c["x"])),
+			abs(int(it["y"]) - int(c["y"]))) <= 1:
+		if pickup_item(c, iid):
+			c["state"] = "Fetching: %s" % str(it.get("name", "item"))
+			c["path"] = []
+		else:
+			_release_production_claims(job)
+			_production_wait(c, job, "input_unavailable")
+		return
+	c["state"] = "Fetching: %s" % str(it.get("name", "item"))
+	_follow_path_toward(c, int(it["x"]), int(it["y"]), int(it["z"]), true)
+
+func _creature_step_workshop(c: Dictionary, job: Dictionary) -> void:
+	var def: Dictionary = workshop_job_def(str(job.get("type", "")))
+	var b: Dictionary = _bind_workshop_job(job)
+	if b.is_empty():
+		_release_production_claims(job)
+		_production_wait(c, job, "no_workshop")
+		return
+	var center := _workshop_center(b)
+	# Never stand stuck carrying an unrelated item.
+	var carrying: int = int(c.get("carrying_item_id", 0))
+	if carrying > 0 and carrying != int(job.get("input_item_id", 0)) \
+			and carrying != int(job.get("barrel_item_id", 0)):
+		drop_item(c, int(c["x"]), int(c["y"]), int(c["z"]))
+	var phase: String = str(job.get("phase", "fetch_input"))
+	if phase == "fetch_input" and not bool(job.get("input_delivered", false)):
+		var input_it: Dictionary = _seek_production_item(c, job, "input")
+		if input_it.is_empty():
+			_production_wait(c, job, "insufficient_input")
+			return
+		_production_fetch_step(c, job, input_it, center, "input_delivered",
+			"fetch_barrel" if bool(def.get("needs_barrel", false)) else "work")
+		return
+	if bool(def.get("needs_barrel", false)) \
+			and not bool(job.get("barrel_delivered", false)):
+		job["phase"] = "fetch_barrel"
+		var barrel_it: Dictionary = _seek_production_item(c, job, "barrel")
+		if barrel_it.is_empty():
+			_production_wait(c, job, "insufficient_barrel")
+			return
+		_production_fetch_step(c, job, barrel_it, center,
+			"barrel_delivered", "work")
+		return
+	# Work phase: claimed inputs must still be here, claimed by us.
+	job["phase"] = "work"
+	var input_now: Dictionary = get_item_by_id(int(job.get("input_item_id", 0)))
+	if input_now.is_empty() \
+			or int(input_now.get("claimed_by_job_id", 0)) != int(job["id"]) \
+			or bool(input_now.get("forbidden", false)):
+		_release_production_claims(job)
+		_production_wait(c, job, "insufficient_input")
+		return
+	if bool(def.get("needs_barrel", false)):
+		var barrel_now: Dictionary = get_item_by_id(
+			int(job.get("barrel_item_id", 0)))
+		if barrel_now.is_empty() \
+				or int(barrel_now.get("claimed_by_job_id", 0)) != int(job["id"]) \
+				or bool(barrel_now.get("filled", false)):
+			job["barrel_item_id"] = 0
+			job["barrel_delivered"] = false
+			job["phase"] = "fetch_barrel"
+			_production_wait(c, job, "insufficient_barrel")
+			return
+	c["move_cd"] = 2
+	if int(c["z"]) == center.z and maxi(abs(center.x - int(c["x"])),
+			abs(center.y - int(c["y"]))) <= 1:
+		c["state"] = "Working: %s" % str(job.get("type", ""))
+		job["progress"] = int(job.get("progress", 0)) + 1
+		if int(job["progress"]) >= int(job.get("required", 5)):
+			_complete_job(c, job)
+		return
+	c["state"] = "Working: %s" % str(job.get("type", ""))
+	_follow_path_toward(c, center.x, center.y, center.z, true)
+
+## Completion IO. Revalidates workshop + claimed inputs, consumes
+## exactly 1 input unit, spawns the product at the workshop centre.
+## Returns false (consuming nothing) when validation fails.
+func _complete_workshop_job(c: Dictionary, job: Dictionary) -> bool:
+	var jtype: String = str(job.get("type", ""))
+	var def: Dictionary = workshop_job_def(jtype)
+	if def.is_empty():
+		return false
+	var b: Dictionary = _bind_workshop_job(job)
+	if b.is_empty():
+		return false
+	var center := _workshop_center(b)
+	var input_it: Dictionary = get_item_by_id(int(job.get("input_item_id", 0)))
+	if input_it.is_empty() or not bool(job.get("input_delivered", false)) \
+			or int(input_it.get("claimed_by_job_id", 0)) != int(job["id"]) \
+			or not _production_input_matches(def, input_it):
+		return false
+	var barrel_it: Dictionary = {}
+	if bool(def.get("needs_barrel", false)):
+		barrel_it = get_item_by_id(int(job.get("barrel_item_id", 0)))
+		if barrel_it.is_empty() or not bool(job.get("barrel_delivered", false)) \
+				or int(barrel_it.get("claimed_by_job_id", 0)) != int(job["id"]) \
+				or bool(barrel_it.get("filled", false)):
+			return false
+	var input_mat: int = int(input_it.get("material", SimWorld.M_WOOD))
+	var mat_name: String = GlyphTable.get_material_name(input_mat)
+	# Consume exactly 1 unit of the claimed input, exactly once.
+	var qty: int = int(input_it.get("quantity",
+		input_it.get("stack_count", 1)))
+	if qty > 1:
+		input_it["quantity"] = qty - 1
+		input_it["stack_count"] = qty - 1
+		input_it["claimed_by_job_id"] = 0
+	else:
+		destroy_item(int(input_it["id"]))
+	var res_key: String = str(def.get("resource", ""))
+	if res_key != "" and resources.has(res_key):
+		resources[res_key] = maxi(0, int(resources[res_key]) - 1)
+	var product: Dictionary = {}
+	match jtype:
+		"make_bed":
+			product = spawn_item("bed", "%s Bed" % mat_name, input_mat,
+				center.x, center.y, center.z)
+		"make_barrel":
+			product = spawn_item("barrel", "%s Barrel" % mat_name, input_mat,
+				center.x, center.y, center.z, {"filled": false})
+		"make_blocks":
+			product = spawn_item("blocks", "%s Blocks" % mat_name, input_mat,
+				center.x, center.y, center.z,
+				{"quantity": 4, "stack_count": 4})
+		"brew_drink":
+			product = spawn_item("drink", "Dwarven Wine", SimWorld.M_WOOD,
+				center.x, center.y, center.z,
+				{"quantity": 5, "stack_count": 5,
+					"container_id": int(barrel_it["id"])})
+			barrel_it["filled"] = true
+			barrel_it["contained_drink_id"] = int(product.get("id", 0))
+			barrel_it["claimed_by_job_id"] = 0
+			spawn_item("seeds", "plump helmet spawn", SimWorld.M_SOIL,
+				center.x, center.y, center.z,
+				{"plant_species": "plump_helmet"})
+			_recount_drink_resource()
+		"prepare_meal":
+			product = spawn_item("prepared_meal", "Prepared Meal", input_mat,
+				center.x, center.y, center.z,
+				{"quantity": 1, "stack_count": 1})
+			resources["food"] = int(resources.get("food", 0)) + 1
+	job["product_item_id"] = int(product.get("id", 0))
+	job["wait_reason"] = ""
+	# Clear fetch state so a repeat cycle fetches a fresh input.
+	_release_production_claims(job)
+	add_announcement("%s finished %s at %s." % [str(c.get("name", "Urist")),
+		str(def.get("label", jtype)), str(b.get("name", "workshop"))],
+		CP437.LIGHT_GREEN)
+	return true
+
 func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 	var best: Dictionary = {}
 	var best_score: int = 999999
@@ -10106,6 +10562,8 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 			dist -= 8
 		elif (jtype.begins_with("build_") or jtype in ["smooth", "engrave", "fortify"]) and (prof == "Mason" or prof == "Carpenter"):
 			dist -= 6
+		elif str(workshop_job_def(jtype).get("profession", "")) == prof and prof != "":
+			dist -= 8
 		# VRF-8.4 strict designation priority: tier 1..7 dominates
 		# distance/profession; nearest wins only within a tier.
 		# Non-designation jobs sit at default tier 4 unless stamped.
@@ -10146,6 +10604,10 @@ func _creature_step_job(c: Dictionary, job: Dictionary) -> void:
 
 	if jtype == "haul":
 		_creature_step_haul(c, job)
+		return
+
+	if not workshop_job_def(jtype).is_empty():
+		_creature_step_workshop(c, job)
 		return
 
 	var jx: int = int(job["x"])
@@ -10384,6 +10846,7 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 	var cname: String = str(c["name"])
 	var cid: int = int(c["id"])
 	var jid: int = int(job["id"])
+	var production_ok: bool = true
 	var actor_ents: Array = [_make_entity_ref(cid, cname, "creature")]
 	var cancel_ents: Array = [_make_entity_ref(cid, cname, "creature"), _make_entity_ref(jid, "%s job #%d" % [jtype, jid], "job")]
 	var loc_v: Vector3i = Vector3i(x, y, z)
@@ -10573,6 +11036,8 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 			normalize_farm_plots()
 			_ensure_farm_jobs(b_fp)
 			add_announcement("%s built a Farm Plot at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_GREEN)
+		"make_bed", "make_barrel", "make_blocks", "brew_drink", "prepare_meal":
+			production_ok = _complete_workshop_job(c, job)
 		"plant_seeds":
 			_complete_plant_job(c, job)
 		"harvest_crop":
@@ -10634,7 +11099,13 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 				tgt["training_pending"] = false
 				tgt["mark_war" if jtype == "train_war" else "mark_hunting"] = false
 				tgt["tameness"] = 100
-	if bool(job.get("repeat", false)):
+	if not production_ok:
+		# Validation failed at completion: consume nothing, stay queued.
+		_release_production_claims(job)
+		job["done"] = false
+		job["assigned_id"] = 0
+		job["retry_after_tick"] = tick + WORKSHOP_WAIT_RETRY_TICKS
+	elif bool(job.get("repeat", false)):
 		requeue_repeat_job(job)
 	else:
 		job["done"] = true

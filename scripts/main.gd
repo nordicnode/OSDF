@@ -2950,6 +2950,64 @@ func _get_items_in_cursor_building() -> Array[Dictionary]:
 	return sim.get_items_in_building(bld)
 
 
+## M1 Lane 5: q-menu workshop task keys. a queues the workshop's M1
+## production job through the sim input queue (validation lives in
+## Simulation.queue_workshop_job); A queues Make Barrel at a
+## carpenter's. c/r/s act on the newest task of the cursor workshop.
+func _cursor_workshop() -> Dictionary:
+	var cx: int = int(ui_state["cursor_x"])
+	var cy: int = int(ui_state["cursor_y"])
+	var cz: int = sim.camera.z
+	if not sim.world.is_revealed(cx, cy, cz):
+		return {}
+	var bids: Array = sim.world.get_buildings_at(cx, cy, cz)
+	if bids.is_empty():
+		return {}
+	var bld: Dictionary = sim.get_building_by_id(int(bids[0]))
+	if str(bld.get("kind", "")) != "workshop":
+		return {}
+	return bld
+
+
+func _queue_workshop_task_at_cursor(secondary: bool) -> void:
+	var bld: Dictionary = _cursor_workshop()
+	var job_type: String = ""
+	if not bld.is_empty():
+		job_type = {"carpenter": "make_bed", "mason": "make_blocks",
+			"still": "brew_drink", "kitchen": "prepare_meal"}.get(
+			str(bld.get("workshop_type", "")), "")
+		if secondary and str(bld.get("workshop_type", "")) == "carpenter":
+			job_type = "make_barrel"
+	if job_type == "":
+		audio.play_sfx("fail")
+		return
+	sim.queue_input({"type": "queue_workshop_job", "job_type": job_type,
+		"x": int(ui_state["cursor_x"]), "y": int(ui_state["cursor_y"]),
+		"z": sim.camera.z})
+	audio.play_sfx("select")
+	_refresh_screen()
+
+
+func _workshop_task_action_at_cursor(action_id: String) -> void:
+	var bld: Dictionary = _cursor_workshop()
+	var task: Dictionary = {}
+	if not bld.is_empty():
+		for j in sim.get_active_jobs():
+			if int(j.get("building_id", -2)) == int(bld.get("id", -1)):
+				task = j
+	if task.is_empty():
+		audio.play_sfx("fail")
+		return
+	var cmd_type: String = {"workshop_cancel_task": "cancel_job",
+		"workshop_toggle_repeat": "toggle_job_repeat",
+		"workshop_toggle_suspend": "toggle_job_suspend"}[action_id]
+	sim.queue_input({"type": cmd_type, "job_id": int(task["id"]),
+		"x": int(ui_state["cursor_x"]), "y": int(ui_state["cursor_y"]),
+		"z": sim.camera.z})
+	audio.play_sfx("select")
+	_refresh_screen()
+
+
 func _building_remove_at_cursor() -> void:
 	var cx: int = int(ui_state["cursor_x"])
 	var cy: int = int(ui_state["cursor_y"])
@@ -3684,6 +3742,12 @@ func _run_menu_action(action_id: String) -> void:
 						_open_text_entry("building_name", str(bld_r.get("name", "")), {"building_id": int(bld_r["id"])})
 		"building_remove_at_cursor":
 			_building_remove_at_cursor()
+		"workshop_queue_primary":
+			_queue_workshop_task_at_cursor(false)
+		"workshop_queue_secondary":
+			_queue_workshop_task_at_cursor(true)
+		"workshop_cancel_task", "workshop_toggle_repeat", "workshop_toggle_suspend":
+			_workshop_task_action_at_cursor(action_id)
 		"push_view_units":
 			# 16.2: nearest creature, no exact-tile placement; entering
 			# resets tie cycle to first (lowest id) tied creature.
