@@ -39,6 +39,7 @@ const EmbarkWagonLoadout = preload("res://scripts/embark_wagon_loadout.gd")
 const ItemTypes = preload("res://scripts/item_types.gd")
 const GemTypes = preload("res://scripts/gem_types.gd")
 const FallingObject = preload("res://scripts/falling_object_damage.gd")
+const NeedsThoughts = preload("res://scripts/needs_thoughts_stress.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -88,6 +89,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"item-types-census": _item_types_census(sim, advance)
 		"gem-types-census": _gem_types_census(sim, advance)
 		"falling-object-damage": _falling_object_damage(sim, advance)
+		"needs-thoughts-stress": _needs_thoughts_stress(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -276,7 +278,6 @@ const BLOCKED := {
 	"dreams-goals-preferences": "no dreams/goals/preferences simulation in OSDF yet",
 	"egg-hatching-incubation": "no egg incubation/hatching simulation in OSDF yet",
 	"hospital-injury": "no wound/treatment simulation in OSDF yet",
-	"needs-thoughts-stress": "needs/thoughts not ticking as genuine counters yet (thresholds pinned R1/R7)",
 	"skill-rust-attribute-decay": "no skill rust/attribute decay ticking in OSDF yet",
 	"tantrum-insanity": "no tantrum/insanity behaviour simulation in OSDF yet",
 	"fruit-nut-harvest": "no tree fruit/nut harvest simulation in OSDF yet",
@@ -9627,6 +9628,289 @@ func _falling_object_damage(sim, advance: int) -> void:
 		+ "dust contaminant not 41 dust flows; item "
 		+ "gravity, impact record, cave-in crush and "
 		+ "genuine collapse wording live -- PARTIAL")
+
+
+func _needs_thoughts_stress(sim, advance: int) -> void:
+	# Genuine PASS 8/0 (5s wall advance, tick count not
+	# recorded): 7 citizens, needs 22/18/18/21/22/22/21
+	# = 144, emotions 9/11/10/8/10/14/9 = 71, base
+	# stress 286/239/273/0/207/56/296, hunger/thirst/
+	# sleepiness timers read per citizen; staged
+	# citizen 1 needs[0] focus -500, stress 286+50000
+	# = 50286, 1 emotion ACCEPTANCE/NeedsUnfulfilled
+	# strength 50 severity 50; after advance stress
+	# 50263 (delta -23), focus -514 (delta -14), needs
+	# held 22, emotions held 10, citizens 7 -> 7. OSDF
+	# stages the same on a fresh embark: held citizens
+	# carry 18-22 generated needs and 0 fresh emotions,
+	# focus/stress/emotion-age tick live. Recorded
+	# counts stay labelled recorded; decay rates,
+	# facet-driven selection, thought generation and
+	# emotion expiry are NOT proven equal -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizen-present", cs.size(), 1)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.check("owner-table-valid",
+		NeedsThoughts.validate().is_empty(),
+		"recorded genuine census/floors/generation exact")
+	var census0: Dictionary = sim.needs_thoughts_census()
+	var recorded: Dictionary = census0["recorded"]
+	runner.check("recorded-genuine-exact",
+		int(recorded["citizens"]) == 7
+		and int(recorded["needs_total"]) == 144
+		and int(recorded["emotions_total"]) == 71
+		and int(recorded["staged_focus"]) == -500
+		and int(recorded["staged_stress"]) == 50286
+		and int(recorded["stress_delta"]) == -23
+		and int(recorded["focus_delta"]) == -14
+		and int(recorded["needs_held"]) == 22
+		and int(recorded["emotions_held"]) == 10,
+		"recorded citizens=7 needs=144 emotions=71 "
+		+ "staged focus=-500 stress=50286 deltas "
+		+ "stress=-23 focus=-14 held needs=22 "
+		+ "emotions=10; recorded only")
+	runner.check("recorded-timers-exact",
+		(recorded["stress"] as Array) == [286, 239, 273,
+			0, 207, 56, 296]
+		and (recorded["hunger"] as Array) == [1551, 1334,
+			870, 1742, 1253, 1380, 1510]
+		and (recorded["thirst"] as Array) == [20429, 303,
+			20092, 19725, 20365, 19978, 20436]
+		and (recorded["sleepiness"] as Array) == [32912,
+			33143, 35738, 32428, 33842, 35890, 32637],
+		"recorded stress/hunger/thirst/sleepiness "
+		+ "per citizen exact; recorded only")
+	runner.check("held-census-base-exact",
+		int(census0["citizens"]) == 7
+		and int(census0["needs_min"]) >= 18
+		and int(census0["needs_max"]) <= 22
+		and int(census0["needs_total"]) >= 126
+		and int(census0["needs_total"]) <= 154
+		and int(census0["emotions_total"]) == 0
+		and int(census0["bad"]) == 0,
+		"held citizens=7 needs=%d per-citizen %d-%d "
+		% [int(census0["needs_total"]),
+			int(census0["needs_min"]),
+			int(census0["needs_max"])]
+		+ "emotions=0 fresh bad=0; recorded genuine "
+		+ "needs=144 emotions=71 mature fort -- PARTIAL")
+	# Core needs, modal levels and DrinkAlcohol focus
+	# range held on every citizen, like genuine.
+	var core_ok := true
+	var drink_ok := true
+	var craft_ok := true
+	for c in cs:
+		var by_id := {}
+		for rec_v in c.get("needs", []):
+			by_id[str(rec_v["id"])] = rec_v
+		for t in NeedsThoughts.CORE_NEEDS:
+			if not by_id.has(t):
+				core_ok = false
+		var drink: Dictionary = by_id.get("DrinkAlcohol", {})
+		if int(drink.get("need_level", 0)) != 10 \
+				or int(drink.get("focus_level", 0)) < 100 \
+				or int(drink.get("focus_level", 0)) > 396:
+			drink_ok = false
+		var craft: Dictionary = by_id.get("CraftObject", {})
+		if int(craft.get("need_level", 0)) != 5:
+			craft_ok = false
+	runner.check("core-needs-held-all-citizens", core_ok,
+		"10 core needs held by all 7 held citizens, "
+		+ "as all 7 recorded genuine citizens held them")
+	runner.check("drink-alcohol-level-focus-exact", drink_ok,
+		"DrinkAlcohol need_level=10 focus 100-396 on "
+		+ "all 7 held citizens; recorded genuine focus "
+		+ "101/396/107/118/109/100/108")
+	runner.check("craft-object-level-exact", craft_ok,
+		"CraftObject need_level=5 on all 7 held "
+		+ "citizens, as recorded genuine")
+	runner.check("focus-floors-exact",
+		NeedsThoughts.focus_floor(1) == -1207
+		and NeedsThoughts.focus_floor(2) == -2414
+		and NeedsThoughts.focus_floor(5) == -6035
+		and NeedsThoughts.focus_floor(10) == -12070
+		and NeedsThoughts.FOCUS_SATISFIED == 400,
+		"floors -1207/-2414/-6035/-12070 for levels "
+		+ "1/2/5/10, satisfied +400; read exact genuine")
+	# Stage citizen 0 exactly as genuine staged
+	# citizen 1: needs[0] focus -500, stress +50000,
+	# 1 ACCEPTANCE/NeedsUnfulfilled emotion 50/50.
+	var u: Dictionary = cs[0]
+	runner.focus = Vector3i(int(u["x"]), int(u["y"]),
+		int(u["z"]))
+	var needs0: Array = sim.ensure_needs(u)
+	var needs_count0: int = needs0.size()
+	var stress0: int = int(u.get("stress", 0))
+	(needs0[0] as Dictionary)["focus_level"] = -500
+	u["stress"] = stress0 + 50000
+	var emo: Dictionary = sim.add_thought(u, "ACCEPTANCE",
+		"NeedsUnfulfilled", 50, 50)
+	runner.eq("need-focus-staged-exact",
+		int((needs0[0] as Dictionary)["focus_level"]), -500)
+	runner.eq("stress-staged-exact",
+		int(u["stress"]), stress0 + 50000)
+	runner.check("emotion-staged-exact",
+		(u["emotions"] as Array).size() == 1
+		and str(emo.get("type", "")) == "ACCEPTANCE"
+		and str(emo.get("thought", "")) \
+			== "NeedsUnfulfilled"
+		and int(emo.get("strength", 0)) == 50
+		and int(emo.get("severity", 0)) == 50
+		and int(emo.get("age_ticks", -1)) == 0,
+		"held emotions 0->1 ACCEPTANCE/NeedsUnfulfilled "
+		+ "50/50 age=0; recorded genuine 9->10")
+	runner.note("held staged citizen needs[0]=%s "
+		% str((needs0[0] as Dictionary)["id"])
+		+ "stress %d->%d; recorded genuine Socialize "
+		% [stress0, int(u["stress"])]
+		+ "286->50286 -- PARTIAL")
+	# Controls: satisfied needs read +400 then decay;
+	# a need at its floor stays at its floor.
+	var drink_c: Dictionary = cs[1]
+	var eat_c: Dictionary = cs[2]
+	var floor_c: Dictionary = cs[3]
+	runner.check("satisfy-drink-exact",
+		sim.satisfy_need(drink_c, "DrinkAlcohol"),
+		"DrinkAlcohol satisfied on held citizen 1")
+	runner.check("satisfy-eat-exact",
+		sim.satisfy_need(eat_c, "EatGoodMeal"),
+		"EatGoodMeal satisfied on held citizen 2")
+	var floor_rec := {}
+	for rec_v in sim.ensure_needs(floor_c):
+		if str(rec_v["id"]) == "CraftObject":
+			floor_rec = rec_v
+	floor_rec["focus_level"] = NeedsThoughts.focus_floor(5)
+	runner.eq("floor-staged-exact",
+		int(floor_rec["focus_level"]), -6035)
+	# Materialise held counters at the step defaults
+	# so their ticking delta reads exact.
+	if not u.has("hunger_counter"):
+		u["hunger_counter"] = int(u.get("hunger", 15)) * 450
+	if not u.has("thirst_counter"):
+		u["thirst_counter"] = 0
+	if not u.has("drowsiness_counter"):
+		u["drowsiness_counter"] = 0
+	var hunger0: int = int(u["hunger_counter"])
+	var thirst0: int = int(u["thirst_counter"])
+	var drowsy0: int = int(u["drowsiness_counter"])
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	var decays: int = advance / NeedsThoughts.FOCUS_DECAY_TICKS
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d advance=%d" % [sim.tick, advance])
+	runner.eq("needs-count-held-exact",
+		(u["needs"] as Array).size(), needs_count0)
+	runner.eq("emotions-held-exact",
+		(u["emotions"] as Array).size(), 1)
+	runner.eq("focus-decayed-exact",
+		int(((u["needs"] as Array)[0] as Dictionary)[
+			"focus_level"]), -500 - decays)
+	runner.check("stress-decayed-exact",
+		int(u["stress"]) == stress0 + 50000 - 2
+		and int(u["stress"]) > 10000,
+		"held stress %d->%d (decay 1/168 ticks, "
+		% [stress0 + 50000, int(u["stress"])]
+		+ "distress threshold 10000 crossed); recorded "
+		+ "genuine 50286->50263 delta -23 -- PARTIAL")
+	runner.eq("emotion-aged-exact",
+		int(((u["emotions"] as Array)[0] as Dictionary)[
+			"age_ticks"]), advance)
+	var drink_focus := -99999
+	for rec_v in drink_c.get("needs", []):
+		if str(rec_v["id"]) == "DrinkAlcohol":
+			drink_focus = int(rec_v["focus_level"])
+	runner.eq("satisfied-drink-decayed-exact",
+		drink_focus, 400 - decays)
+	var eat_focus := -99999
+	for rec_v in eat_c.get("needs", []):
+		if str(rec_v["id"]) == "EatGoodMeal":
+			eat_focus = int(rec_v["focus_level"])
+	runner.eq("satisfied-eat-decayed-exact",
+		eat_focus, 400 - decays)
+	runner.eq("floor-held-exact",
+		int(floor_rec["focus_level"]), -6035)
+	runner.check("counters-ticked-exact",
+		int(u["hunger_counter"]) == hunger0 + advance
+		and int(u["thirst_counter"]) == thirst0 + advance
+		and int(u["drowsiness_counter"]) \
+			== drowsy0 + advance,
+		"held hunger/thirst/drowsiness +%d each "
+		% advance
+		+ "(%d/%d/%d); recorded genuine timers read "
+		% [int(u["hunger_counter"]),
+			int(u["thirst_counter"]),
+			int(u["drowsiness_counter"])]
+		+ "1551/20429/32912 staged citizen -- PARTIAL")
+	var citizens_after: int = _dwarf_citizens(sim).size()
+	runner.ge("citizens-after", citizens_after, 6)
+	runner.ge("citizens-held-after-exact", citizens_after, 7)
+	var census: Dictionary = sim.needs_thoughts_census()
+	# Migrants arriving during the advance are held
+	# citizens too and arrive holding generated needs;
+	# count them held, never as recorded genuine.
+	var arrivals: int = citizens_after - 7
+	runner.check("held-census-after-exact",
+		int(census["citizens"]) == citizens_after
+		and int(census["needs_total"]) \
+			>= int(census0["needs_total"]) + arrivals * 18
+		and int(census["needs_total"]) \
+			<= int(census0["needs_total"]) + arrivals * 22
+		and int(census["emotions_total"]) == 1
+		and int(census["stress_max"]) \
+			== stress0 + 50000 - 2
+		and int(census["unmet"]) > 0
+		and int(census["bad"]) == 0,
+		"held citizens=%d (7 founders + %d arrivals) "
+		% [citizens_after, arrivals]
+		+ "needs=%d emotions=1 stress_max=%d "
+		% [int(census["needs_total"]),
+			int(census["stress_max"])]
+		+ "unmet=%d bad=0; held only, recorded "
+		% int(census["unmet"])
+		+ "genuine citizens 7->7 -- PARTIAL")
+	runner.check("needs-evidence",
+		int(((u["needs"] as Array)[0] as Dictionary)[
+			"focus_level"]) == -500 - decays
+		and (u["emotions"] as Array).size() == 1
+		and int(u["stress"]) > 10000,
+		"focus -500->%d emotion held stress=%d"
+		% [-500 - decays, int(u["stress"])])
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.needs_thoughts_census()
+	var loaded_u: Dictionary = loaded.get_creature_by_id(
+		int(u["id"]))
+	runner.check("needs-state-survives-save-load",
+		int(loaded_census["needs_total"]) \
+			== int(census["needs_total"])
+		and int(loaded_census["emotions_total"]) == 1
+		and int(loaded_census["stress_max"]) \
+			== int(census["stress_max"])
+		and int(loaded_census["bad"]) == 0
+		and not loaded_u.is_empty()
+		and int(((loaded_u["needs"] as Array)[0] \
+			as Dictionary)["focus_level"]) \
+			== -500 - decays
+		and int(((loaded_u["emotions"] as Array)[0] \
+			as Dictionary)["age_ticks"]) == advance,
+		"held needs/emotions/stress/focus/age kept "
+		+ "across save/load")
+	runner.note("facet/value-driven need selection, "
+		+ "initial focus distribution, thought "
+		+ "generation from events, emotion expiry, "
+		+ "focus work penalties, stress breakdown/"
+		+ "tantrum behaviour not modelled; focus decay "
+		+ "1/50 ticks and stress decay 1/168 ticks "
+		+ "interim vs recorded genuine deltas -14/-23 "
+		+ "over 5s wall advance with no tick count; "
+		+ "need records, satisfied +400, floors, "
+		+ "emotion ageing and counters tick live "
+		+ "-- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

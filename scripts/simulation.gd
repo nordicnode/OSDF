@@ -76,6 +76,7 @@ const EmbarkWagonLoadoutOwner = preload("res://scripts/embark_wagon_loadout.gd")
 const ItemTypesOwner = preload("res://scripts/item_types.gd") # item-types census, genuine staged 2026-12-21
 const GemTypesOwner = preload("res://scripts/gem_types.gd") # gem-types census, genuine staged 2026-12-21
 const FallingObjectOwner = preload("res://scripts/falling_object_damage.gd") # falling-object-damage, genuine staged 2026-12-21
+const NeedsThoughtsOwner = preload("res://scripts/needs_thoughts_stress.gd") # needs-thoughts-stress, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -675,6 +676,11 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			# measured jumps/windows, PARTIAL internals.
 			"stress": 0,
 			"stress_pending": 0,
+			# Need/emotion records (needs-thoughts-stress):
+			# 18-22 needs like genuine, 0 emotions fresh;
+			# facet-driven selection not modelled, PARTIAL.
+			"needs": NeedsThoughtsOwner.generate_needs(cid),
+			"emotions": [],
 			"founder": true,
 			"state": "Idle",
 			"ai_mode": "worker",
@@ -3657,6 +3663,93 @@ func _step_stress_tick() -> void:
 		c["stress_pending"] = maxi(0, pending)
 
 
+## Ensure a citizen holds need/emotion records (old
+## saves and any spawn path that missed them). Returns
+## the live needs array; non-citizens get [].
+func ensure_needs(c: Dictionary) -> Array:
+	if not is_citizen_hint(c):
+		return []
+	if not (c.get("needs") is Array) \
+			or (c["needs"] as Array).is_empty():
+		c["needs"] = NeedsThoughtsOwner.generate_needs(
+			int(c.get("id", 0)))
+	if not (c.get("emotions") is Array):
+		c["emotions"] = []
+	return c["needs"]
+
+
+## Satisfy one need by type: focus set to +400, the
+## fillneeds.lua value. Returns false when the citizen
+## does not hold that need. Eat/drink counter resets
+## call this live for EatGoodMeal/DrinkAlcohol.
+func satisfy_need(c: Dictionary, need_id: String) -> bool:
+	for rec_v in ensure_needs(c):
+		var rec: Dictionary = rec_v
+		if str(rec.get("id", "")) == need_id:
+			rec["focus_level"] = \
+				NeedsThoughtsOwner.FOCUS_SATISFIED
+			return true
+	return false
+
+
+## Record one emotion/thought on a citizen in the
+## genuine staged shape. Thought generation from live
+## events is not modelled yet -- PARTIAL; this is the
+## record surface staging and future events write to.
+func add_thought(c: Dictionary, emotion_type: String,
+		thought: String, strength: int = 50,
+		severity: int = 50) -> Dictionary:
+	ensure_needs(c)
+	if not (c.get("emotions") is Array):
+		return {}
+	var emo: Dictionary = NeedsThoughtsOwner.make_emotion(
+		emotion_type, thought, strength, severity, tick)
+	(c["emotions"] as Array).append(emo)
+	return emo
+
+
+## One tick of needs/thoughts: focus decays 1 per 50
+## ticks toward the -1207-per-need_level floor read
+## exact in the genuine census (interim rate, the
+## genuine advance recorded no tick count), emotions
+## age in ticks and are held (expiry unmodelled).
+## Called from step_tick beside _step_stress_tick.
+func _step_needs_tick() -> void:
+	if tick % NeedsThoughtsOwner.FOCUS_DECAY_TICKS != 0:
+		return
+	for c in creatures:
+		if not is_citizen_hint(c) \
+				or not bool(c.get("alive", true)):
+			continue
+		for rec_v in ensure_needs(c):
+			var rec: Dictionary = rec_v
+			var floor_v: int = NeedsThoughtsOwner.focus_floor(
+				int(rec.get("need_level", 1)))
+			rec["focus_level"] = maxi(floor_v,
+				int(rec.get("focus_level", 0)) - 1)
+		for emo_v in c.get("emotions", []):
+			var emo: Dictionary = emo_v
+			emo["age_ticks"] = int(emo.get("age_ticks", 0)) \
+				+ NeedsThoughtsOwner.FOCUS_DECAY_TICKS
+
+
+## Live needs/thoughts/stress census
+## (needs_thoughts_stress.gd): held citizens and their
+## need/emotion records only, plus the recorded genuine
+## staged scene (7 citizens, 144 needs, 71 emotions,
+## staged focus -500/stress 50286 decaying to -514/
+## 50263) labelled recorded. Facet-driven need
+## selection, thought generation and emotion expiry
+## are not modelled -- PARTIAL, named in the owner.
+func needs_thoughts_census() -> Dictionary:
+	for c in creatures:
+		ensure_needs(c)
+	var held := NeedsThoughtsOwner.held_census(creatures)
+	held["recorded"] = \
+		NeedsThoughtsOwner.GENUINE_CENSUS.duplicate(true)
+	return held
+
+
 func kill_creature(cid: int, cause: String, discovered: bool = true) -> bool:
 	var c: Dictionary = get_creature_by_id(cid)
 	if c.is_empty():
@@ -3947,6 +4040,9 @@ func spawn_creature(species_id: String, cname: String, prof: String, faction: St
 	}
 	for sk in ConversationTypesOwner.empty_social_fields():
 		c[sk] = []
+	if species_id == "dwarf" and faction in ["fortress", "citizen"]:
+		c["needs"] = NeedsThoughtsOwner.generate_needs(cid)
+		c["emotions"] = []
 	for k in extra.keys():
 		c[k] = extra[k]
 	var vis: Dictionary = CreatureTable.resolve_creature_visual(c)
@@ -6376,6 +6472,7 @@ func step_tick() -> void:
 	_step_5_update_temperature()
 	_step_6_update_events()
 	_step_stress_tick()
+	_step_needs_tick()
 	_step_entity_positions()
 	_in_tick_phase = false
 	_step_7_commit_tick_announcements()
@@ -8320,9 +8417,11 @@ func _step_2_update_creatures() -> void:
 		if int(c["hunger_counter"]) >= R7Owner.HUNGER_DECIDE and int(resources["food"]) > 0:
 			resources["food"] = int(resources["food"]) - 1
 			c["hunger_counter"] = maxi(0, int(c["hunger_counter"]) - R7Owner.NEED_RESET)
+			satisfy_need(c, "EatGoodMeal")
 		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE and int(resources.get("drink", 0)) > 0:
 			resources["drink"] = int(resources["drink"]) - 1
 			c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
+			satisfy_need(c, "DrinkAlcohol")
 		c["hunger"] = mini(100, int(c["hunger_counter"]) * 100 / R7Owner.HUNGER_FAT_BURN)
 		c["energy"] = clampi(100 - int(c["drowsiness_counter"]) * 100 / 65000, 0, 100)
 
@@ -12103,6 +12202,10 @@ static func deserialize(data: Dictionary) -> Simulation:
 					cd["stress"] = 0
 				if not cd.has("stress_pending"):
 					cd["stress_pending"] = 0
+				if not cd.has("needs"):
+					cd["needs"] = NeedsThoughtsOwner.generate_needs(int(cd.get("id", 0))) if str(cd.get("species", "")) == "dwarf" and str(cd.get("faction", "")) in ["fortress", "citizen"] else []
+				if not cd.has("emotions"):
+					cd["emotions"] = []
 				if not cd.has("founder"):
 					cd["founder"] = false
 				cd["color"] = CP437.clamp_slot(int(cd.get("color", CP437.LIGHT_GREY)))
