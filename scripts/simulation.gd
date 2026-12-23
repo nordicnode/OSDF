@@ -341,6 +341,13 @@ var embark_is_evil: bool = false
 var current_weather: String = "clear"
 var food_warning_armed: bool = true
 var caravan_arrivals_count: int = 0
+# M1 Lane 6: live caravan records (genuine ui.caravans shape subset:
+# entity/trade_state/time_remaining). Initial time_remaining is an
+# interim value, NOT a genuine constant: forced genuine scene read
+# 3477-3760 while Approaching, initial/max unproven (PARTIAL).
+const CARAVAN_TIME_REMAINING_INTERIM: int = 36000
+var caravans: Array[Dictionary] = []
+var next_caravan_id: int = 1
 var input_queue: Array[Dictionary] = []
 var input_history: Array[Dictionary] = []
 var fluid_queue: Array[int] = []
@@ -402,6 +409,8 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	food_warning_armed = true
 	last_announced_season_key = _compute_current_season_state()["key"]
 	caravan_arrivals_count = 0
+	caravans.clear()
+	next_caravan_id = 1
 	rng_world = DfStreamRng.new(world_seed, 101)
 	rng_creatures = DfStreamRng.new(world_seed, 202)
 	rng_events = DfStreamRng.new(world_seed, 303)
@@ -9049,13 +9058,18 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 		var civ_n: String = str(c.get("civ_name", "the Mountainhomes"))
 		var depot_state: String = str(c.get("depot_state", "accessible"))
 		var target_pos: Vector3i = _get_trade_depot_pos()
+		var caravan_role: String = str(c.get("caravan_role", "merchant"))
 		var c_ents: Array = [_make_entity_ref(int(c["id"]), str(c["name"]), "creature")]
 		if depot_state == "no_depot":
 			# Distinct no_depot state: cannot unload without a Trade Depot; depart without MERCHANTS_UNLOADING
 			var wait_t: int = int(c.get("no_depot_wait_ticks", 4)) - 1
 			c["no_depot_wait_ticks"] = wait_t
 			if wait_t <= 0:
-				emit_catalogue_announcement("CARAVAN_LEAVING_SOON", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
+				if caravan_role == "merchant":
+					emit_catalogue_announcement("CARAVAN_LEAVING_SOON", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
+					var rec_nd: Dictionary = _caravan_record_for_creature(int(c["id"]))
+					if not rec_nd.is_empty():
+						rec_nd["trade_state"] = "Departing"
 				var ex_nd: Vector3i = _pick_passable_edge_tile(rng_creatures, world.surface_z)
 				c["exit_target"] = [ex_nd.x, ex_nd.y, ex_nd.z]
 				c["ai_mode"] = "leaving"
@@ -9067,10 +9081,16 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 		if bool(c.get("unloaded", false)):
 			# Already arrived & unloaded at Trade Depot; wait out trading stay before CARAVAN_LEAVING_SOON
 			c["state"] = "Trading"
+			var rec_tr: Dictionary = _caravan_record_for_creature(int(c["id"]))
+			if not rec_tr.is_empty() and str(rec_tr.get("trade_state", "")) == "Unloading":
+				rec_tr["trade_state"] = "Trading"
 			var stay_t: int = int(c.get("trade_stay_ticks", 0)) - 1
 			c["trade_stay_ticks"] = stay_t
 			if stay_t <= 0:
 				emit_catalogue_announcement("CARAVAN_LEAVING_SOON", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
+				var rec_dep: Dictionary = _caravan_record_for_creature(int(c["id"]))
+				if not rec_dep.is_empty():
+					rec_dep["trade_state"] = "Departing"
 				var ex: Vector3i = _pick_passable_edge_tile(rng_creatures, world.surface_z)
 				c["exit_target"] = [ex.x, ex.y, ex.z]
 				c["ai_mode"] = "leaving"
@@ -9078,6 +9098,14 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 				c["move_cd"] = 2
 			else:
 				c["move_cd"] = 1
+			return
+		if caravan_role != "merchant":
+			# Pack animal / liaison accompany the caravan; only the
+			# Merchant unloads goods and drives the stay timer.
+			c["state"] = "Meeting" if caravan_role == "liaison" else "Caravan"
+			if abs(cx - target_pos.x) + abs(cy - target_pos.y) > 6:
+				_follow_path_toward(c, target_pos.x, target_pos.y, target_pos.z, false)
+			c["move_cd"] = 1
 			return
 		if abs(cx - target_pos.x) + abs(cy - target_pos.y) <= 6:
 			# Distinct depot_arrival moment: merchants (or pack animals if wagons bypassed) reach depot & unload
@@ -9087,6 +9115,9 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 			_recount_drink_resource()
 			resources["wood"] = int(resources["wood"]) + 6
 			c["unloaded"] = true
+			var rec_un: Dictionary = _caravan_record_for_creature(int(c["id"]))
+			if not rec_un.is_empty():
+				rec_un["trade_state"] = "Unloading"
 			c["trade_stay_ticks"] = rng_creatures.next_int(R20Owner.CARAVAN_STAY_TICKS[0], R20Owner.CARAVAN_STAY_TICKS[1]) # genuine stay 30-40k ticks (R20)
 			c["state"] = "Unloading"
 			emit_catalogue_announcement("MERCHANTS_UNLOADING", {"civ": civ_n}, Vector3i(cx, cy, cz), c_ents)
@@ -10971,6 +11002,7 @@ func _step_5_update_temperature() -> void:
 
 ## STEP 6: Periodic fortress events, edge creature traffic, biome plant growth & calendar using rng_events.
 func _step_6_update_events() -> void:
+	_step_caravans()
 	# -1) Deterministic scripted tick bursts (Prompt 12.10 testing & save/load straddling)
 	_drain_scripted_tick_bursts()
 
@@ -11079,25 +11111,146 @@ func trigger_migrants_event(variant: String = "normal") -> Dictionary:
 	return emit_catalogue_announcement(lbl, {}, pos, [_make_entity_ref(int(mc["id"]), mname, "creature")])
 
 
+## M1 Lane 6: normalize live caravan records. Old saves have no
+## caravans key: empty store, 0 caravans invented. Corrupt fields
+## fall back to explicit unknown (entity -1), never a fabricated civ.
+func normalize_caravans() -> void:
+	var out: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for rec in caravans:
+		if not rec is Dictionary:
+			continue
+		var cid: int = int(rec.get("id", 0))
+		if cid <= 0 or seen.has(cid):
+			cid = next_caravan_id
+			while seen.has(cid):
+				cid += 1
+		seen[cid] = true
+		next_caravan_id = maxi(next_caravan_id, cid + 1)
+		var party: Array = []
+		var raw_party: Variant = rec.get("merchant_ids", [])
+		if raw_party is Array:
+			for v in raw_party:
+				if (v is int or v is float) and int(v) > 0 and not party.has(int(v)):
+					party.append(int(v))
+		var state: String = str(rec.get("trade_state", "Approaching"))
+		if state not in ["Approaching", "Unloading", "Trading", "Departing"]:
+			state = "Approaching"
+		out.append({
+			"id": cid,
+			"entity": int(rec.get("entity", -1)),
+			"civ_name": str(rec.get("civ_name", "")),
+			"trade_state": state,
+			"time_remaining": maxi(0, int(rec.get("time_remaining", 0))),
+			"arrival_tick": int(rec.get("arrival_tick", 0)),
+			"merchant_ids": party,
+			"liaison_id": int(rec.get("liaison_id", -1)),
+			"depot_state": str(rec.get("depot_state", "")),
+		})
+	caravans = out
+
+
+## Origin civ for a caravan visit: offsite_origin first, then launch
+## origin_civ, then holdings origin. Absent origin stays entity -1
+## explicitly unknown; no Mountainhomes entity is invented.
+func _caravan_origin() -> Dictionary:
+	if int(offsite_origin.get("civ_id", -1)) >= 0:
+		return {"entity": int(offsite_origin["civ_id"]), "civ_name": str(offsite_origin.get("name", ""))}
+	var oc: Variant = worldgen_params.get("origin_civ", {})
+	if oc is Dictionary:
+		var oid: int = int(oc.get("id", oc.get("civ_id", -1)))
+		if oid >= 0:
+			var oname: String = str(oc.get("name", ""))
+			if oname == "":
+				oname = str(oc.get("translated", ""))
+			return {"entity": oid, "civ_name": oname}
+	if holdings_origin_civ_id >= 0:
+		return {"entity": holdings_origin_civ_id, "civ_name": ""}
+	return {"entity": -1, "civ_name": ""}
+
+
+func _caravan_record_for_creature(creature_id: int) -> Dictionary:
+	for rec in caravans:
+		if (rec.get("merchant_ids", []) as Array).has(creature_id) \
+				or int(rec.get("liaison_id", -1)) == creature_id:
+			return rec
+	return {}
+
+
+## Live tick for caravan records: time_remaining decrements every
+## tick (genuine record shape pin), expiry marks Departing, and a
+## departed record whose party has left the map is removed.
+func _step_caravans() -> void:
+	if caravans.is_empty():
+		return
+	var kept: Array[Dictionary] = []
+	for rec in caravans:
+		if int(rec.get("time_remaining", 0)) > 0:
+			rec["time_remaining"] = int(rec["time_remaining"]) - 1
+			if int(rec["time_remaining"]) <= 0 and str(rec.get("trade_state", "")) != "Departing":
+				rec["trade_state"] = "Departing"
+		if str(rec.get("trade_state", "")) == "Departing":
+			var party_live := false
+			for pid in rec.get("merchant_ids", []):
+				if creatures_by_id.has(int(pid)):
+					party_live = true
+			if not party_live:
+				continue
+		kept.append(rec)
+	caravans = kept
+
+
 ## Real simulation event: Caravan arrival at map edge, checking depot & wagon accessibility distinctly.
 ## Distinct states:
 ##   - no_depot -> emits NEED_DEPOT (caravan cannot unload)
 ##   - wagons_bypassed_pack_animals_trade -> emits WAGONS_BYPASSED (pack animals still proceed to depot and trade)
 ##   - accessible -> neither NEED_DEPOT nor WAGONS_BYPASSED fires
 func trigger_caravan_arrival(civ_name: String = "the Mountainhomes", wagons_accessible: bool = true) -> Dictionary:
+	# M1 Lane 6: merchant-flagged party (Merchant + pack animal) and
+	# outpost liaison, with a live caravan record. Composition/goods
+	# exactness stays PARTIAL (genuine 12 merchants/799 items).
+	var origin: Dictionary = _caravan_origin()
+	var entity: int = int(origin.get("entity", -1))
+	var origin_name: String = str(origin.get("civ_name", ""))
+	if origin_name != "":
+		civ_name = origin_name
 	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
 	var has_depot: bool = _has_trade_depot()
 	var depot_state: String = "no_depot" if not has_depot else ("accessible" if wagons_accessible else "wagons_bypassed_pack_animals_trade")
-	var cc: Dictionary = _spawn_edge_creature("dwarf", "caravan", "%s Merchant" % civ_name, "Merchant", "visit_and_leave", 0, pos, {
+	var party_extra: Dictionary = {
 		"civ_name": civ_name,
+		"merchant": true,
 		"unloaded": false,
 		"depot_state": depot_state,
 		"pack_animals_still_trade": (depot_state == "wagons_bypassed_pack_animals_trade"),
 		"no_depot_wait_ticks": 4,
 		"trade_stay_ticks": 0,
-	})
+	}
+	var liaison_extra: Dictionary = party_extra.duplicate(true)
+	liaison_extra["merchant"] = false
+	liaison_extra["caravan_role"] = "liaison"
+	var lc: Dictionary = _spawn_edge_creature("dwarf", "liaison", "%s Liaison" % civ_name, "Liaison", "visit_and_leave", 0, pos, liaison_extra)
+	emit_catalogue_announcement("LIAISON_ARRIVAL", {"civ": civ_name}, pos, [_make_entity_ref(int(lc["id"]), str(lc["name"]), "creature")])
+	var merchant_extra: Dictionary = party_extra.duplicate(true)
+	merchant_extra["caravan_role"] = "merchant"
+	var cc: Dictionary = _spawn_edge_creature("dwarf", "caravan", "%s Merchant" % civ_name, "Merchant", "visit_and_leave", 0, pos, merchant_extra)
+	var pack_extra: Dictionary = party_extra.duplicate(true)
+	pack_extra["caravan_role"] = "pack"
+	var pc: Dictionary = _spawn_edge_creature("horse", "caravan", "%s Pack Horse" % civ_name, "Pack Animal", "visit_and_leave", 0, pos, pack_extra)
 	var ents: Array = [_make_entity_ref(int(cc["id"]), str(cc["name"]), "creature")]
 	caravan_arrivals_count += 1
+	caravans.append({
+		"id": next_caravan_id,
+		"entity": entity,
+		"civ_name": civ_name,
+		"trade_state": "Approaching",
+		"time_remaining": CARAVAN_TIME_REMAINING_INTERIM,
+		"arrival_tick": tick,
+		"merchant_ids": [int(cc["id"]), int(pc["id"])],
+		"liaison_id": int(lc["id"]),
+		"depot_state": depot_state,
+	})
+	next_caravan_id += 1
 	var rec: Dictionary = emit_catalogue_announcement("CARAVAN_ARRIVAL", {"civ": civ_name}, pos, ents)
 	rec["depot_state"] = depot_state
 	if depot_state == "no_depot":
@@ -11110,12 +11263,17 @@ func trigger_caravan_arrival(civ_name: String = "the Mountainhomes", wagons_acce
 ## Real simulation event: Caravan merchants (or pack animals) reach Trade Depot and begin unloading.
 func trigger_caravan_unload(civ_name: String = "the Mountainhomes", pos: Vector3i = Vector3i(-1, -1, -1)) -> Dictionary:
 	var p: Vector3i = pos if pos.x >= 0 else _get_trade_depot_pos()
+	for rec in caravans:
+		if str(rec.get("trade_state", "")) == "Approaching":
+			rec["trade_state"] = "Unloading"
 	return emit_catalogue_announcement("MERCHANTS_UNLOADING", {"civ": civ_name}, p)
 
 
 ## Real simulation event: Caravan unloading/trading stay finishes and merchants prepare to depart.
 func trigger_caravan_leaving_soon(civ_name: String = "the Mountainhomes", pos: Vector3i = Vector3i(-1, -1, -1)) -> Dictionary:
 	var p: Vector3i = pos if pos.x >= 0 else _get_trade_depot_pos()
+	for rec in caravans:
+		rec["trade_state"] = "Departing"
 	return emit_catalogue_announcement("CARAVAN_LEAVING_SOON", {"civ": civ_name}, p)
 
 
@@ -13415,6 +13573,7 @@ func serialize(compact: bool = false) -> Dictionary:
 	normalize_offsite()
 	normalize_standing_orders()
 	normalize_trade_depot_goods()
+	normalize_caravans()
 	normalize_farm_plots()
 	var disc_list: Array[int] = []
 	var disc_keys: Array = discovered_features.keys()
@@ -13465,6 +13624,9 @@ func serialize(compact: bool = false) -> Dictionary:
 		"offsite_seeded": offsite_seeded,
 		"standing_orders": standing_orders.duplicate(true),
 		"trade_depot_goods": trade_depot_goods.duplicate(true),
+		"caravans": caravans.duplicate(true),
+		"caravan_arrivals_count": caravan_arrivals_count,
+		"next_caravan_id": next_caravan_id,
 		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
 		"zones": zones.duplicate(true),
@@ -13825,6 +13987,16 @@ static func deserialize(data: Dictionary) -> Simulation:
 			if rec is Dictionary:
 				sim.trade_depot_goods.append((rec as Dictionary).duplicate(true))
 	sim.normalize_trade_depot_goods()
+	# M1 Lane 6: old saves have no caravans/count keys; empty store
+	# and count 0, 0 caravans invented.
+	sim.caravans.clear()
+	if data.get("caravans") is Array:
+		for rec in data["caravans"]:
+			if rec is Dictionary:
+				sim.caravans.append((rec as Dictionary).duplicate(true))
+	sim.caravan_arrivals_count = maxi(0, int(data.get("caravan_arrivals_count", 0)))
+	sim.next_caravan_id = maxi(1, int(data.get("next_caravan_id", 1)))
+	sim.normalize_caravans()
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:

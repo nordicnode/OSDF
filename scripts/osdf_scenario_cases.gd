@@ -374,25 +374,73 @@ func _smoke(sim, advance: int) -> void:
 	runner.note("genuine base: 7 citizens y125; OSDF fort scale differs — PARTIAL")
 
 func _caravan(sim, advance: int) -> void:
+	# M1 Lane 6: genuine assert-8 shape (claim 549 FAIL 4/8 on the old
+	# single-merchant code) plus liaison, party identity and save/load.
+	# Origin civ staged exactly as the genuine base fort (entity 67);
+	# OSDF default sim has no origin, and entity must then stay -1
+	# honestly rather than inventing a Mountainhomes entity.
 	var camp := _camp(sim)
 	runner.focus = camp
+	sim.offsite_origin = {"civ_id": 67, "name": "the Mountainhomes", "type": "MOUNTAIN"}
 	sim.spawn_building("trade_depot", "Trade Depot", 1, camp.x + 3, camp.y, camp.z)
 	runner.shot("02-setup")
-	var before: int = sim.creatures.size()
+	var tick0: int = sim.tick
 	sim.trigger_caravan_arrival()
+	var recs0: Array = sim.get("caravans") if sim.get("caravans") is Array else []
+	var time0: int = int(recs0[0].get("time_remaining", 0)) if not recs0.is_empty() and recs0[0] is Dictionary else 0
 	runner.advance(advance / 2)
 	runner.shot("03-mid-advance")
 	runner.advance(advance - advance / 2)
 	runner.shot("04-advanced")
-	var merchants := 0
+	var recs: Array = sim.get("caravans") if sim.get("caravans") is Array else []
+	var rec: Dictionary = recs[0] if not recs.is_empty() and recs[0] is Dictionary else {}
+	var flagged := 0
+	var merchant_prof := 0
+	var liaison := 0
+	var live_ids: Dictionary = {}
 	for c in sim.creatures:
-		if str(c.get("faction", "")) == "caravan":
-			merchants += 1
-	runner.check("caravan-arrived", sim.creatures.size() > before, "arrivals=%d" % (sim.creatures.size() - before))
-	runner.check("merchants-present", merchants >= 1, "merchants=%d" % merchants)
-	runner.check("depot-accessible", sim._has_trade_depot(), "depot_state=accessible")
-	runner.check("announced", _announced(sim, "caravan") or _announced(sim, "merchant"), "announcement=merchants")
-	runner.note("genuine: 12 merchants incl 2 wagons, 799 items; OSDF single merchant, stay 30-40k ticks pinned — PARTIAL")
+		live_ids[int(c.get("id", -1))] = c
+		if bool(c.get("merchant", false)):
+			flagged += 1
+		if str(c.get("profession", "")) == "Merchant":
+			merchant_prof += 1
+		if str(c.get("faction", "")) == "liaison":
+			liaison += 1
+	var party_ok: bool = not rec.is_empty()
+	var party_ids: Array = rec.get("merchant_ids", []) if rec.get("merchant_ids") is Array else []
+	if party_ids.size() < 2:
+		party_ok = false
+	for pid in party_ids:
+		var pc: Dictionary = live_ids.get(int(pid), {})
+		if pc.is_empty() or not bool(pc.get("merchant", false)):
+			party_ok = false
+	var liaison_id: int = int(rec.get("liaison_id", -1))
+	var liaison_ok: bool = liaison >= 1 and live_ids.has(liaison_id) \
+		and str(live_ids[liaison_id].get("faction", "")) == "liaison" \
+		and _announced(sim, "liaison")
+	var announced_ok := false
+	for a in sim.announcements:
+		var text: String = str(a.get("text", "")).to_lower()
+		if "caravan from" in text and "has arrived" in text:
+			announced_ok = true
+	var time1: int = int(rec.get("time_remaining", 0))
+	runner.check("tick-delta-gt-100", sim.tick - tick0 > 100, "delta=%d" % (sim.tick - tick0))
+	runner.check("caravans-present", recs.size() >= 1, "caravans=%d" % recs.size())
+	runner.check("merchant-flagged-ge-2", flagged >= 2, "merchant_flagged=%d" % flagged)
+	runner.check("merchant-profession-ge-1", merchant_prof >= 1, "merchant_profession=%d" % merchant_prof)
+	runner.check("time-remaining-positive", time1 > 0, "time_remaining=%d" % time1)
+	runner.check("time-remaining-decrementing", time0 > 0 and time1 < time0, "time_remaining %d->%d" % [time0, time1])
+	runner.check("entity-is-origin-civ", int(rec.get("entity", -1)) == 67, "entity=%d want=67" % int(rec.get("entity", -1)))
+	runner.check("arrival-announced", announced_ok, "announcement=caravan-from-has-arrived")
+	runner.check("liaison-present", liaison_ok, "liaison=%d liaison_id=%d" % [liaison, liaison_id])
+	runner.check("party-ids-live-flagged", party_ok, "party_ids=%s" % str(party_ids))
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	var recs2: Array = sim2.get("caravans") if sim2.get("caravans") is Array else []
+	runner.check("save-load-record-count", JSON.stringify(recs2) == JSON.stringify(recs) \
+		and int(sim2.get("caravan_arrivals_count")) == int(sim.get("caravan_arrivals_count")) \
+		and int(sim.get("caravan_arrivals_count")) >= 1,
+		"records=%d arrivals=%d" % [recs2.size(), int(sim.get("caravan_arrivals_count"))])
+	runner.note("genuine: 12 merchants incl 2 wagons, 799 items, entity 67 Approaching time 3477-3760 forced; OSDF merchant+pack+liaison only, interim schedule/initial time/composition/goods unproven — PARTIAL")
 
 func _trading_depot(sim, advance: int) -> void:
 	_caravan(sim, advance)
