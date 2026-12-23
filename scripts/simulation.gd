@@ -75,6 +75,7 @@ const CavernsUndergroundOwner = preload("res://scripts/caverns_underground.gd") 
 const EmbarkWagonLoadoutOwner = preload("res://scripts/embark_wagon_loadout.gd") # embark-wagon-loadout census, genuine staged 2026-12-21
 const ItemTypesOwner = preload("res://scripts/item_types.gd") # item-types census, genuine staged 2026-12-21
 const GemTypesOwner = preload("res://scripts/gem_types.gd") # gem-types census, genuine staged 2026-12-21
+const FallingObjectOwner = preload("res://scripts/falling_object_damage.gd") # falling-object-damage, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -3253,6 +3254,37 @@ func gem_types_census() -> Dictionary:
 	return held
 
 
+## Live falling-object census (falling_object_damage.gd):
+## held items/creatures only, plus the recorded genuine
+## staged scene (7 citizens, slab 9->0, dust flows 41,
+## boulders descended 0/2 in 1 tick) labelled recorded.
+## Item gravity and slab collapse run live; boulder
+## impact damage is recorded, never invented -- PARTIAL,
+## named in the owner; nothing is staged by this surface.
+func falling_object_census() -> Dictionary:
+	var held := FallingObjectOwner.held_census(
+		items, creatures)
+	var dust_tiles := 0
+	var dust_amount := 0
+	for idx in world.tile_contaminants:
+		for entry in world.tile_contaminants[idx]:
+			if str(entry.get("type", "")) == "dust":
+				dust_tiles += 1
+				dust_amount += int(entry.get("amount", 0))
+	held["dust_tiles"] = dust_tiles
+	held["dust_amount"] = dust_amount
+	var collapse_anns := 0
+	for a in announcements:
+		if str(a.get("text", "")) == str(
+				FallingObjectOwner.GENUINE_CENSUS[
+					"collapse_announcement"]):
+			collapse_anns += 1
+	held["collapse_announcements"] = collapse_anns
+	held["recorded"] = \
+		FallingObjectOwner.GENUINE_CENSUS.duplicate()
+	return held
+
+
 ## Live creature-raw census in the genuine readback shape
 ## (creature_flags.gd census()): total raws, total castes,
 ## per-flag true counts both banks, nonzero flag counts.
@@ -6340,6 +6372,7 @@ func step_tick() -> void:
 	_step_3_update_jobs()
 	_step_mechanisms()
 	_step_4_update_fluids()
+	_step_falling_items()
 	_step_5_update_temperature()
 	_step_6_update_events()
 	_step_stress_tick()
@@ -9160,6 +9193,93 @@ func _step_3_update_jobs() -> void:
 
 
 ## STEP 4: Deterministic fluid flow (water & magma) with edge river inflow & outflow every 4 ticks.
+## Item gravity (falling_object_damage.gd): an
+## unsupported, uncarried, uncontained item descends
+## DESCENT_PER_TICK z-levels per tick until the tile
+## it occupies or the tile below is not open space.
+## Landing records last_impact (tick, height,
+## creature ids at the impact tile) and routes the
+## existing knocked-down-by-falling-item incidental
+## report to a creature hit. No hp/wound change is
+## made for a landed item: the genuine staged scene
+## proved no boulder damage number -- PARTIAL.
+func _item_supported(x: int, y: int, z: int) -> bool:
+	if not world.in_bounds(x, y, z):
+		return true
+	if world.shape[world.idx(x, y, z)] \
+			!= SimWorld.SHAPE_OPEN_SPACE:
+		return true
+	if z <= 0:
+		return true
+	# A floor/ramp/stair tile below is a surface to
+	# land on, not support from underneath: the item
+	# falls into that tile and rests there. Only a
+	# solid wall/fortification top supports from below.
+	var below: int = world.shape[world.idx(x, y, z - 1)]
+	return below == SimWorld.SHAPE_WALL \
+		or below == SimWorld.SHAPE_FORTIFICATION
+
+
+func _step_falling_items() -> void:
+	for it_v in items:
+		var it: Dictionary = it_v
+		if int(it.get("carried_by", 0)) != 0:
+			continue
+		var flags: Dictionary = it.get("flags", {})
+		if bool(flags.get("in_inventory", false)) \
+				or bool(flags.get("in_building", false)) \
+				or bool(flags.get("in_chest", false)) \
+				or bool(flags.get("removed", false)) \
+				or bool(flags.get("encased", false)):
+			continue
+		var x: int = int(it.get("x", 0))
+		var y: int = int(it.get("y", 0))
+		var z: int = int(it.get("z", 0))
+		if _item_supported(x, y, z):
+			if bool(it.get("falling", false)):
+				_land_falling_item(it, x, y, z)
+			continue
+		world.remove_item_occupant(x, y, z, int(it["id"]))
+		z -= FallingObjectOwner.DESCENT_PER_TICK
+		it["z"] = z
+		it["falling"] = true
+		it["fall_height"] = int(it.get("fall_height", 0)) \
+			+ FallingObjectOwner.DESCENT_PER_TICK
+		if ItemFlagsOwner.is_valid_flags(flags):
+			flags["on_ground"] = false
+		world.add_item_occupant(x, y, z, int(it["id"]))
+		if _item_supported(x, y, z):
+			_land_falling_item(it, x, y, z)
+
+
+func _land_falling_item(it: Dictionary, x: int,
+		y: int, z: int) -> void:
+	var height: int = int(it.get("fall_height", 0))
+	it["falling"] = false
+	it["fall_height"] = 0
+	var flags: Dictionary = it.get("flags", {})
+	if ItemFlagsOwner.is_valid_flags(flags):
+		flags["on_ground"] = true
+	var hit_ids: Array = []
+	for cid_v in world.get_creatures_at(x, y, z):
+		var cid: int = int(cid_v)
+		var hit: Dictionary = get_creature_by_id(cid)
+		if hit.is_empty() \
+				or not bool(hit.get("alive", true)):
+			continue
+		hit_ids.append(cid)
+		record_incidental_unit_event(cid,
+			"knocked_down_by_item", "",
+			{"item_name": str(it.get("name",
+				"a falling object"))})
+	it["last_impact"] = {
+		"tick": tick,
+		"height": height,
+		"x": x, "y": y, "z": z,
+		"creature_ids": hit_ids,
+	}
+
+
 func _step_4_update_fluids() -> void:
 	if tick % 4 != 0:
 		return
@@ -11195,7 +11315,8 @@ func trigger_cave_in_at(x: int, y: int, z: int, actor: Dictionary = {}) -> Dicti
 		if hc.is_empty():
 			continue
 		ents.append(_make_entity_ref(hcid, str(hc["name"]), "creature"))
-		hc["hp"] = int(hc.get("hp", 100)) - 45
+		hc["hp"] = int(hc.get("hp", 100)) \
+			- FallingObjectOwner.COLLAPSE_HP_DAMAGE
 		if int(hc["hp"]) <= 0:
 			kill_creature(hcid, "crushed by a cave-in")
 	# Safe default gated behind VRF_12_4_COLLAPSE_VARIANTS.

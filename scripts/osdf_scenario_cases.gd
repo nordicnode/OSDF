@@ -38,6 +38,7 @@ const CavernsUnderground = preload("res://scripts/caverns_underground.gd")
 const EmbarkWagonLoadout = preload("res://scripts/embark_wagon_loadout.gd")
 const ItemTypes = preload("res://scripts/item_types.gd")
 const GemTypes = preload("res://scripts/gem_types.gd")
+const FallingObject = preload("res://scripts/falling_object_damage.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -86,6 +87,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"embark-wagon-loadout": _embark_wagon_loadout(sim, advance)
 		"item-types-census": _item_types_census(sim, advance)
 		"gem-types-census": _gem_types_census(sim, advance)
+		"falling-object-damage": _falling_object_damage(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -254,7 +256,6 @@ const BLOCKED := {
 	"job-labor-types-census": "no job_type/unit_labor/job_skill enum tables (241/84/138 genuine) in OSDF yet",
 	"offsite-raids-missions": "no offsite mission/squad-departure simulation in OSDF yet",
 	"stockpile-links-take-from": "no stockpile pile records or take-from links in OSDF yet",
-	"falling-object-damage": "no item gravity/falling damage in OSDF yet",
 	"fire": "no ignition/fire spread simulation in OSDF yet (temperature field exists)",
 	"gear-axle-power": "no power network/machines registry in OSDF yet (power values pinned R17)",
 	"ice-freezing-water": "no freezing phase change in OSDF yet",
@@ -9312,6 +9313,320 @@ func _gem_types_census(sim, advance: int) -> void:
 		+ "trade value reproduced; held fresh-embark "
 		+ "gem stock/tiles census exact for seed 1337 "
 		+ "-- PARTIAL")
+
+
+func _falling_object_damage(sim, advance: int) -> void:
+	# Genuine PASS 7/0 (8s advance, tick delta 1, collapse
+	# auto-paused): 7 citizens, 3 pen dogs staged alive
+	# wounds=0 blood 2940/2940, 3120/3120, 2790/2790,
+	# 3x3 StoneWall slab at z+2 over slab-dog collapsed
+	# 9 -> 0 walls with 41 dust flows and 1 announcement
+	# "Something has collapsed on the surface!", granite
+	# boulders at z+5/z+10 descended 0/2 in 1 tick,
+	# citizens 7 -> 7; all 3 dogs read dead after, control
+	# included, wounds=0 blood full, so genuine proved no
+	# wound/blood/death attribution. OSDF stages the same
+	# pens/dogs/slab/boulders on a fresh embark, collapses
+	# the slab through the live cave-in path and drops the
+	# boulders through live item gravity. Recorded counts
+	# stay labelled recorded; boulder impact damage, dust
+	# flow count and announcement count are NOT proven
+	# equal -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.ge("citizen-present", cs.size(), 1)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census0: Dictionary = sim.falling_object_census()
+	runner.check("owner-table-valid",
+		FallingObject.validate().is_empty(),
+		"recorded genuine census/dogs/boulders exact")
+	var recorded: Dictionary = census0["recorded"]
+	runner.check("recorded-genuine-exact",
+		int(recorded["citizens"]) == 7
+		and int(recorded["tick_delta"]) == 1
+		and int(recorded["dogs_staged"]) == 3
+		and int(recorded["slab_walls_before"]) == 9
+		and int(recorded["slab_walls_after"]) == 0
+		and int(recorded["dust_flows"]) == 41
+		and int(recorded["new_announcements"]) == 1
+		and int(recorded["boulders_staged"]) == 2
+		and int(recorded["boulders_descended"]) == 0,
+		"recorded citizens=7 tick_delta=1 dogs=3 "
+		+ "slab=9->0 dust_flows=41 announcements=1 "
+		+ "boulders=2 descended=0; recorded only")
+	runner.check("recorded-dogs-exact",
+		int(FallingObject.GENUINE_DOGS[0]["blood"]) == 2940
+		and int(FallingObject.GENUINE_DOGS[1]["blood"]) == 3120
+		and int(FallingObject.GENUINE_DOGS[2]["blood"]) == 2790
+		and int(FallingObject.GENUINE_DOGS[0]["size_cur"]) == 3059
+		and int(FallingObject.GENUINE_DOGS[1]["size_cur"]) == 3246
+		and int(FallingObject.GENUINE_DOGS[2]["size_cur"]) == 2903,
+		"recorded dog blood 2940/3120/2790 full, "
+		+ "size_cur 3059/3246/2903, wounds=0; "
+		+ "recorded only, no OSDF blood/body model")
+	var base := Vector3i(
+		clampi(camp.x + 8, 4, sim.world.width - 20),
+		clampi(camp.y + 6, 4, sim.world.height - 8),
+		camp.z)
+	runner.focus = Vector3i(base.x + 4, base.y, base.z)
+	runner.check("falling-object-site-found",
+		sim.world.in_bounds(base.x, base.y, base.z)
+		and sim.world.in_bounds(base.x + 12, base.y,
+			base.z + 10),
+		"site=%d,%d,%d sky to z+10 held" % [
+			base.x, base.y, base.z])
+	# Four walled pens, centres 4 apart, like genuine.
+	var pen_x: Array = [base.x, base.x + 4, base.x + 8,
+		base.x + 12]
+	for cx_v in pen_x:
+		var cx: int = int(cx_v)
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				if dx == 0 and dy == 0:
+					sim.world.set_shape(cx, base.y,
+						base.z, SimWorld.SHAPE_FLOOR)
+				else:
+					sim.world.set_shape(cx + dx,
+						base.y + dy, base.z,
+						SimWorld.SHAPE_WALL)
+					sim.world.set_material(cx + dx,
+						base.y + dy, base.z,
+						SimWorld.M_GRANITE)
+	var dog_names: Array = ["slab-dog", "boulder-dog",
+		"control-dog"]
+	var dogs: Array = []
+	for i in 3:
+		dogs.append(sim.spawn_creature("dog",
+			str(dog_names[i]), "Animal", "neutral",
+			"gallery_static",
+			Vector3i(int(pen_x[i]), base.y, base.z),
+			{"tame": true}))
+	var dogs_staged := 0
+	for d in dogs:
+		if not (d as Dictionary).is_empty() \
+				and bool(d.get("alive", true)) \
+				and int(d.get("hp", 0)) == 100:
+			dogs_staged += 1
+	runner.ge("pen-dogs-staged", dogs_staged, 3)
+	runner.eq("pen-dogs-staged-exact", dogs_staged, 3)
+	# 3x3 granite slab at z+2 over pen A on a z+1 support.
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			sim.world.set_shape(int(pen_x[0]) + dx,
+				base.y + dy, base.z + 2,
+				SimWorld.SHAPE_WALL)
+			sim.world.set_material(int(pen_x[0]) + dx,
+				base.y + dy, base.z + 2,
+				SimWorld.M_GRANITE)
+	sim.world.set_shape(int(pen_x[0]), base.y, base.z + 1,
+		SimWorld.SHAPE_WALL)
+	var slab_before := 0
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			if sim.world.shape[sim.world.idx(
+					int(pen_x[0]) + dx, base.y + dy,
+					base.z + 2)] == SimWorld.SHAPE_WALL:
+				slab_before += 1
+	runner.eq("slab-staged-exact", slab_before, 9)
+	# Granite boulders aloft: z+5 over pen B, z+10 pen D.
+	var boulders: Array = []
+	boulders.append(sim.spawn_item("boulder", "granite",
+		SimWorld.M_GRANITE, int(pen_x[1]), base.y,
+		base.z + 5, {"flags": {"on_ground": false}}))
+	boulders.append(sim.spawn_item("boulder", "granite",
+		SimWorld.M_GRANITE, int(pen_x[3]), base.y,
+		base.z + 10, {"flags": {"on_ground": false}}))
+	var boulders_staged := 0
+	for b in boulders:
+		if not (b as Dictionary).is_empty():
+			boulders_staged += 1
+	runner.ge("falling-boulders-staged", boulders_staged, 2)
+	runner.eq("falling-boulders-staged-exact",
+		boulders_staged, 2)
+	# Controls: a carried stone aloft and a supported
+	# stone on the floor must not fall.
+	var carried: Dictionary = sim.spawn_item("stone",
+		"carried stone", SimWorld.M_GRANITE,
+		int(pen_x[2]), base.y, base.z + 5,
+		{"carried_by": int(cs[0]["id"]),
+			"flags": {"on_ground": false,
+				"in_inventory": true}})
+	var supported: Dictionary = sim.spawn_item("stone",
+		"supported stone", SimWorld.M_GRANITE,
+		int(pen_x[2]), base.y, base.z)
+	runner.shot("02-setup")
+	# Remove the support and collapse the whole slab
+	# through the live cave-in path, tile by tile.
+	sim.world.set_shape(int(pen_x[0]), base.y, base.z + 1,
+		SimWorld.SHAPE_OPEN_SPACE)
+	var ann_before: int = sim.announcements.size()
+	var dust_before: int = int(census0["dust_tiles"])
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			sim.trigger_cave_in_at(int(pen_x[0]) + dx,
+				base.y + dy, base.z + 2)
+	var slab_after := 0
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			if sim.world.shape[sim.world.idx(
+					int(pen_x[0]) + dx, base.y + dy,
+					base.z + 2)] == SimWorld.SHAPE_WALL:
+				slab_after += 1
+	runner.eq("slab-collapsed-exact", slab_after, 0)
+	var collapse_text := 0
+	for a in sim.announcements:
+		if str(a.get("text", "")) == \
+				"Something has collapsed on the surface!":
+			collapse_text += 1
+	runner.check("collapse-announcement-genuine-text",
+		collapse_text >= 1,
+		("held text exact genuine recorded; held "
+		+ "announcements=%d for 9 tiles vs recorded "
+		+ "genuine 1 -- PARTIAL") % collapse_text)
+	runner.note("collapse announcements held=%d new=%d; "
+		% [collapse_text,
+			sim.announcements.size() - ann_before]
+		+ "recorded genuine new=1 -- PARTIAL")
+	var slab_dog: Dictionary = sim.get_creature_by_id(
+		int(dogs[0]["id"]))
+	runner.check("slab-dog-crush-interim-exact",
+		bool(slab_dog.get("alive", true))
+		and int(slab_dog.get("hp", 0)) == 55,
+		"slab-dog hp=55 alive (interim cave-in "
+		+ "hp-45); recorded genuine dead=true "
+		+ "wounds=0 blood full, control also dead, "
+		+ "attribution unproven -- PARTIAL")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	runner.ge("citizens-survive-falling-objects",
+		_dwarf_citizens(sim).size(), 6)
+	runner.note("held dwarf citizens 7 -> %d; recorded "
+		% _dwarf_citizens(sim).size()
+		+ "genuine citizens 7 -> 7 -- PARTIAL")
+	var descended := 0
+	var want_z: Array = [base.z, base.z]
+	var want_h: Array = [5, 10]
+	for i in 2:
+		var b: Dictionary = sim.get_item_by_id(
+			int(boulders[i]["id"]))
+		if not b.is_empty() \
+				and int(b.get("z", -1)) < base.z + int(want_h[i]):
+			descended += 1
+		var impact: Dictionary = b.get("last_impact", {})
+		runner.check("boulder-%d-landed-exact" % i,
+			not b.is_empty()
+			and int(b.get("z", -1)) == int(want_z[i])
+			and not bool(b.get("falling", true))
+			and int(impact.get("height", 0))
+				== int(want_h[i])
+			and bool((b.get("flags", {}) as Dictionary)
+				.get("on_ground", false)),
+			"boulder dz=+%d landed z=%d height=%d "
+			% [int(want_h[i]), int(b.get("z", -1)),
+				int(impact.get("height", 0))]
+			+ "on_ground=true; recorded genuine "
+			+ "descended=0 in 1 tick -- PARTIAL")
+	runner.eq("boulders-descended-exact", descended, 2)
+	var b0: Dictionary = sim.get_item_by_id(
+		int(boulders[0]["id"]))
+	var impact0: Dictionary = b0.get("last_impact", {})
+	var boulder_dog: Dictionary = sim.get_creature_by_id(
+		int(dogs[1]["id"]))
+	runner.check("boulder-impact-on-dog-recorded",
+		int(dogs[1]["id"]) in \
+			(impact0.get("creature_ids", []) as Array)
+		and bool(boulder_dog.get("alive", true))
+		and int(boulder_dog.get("hp", 0)) == 100,
+		"boulder-dog impact recorded height=5, "
+		+ "hp=100 unchanged: no damage formula "
+		+ "invented, genuine proved none -- PARTIAL")
+	var b1: Dictionary = sim.get_item_by_id(
+		int(boulders[1]["id"]))
+	var impact1: Dictionary = b1.get("last_impact", {})
+	runner.check("boulder-no-target-impact-exact",
+		int(impact1.get("height", 0)) == 10
+		and (impact1.get("creature_ids", []) \
+			as Array).is_empty(),
+		"empty-pen boulder height=10, creature_ids=0")
+	var control_dog: Dictionary = sim.get_creature_by_id(
+		int(dogs[2]["id"]))
+	runner.check("control-dog-untouched-exact",
+		bool(control_dog.get("alive", true))
+		and int(control_dog.get("hp", 0)) == 100,
+		"control-dog hp=100 alive; recorded genuine "
+		+ "control dead=true wounds=0 -- PARTIAL")
+	var carried_after: Dictionary = sim.get_item_by_id(
+		int(carried["id"]))
+	runner.check("carried-item-does-not-fall",
+		int(carried_after.get("z", -1)) == base.z + 5
+		and not bool(carried_after.get("falling", false)),
+		"carried stone held at z+5 through advance")
+	var supported_after: Dictionary = sim.get_item_by_id(
+		int(supported["id"]))
+	runner.check("supported-item-does-not-fall",
+		int(supported_after.get("z", -1)) == base.z
+		and not bool(supported_after.get("falling", false)),
+		"supported stone held at pen floor")
+	var rubble := 0
+	for it in sim.items:
+		if "Rubble" in str(it.get("name", "")):
+			rubble += 1
+	runner.ge("collapse-rubble-held", rubble, 9)
+	var census: Dictionary = sim.falling_object_census()
+	runner.check("held-census-after-exact",
+		int(census["falling"]) == 0
+		and int(census["impacts"]) >= 2
+		and int(census["impacts_on_creature"]) >= 1
+		and int(census["boulders"]) \
+			== int(census0["boulders"]) + 2
+		and int(census["dogs"]) \
+			== int(census0["dogs"]) + 3
+		and int(census["bad"]) == 0,
+		"held falling=0 impacts=%d on_creature=%d "
+		% [int(census["impacts"]),
+			int(census["impacts_on_creature"])]
+		+ "boulders +%d dogs +%d bad=0; held only"
+		% [int(census["boulders"])
+			- int(census0["boulders"]),
+			int(census["dogs"]) - int(census0["dogs"])])
+	runner.check("dust-contaminant-held",
+		int(census["dust_tiles"]) > dust_before,
+		"held dust tiles %d -> %d amount=%d; "
+		% [dust_before, int(census["dust_tiles"]),
+			int(census["dust_amount"])]
+		+ "recorded genuine dust flows=41, flow "
+		+ "model not reproduced -- PARTIAL")
+	runner.check("falling-evidence",
+		slab_after == 0 and descended == 2
+		and collapse_text >= 1,
+		"slab=0/9 dust_tiles=%d descended=2 "
+		% int(census["dust_tiles"])
+		+ "announcement genuine text")
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.falling_object_census()
+	runner.check("falling-state-survives-save-load",
+		int(loaded_census["impacts"])
+			== int(census["impacts"])
+		and int(loaded_census["boulders"])
+			== int(census["boulders"])
+		and int(loaded_census["dogs"])
+			== int(census["dogs"])
+		and int(loaded_census["bad"]) == 0,
+		"held impacts/boulders/dogs kept across "
+		+ "save/load")
+	runner.note("no wound/blood/body-part model, no "
+		+ "boulder-impact damage formula, no parabolic "
+		+ "projectile arc or dodge, descent 1 z/tick "
+		+ "interim, slab collapse triggered per tile "
+		+ "(9 announcements vs recorded genuine 1), "
+		+ "dust contaminant not 41 dust flows; item "
+		+ "gravity, impact record, cave-in crush and "
+		+ "genuine collapse wording live -- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:

@@ -149,7 +149,7 @@ const SAFE_DEFAULT_VRF_12_4_COLLAPSE_VARIANTS: Dictionary = {
 	"cavern_label": "CAVE_COLLAPSE",
 	"cavern_text": "A section of the cavern has collapsed!",
 	"surface_label": "SURFACE_COLLAPSE",
-	"surface_text": "A section of the surface has collapsed!",
+	"surface_text": "Something has collapsed on the surface!",
 	"default_routing": "[A_D:D_D:P:R]",
 }
 
@@ -195,7 +195,7 @@ const COLLAPSE_VARIANTS_VERIFY: Dictionary = {
 	"cavern_label": "CAVE_COLLAPSE",
 	"cavern_text": "A section of the cavern has collapsed!",
 	"surface_label": "SURFACE_COLLAPSE",
-	"surface_text": "A section of the surface has collapsed! (VERIFY)",
+	"surface_text": "Something has collapsed on the surface!",
 	"tree_fall_injury": "VERIFY (silence-vs-report stated explicitly as TREE_FALL_INJURY VERIFY row)",
 	"stranded_miner": "Silent until thirst (no stranded-miner announcement).",
 }
@@ -1022,7 +1022,7 @@ static func get_table() -> Array[Dictionary]:
 		["BUILDING_DESTROYED", "D", "Building destroyed or toppled by building destroyer/hazard", "<building> has been destroyed!", CP437.LRED, "[BUILDING_DESTROYED:D_D:P:R]"],
 		["GHOST_TOPPLE", "D", "Ghost topples furniture or building (names ghost's action, never an invader)", "The ghost of <ghost> has toppled <building>!", CP437.LMAGENTA, "[GHOST_TOPPLE:D_D]"],
 		["CAVE_COLLAPSE", "A/D", "Cavern section collapses (once when tiles fall; never for ordinary digging/channeling)", "A section of the cavern has collapsed!", CP437.LRED, "[CAVE_COLLAPSE:A_D:D_D:P:R]"],
-		["SURFACE_COLLAPSE", "A/D", "Surface section collapses (collapse variant; dust/pause/recenter routing VERIFY)", "A section of the surface has collapsed!", CP437.LRED, "[SURFACE_COLLAPSE:A_D:D_D:P:R]"],
+		["SURFACE_COLLAPSE", "A/D", "Surface section collapses (genuine wording recorded cave-in + falling-object-damage; dust/pause/recenter routing VERIFY)", "Something has collapsed on the surface!", CP437.LRED, "[SURFACE_COLLAPSE:A_D:D_D:P:R]"],
 		["ENGRAVING_MELTED", "D", "Engraving melted by magma (masterwork also triggers creator grief)", "An engraving on <tile> has been melted by magma!", CP437.LRED, "[ENGRAVING_MELTED:D_D]"],
 		["ENGRAVING_DEFACED", "D", "Engraving defaced (masterwork also triggers creator grief)", "An engraving on <tile> has been defaced!", CP437.YELLOW, "[ENGRAVING_DEFACED:D_D]"],
 		["TREE_FALL_INJURY", "D", "Tree-fall injury silence-vs-report (VERIFY row; stranded miner stays silent until thirst)", "VERIFY", CP437.YELLOW, "[TREE_FALL_INJURY:D_D]"],
