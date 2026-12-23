@@ -27,6 +27,7 @@ const UnitFlags = preload("res://scripts/unit_flags.gd")
 const FlowTypes = preload("res://scripts/flow_types.gd")
 const CrimeTypes = preload("res://scripts/crime_types.gd")
 const BiomeTypes = preload("res://scripts/biome_types.gd")
+const WrittenContentTypes = preload("res://scripts/written_content_types.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -64,6 +65,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"flow-types-census": _flow_types(sim, advance)
 		"crime-types-census": _crime_types(sim, advance)
 		"biome-types-census": _biome_types(sim, advance)
+		"written-content-types-census": _written_content_types(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
 		"material-flags-census": _material_flags(sim, advance)
 		"preference-types-census": _preference_types(sim, advance)
@@ -288,7 +290,6 @@ const BLOCKED := {
 	"wood-types-census": "no wood species/material table (70 genuine) in OSDF yet (logs/trees live only)",
 	"historical-events-census": "no historical event store (74955 genuine, 134 types) in OSDF yet",
 	"site-types-census": "no world site entity store (436 genuine, 11 types) in OSDF yet",
-	"written-content-types-census": "no written-content store (3021 genuine, 26 types) in OSDF yet (books live only)",
 }
 
 func _citizens(sim) -> Array:
@@ -2736,6 +2737,376 @@ func _crime_types(sim, advance: int) -> void:
 		+ "interim criminal/accused/victim field names; "
 		+ "type surface exact, justice behaviour behind "
 		+ "it not simulated — PARTIAL")
+
+
+func _written_content_types(sim, advance: int) -> void:
+	# Genuine PASS 13/0 (8s advance, tick delta 909): 7
+	# citizens, written_content_type 26 keys dense 0..25
+	# (Manual=0 Guide=1 Chronicle=2 ShortStory=3 Novel=4
+	# Biography=5 Autobiography=6 Poem=7 Play=8 Letter=9
+	# Essay=10 Dialog=11 MusicalComposition=12
+	# Choreography=13 ComparativeBiography=14
+	# BiographicalDictionary=15 Genealogy=16
+	# Encyclopedia=17 CulturalHistory=18
+	# CulturalComparison=19 AlternateHistory=20
+	# TreatiseOnTechnologicalEvolution=21 Dictionary=22
+	# StarChart=23 StarCatalogue=24 Atlas=25),
+	# written_content_style 18 keys dense 0..17
+	# (Meandering=0 .. Ranting=17), 3021 contents across
+	# 13 distinct types (Poem=1743 MusicalComposition=649
+	# Manual=322 Essay=145 Guide=93 Choreography=48
+	# Letter=5 ShortStory=5 Chronicle=3 StarChart=3
+	# Autobiography=2 Novel=2 Dictionary=1), 13 absent
+	# types, 807 distinct authors, 809 with refs, 2089
+	# with styles, max page span 340, 14-field record
+	# surface, ref surface [entity_id], granite boulder +
+	# steel bars controls survive, total/distinct stable
+	# 3021->3021 and 13->13, citizens 7.
+	# OSDF holds the exact type/style tables and 14-field
+	# record shape on the written-content owner, a live
+	# store and a genuine-shape census; it does NOT
+	# generate the 3021-record world population, so the
+	# base census below is honestly 0 and the genuine
+	# >=1000 contents / >=100 authors thresholds are
+	# named, not asserted. Census mechanics are proven on
+	# a staged 13-record fixture (1 per genuine-present
+	# type) on a loaded copy, never presented as the
+	# genuine population.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizens-base", cs.size(), 6)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	runner.ge("written-content-type-enum-keys",
+		WrittenContentTypes.content_type_count(), 10)
+	runner.eq("written-content-type-enum-keys-exact",
+		WrittenContentTypes.content_type_count(), 26)
+	runner.check("written-content-type-exact-values",
+		WrittenContentTypes.content_type_value("Manual") == 0
+		and WrittenContentTypes.content_type_value("Guide") == 1
+		and WrittenContentTypes.content_type_value("Chronicle") == 2
+		and WrittenContentTypes.content_type_value("ShortStory") == 3
+		and WrittenContentTypes.content_type_value("Novel") == 4
+		and WrittenContentTypes.content_type_value("Biography") == 5
+		and WrittenContentTypes.content_type_value("Autobiography") == 6
+		and WrittenContentTypes.content_type_value("Poem") == 7
+		and WrittenContentTypes.content_type_value("Play") == 8
+		and WrittenContentTypes.content_type_value("Letter") == 9
+		and WrittenContentTypes.content_type_value("Essay") == 10
+		and WrittenContentTypes.content_type_value("Dialog") == 11
+		and WrittenContentTypes.content_type_value(
+			"MusicalComposition") == 12
+		and WrittenContentTypes.content_type_value(
+			"Choreography") == 13
+		and WrittenContentTypes.content_type_value(
+			"ComparativeBiography") == 14
+		and WrittenContentTypes.content_type_value(
+			"BiographicalDictionary") == 15
+		and WrittenContentTypes.content_type_value("Genealogy") == 16
+		and WrittenContentTypes.content_type_value(
+			"Encyclopedia") == 17
+		and WrittenContentTypes.content_type_value(
+			"CulturalHistory") == 18
+		and WrittenContentTypes.content_type_value(
+			"CulturalComparison") == 19
+		and WrittenContentTypes.content_type_value(
+			"AlternateHistory") == 20
+		and WrittenContentTypes.content_type_value(
+			"TreatiseOnTechnologicalEvolution") == 21
+		and WrittenContentTypes.content_type_value(
+			"Dictionary") == 22
+		and WrittenContentTypes.content_type_value("StarChart") == 23
+		and WrittenContentTypes.content_type_value(
+			"StarCatalogue") == 24
+		and WrittenContentTypes.content_type_value("Atlas") == 25
+		and WrittenContentTypes.content_type_name(26) == ""
+		and WrittenContentTypes.content_type_name(-1) == ""
+		and WrittenContentTypes.content_type_value("Bogus") == -1,
+		"Manual=0 Guide=1 Chronicle=2 ShortStory=3 Novel=4 "
+		+ "Biography=5 Autobiography=6 Poem=7 Play=8 "
+		+ "Letter=9 Essay=10 Dialog=11 "
+		+ "MusicalComposition=12 Choreography=13 "
+		+ "ComparativeBiography=14 "
+		+ "BiographicalDictionary=15 Genealogy=16 "
+		+ "Encyclopedia=17 CulturalHistory=18 "
+		+ "CulturalComparison=19 AlternateHistory=20 "
+		+ "TreatiseOnTechnologicalEvolution=21 "
+		+ "Dictionary=22 StarChart=23 StarCatalogue=24 "
+		+ "Atlas=25 dense, as genuine")
+	runner.eq("written-content-style-enum-keys-exact",
+		WrittenContentTypes.content_style_count(), 18)
+	runner.check("written-content-style-exact-values",
+		WrittenContentTypes.content_style_value("Meandering") == 0
+		and WrittenContentTypes.content_style_value("Cheerful") == 1
+		and WrittenContentTypes.content_style_value("Depressing") == 2
+		and WrittenContentTypes.content_style_value("Rigid") == 3
+		and WrittenContentTypes.content_style_value("Serious") == 4
+		and WrittenContentTypes.content_style_value("Disjointed") == 5
+		and WrittenContentTypes.content_style_value("Ornate") == 6
+		and WrittenContentTypes.content_style_value("Forceful") == 7
+		and WrittenContentTypes.content_style_value("Humorous") == 8
+		and WrittenContentTypes.content_style_value("Immature") == 9
+		and WrittenContentTypes.content_style_value(
+			"SelfIndulgent") == 10
+		and WrittenContentTypes.content_style_value("Touching") == 11
+		and WrittenContentTypes.content_style_value(
+			"Compassionate") == 12
+		and WrittenContentTypes.content_style_value("Vicious") == 13
+		and WrittenContentTypes.content_style_value("Concise") == 14
+		and WrittenContentTypes.content_style_value("Scornful") == 15
+		and WrittenContentTypes.content_style_value("Witty") == 16
+		and WrittenContentTypes.content_style_value("Ranting") == 17
+		and WrittenContentTypes.content_style_name(18) == ""
+		and WrittenContentTypes.content_style_value("Bogus") == -1,
+		"Meandering=0 Cheerful=1 Depressing=2 Rigid=3 "
+		+ "Serious=4 Disjointed=5 Ornate=6 Forceful=7 "
+		+ "Humorous=8 Immature=9 SelfIndulgent=10 "
+		+ "Touching=11 Compassionate=12 Vicious=13 "
+		+ "Concise=14 Scornful=15 Witty=16 Ranting=17 "
+		+ "dense, as genuine")
+	runner.check("written-content-types-validate",
+		WrittenContentTypes.validate().is_empty(),
+		"owner tables dense 26/18, fresh record 14 fields, "
+		+ "recorded genuine by-type sums to 3021, "
+		+ "13 present + 13 absent = 26")
+	runner.check("genuine-census-recorded",
+		int(WrittenContentTypes.GENUINE_CENSUS["type_keys"]) == 26
+		and int(WrittenContentTypes.GENUINE_CENSUS[
+			"style_keys"]) == 18
+		and int(WrittenContentTypes.GENUINE_CENSUS["total"]) == 3021
+		and int(WrittenContentTypes.GENUINE_CENSUS[
+			"distinct_types"]) == 13
+		and int(WrittenContentTypes.GENUINE_CENSUS[
+			"distinct_authors"]) == 807
+		and int(WrittenContentTypes.GENUINE_CENSUS[
+			"with_refs"]) == 809
+		and int(WrittenContentTypes.GENUINE_CENSUS[
+			"with_styles"]) == 2089
+		and int(WrittenContentTypes.GENUINE_CENSUS[
+			"max_pages"]) == 340
+		and int(WrittenContentTypes.GENUINE_CENSUS[
+			"tick_delta"]) == 909,
+		"recorded genuine keys=26/18 total=3021 "
+		+ "distinct=13 authors=807 with_refs=809 "
+		+ "with_styles=2089 max_pages=340 tick delta=909; "
+		+ "recorded only — PARTIAL")
+	# Base census before staging, as genuine read it. OSDF
+	# generates no world written-content population yet,
+	# so this is honestly 0, not the genuine 3021.
+	var base: Dictionary = sim.written_content_census()
+	runner.eq("written-contents-in-base-save",
+		int(base["total"]), 0)
+	runner.eq("written-content-types-in-base-save",
+		int(base["distinct_types"]), 0)
+	runner.eq("written-content-absent-in-base-save",
+		(base["absent_types"] as Array).size(), 26)
+	runner.note("OSDF base written contents=0 distinct=0 "
+		+ "authors=0; genuine base total=3021 distinct=13 "
+		+ "authors=807 with_refs=809 with_styles=2089 "
+		+ "max_pages=340 — no worldgen/history population "
+		+ "generated yet, genuine >=1000 contents and "
+		+ ">=100 authors thresholds not met and not "
+		+ "asserted — PARTIAL")
+	# Record shape: exactly the 14 genuine fields, refs in
+	# the 1-field [entity_id] shape, both measured page
+	# spans accepted, everything else stages nothing.
+	var fresh := WrittenContentTypes.make_record(
+		0, 0, "", -1, -1, -1)
+	var fresh_keys: Array = fresh.keys()
+	fresh_keys.sort()
+	runner.check("written-content-field-surface",
+		fresh_keys == Array(WrittenContentTypes.FIELD_SURFACE)
+		and fresh_keys.size() == 14
+		and WrittenContentTypes.is_valid_record(fresh),
+		"record exactly the 14 genuine fields [author, "
+		+ "author_roll, id, page_end, page_start, "
+		+ "poetic_form, ref_aux, refs, style_strength, "
+		+ "styles, title, type, unk1, unk2]; "
+		+ "author_roll/poetic_form/style_strength/unk1/"
+		+ "unk2 defaults interim — PARTIAL")
+	runner.check("invalid-written-contents-rejected",
+		WrittenContentTypes.make_record(
+			0, 26, "x", 1, 1, 1).is_empty()
+		and WrittenContentTypes.make_record(
+			0, -1, "x", 1, 1, 1).is_empty()
+		and WrittenContentTypes.make_record(
+			0, 7, "x", 1, 1, 1, ["Bogus"]).is_empty()
+		and WrittenContentTypes.make_record(
+			0, 7, "x", 1, 0, 5).is_empty()
+		and WrittenContentTypes.make_record(
+			0, 7, "x", 1, 5, 4).is_empty()
+		and WrittenContentTypes.make_record(
+			-1, 7, "x", 1, 1, 1).is_empty(),
+		"type 26/-1, unknown style, page spans 0-5 and "
+		+ "5-4 and id -1 stage nothing; measured spans "
+		+ "-1--1 and 1-based only")
+	# Census mechanics on a loaded copy: 1 staged record
+	# per genuine-present type (13), distinct authors,
+	# all 18 styles covered, refs on 7, the genuine max
+	# page span shape 1-340 on the Autobiography and
+	# -1--1 on the Dictionary. Staged fixture only.
+	var probe = Simulation.deserialize(sim.serialize())
+	var present: Array[String] = [
+		"Autobiography", "Choreography", "Chronicle",
+		"Dictionary", "Essay", "Guide", "Letter", "Manual",
+		"MusicalComposition", "Novel", "Poem", "ShortStory",
+		"StarChart",
+	]
+	var staged := 0
+	for i in present.size():
+		var styles: Array = [WrittenContentTypes
+			.CONTENT_STYLES[i % 18]]
+		if i < 5:
+			styles.append(WrittenContentTypes
+				.CONTENT_STYLES[13 + i])
+		var page_start := 1
+		var page_end := 1
+		if present[i] == "Autobiography":
+			page_end = 340
+		elif present[i] == "Dictionary":
+			page_start = -1
+			page_end = -1
+		var rec: Dictionary = probe.record_written_content(
+			present[i], "Staged " + present[i], 100 + i,
+			page_start, page_end, styles,
+			[200 + i] if i < 7 else [])
+		if not rec.is_empty() \
+				and int(rec["id"]) == i \
+				and WrittenContentTypes.is_valid_record(rec):
+			staged += 1
+	runner.eq("staged-written-contents", staged, 13)
+	var probe_census: Dictionary = \
+		probe.written_content_census()
+	runner.ge("written-content-types-present",
+		int(probe_census["distinct_types"]), 5)
+	runner.check("staged-written-content-census",
+		int(probe_census["total"]) == 13
+		and int(probe_census["bad"]) == 0
+		and int(probe_census["distinct_types"]) == 13
+		and int(probe_census["distinct_authors"]) == 13
+		and int(probe_census["with_refs"]) == 7
+		and int(probe_census["with_styles"]) == 13
+		and int(probe_census["max_pages"]) == 340
+		and (probe_census["style_occurrences"]
+			as Dictionary).size() == 18
+		and (probe_census["samples"] as Dictionary).size() == 13,
+		"staged census total=13 bad=0 distinct=13 "
+		+ "authors=13 with_refs=7 with_styles=13 "
+		+ "max_pages=340 styles covered=18/18 samples=13; "
+		+ "fixture only, genuine population 3021/807 "
+		+ "authors not reproduced — PARTIAL")
+	runner.check("staged-absent-types-match-genuine",
+		Array(probe_census["absent_types"]) == Array(
+			WrittenContentTypes.GENUINE_CENSUS[
+				"absent_types"]),
+		"absent=[Biography, Play, Dialog, "
+		+ "ComparativeBiography, BiographicalDictionary, "
+		+ "Genealogy, Encyclopedia, CulturalHistory, "
+		+ "CulturalComparison, AlternateHistory, "
+		+ "TreatiseOnTechnologicalEvolution, "
+		+ "StarCatalogue, Atlas], the genuine 13")
+	runner.note("staged samples="
+		+ str(probe_census["samples"])
+		+ "; genuine samples e.g. Autobiography id=427 "
+		+ "pages 1-340, Dictionary id=2367 pages -1--1, "
+		+ "MusicalComposition id=0 — staged titles/authors "
+		+ "are fixtures, no text generation modelled")
+	runner.check("invalid-live-record-stages-nothing",
+		probe.record_written_content(
+			"Bogus", "x", 1, 1, 1).is_empty()
+		and probe.record_written_content(
+			"Poem", "x", 1, 1, 1, ["Bogus"]).is_empty()
+		and int(probe.written_content_census()["total"]) == 13
+		and probe.next_written_content_id == 13,
+		"unknown type/style record nothing, total stays "
+		+ "13, id counter not consumed")
+	# Save/load keeps the staged records and id counter.
+	var reloaded = Simulation.deserialize(probe.serialize())
+	var reloaded_census: Dictionary = \
+		reloaded.written_content_census()
+	runner.check("written-contents-survive-save-load",
+		int(reloaded_census["total"]) == 13
+		and int(reloaded_census["distinct_types"]) == 13
+		and int(reloaded_census["bad"]) == 0
+		and reloaded_census["by_type"] \
+			== probe_census["by_type"]
+		and reloaded_census["absent_types"] \
+			== probe_census["absent_types"]
+		and reloaded.next_written_content_id == 13
+		and not reloaded.get_written_content(0).is_empty()
+		and reloaded.get_written_content(13).is_empty(),
+		"13 contents / 13 types / 0 bad after save/load, "
+		+ "by-type and absent unchanged, id counter "
+		+ "not reissued")
+	# Books live only: a book item spawns and holds, but
+	# carries no written-content id yet.
+	var book: Dictionary = sim.spawn_item("book", "Book", 1,
+		camp.x + 5, camp.y, camp.z)
+	runner.check("book-item-live-without-content-id",
+		not book.is_empty()
+		and not book.has("written_content_id")
+		and not book.has("written_content"),
+		"book item live, no written-content link yet; "
+		+ "scholar writing/copying/reading chain not "
+		+ "simulated — PARTIAL")
+	# Genuine controls at the first citizen.
+	var boulder: Dictionary = sim.spawn_item("boulder",
+		"granite", 1, camp.x + 6, camp.y, camp.z)
+	var bar: Dictionary = sim.spawn_item("steel_bar",
+		"steel bars", 1, camp.x + 7, camp.y, camp.z)
+	runner.ge("control-fixtures-staged",
+		(0 if boulder.is_empty() else 1)
+		+ (0 if bar.is_empty() else 1), 2)
+	runner.shot("02-setup")
+	var tick0: int = sim.tick
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick > tick0,
+		"delta=%d" % (sim.tick - tick0))
+	var recount: Dictionary = sim.written_content_census()
+	runner.eq("total-stable-across-advance",
+		int(recount["total"]), int(base["total"]))
+	runner.eq("distinct-stable-across-advance",
+		int(recount["distinct_types"]),
+		int(base["distinct_types"]))
+	runner.note("OSDF written contents "
+		+ str(int(base["total"])) + "->"
+		+ str(int(recount["total"])) + " distinct "
+		+ str(int(base["distinct_types"])) + "->"
+		+ str(int(recount["distinct_types"])) + " across "
+		+ str(sim.tick - tick0) + " ticks; genuine "
+		+ "3021->3021 distinct 13->13 across 909 ticks — "
+		+ "nothing written, copied or read in either "
+		+ "scene — PARTIAL")
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	var alive := 0
+	for item in [boulder, bar]:
+		if not sim.get_item_by_id(
+				int(item["id"])).is_empty():
+			alive += 1
+	runner.check("staged-boulder-survives-advance",
+		not sim.get_item_by_id(
+			int(boulder["id"])).is_empty(), "granite")
+	runner.check("staged-steel-bar-survives-advance",
+		not sim.get_item_by_id(
+			int(bar["id"])).is_empty(), "steel bars")
+	runner.ge("control-fixtures-survive", alive, 2)
+	runner.note("no worldgen/history generator produces "
+		+ "the genuine 3021 written contents (Poem=1743, "
+		+ "MusicalComposition=649, Manual=322, Essay=145, "
+		+ "Guide=93, Choreography=48, Letter=5, "
+		+ "ShortStory=5, Chronicle=3, StarChart=3, "
+		+ "Autobiography=2, Novel=2, Dictionary=1; "
+		+ "807 authors, 809 with refs, 2089 with styles) "
+		+ "and no scholar/library writing, copying or "
+		+ "reading chain creates or consumes records yet; "
+		+ "book/codex/scroll/quire items carry no "
+		+ "written-content id and title/text generation "
+		+ "is not modelled; type/style surface and store "
+		+ "exact, writing behaviour behind them not "
+		+ "simulated — PARTIAL")
 
 
 func _biome_types(sim, advance: int) -> void:

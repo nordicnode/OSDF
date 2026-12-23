@@ -64,6 +64,7 @@ const UnitFlagsOwner = preload("res://scripts/unit_flags.gd") # unit-flags censu
 const FlowTypesOwner = preload("res://scripts/flow_types.gd") # flow-types census, genuine staged 2026-12-21
 const CrimeTypesOwner = preload("res://scripts/crime_types.gd") # crime-types census, genuine staged 2026-12-21
 const BiomeTypesOwner = preload("res://scripts/biome_types.gd") # biome-types census, genuine staged 2026-12-21
+const WrittenContentTypesOwner = preload("res://scripts/written_content_types.gd") # written-content-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -297,6 +298,8 @@ var next_mandate_id: int = 1
 var entity_positions_state: Dictionary = {} # group/civ positions+assignments, entity_positions.gd
 var crimes: Array[Dictionary] = [] # Prompt 14.48 genuine crime records, no decay
 var next_crime_id: int = 1
+var written_contents: Array[Dictionary] = [] # live written-content records, genuine 14-field shape; worldgen population/writing chain PARTIAL (written_content_types.gd)
+var next_written_content_id: int = 0 # genuine ids start at 0 (MusicalComposition id=0 sample)
 var petitions: Array[Dictionary] = []
 var next_petition_id: int = 1
 var known_trained_species: Dictionary = {}
@@ -473,6 +476,8 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	next_mandate_id = 1
 	crimes.clear()
 	next_crime_id = 1
+	written_contents.clear()
+	next_written_content_id = 0
 	petitions.clear()
 	next_petition_id = 1
 	known_trained_species.clear()
@@ -10112,6 +10117,47 @@ func crime_status(rec: Dictionary) -> String:
 func crime_census() -> Dictionary:
 	return CrimeTypesOwner.census(crimes)
 
+
+## Record one written content in the genuine 14-field
+## shape (written_content_types.gd): type by genuine name
+## or measured value, styles by genuine name or value,
+## refs as entity ids. Invalid type/style/page span
+## stages nothing and returns {}. No worldgen population
+## or scholar writing chain creates these live yet, and
+## book items carry no content id yet -- PARTIAL.
+func record_written_content(type_name: String, title: String,
+		author_hf: int, page_start: int, page_end: int,
+		styles: Array = [], ref_entity_ids: Array = []) -> Dictionary:
+	var rec := WrittenContentTypesOwner.make_record(
+		next_written_content_id,
+		WrittenContentTypesOwner.content_type_value(type_name),
+		title, author_hf, page_start, page_end, styles,
+		ref_entity_ids)
+	if rec.is_empty():
+		return {}
+	next_written_content_id += 1
+	written_contents.append(rec)
+	return rec
+
+
+func get_written_content(record_id: int) -> Dictionary:
+	for rec in written_contents:
+		if int(rec.get("id", -1)) == record_id:
+			return rec
+	return {}
+
+
+## Live written-content census in the genuine readback
+## shape (written_content_types.gd census()): total, bad,
+## distinct types, by-type counts, absent types, distinct
+## authors, with-refs/with-styles, max page span, style
+## occurrences, one sample per type present. The recorded
+## genuine base 3021 contents / 13 types / 807 authors
+## stays labelled in the owner and is never presented as
+## this count -- PARTIAL.
+func written_content_census() -> Dictionary:
+	return WrittenContentTypesOwner.census(written_contents)
+
 func _sentence_mandate_violation(m: Dictionary) -> void:
 	# Staged genuine 2026-12-20: expiry sentencing is gated on
 	# justice_active. Inactive: no crime at mayor/baron/count/
@@ -11133,6 +11179,8 @@ func serialize(compact: bool = false) -> Dictionary:
 		"flows": flows.duplicate(true),
 		"crimes": crimes.duplicate(true),
 		"next_crime_id": next_crime_id,
+		"written_contents": written_contents.duplicate(true),
+		"next_written_content_id": next_written_content_id,
 		"conversation_state": conversation_state.duplicate(true),
 		"creature_raws": creature_raws.duplicate(true),
 		"historical_entities": historical_entities.duplicate(true),
@@ -11514,6 +11562,23 @@ static func deserialize(data: Dictionary) -> Simulation:
 	for crime in sim.crimes:
 		sim.next_crime_id = maxi(sim.next_crime_id,
 			int(crime.get("id", 0)) + 1)
+	# Written contents persist (genuine world records do not
+	# lapse): old saves have no key (empty store, no work
+	# invented); only records in the genuine 14-field shape
+	# with measured type/styles load, and the id counter
+	# never reissues a live id.
+	sim.written_contents.clear()
+	if data.get("written_contents") is Array:
+		for rec in data["written_contents"]:
+			if WrittenContentTypesOwner.is_valid_record(rec):
+				sim.written_contents.append(
+					(rec as Dictionary).duplicate(true))
+	sim.next_written_content_id = maxi(0,
+		int(data.get("next_written_content_id", 0)))
+	for rec in sim.written_contents:
+		sim.next_written_content_id = maxi(
+			sim.next_written_content_id,
+			int(rec.get("id", -1)) + 1)
 	if data.get("conversation_state") is Dictionary \
 			and ConversationTypesOwner.is_valid_conversation_state(
 				data["conversation_state"]):
