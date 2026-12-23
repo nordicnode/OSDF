@@ -64,6 +64,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"cave-in": _cave_in(sim, advance)
 		"traffic-designations": _traffic(sim, advance)
 		"stockpiles-hauling": _stockpiles(sim, advance)
+		"stockpile-links-take-from": _stockpile_links(sim, advance)
 		"activity-zones": _zones(sim, advance)
 		"activity-types-census": _activity_types(sim, advance)
 		"art-image-types-census": _art_image_types(sim, advance)
@@ -259,7 +260,6 @@ const BLOCKED := {
 	"interrogation-villain-intrigue": "no histfig/intrigue entity store in OSDF yet (crime records live only)",
 	"job-labor-types-census": "no job_type/unit_labor/job_skill enum tables (241/84/138 genuine) in OSDF yet",
 	"offsite-raids-missions": "no offsite mission/squad-departure simulation in OSDF yet",
-	"stockpile-links-take-from": "no stockpile pile records or take-from links in OSDF yet",
 	"fire": "no ignition/fire spread simulation in OSDF yet (temperature field exists)",
 	"gear-axle-power": "no power network/machines registry in OSDF yet (power values pinned R17)",
 	"ice-freezing-water": "no freezing phase change in OSDF yet",
@@ -618,7 +618,57 @@ func _stockpiles(sim, advance: int) -> void:
 	var si: int = sim.world.idx(camp.x + 2, camp.y + 2, camp.z)
 	runner.check("stockpile-designated", sim.world.stockpile[si] == 1,
 		"stockpile_tile=%d" % sim.world.stockpile[si])
-	runner.note("pile records/links/hauling assignment partial — PARTIAL")
+	runner.note("pile record live; hauling assignment partial — PARTIAL")
+
+func _stockpile_links(sim, advance: int) -> void:
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.shot("02-setup")
+	var w = sim.world
+	w.set_stockpile(camp.x + 2, camp.y + 2, camp.z, SimWorld.S_FOOD)
+	w.set_stockpile(camp.x + 3, camp.y + 2, camp.z, SimWorld.S_FOOD)
+	w.set_stockpile(camp.x + 6, camp.y + 2, camp.z, SimWorld.S_FOOD)
+	var src: Dictionary = w.get_pile_at(camp.x + 2, camp.y + 2, camp.z)
+	var dst: Dictionary = w.get_pile_at(camp.x + 6, camp.y + 2, camp.z)
+	var src_id: int = int(src.get("id", -1))
+	var dst_id: int = int(dst.get("id", -1))
+	runner.check("pile-records", src_id > 0 and dst_id > 0 and src_id != dst_id
+		and (src.get("tiles", []) as Array).size() == 2,
+		"src=%d dst=%d src_tiles=%d" % [src_id, dst_id, (src.get("tiles", []) as Array).size()])
+	runner.check("take-from-link", w.set_pile_link(dst_id, "take_from_pile", src_id)
+		and (w.get_pile_record(dst_id).get("take_from_pile", []) as Array).has(src_id)
+		and (w.get_pile_record(src_id).get("give_to_pile", []) as Array).has(dst_id),
+		"take_from reciprocal give_to")
+	runner.check("workshop-links", w.set_pile_link(dst_id, "take_from_workshop", 7)
+		and w.set_pile_link(src_id, "give_to_workshop", 7),
+		"workshop link fields stored")
+	w.set_pile_use_links_only(dst_id, true)
+	runner.check("use-links-only", w.pile_source_allowed(dst_id, src_id)
+		and not w.pile_source_allowed(dst_id, dst_id)
+		and not w.pile_source_allowed(dst_id, -1),
+		"sourcing restricted to linked pile, loose items excluded")
+	# Hauling destination selection must consume the link rule: a loose
+	# food item must not be routed into the links-only pile, while an
+	# item sitting on the linked source pile may be.
+	var loose_dest: Vector3i = sim._find_stockpile_tile_for_kind("food", -1)
+	var linked_dest: Vector3i = sim._find_stockpile_tile_for_kind("food", src_id)
+	runner.check("hauling-consumes-links",
+		loose_dest != Vector3i(camp.x + 6, camp.y + 2, camp.z)
+		and linked_dest.x >= 0
+		and int(w.tile_pile.get(w.idx(linked_dest.x, linked_dest.y, linked_dest.z), -1)) != src_id,
+		"loose_dest=%s linked_dest=%s" % [str(loose_dest), str(linked_dest)])
+	var saved: Dictionary = w.serialize()
+	var restored = SimWorld.deserialize(saved)
+	var rdst: Dictionary = restored.get_pile_record(dst_id)
+	runner.check("pile-save-reload", (rdst.get("take_from_pile", []) as Array).has(src_id)
+		and bool(rdst.get("use_links_only", false))
+		and int(rdst.get("max_bins", -1)) == 2
+		and int(rdst.get("max_barrels", -1)) == 3
+		and int(rdst.get("max_wheelbarrows", -1)) == 1,
+		"links/limits persisted")
+	runner.advance(advance)
+	runner.shot("04-advanced")
+	runner.note("genuine 12 checks vs OSDF 6; presets empty, give-to job generation not yet consuming links — PARTIAL")
 
 func _zones(sim, advance: int) -> void:
 	var camp := _camp(sim)

@@ -9099,7 +9099,19 @@ func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: 
 		_greedy_step_toward(c, tx, ty, tz)
 
 
-func _find_stockpile_tile_for_kind(kind: String) -> Vector3i:
+## M1 Lane 4: hauling destination selection consumes pile links.
+## source_pile_id is the pile the item currently sits on, or -1 for a
+## loose item. A use-links-only destination only accepts items from
+## its linked take-from piles (pile_source_allowed); loose items and
+## unlinked piles are skipped. Legacy tiles with no pile record stay
+## eligible so pre-pile saves/designations keep hauling.
+func _pile_id_at(x: int, y: int, z: int) -> int:
+	if not world.in_bounds(x, y, z):
+		return -1
+	return int(world.tile_pile.get(world.idx(x, y, z), -1))
+
+
+func _find_stockpile_tile_for_kind(kind: String, source_pile_id: int = -1) -> Vector3i:
 	var target_sp: int = SimWorld.S_STONE
 	match kind:
 		"wood": target_sp = SimWorld.S_WOOD
@@ -9113,6 +9125,11 @@ func _find_stockpile_tile_for_kind(kind: String) -> Vector3i:
 			for x in range(maxi(1, world.camp_x - r), mini(world.width - 1, world.camp_x + r + 1)):
 				var ti: int = world.idx(x, y, z)
 				if world.is_revealed_idx(ti) and world.stockpile[ti] == target_sp:
+					var dest_pile_id: int = int(world.tile_pile.get(ti, -1))
+					if dest_pile_id == source_pile_id and source_pile_id > 0:
+						continue
+					if dest_pile_id > 0 and not world.pile_source_allowed(dest_pile_id, source_pile_id):
+						continue
 					if world.get_items_at(x, y, z).size() < 2:
 						return Vector3i(x, y, z)
 	return Vector3i(-1, -1, -1)
@@ -9187,7 +9204,7 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 						spawned = spawn_item("stone", "%s Boulder" % mat_name, mat, x, y, z)
 						add_announcement("%s dug out %s at (%d,%d,Z%d)." % [cname, mat_name, x, y, z], "dig", "DIG", loc_v, actor_ents)
 					if not spawned.is_empty():
-						var sp_pos: Vector3i = _find_stockpile_tile_for_kind(str(spawned["kind"]))
+						var sp_pos: Vector3i = _find_stockpile_tile_for_kind(str(spawned["kind"]), _pile_id_at(x, y, z))
 						if sp_pos.x >= 0:
 							_ensure_job("haul", sp_pos.x, sp_pos.y, sp_pos.z, {"item_id": int(spawned["id"])})
 					_wake_neighbors_fluid_temp(x, y, z)
@@ -9231,7 +9248,7 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 			world.clear_designation_flag(x, y, z, SimWorld.DF_CHOP)
 			resources["wood"] = int(resources["wood"]) + 3
 			var log_item: Dictionary = spawn_item("log", "Oak Log", SimWorld.M_WOOD, x, y, z)
-			var sp_pos: Vector3i = _find_stockpile_tile_for_kind("wood")
+			var sp_pos: Vector3i = _find_stockpile_tile_for_kind("wood", _pile_id_at(x, y, z))
 			if sp_pos.x >= 0:
 				_ensure_job("haul", sp_pos.x, sp_pos.y, sp_pos.z, {"item_id": int(log_item["id"])})
 			add_announcement("%s felled a tree (+3 wood) at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_GREEN)

@@ -266,6 +266,15 @@ var tile_buildings: Dictionary = {}       # idx -> Array[int] (building IDs)
 ## dim:7, hitpoints:400000, dead}. grow_counter is the age; sapling
 ## matures at exactly 120960. Height/top from staged census profile.
 var plant_state: Dictionary = {}
+## Lane 4 pile records (genuine stockpile object): id -> {id, kind,
+## tiles:Array[int], settings:Dictionary, max_bins, max_barrels,
+## max_wheelbarrows, give_to_pile, give_to_workshop, take_from_pile,
+## take_from_workshop, use_links_only, jobs}. tile_pile maps tile
+## index -> pile id. Extends the shared per-tile stockpile table;
+## no panel/form surface.
+var pile_records: Dictionary = {}
+var tile_pile: Dictionary = {}
+var next_pile_id: int = 1
 
 # Dirty tracking for redraw and repathing
 var dirty_render_tiles: Dictionary = {} # idx -> true
@@ -992,13 +1001,144 @@ func set_stockpile(x: int, y: int, z: int, kind: int) -> void:
 	var old_k: int = stockpile[i]
 	var new_k: int = kind & 0xFF
 	if old_k == new_k:
+		if new_k != S_NONE and not tile_pile.has(i):
+			_assign_pile_tile(x, y, z, i, new_k)
 		return
 	if old_k >= 0 and old_k < stockpile_counts.size():
 		stockpile_counts[old_k] = maxi(0, stockpile_counts[old_k] - 1)
 	if new_k >= 0 and new_k < stockpile_counts.size():
 		stockpile_counts[new_k] += 1
 	stockpile[i] = new_k
+	if new_k == S_NONE:
+		_remove_pile_tile(i)
+	else:
+		_assign_pile_tile(x, y, z, i, new_k)
 	mark_dirty_render(x, y, z)
+
+
+func _new_pile_record(kind: int) -> Dictionary:
+	var pid: int = next_pile_id
+	next_pile_id += 1
+	var rec: Dictionary = {
+		"id": pid, "kind": kind, "tiles": [], "settings": {},
+		"max_bins": 2, "max_barrels": 3, "max_wheelbarrows": 1,
+		"give_to_pile": [], "give_to_workshop": [],
+		"take_from_pile": [], "take_from_workshop": [],
+		"use_links_only": false, "jobs": [],
+	}
+	pile_records[pid] = rec
+	return rec
+
+
+func _assign_pile_tile(x: int, y: int, z: int, i: int, kind: int) -> void:
+	# Join an adjacent same-kind pile (one designated footprint);
+	# otherwise start a new pile record. Re-kind in place if owned.
+	if tile_pile.has(i):
+		var owned: Dictionary = pile_records.get(int(tile_pile[i]), {})
+		if not owned.is_empty():
+			owned["kind"] = kind
+			return
+	for d in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]:
+		var nx: int = x + d.x
+		var ny: int = y + d.y
+		if in_bounds(nx, ny, z):
+			var ni: int = idx(nx, ny, z)
+			if stockpile[ni] == kind and tile_pile.has(ni):
+				var rec: Dictionary = pile_records[int(tile_pile[ni])]
+				(rec["tiles"] as Array).append(i)
+				tile_pile[i] = int(rec["id"])
+				return
+	var fresh: Dictionary = _new_pile_record(kind)
+	(fresh["tiles"] as Array).append(i)
+	tile_pile[i] = int(fresh["id"])
+
+
+func _remove_pile_tile(i: int) -> void:
+	if not tile_pile.has(i):
+		return
+	var pid: int = int(tile_pile[i])
+	tile_pile.erase(i)
+	var rec: Dictionary = pile_records.get(pid, {})
+	if rec.is_empty():
+		return
+	(rec["tiles"] as Array).erase(i)
+	if (rec["tiles"] as Array).is_empty():
+		pile_records.erase(pid)
+		for other_id in pile_records.keys():
+			var other: Dictionary = pile_records[other_id]
+			(other["give_to_pile"] as Array).erase(pid)
+			(other["take_from_pile"] as Array).erase(pid)
+
+
+func get_pile_at(x: int, y: int, z: int) -> Dictionary:
+	if not in_bounds(x, y, z):
+		return {}
+	var i: int = idx(x, y, z)
+	if not tile_pile.has(i):
+		return {}
+	return (pile_records.get(int(tile_pile[i]), {}) as Dictionary).duplicate(true)
+
+
+func get_pile_record(pid: int) -> Dictionary:
+	return (pile_records.get(pid, {}) as Dictionary).duplicate(true)
+
+
+const PILE_LINK_FIELDS: Array[String] = [
+	"give_to_pile", "give_to_workshop", "take_from_pile", "take_from_workshop",
+]
+
+
+func set_pile_link(pid: int, field: String, target_id: int) -> bool:
+	if not pile_records.has(pid) or not PILE_LINK_FIELDS.has(field):
+		return false
+	if field.ends_with("_pile") and (target_id == pid or not pile_records.has(target_id)):
+		return false
+	if field.ends_with("_workshop") and target_id < 0:
+		return false
+	var rec: Dictionary = pile_records[pid]
+	var links: Array = rec[field]
+	if not links.has(target_id):
+		links.append(target_id)
+	# Pile-to-pile links are reciprocal in genuine DF storage.
+	if field == "take_from_pile":
+		var src: Dictionary = pile_records[target_id]
+		if not (src["give_to_pile"] as Array).has(pid):
+			(src["give_to_pile"] as Array).append(pid)
+	elif field == "give_to_pile":
+		var dst: Dictionary = pile_records[target_id]
+		if not (dst["take_from_pile"] as Array).has(pid):
+			(dst["take_from_pile"] as Array).append(pid)
+	return true
+
+
+func clear_pile_link(pid: int, field: String, target_id: int) -> bool:
+	if not pile_records.has(pid) or not PILE_LINK_FIELDS.has(field):
+		return false
+	(pile_records[pid][field] as Array).erase(target_id)
+	if field == "take_from_pile" and pile_records.has(target_id):
+		(pile_records[target_id]["give_to_pile"] as Array).erase(pid)
+	elif field == "give_to_pile" and pile_records.has(target_id):
+		(pile_records[target_id]["take_from_pile"] as Array).erase(pid)
+	return true
+
+
+func set_pile_use_links_only(pid: int, enabled: bool) -> bool:
+	if not pile_records.has(pid):
+		return false
+	pile_records[pid]["use_links_only"] = enabled
+	return true
+
+
+## Sourcing rule for hauling job generation: with use_links_only set,
+## only linked take-from piles may supply this pile; otherwise any
+## source pile is allowed. Workshop links do not restrict pile sourcing.
+func pile_source_allowed(dest_id: int, source_id: int) -> bool:
+	if not pile_records.has(dest_id):
+		return false
+	var rec: Dictionary = pile_records[dest_id]
+	if not bool(rec.get("use_links_only", false)):
+		return true
+	return (rec["take_from_pile"] as Array).has(source_id)
 
 
 func get_total_stockpile_tiles() -> int:
@@ -1358,6 +1498,9 @@ func generate(rng: SeededRng) -> Dictionary:
 	tile_creatures.clear()
 	tile_buildings.clear()
 	plant_state.clear()
+	pile_records.clear()
+	tile_pile.clear()
+	next_pile_id = 1
 	dirty_render_tiles.clear()
 	dirty_path_tiles.clear()
 	river_inflow_tiles.clear()
@@ -2693,6 +2836,36 @@ static func _deserialize_vec3_array(raw: Variant) -> Array[Vector3i]:
 	return out
 
 
+func _serialize_pile_records() -> Dictionary:
+	var out: Dictionary = {}
+	var keys: Array = pile_records.keys()
+	keys.sort()
+	for k in keys:
+		out[str(int(k))] = (pile_records[k] as Dictionary).duplicate(true)
+	return out
+
+
+func _restore_pile_records(raw: Variant, p_next: int) -> void:
+	pile_records.clear()
+	tile_pile.clear()
+	next_pile_id = maxi(1, p_next)
+	if raw is Dictionary:
+		for k in (raw as Dictionary).keys():
+			var e: Variant = raw[k]
+			if e is Dictionary:
+				var rec: Dictionary = (e as Dictionary).duplicate(true)
+				var pid: int = int(rec.get("id", int(k)))
+				rec["id"] = pid
+				for f in PILE_LINK_FIELDS:
+					if not (rec.get(f) is Array):
+						rec[f] = []
+				if not (rec.get("tiles") is Array):
+					rec["tiles"] = []
+				pile_records[pid] = rec
+				for ti in rec["tiles"]:
+					tile_pile[int(ti)] = pid
+				next_pile_id = maxi(next_pile_id, pid + 1)
+
 func serialize() -> Dictionary:
 	var ser_eng: Dictionary = {}
 	var eng_keys: Array = tile_engravings.keys()
@@ -2717,6 +2890,8 @@ func serialize() -> Dictionary:
 	plant_keys.sort()
 	for k in plant_keys:
 		ser_plant[str(int(k))] = plant_state[k].duplicate(true)
+
+	var ser_pile: Dictionary = _serialize_pile_records()
 
 	var ser_prio: Dictionary = {}
 	var prio_keys: Array = designation_priority.keys()
@@ -2746,6 +2921,8 @@ func serialize() -> Dictionary:
 		"tc": _rle_encode_ints(traffic_cost),
 		"sm": _rle_encode_bytes(smoothing),
 		"sp": _rle_encode_bytes(stockpile),
+		"pl": ser_pile,
+		"np": next_pile_id,
 		"en": ser_eng,
 		"cn": ser_cont,
 		"vp": ser_vap,
@@ -2862,6 +3039,8 @@ func serialize_delta(p_seed: int) -> Dictionary:
 		"tc_d": _diff_ints(traffic_cost, base.traffic_cost),
 		"sm_d": _diff_bytes(smoothing, base.smoothing),
 		"sp_d": _diff_bytes(stockpile, base.stockpile),
+		"pl": _serialize_pile_records(),
+		"np": next_pile_id,
 		"en_d": _diff_sparse_dict(tile_engravings, base.tile_engravings),
 		"cn_d": _diff_sparse_dict(tile_contaminants, base.tile_contaminants),
 		"vp_d": _diff_sparse_dict(tile_vapors, base.tile_vapors),
@@ -2984,6 +3163,7 @@ static func deserialize(data: Dictionary) -> SimWorld:
 			elif not w.plant_state.has(i):
 				w._sync_plant_state(i)
 
+		w._restore_pile_records(data.get("pl"), int(data.get("np", 1)))
 		w.tile_items = _deserialize_sparse_int_arrays(data.get("oi"))
 		w.tile_creatures = _deserialize_sparse_int_arrays(data.get("oc"))
 		w.tile_buildings = _deserialize_sparse_int_arrays(data.get("ob"))
@@ -3088,6 +3268,7 @@ static func deserialize(data: Dictionary) -> SimWorld:
 		elif not w.plant_state.has(i):
 			w._sync_plant_state(i)
 
+	w._restore_pile_records(data.get("pl"), int(data.get("np", 1)))
 	w.tile_items = _deserialize_sparse_int_arrays(data.get("oi"))
 	w.tile_creatures = _deserialize_sparse_int_arrays(data.get("oc"))
 	w.tile_buildings = _deserialize_sparse_int_arrays(data.get("ob"))
