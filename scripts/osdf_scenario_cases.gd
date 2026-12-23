@@ -308,6 +308,9 @@ const BLOCKED := {
 	"historical-events-census": "no historical event store (74955 genuine, 134 types) in OSDF yet",
 }
 
+func _mig_int(v: Variant) -> int:
+	return int(v) if v != null else -999
+
 func _citizens(sim) -> Array:
 	var out: Array = []
 	for c in sim.creatures:
@@ -467,16 +470,158 @@ func _trading_depot(sim, advance: int) -> void:
 	runner.note("trade Tier A depot record/save-shape live; screen/goods exchange, move flow, eligibility and hauling gated on genuine TR1-TR5 (0/5, TR4 0/20), captures 0 — PARTIAL")
 
 func _migrants(sim, advance: int) -> void:
+	# M1 migrant wave: party arrival at edge, announcement, citizen
+	# conversion, needs jobs, population caps, schedule consumption,
+	# save/load. Caps are shipped d_init pins (200/220/100); wave
+	# size/schedule/composition exactness stays PARTIAL.
 	runner.focus = _camp(sim)
 	runner.shot("02-setup")
+	runner.check("caps-pinned",
+		_mig_int(sim.get("population_cap")) == 200
+		and _mig_int(sim.get("strict_population_cap")) == 220
+		and _mig_int(sim.get("visitor_cap")) == 100,
+		"pop=%s strict=%s visitor=%s" % [str(sim.get("population_cap")),
+			str(sim.get("strict_population_cap")), str(sim.get("visitor_cap"))])
+	runner.check("schedule-armed",
+		_mig_int(sim.get("migrant_waves_count")) == 0
+		and _mig_int(sim.get("next_migrant_wave_tick")) > sim.tick,
+		"waves=%s next=%s tick=%d" % [str(sim.get("migrant_waves_count")),
+			str(sim.get("next_migrant_wave_tick")), sim.tick])
 	var before: int = _citizens(sim).size()
-	sim.trigger_migrants_event()
+	var pop_before: int = sim.citizen_population()
+	var rec: Dictionary = sim.trigger_migrants_event()
+	var party: Array = []
+	for c in sim.creatures:
+		if int(c.get("migrant_wave_id", 0)) == 1:
+			party.append(c)
+	var delta: int = _citizens(sim).size() - before
+	runner.check("wave-party",
+		delta >= 2 and party.size() == delta
+		and _mig_int(sim.get("migrant_waves_count")) == 1
+		and _mig_int(sim.get("last_migrant_wave_size")) == delta,
+		"citizens %d->%d party=%d waves=%s" % [before,
+			_citizens(sim).size(), party.size(),
+			str(sim.get("migrant_waves_count"))])
+	var edge_ok: bool = not party.is_empty()
+	for c in party:
+		var ex: int = int(c.get("x", -1))
+		var ey: int = int(c.get("y", -1))
+		if not (ex == 0 or ey == 0 or ex == sim.world.width - 1
+				or ey == sim.world.height - 1):
+			edge_ok = false
+	runner.check("edge-spawn", edge_ok, "party=%d edge=1" % party.size())
+	runner.check("announced-exact",
+		str(rec.get("text", "")) == "Some migrants have arrived.",
+		"text=%s" % str(rec.get("text", "")))
+	var citizen_ok: bool = not party.is_empty()
+	for c in party:
+		if str(c.get("faction", "")) != "fortress" \
+				or not bool(c.get("citizen", false)) \
+				or bool(c.get("child", true)) \
+				or str(c.get("profession", "")) in ["", "Expedition Leader", "Dwarven Child"] \
+				or not c.has("hunger_counter") or not c.has("thirst_counter") \
+				or not c.has("drowsiness_counter") \
+				or not (c.get("needs") is Array) \
+				or (c.get("needs") as Array).size() < 18:
+			citizen_ok = false
+	runner.check("citizen-conversion", citizen_ok
+		and sim.citizen_population() == pop_before + delta,
+		"population %d->%d" % [pop_before, sim.citizen_population()])
 	runner.advance(advance)
 	runner.shot("04-advanced")
-	runner.check("migrants-arrived", _citizens(sim).size() > before,
-		"citizens %d->%d" % [before, _citizens(sim).size()])
-	runner.check("announced", _announced(sim, "migrant"), "announcement=migrants")
-	runner.note("genuine wave 7->14; OSDF wave size differs — PARTIAL")
+	var joined: int = 0
+	for c in party:
+		if str(c.get("ai_mode", "")) == "worker":
+			joined += 1
+	var join_detail: String = "joined=%d/%d camp=%d,%d" % [joined,
+		party.size(), sim.world.camp_x, sim.world.camp_y]
+	for c in party:
+		join_detail += " [%d,%d %s %s hp=%s]" % [int(c.get("x", -1)),
+			int(c.get("y", -1)), str(c.get("ai_mode", "")),
+			str(c.get("state", "")), str(c.get("hp", "?"))]
+	runner.check("join-worker", joined == party.size() and joined >= 2,
+		join_detail)
+	# Needs jobs apply to a joined migrant exactly as to founders.
+	var mig: Dictionary = party[0] if not party.is_empty() else {}
+	var mid: int = int(mig.get("id", 0))
+	if not mig.is_empty():
+		mig["thirst_counter"] = 22000
+		mig["hunger_counter"] = 45000
+		mig["drowsiness_counter"] = 54000
+		mig["job_id"] = 0
+		mig["state"] = "Idle"
+		runner.advance(3)
+	runner.check("needs-jobs-apply",
+		_need_jobs(sim, "drink", mid).size() == 1
+		and _need_jobs(sim, "eat", mid).size() == 1
+		and _need_jobs(sim, "sleep", mid).size() == 1,
+		"drink=%d eat=%d sleep=%d" % [_need_jobs(sim, "drink", mid).size(),
+			_need_jobs(sim, "eat", mid).size(),
+			_need_jobs(sim, "sleep", mid).size()])
+	# Save/load preserves migrants and wave state; old save invents none.
+	var sim2 = Simulation.deserialize(sim.serialize(true))
+	var party2: int = 0
+	for c in sim2.creatures:
+		if int(c.get("migrant_wave_id", 0)) == 1:
+			party2 += 1
+	runner.check("save-load-wave",
+		party2 == party.size()
+		and _mig_int(sim2.get("migrant_waves_count")) == 1
+		and _mig_int(sim2.get("next_migrant_wave_tick"))
+			== _mig_int(sim.get("next_migrant_wave_tick"))
+		and _mig_int(sim2.get("population_cap")) == 200,
+		"party=%d waves=%s next=%s" % [party2,
+			str(sim2.get("migrant_waves_count")),
+			str(sim2.get("next_migrant_wave_tick"))])
+	var old_data: Dictionary = sim.serialize(true)
+	for k in ["migrant_waves_count", "next_migrant_wave_tick",
+			"last_migrant_wave_tick", "last_migrant_wave_size",
+			"population_cap", "strict_population_cap", "visitor_cap"]:
+		old_data.erase(k)
+	var sim3 = Simulation.deserialize(old_data)
+	runner.check("old-save-no-backfill",
+		_mig_int(sim3.get("migrant_waves_count")) == 0
+		and _mig_int(sim3.get("next_migrant_wave_tick")) > sim3.tick
+		and _mig_int(sim3.get("population_cap")) == 200,
+		"waves=%s next=%s tick=%d" % [str(sim3.get("migrant_waves_count")),
+			str(sim3.get("next_migrant_wave_tick")), sim3.tick])
+	# Schedule fires once and is consumed: no duplicate wave.
+	sim.set("next_migrant_wave_tick", sim.tick + 1)
+	runner.advance(1)
+	var waves_after_sched: int = _mig_int(sim.get("migrant_waves_count"))
+	runner.advance(5)
+	runner.check("schedule-no-duplicate",
+		waves_after_sched == 2
+		and _mig_int(sim.get("migrant_waves_count")) == 2
+		and _mig_int(sim.get("next_migrant_wave_tick")) > sim.tick,
+		"waves=%d next=%s tick=%d" % [_mig_int(sim.get("migrant_waves_count")),
+			str(sim.get("next_migrant_wave_tick")), sim.tick])
+	# Cap boundary exact: at cap no wave; 1 below cap wave trims to 1.
+	var pop_now: int = _dwarf_citizens(sim).size()
+	sim.set("population_cap", pop_now)
+	var blocked: Dictionary = sim.trigger_migrants_event()
+	runner.check("cap-at-boundary-blocked",
+		_dwarf_citizens(sim).size() == pop_now
+		and _mig_int(sim.get("migrant_waves_count")) == 2
+		and str(blocked.get("blocked", "")) == "population_cap",
+		"pop=%d cap=%d blocked=%s" % [_dwarf_citizens(sim).size(), pop_now,
+			str(blocked.get("blocked", ""))])
+	sim.set("population_cap", pop_now + 1)
+	sim.trigger_migrants_event()
+	runner.check("cap-trim-to-room",
+		_dwarf_citizens(sim).size() == pop_now + 1
+		and _mig_int(sim.get("last_migrant_wave_size")) == 1,
+		"pop=%d want=%d size=%s" % [_dwarf_citizens(sim).size(), pop_now + 1,
+			str(sim.get("last_migrant_wave_size"))])
+	sim.set("population_cap", 1000)
+	sim.set("strict_population_cap", _dwarf_citizens(sim).size())
+	var strict_blocked: Dictionary = sim.trigger_migrants_event()
+	runner.check("strict-cap-ceiling",
+		str(strict_blocked.get("blocked", "")) == "population_cap"
+		and _dwarf_citizens(sim).size() == pop_now + 1,
+		"pop=%d strict=%d" % [_dwarf_citizens(sim).size(),
+			_mig_int(sim.get("strict_population_cap"))])
+	runner.note("genuine wave timing/size/composition/family/pets unproven; OSDF interim seasonal schedule, adult party 2-7 trimmed by shipped caps 200/220, visitor cap 100 pinned only — PARTIAL")
 
 func _mandates(sim, advance: int) -> void:
 	runner.focus = _camp(sim)
@@ -11310,7 +11455,8 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("drink-boundary-below", _drink_jobs(sim, sid).is_empty() and int(ale.get("quantity", 0)) == 5, "thirst=%d jobs=%d" % [int(subj["thirst_counter"]), _drink_jobs(sim, sid).size()])
 	runner.advance(1)
 	var dj := _drink_jobs(sim, sid)
-	runner.check("drink-boundary-due", dj.size() == 1 and int(subj["job_id"]) == int(dj[0]["id"]) and int(ale.get("claimed_by_job_id", 0)) == int(dj[0]["id"]) and int(ale.get("quantity", 0)) == 5, "jobs=%d job_id=%d claimed_by=%d qty=%d" % [dj.size(), int(subj["job_id"]), int(ale.get("claimed_by_job_id", 0)), int(ale.get("quantity", 0))])
+	var claimed_unit: Dictionary = sim.get_item_by_id(int(dj[0].get("claimed_item_id", 0))) if dj.size() == 1 else {}
+	runner.check("drink-boundary-due", dj.size() == 1 and int(subj["job_id"]) == int(dj[0]["id"]) and int(claimed_unit.get("claimed_by_job_id", 0)) == int(dj[0]["id"]) and int(claimed_unit.get("quantity", 0)) == 1 and int(ale.get("quantity", 0)) == 4 and _drink_total(sim) == 5, "jobs=%d job_id=%d claimed_by=%d qty=%d total=%d" % [dj.size(), int(subj["job_id"]), int(claimed_unit.get("claimed_by_job_id", 0)), int(ale.get("quantity", 0)), _drink_total(sim)])
 	var drink_jid := int(dj[0]["id"]) if dj.size() == 1 else -1
 	runner.advance(5)
 	runner.check("drink-dedupe", _drink_jobs(sim, sid).size() == 1, "jobs=%d" % _drink_jobs(sim, sid).size())
@@ -11380,7 +11526,11 @@ func _hunger(sim, advance: int) -> void:
 	runner.advance(3)
 	var gob: Dictionary = sim.spawn_creature("goblin", "Goblin", "Invader", "invader", "wild", Vector3i(int(subj["x"]) + 1, int(subj["y"]), camp.z), {"hostile": true})
 	runner.advance(10)
-	runner.check("drink-interrupt", int(ale.get("claimed_by_job_id", 0)) == 0 and int(ale.get("quantity", 0)) == 2 and _drink_jobs(sim, sid).is_empty(), "claimed=%d qty=%d jobs=%d" % [int(ale.get("claimed_by_job_id", 0)), int(ale.get("quantity", 0)), _drink_jobs(sim, sid).size()])
+	var any_claimed: bool = false
+	for it in sim.items:
+		if str(it.get("kind", "")) == "drink" and int(it.get("claimed_by_job_id", 0)) != 0:
+			any_claimed = true
+	runner.check("drink-interrupt", not any_claimed and _drink_total(sim) == 2 and _drink_jobs(sim, sid).is_empty(), "any_claimed=%s total=%d jobs=%d" % [str(any_claimed), _drink_total(sim), _drink_jobs(sim, sid).size()])
 	sim.kill_creature(int(gob["id"]), "gate cleanup")
 	# removed claimed item: re-seek waits, no phantom consume
 	cs = _drink_reset(sim, camp)
@@ -11389,6 +11539,9 @@ func _hunger(sim, advance: int) -> void:
 	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 4, camp.y, camp.z, {"quantity": 2})
 	subj["thirst_counter"] = 22000
 	runner.advance(3)
+	var removed_job := _drink_jobs(sim, sid)
+	if removed_job.size() == 1:
+		sim.destroy_item(int(removed_job[0].get("claimed_item_id", 0)))
 	sim.destroy_item(int(ale["id"]))
 	runner.advance(30)
 	runner.check("drink-removed", _drink_total(sim) == 0 and int(subj["thirst_counter"]) > 22000 and int(sim.resources.get("drink", -1)) == 0, "total=%d thirst=%d" % [_drink_total(sim), int(subj["thirst_counter"])])
@@ -11441,7 +11594,8 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("eat-boundary-below", _need_jobs(sim, "eat", sid).is_empty() and _food_total(sim) == 7, "hunger=%d jobs=%d" % [int(subj["hunger_counter"]), _need_jobs(sim, "eat", sid).size()])
 	runner.advance(1)
 	var ej := _need_jobs(sim, "eat", sid)
-	runner.check("eat-boundary-due", ej.size() == 1 and int(subj["job_id"]) == int(ej[0]["id"]) and int(meal.get("claimed_by_job_id", 0)) == int(ej[0]["id"]) and _food_total(sim) == 7, "jobs=%d claimed_meal=%d total=%d" % [ej.size(), int(meal.get("claimed_by_job_id", 0)), _food_total(sim)])
+	var claimed_meal_unit: Dictionary = sim.get_item_by_id(int(ej[0].get("claimed_item_id", 0))) if ej.size() == 1 else {}
+	runner.check("eat-boundary-due", ej.size() == 1 and int(subj["job_id"]) == int(ej[0]["id"]) and int(claimed_meal_unit.get("claimed_by_job_id", 0)) == int(ej[0]["id"]) and int(claimed_meal_unit.get("quantity", 0)) == 1 and int(meal.get("quantity", 0)) == 2 and _food_total(sim) == 7, "jobs=%d claimed_meal=%d meal_qty=%d total=%d" % [ej.size(), int(claimed_meal_unit.get("claimed_by_job_id", 0)), int(meal.get("quantity", 0)), _food_total(sim)])
 	var eat_jid := int(ej[0]["id"]) if ej.size() == 1 else -1
 	runner.advance(5)
 	runner.check("eat-dedupe", _need_jobs(sim, "eat", sid).size() == 1, "jobs=%d" % _need_jobs(sim, "eat", sid).size())
@@ -11579,7 +11733,27 @@ func _hunger(sim, advance: int) -> void:
 		c["thirst_counter"] = 21000
 		c["drowsiness_counter"] = 53000
 	runner.advance(6000)
-	runner.check("eat-sleep-soak", _dwarf_citizens(sim).size() >= 7 and _food_total(sim) < 60 and _drink_total(sim) < 60 and int(sim.resources.get("food", -1)) == _food_total(sim), "citizens=%d food=%d drink=%d resources_food=%d" % [_dwarf_citizens(sim).size(), _food_total(sim), _drink_total(sim), int(sim.resources.get("food", -1))])
+	# Food total alone is rng-brittle here: interim daily supply
+	# spawns real food during the soak and can offset eating.
+	# Assert eating itself: every dwarf's hunger counter must
+	# have reset below its 44000 start (uneaten it would be
+	# 50000), alongside drink depletion and derived resources.
+	var max_hunger: int = 0
+	var hunger_detail: String = ""
+	for c in _dwarf_citizens(sim):
+		max_hunger = maxi(max_hunger, int(c.get("hunger_counter", 0)))
+		if int(c.get("hunger_counter", 0)) >= 44000:
+			hunger_detail += " [%s h=%d %s/%s job=%s at %d,%d]" % [
+				str(c.get("name", "?")), int(c.get("hunger_counter", 0)),
+				str(c.get("ai_mode", "")), str(c.get("state", "")),
+				str(c.get("job_id", "?")), int(c.get("x", -1)),
+				int(c.get("y", -1))]
+			hunger_detail += " path=%d thirst=%d" % [
+				sim.find_path(int(c.get("x", -1)), int(c.get("y", -1)),
+					int(c.get("z", camp.z)), camp.x + 2, camp.y + 1,
+					camp.z, true).size(),
+				int(c.get("thirst_counter", 0))]
+	runner.check("eat-sleep-soak", _dwarf_citizens(sim).size() >= 7 and max_hunger < 44000 and _drink_total(sim) < 60 and int(sim.resources.get("food", -1)) == _food_total(sim), "citizens=%d food=%d drink=%d resources_food=%d max_hunger=%d" % [_dwarf_citizens(sim).size(), _food_total(sim), _drink_total(sim), int(sim.resources.get("food", -1)), max_hunger] + hunger_detail)
 	runner.shot("04-advanced")
 	runner.check("citizens-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
 	runner.note("drink/eat/sleep real jobs PARTIAL: genuine duration/source-order/thought exactness unproven, PASS is not parity — FULL 0")

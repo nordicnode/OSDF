@@ -341,6 +341,24 @@ var embark_is_evil: bool = false
 var current_weather: String = "clear"
 var food_warning_armed: bool = true
 var caravan_arrivals_count: int = 0
+# M1 migrant wave: population caps are shipped d_init pins
+# ([POPULATION_CAP:200], [STRICT_POPULATION_CAP:220],
+# [VISITOR_CAP:100], data/init/d_init.txt; evidence batch 241).
+# Which unit classes count toward each cap stays PARTIAL
+# (residents/citizens-by-petition unknown); interim census is
+# alive fortress/citizen dwarves. Visitor cap is pinned only:
+# visitor/petitioner behaviour is DEFERRED under M1.
+var population_cap: int = 200
+var strict_population_cap: int = 220
+var visitor_cap: int = 100
+var migrant_waves_count: int = 0
+var next_migrant_wave_tick: int = 0
+var last_migrant_wave_tick: int = -1
+var last_migrant_wave_size: int = 0
+# Interim wave size, NOT a genuine constant: genuine size is
+# wealth/population scaled, exact formula unproven (PARTIAL).
+const MIGRANT_WAVE_SIZE_MIN_INTERIM: int = 2
+const MIGRANT_WAVE_SIZE_MAX_INTERIM: int = 7
 # M1 Lane 6: live caravan records (genuine ui.caravans shape subset:
 # entity/trade_state/time_remaining). Initial time_remaining is an
 # interim value, NOT a genuine constant: forced genuine scene read
@@ -409,6 +427,16 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 	food_warning_armed = true
 	last_announced_season_key = _compute_current_season_state()["key"]
 	caravan_arrivals_count = 0
+	population_cap = maxi(0, int(p_worldgen_params.get("population_cap", 200)))
+	strict_population_cap = maxi(0, int(p_worldgen_params.get("strict_population_cap", 220)))
+	visitor_cap = maxi(0, int(p_worldgen_params.get("visitor_cap", 100)))
+	migrant_waves_count = 0
+	last_migrant_wave_tick = -1
+	last_migrant_wave_size = 0
+	# Interim seasonal schedule, NOT a genuine check moment:
+	# first wave at the first season boundary (summer), then
+	# seasonal with no winter wave (182.18 lead, PARTIAL).
+	next_migrant_wave_tick = TickPhaseCalendar.TICKS_PER_SEASON
 	caravans.clear()
 	next_caravan_id = 1
 	rng_world = DfStreamRng.new(world_seed, 101)
@@ -9089,10 +9117,16 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 	if ai_mode == "migrant_enter":
 		c["state"] = "Arriving"
 		if abs(cx - world.camp_x) + abs(cy - world.camp_y) <= 8:
+			# Join: citizen worker from here on; needs jobs
+			# and job picking apply exactly as to founders.
 			c["ai_mode"] = "worker"
 			c["state"] = "Idle"
+			c["citizen"] = true
+			_sync_unit_flags(c)
 			return
-		_follow_path_toward(c, world.camp_x, world.camp_y, world.surface_z, false)
+		# Real A* path, not greedy steering: greedy wedges
+		# migrants in terrain pockets short of camp.
+		_follow_path_toward(c, world.camp_x, world.camp_y, world.surface_z, false, true)
 		c["move_cd"] = 1
 		return
 
@@ -9372,6 +9406,32 @@ func _drink_source_kind(it: Dictionary) -> String:
 			return "still"
 	return "loose"
 
+## Claim exactly 1 unit for a need job. A multi-unit stack is
+## split: the claimed unit becomes its own item and the rest of
+## the stack stays available, so one job's claim on a 60-stack
+## cannot starve every other dwarf (observed: 5 dwarves waiting
+## 6000 ticks beside food=60/drink=48). Totals are conserved:
+## stack quantity drops by 1, split unit carries quantity 1,
+## consume destroys exactly that unit.
+func _claim_need_unit(best: Dictionary, job: Dictionary) -> Dictionary:
+	if _drink_quantity(best) <= 1:
+		best["claimed_by_job_id"] = int(job["id"])
+		return best
+	var qty: int = _drink_quantity(best) - 1
+	best["quantity"] = qty
+	if best.has("stack_count"):
+		best["stack_count"] = qty
+	var unit: Dictionary = best.duplicate(true)
+	unit["id"] = next_item_id
+	next_item_id += 1
+	unit["quantity"] = 1
+	if unit.has("stack_count"):
+		unit["stack_count"] = 1
+	unit["claimed_by_job_id"] = int(job["id"])
+	items.append(unit)
+	items_by_id[int(unit["id"])] = unit
+	return unit
+
 func _seek_drink_source(c: Dictionary, job: Dictionary) -> bool:
 	var rank := {"stockpile": 0, "wagon": 1, "still": 2, "loose": 3}
 	var best: Dictionary = {}
@@ -9381,7 +9441,8 @@ func _seek_drink_source(c: Dictionary, job: Dictionary) -> bool:
 				or _drink_quantity(it) <= 0 \
 				or int(it.get("carried_by", 0)) != 0 \
 				or bool(it.get("forbidden", false)) \
-				or int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])]:
+				or (int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])] \
+					and _drink_quantity(it) <= 1):
 			continue
 		var ix := int(it["x"])
 		var iy := int(it["y"])
@@ -9393,14 +9454,17 @@ func _seek_drink_source(c: Dictionary, job: Dictionary) -> bool:
 		var key: int = int(rank[_drink_source_kind(it)]) * 1000000 + dist
 		if key >= best_key:
 			continue
+		# 8192-node budget: the 260 default rejects reachable
+		# sources 15+ tiles away through terrain, leaving need
+		# jobs waiting forever beside stocked camp (soak probe).
 		if dist > 1 and find_path(int(c["x"]), int(c["y"]), int(c["z"]), \
-				ix, iy, iz, true).is_empty():
+				ix, iy, iz, true, 8192).is_empty():
 			continue
 		best = it
 		best_key = key
 	if best.is_empty():
 		return false
-	best["claimed_by_job_id"] = int(job["id"])
+	best = _claim_need_unit(best, job)
 	job["item_id"] = int(best["id"])
 	job["claimed_item_id"] = int(best["id"])
 	job["item_name"] = str(best.get("name", "drink"))
@@ -9877,7 +9941,8 @@ func _seek_food_source(c: Dictionary, job: Dictionary) -> bool:
 				or _drink_quantity(it) <= 0 \
 				or int(it.get("carried_by", 0)) != 0 \
 				or bool(it.get("forbidden", false)) \
-				or int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])]:
+				or (int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])] \
+					and _drink_quantity(it) <= 1):
 			continue
 		var ix := int(it["x"])
 		var iy := int(it["y"])
@@ -9890,14 +9955,17 @@ func _seek_food_source(c: Dictionary, job: Dictionary) -> bool:
 			+ int(kind_rank[str(it.get("kind", ""))]) * 1000000 + dist
 		if key >= best_key:
 			continue
+		# 8192-node budget: the 260 default rejects reachable
+		# sources 15+ tiles away through terrain, leaving need
+		# jobs waiting forever beside stocked camp (soak probe).
 		if dist > 1 and find_path(int(c["x"]), int(c["y"]), int(c["z"]), \
-				ix, iy, iz, true).is_empty():
+				ix, iy, iz, true, 8192).is_empty():
 			continue
 		best = it
 		best_key = key
 	if best.is_empty():
 		return false
-	best["claimed_by_job_id"] = int(job["id"])
+	best = _claim_need_unit(best, job)
 	job["item_id"] = int(best["id"])
 	job["claimed_item_id"] = int(best["id"])
 	job["item_name"] = str(best.get("name", "food"))
@@ -10670,13 +10738,13 @@ func _creature_step_haul(c: Dictionary, job: Dictionary) -> void:
 		c["move_cd"] = 2
 
 
-func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: bool) -> void:
+func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: bool, force_path: bool = false) -> void:
 	var cx: int = int(c["x"])
 	var cy: int = int(c["y"])
 	var cz: int = int(c["z"])
 
 	# Use fast deterministic steering when crossing large distances on 192x192+ maps
-	if cz == tz and (abs(tx - cx) + abs(ty - cy)) > 28:
+	if not force_path and cz == tz and (abs(tx - cx) + abs(ty - cy)) > 28:
 		_greedy_step_toward(c, tx, ty, tz)
 		return
 
@@ -10693,7 +10761,7 @@ func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: 
 			need_repath = true
 
 	if need_repath:
-		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 260, R6Owner.traffic_obeys(str(c.get("faction", "")), str(c.get("species", ""))))
+		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 8192 if force_path else 260, R6Owner.traffic_obeys(str(c.get("faction", "")), str(c.get("species", ""))))
 		c["path"] = path
 		c["path_rev"] = world.path_revision
 		repath_count += 1
@@ -11521,8 +11589,12 @@ func _step_6_update_events() -> void:
 	if (tick == 90 or (tick > 90 and tick % 480 == 0)) and _count_faction("fortress") < 20:
 		trigger_birth_event()
 
-	# 3) Migrants arrive at a map edge
-	if (tick == 140 or (tick > 140 and tick % 420 == 0)) and _count_faction("fortress") < 16:
+	# 3) Migrant wave arrives at a map edge on the interim
+	# seasonal schedule. The schedule is consumed/advanced
+	# before the wave fires, so one scheduled wave can never
+	# duplicate on later ticks or across save/load.
+	if next_migrant_wave_tick > 0 and tick >= next_migrant_wave_tick:
+		_schedule_next_migrant_wave()
 		trigger_migrants_event("danger" if siege_active else "normal")
 
 	# 4) Noble Mandate issued by Expedition Leader / Noble
@@ -11562,25 +11634,117 @@ func _get_trade_depot_pos() -> Vector3i:
 	return Vector3i(world.camp_x, world.camp_y, world.surface_z)
 
 
-## Real simulation event: Seasonal migrant check (arrival, danger, discouraged, or no-migrants).
-## Never decorates migrant lines with a wave-size count; danger and discouraged have separate triggers.
+## Interim cap census (PARTIAL): alive fortress/citizen dwarves.
+## Genuine cap census by unit class is unproven (batch 241).
+func _migrant_population_count() -> int:
+	var n: int = 0
+	for c in creatures:
+		if str(c.get("species", "")) == "dwarf" \
+				and str(c.get("faction", "")) in ["fortress", "citizen"] \
+				and bool(c.get("alive", true)):
+			n += 1
+	return n
+
+
+## Effective migrant ceiling: POPULATION_CAP stops migrant
+## waves; STRICT_POPULATION_CAP is the hard ceiling above it
+## (monarch arrival may violate both, shipped d_init comment).
+func _migrant_effective_cap() -> int:
+	return mini(population_cap, strict_population_cap)
+
+
+## Advance the interim seasonal wave schedule past the current
+## tick, skipping a winter arrival (182.18 lead, PARTIAL).
+func _schedule_next_migrant_wave() -> void:
+	var season_len: int = TickPhaseCalendar.TICKS_PER_SEASON
+	var boundary: int = (tick / season_len + 1) * season_len
+	if (boundary / season_len) % 4 == 3:
+		boundary += season_len
+	next_migrant_wave_tick = boundary
+
+
+## Edge tile with a real path to camp, so the wave can join
+## instead of wedging in a terrain pocket. Falls back to the
+## last passable edge tile if none of the tries reaches camp
+## (blocked-edge behaviour stays PARTIAL, 182.5).
+func _pick_reachable_edge_tile() -> Vector3i:
+	var fallback: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+	for _attempt in range(24):
+		var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
+		fallback = pos
+		if not find_path(pos.x, pos.y, pos.z, world.camp_x,
+				world.camp_y, world.surface_z, true, 8192).is_empty():
+			return pos
+	return fallback
+
+
+## Real simulation event: migrant wave arrival (normal/danger),
+## discouraged, or no-migrants. A wave is a party of adult
+## dwarves spawning at one map-edge tile, announced once, then
+## pathing to camp and joining as citizens (worker AI, citizen
+## flag, profession, needs counters initialised, counted in
+## population; eat/drink/sleep jobs then apply as to founders).
+## Wave size is interim (see constants), trimmed exactly to
+## cap room; at/above the effective cap no wave arrives and
+## no announcement fires. Family/children/pets/kit composition
+## is unproven and not modelled here (PARTIAL). Never decorates
+## migrant lines with a wave-size count.
 func trigger_migrants_event(variant: String = "normal") -> Dictionary:
 	var v: String = variant.strip_edges().to_lower()
 	if v == "none" or v == "no_migrants":
 		return emit_catalogue_announcement("D_NO_MIGRANT_ARRIVAL")
 	if v == "discouraged":
 		return emit_catalogue_announcement("D_MIGRANT_ARRIVAL_DISCOURAGED")
-	var prof: Dictionary = rng_events.pick(PROFESSIONS)
-	var fname: String = str(rng_events.pick(FIRST_NAMES))
-	var sname: String = str(rng_events.pick(SURNAMES))
-	var mname: String = "%s %s" % [fname, sname]
-	var pos: Vector3i = _pick_passable_edge_tile(rng_events, world.surface_z)
-	var mc: Dictionary = _spawn_edge_creature("dwarf", "fortress", mname, str(prof["name"]), "migrant_enter", 0, pos, {
-		"noble": bool(prof.get("noble", false)),
-		"child": bool(prof.get("child", false)),
-	})
+	var pop: int = _migrant_population_count()
+	var cap: int = _migrant_effective_cap()
+	var room: int = cap - pop
+	if room <= 0:
+		return {"blocked": "population_cap", "population": pop, "cap": cap}
+	var wave_size: int = mini(
+		rng_events.next_int(MIGRANT_WAVE_SIZE_MIN_INTERIM,
+			MIGRANT_WAVE_SIZE_MAX_INTERIM), room)
+	var adult_profs: Array = []
+	for prof in PROFESSIONS:
+		if not bool(prof.get("noble", false)) \
+				and not bool(prof.get("child", false)):
+			adult_profs.append(prof)
+	var pos: Vector3i = _pick_reachable_edge_tile()
+	var wave_id: int = migrant_waves_count + 1
+	var ents: Array = []
+	for _i in wave_size:
+		var prof: Dictionary = rng_events.pick(adult_profs)
+		var mname: String = "%s %s" % [str(rng_events.pick(FIRST_NAMES)),
+			str(rng_events.pick(SURNAMES))]
+		var mc: Dictionary = _spawn_edge_creature("dwarf", "fortress",
+			mname, str(prof["name"]), "migrant_enter", 0, pos, {
+				"citizen": true,
+				"migrant": true,
+				"migrant_wave_id": wave_id,
+				"arrival_tick": tick,
+				"noble": false,
+				"child": false,
+				"founder": false,
+				"nickname": "",
+				"custom_profession": "",
+				"skills": {},
+				"skill_xp": {},
+				"age": rng_events.next_int(20, 60),
+				# Need counters initialised exactly as the
+				# worker lazy defaults (hunger 15 x 450).
+				"hunger_counter": 6750,
+				"thirst_counter": 0,
+				"drowsiness_counter": 0,
+			})
+		ents.append(_make_entity_ref(int(mc["id"]), mname, "creature"))
+	migrant_waves_count = wave_id
+	last_migrant_wave_tick = tick
+	last_migrant_wave_size = wave_size
 	var lbl: String = "D_MIGRANT_ARRIVAL_DANGER" if v == "danger" else "D_MIGRANTS_ARRIVAL"
-	return emit_catalogue_announcement(lbl, {}, pos, [_make_entity_ref(int(mc["id"]), mname, "creature")])
+	var rec: Dictionary = emit_catalogue_announcement(lbl, {}, pos, ents)
+	rec["wave_size"] = wave_size
+	rec["wave_id"] = wave_id
+	rec["population"] = _migrant_population_count()
+	return rec
 
 
 ## M1 Lane 6: normalize live caravan records. Old saves have no
@@ -14098,6 +14262,13 @@ func serialize(compact: bool = false) -> Dictionary:
 		"trade_depot_goods": trade_depot_goods.duplicate(true),
 		"caravans": caravans.duplicate(true),
 		"caravan_arrivals_count": caravan_arrivals_count,
+		"population_cap": population_cap,
+		"strict_population_cap": strict_population_cap,
+		"visitor_cap": visitor_cap,
+		"migrant_waves_count": migrant_waves_count,
+		"next_migrant_wave_tick": next_migrant_wave_tick,
+		"last_migrant_wave_tick": last_migrant_wave_tick,
+		"last_migrant_wave_size": last_migrant_wave_size,
 		"next_caravan_id": next_caravan_id,
 		"eggs": eggs.duplicate(true),
 		"stockpile_defs": stockpile_defs.duplicate(true),
@@ -14469,6 +14640,19 @@ static func deserialize(data: Dictionary) -> Simulation:
 	sim.caravan_arrivals_count = maxi(0, int(data.get("caravan_arrivals_count", 0)))
 	sim.next_caravan_id = maxi(1, int(data.get("next_caravan_id", 1)))
 	sim.normalize_caravans()
+	# M1 migrant wave: old saves have no cap/wave keys; shipped
+	# cap defaults apply, wave count 0 and the next wave is a
+	# season out, so no wave or count is invented on load.
+	sim.population_cap = maxi(0, int(data.get("population_cap", 200)))
+	sim.strict_population_cap = maxi(0, int(data.get("strict_population_cap", 220)))
+	sim.visitor_cap = maxi(0, int(data.get("visitor_cap", 100)))
+	sim.migrant_waves_count = maxi(0, int(data.get("migrant_waves_count", 0)))
+	sim.last_migrant_wave_tick = int(data.get("last_migrant_wave_tick", -1))
+	sim.last_migrant_wave_size = maxi(0, int(data.get("last_migrant_wave_size", 0)))
+	if data.has("next_migrant_wave_tick"):
+		sim.next_migrant_wave_tick = int(data.get("next_migrant_wave_tick", 0))
+	else:
+		sim.next_migrant_wave_tick = sim.tick + TickPhaseCalendar.TICKS_PER_SEASON
 	if data.get("stockpile_defs") is Array:
 		sim.stockpile_defs.clear()
 		for sp in data["stockpile_defs"]:
