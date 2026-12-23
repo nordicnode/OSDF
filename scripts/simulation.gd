@@ -9069,12 +9069,12 @@ func _step_2_update_creatures() -> void:
 		# (starts at thirst 20187/20356/21180 observed),
 		# hard decide at exactly 22000 next tick. Roll
 		# denominator 120 is the research pin, PARTIAL.
-		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE \
-				or not _find_drink_job(cid).is_empty():
+		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE:
 			_ensure_drink_job(c)
 		elif int(c["thirst_counter"]) >= DRINK_CONSIDER_AT \
-				and int(c.get("job_id", 0)) == 0 \
-				and rng_creatures.next_int(0, 119) == 0:
+				and (not _find_drink_job(cid).is_empty() \
+					or (int(c.get("job_id", 0)) == 0 \
+						and rng_creatures.next_int(0, 119) == 0)):
 			_ensure_drink_job(c)
 		if int(c["hunger_counter"]) >= R7Owner.HUNGER_DECIDE:
 			_ensure_eat_job(c)
