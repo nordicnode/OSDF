@@ -655,11 +655,10 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			if sim != null and sim.camera != null:
 				var bm: Dictionary = sim.camera.get_bookmark(sel_hk)
 				is_set = bool(bm.get("is_set", false))
-			entries.append(_entry("z", "Jump", "hotkey_jump_selected", is_set))
-			entries.append(_entry("s", "Set current view", "hotkey_save_selected"))
-			entries.append(_entry("n", "Rename", "hotkey_rename_selected"))
-			entries.append(_entry("x", "Clear", "hotkey_clear_selected", is_set))
-			entries.append(_entry(back_key, "Leave", "menu_back"))
+			entries.append(_entry("c", "Clear", "hotkey_clear_selected", is_set))
+			entries.append(_entry("n", "Change Name", "hotkey_rename_selected"))
+			entries.append(_entry("z", "Zoom Here", "hotkey_save_selected"))
+			entries.append(_entry(back_key, "Back", "menu_back"))
 
 		"status":
 			if str(ui.get("status_subscreen", "")).is_empty():

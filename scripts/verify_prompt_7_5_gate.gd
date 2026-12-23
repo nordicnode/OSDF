@@ -11,7 +11,7 @@ func _init() -> void:
 	chk.call(HotkeysScreen.display_name("Gate", 0) == "Gate", "named whole")
 	chk.call(HotkeysScreen.display_name("A".repeat(32), 0).length() == HotkeysScreen.NAME_WIDTH, "over-long hard-truncate no ellipsis")
 	chk.call(HotkeysScreen.mode_label(true) == "Zoom" and HotkeysScreen.mode_label(false) == "None", "Zoom/None")
-	chk.call(HotkeysScreen.FOOTER == ["n: Change Name", "z: Zoom Here", "ESC: Back"], "footer exact ref42")
+	chk.call(HotkeysScreen.FOOTER == ["c: Clear", "n: Change Name", "z: Zoom Here", "ESC: Back"], "footer exact ref42")
 	chk.call(HotkeysScreen.INDICATOR == "" and HotkeysScreen.SEARCH == "", "indicator/search none")
 	var rend := FileAccess.get_file_as_string("res://scripts/fortress_renderer.gd")
 	chk.call(not rend.contains("Camera Bookmarks"), "invented overlay title gone")

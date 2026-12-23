@@ -3603,7 +3603,7 @@ func _render_hotkeys_panel(grid: TerminalGrid, sim: Simulation, ui: Dictionary, 
 	# Classic DF 0.47.05 Hot Keys (H) 3-pane side menu (Reference 42-hot-keys.png)
 	var cam: CameraState = sim.camera if sim != null else null
 	var right_lim: int = rx + rw
-	var list_rows: int = mini(CameraState.BOOKMARK_COUNT, maxi(1, max_y - start_y - 4))
+	var list_rows: int = mini(CameraState.BOOKMARK_COUNT, maxi(1, max_y - start_y - 5))
 	MenuSystem.clamp_list(frame, CameraState.BOOKMARK_COUNT, list_rows)
 	var sel: int = clampi(int(frame.get("list_index", 0)), 0, CameraState.BOOKMARK_COUNT - 1)
 	var off: int = int(frame.get("scroll_offset", 0))
@@ -3615,7 +3615,7 @@ func _render_hotkeys_panel(grid: TerminalGrid, sim: Simulation, ui: Dictionary, 
 
 	var y: int = start_y
 	for slot in range(off, end_slot):
-		if y >= max_y - 3:
+		if y >= max_y - 4:
 			break
 		var is_sel: bool = (slot == sel)
 		var bm: Dictionary = cam.get_bookmark(slot) if cam != null else {}
@@ -3640,16 +3640,18 @@ func _render_hotkeys_panel(grid: TerminalGrid, sim: Simulation, ui: Dictionary, 
 		if te_y >= start_y:
 			y = _render_shared_text_entry(grid, rx, te_y, rw, te_hk as TextEntry)
 
-	# Bottom 3-row classic DF footer (2 blank rows below 16 hotkeys in 80x25)
-	var foot_y: int = mini(max_y - 3, y + 2)
+	# Bottom 4-row classic DF footer claim410 (blank row18, footer19-22 in 80x25)
+	var foot_y: int = mini(max_y - 4, y + 1)
 	if foot_y < y:
-		foot_y = max_y - 3
+		foot_y = max_y - 4
 	if foot_y >= start_y and foot_y < max_y:
-		_put_key_label(grid, rx, foot_y, right_lim, "n", "Change Name", CP437.WHITE)
+		_put_key_label(grid, rx, foot_y, right_lim, "c", "Clear", CP437.WHITE, CP437.LRED)
 	if foot_y + 1 >= start_y and foot_y + 1 < max_y:
-		_put_key_label(grid, rx, foot_y + 1, right_lim, "z", "Zoom Here", CP437.WHITE)
+		_put_key_label(grid, rx, foot_y + 1, right_lim, "n", "Change Name", CP437.WHITE)
 	if foot_y + 2 >= start_y and foot_y + 2 < max_y:
-		_put_key_label(grid, rx, foot_y + 2, right_lim, "ESC", "Back", CP437.WHITE)
+		_put_key_label(grid, rx, foot_y + 2, right_lim, "z", "Zoom Here", CP437.WHITE)
+	if foot_y + 3 >= start_y and foot_y + 3 < max_y:
+		_put_key_label(grid, rx, foot_y + 3, right_lim, "ESC", "Back", CP437.WHITE)
 
 
 ## Single shared CP437 16-colour text-entry field renderer used across all screens.

@@ -13,7 +13,7 @@ const NAME_OFFSET := 0
 const NAME_WIDTH := 10 # hard-truncate, no ellipsis/wrap (pinned column gap)
 const MODE_OFFSET := 11 # "Zoom" LCYAN when set, "None" DGRAY when unset
 const KEY_OFFSET := 16 # F1..F8, Shift+F1..Shift+F8, LGREEN
-const FOOTER := ["n: Change Name", "z: Zoom Here", "ESC: Back"]
+const FOOTER := ["c: Clear", "n: Change Name", "z: Zoom Here", "ESC: Back"]
 const INDICATOR := "" # pinned none: all 16 visible
 const SEARCH := "" # pinned none
 static func key_label(slot: int) -> String:
