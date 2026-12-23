@@ -1318,17 +1318,81 @@ func _traffic(sim, advance: int) -> void:
 		"restricted=%d (genuine costs 1:2:5:25 pinned R6)" % SimWorld.TRAFFIC_RESTRICTED)
 	runner.note("designation painting UI partial — PARTIAL")
 
+## Genuine 0.47.05 exact leg measured 2026-12-23 (stockpiles-hauling
+## PASS 8/0): jobs 1 tick after availability trigger, nearest empty
+## destination tiles first, capacity 1 item/tile, forbidden/rejected/
+## on-pile not hauled, excess stays. OSDF mirror: live-input wood
+## pile designation, staged-created logs labelled, existing wood
+## forbidden (staged) so only arms compete. Periodic 10-tick pass
+## approximates genuine trigger; links-only loose exclusion, retry
+## timing, worker/labour and visual parity unproven — PARTIAL.
 func _stockpiles(sim, advance: int) -> void:
 	var camp := _camp(sim)
 	runner.focus = camp
+	var reserved: Array = []
+	var sites := _soak_sites(sim, camp, 1, 3, 1, reserved)
+	runner.check("stockpile-site", sites.size() == 1, "sites=%d" % sites.size())
+	if sites.is_empty():
+		return
+	var site: Vector3i = sites[0]
+	for it in sim.items:
+		if str(it.get("kind", "")) in ["log", "wood"]:
+			it["forbidden"] = true
+	for dx in 3:
+		sim.queue_input({"type": "set_stockpile", "x": site.x + dx,
+			"y": site.y, "z": camp.z, "kind": SimWorld.S_WOOD})
+	runner.advance(2)
+	var si: int = sim.world.idx(site.x, site.y, camp.z)
+	runner.check("stockpile-designated-live-input",
+		sim.world.stockpile[si] == SimWorld.S_WOOD,
+		"stockpile_tile=%d site=%s" % [sim.world.stockpile[si], str(site)])
 	runner.shot("02-setup")
-	sim.world.set_stockpile(camp.x + 2, camp.y + 2, camp.z, 1)
-	runner.advance(advance)
+	var loose_ids: Array = []
+	for i in 5:
+		var it: Dictionary = sim.spawn_item("log", "staged log", 1,
+			site.x + 4, site.y - 2 + i, camp.z)
+		loose_ids.append(int(it["id"]))
+	var forb: Dictionary = sim.spawn_item("log", "staged forbidden log", 1,
+		site.x + 4, site.y + 3, camp.z)
+	forb["forbidden"] = true
+	var rej: Dictionary = sim.spawn_item("stone", "staged stone", 1,
+		site.x + 4, site.y + 4, camp.z)
+	var onp: Dictionary = sim.spawn_item("log", "staged on-pile log", 1,
+		site.x, site.y, camp.z)
+	runner.advance(maxi(advance, 900))
 	runner.shot("04-advanced")
-	var si: int = sim.world.idx(camp.x + 2, camp.y + 2, camp.z)
-	runner.check("stockpile-designated", sim.world.stockpile[si] == 1,
-		"stockpile_tile=%d" % sim.world.stockpile[si])
-	runner.note("pile record live; hauling assignment partial — PARTIAL")
+	var in_pile := 0
+	var per_tile := {}
+	for iid in loose_ids:
+		var it2: Dictionary = sim.get_item_by_id(iid)
+		if it2.is_empty():
+			continue
+		var p := Vector3i(int(it2["x"]), int(it2["y"]), int(it2["z"]))
+		if p.z == camp.z and p.y == site.y and p.x >= site.x \
+				and p.x < site.x + 3:
+			in_pile += 1
+			per_tile[p] = int(per_tile.get(p, 0)) + 1
+	var max_per := 0
+	for k in per_tile:
+		max_per = maxi(max_per, int(per_tile[k]))
+	runner.check("loose-hauled-to-capacity", in_pile == 2,
+		"in_pile=%d of 5 loose, free tiles=2 (on-pile occupies 1)" % in_pile)
+	runner.check("capacity-1-per-tile", max_per <= 1,
+		"max_per_tile=%d" % max_per)
+	var forb2: Dictionary = sim.get_item_by_id(int(forb["id"]))
+	runner.check("forbidden-not-hauled",
+		int(forb2["x"]) == site.x + 4 and int(forb2["y"]) == site.y + 3,
+		"pos=%s,%s" % [str(forb2["x"]), str(forb2["y"])])
+	var rej2: Dictionary = sim.get_item_by_id(int(rej["id"]))
+	runner.check("rejected-kind-not-hauled-to-wood",
+		not (int(rej2["y"]) == site.y and int(rej2["x"]) >= site.x
+			and int(rej2["x"]) < site.x + 3),
+		"pos=%s,%s" % [str(rej2["x"]), str(rej2["y"])])
+	var onp2: Dictionary = sim.get_item_by_id(int(onp["id"]))
+	runner.check("onpile-item-stays",
+		int(onp2["x"]) == site.x and int(onp2["y"]) == site.y,
+		"pos=%s,%s" % [str(onp2["x"]), str(onp2["y"])])
+	runner.note("genuine 8 checks vs OSDF exact mirror; trigger/retry/links-only/visual PARTIAL, FULL 0")
 
 func _stockpile_links(sim, advance: int) -> void:
 	var camp := _camp(sim)

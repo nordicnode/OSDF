@@ -11102,7 +11102,7 @@ func _find_stockpile_tile_for_kind(kind: String, source_pile_id: int = -1) -> Ve
 						continue
 					if dest_pile_id > 0 and not world.pile_source_allowed(dest_pile_id, source_pile_id):
 						continue
-					if world.get_items_at(x, y, z).size() < 2:
+					if world.get_items_at(x, y, z).size() < 1:
 						return Vector3i(x, y, z)
 	return Vector3i(-1, -1, -1)
 
@@ -11112,14 +11112,22 @@ func _find_stockpile_tile_for_kind(kind: String, source_pile_id: int = -1) -> Ve
 ## Haul jobs were only created at dig/chop completion, so loose
 ## food/logs/stone (wagon loadout, daily supply, farm harvest,
 ## workshop products) never moved to a designated stockpile and
-## the M1 hauling row could not pass in a live fort. Every 120
+## the M1 hauling row could not pass in a live fort. Every 10
 ## ticks, generate haul jobs for loose, unforbidden, uncarried
 ## items not already on a matching pile and not already targeted
 ## by a live haul job. Destination selection reuses the Lane 4
 ## link-aware _find_stockpile_tile_for_kind. Capped per pass so
-## a big loose pile cannot flood the job list in one tick;
-## genuine generation cadence/capacity rules stay PARTIAL.
-const STOCKPILE_HAUL_EVERY_TICKS := 120
+## a big loose pile cannot flood the job list in one tick.
+## Genuine 0.47.05 measured 2026-12-23 (stockpiles-hauling PASS
+## 8/0): first 4 StoreItemInStockpile jobs 1 tick after item
+## availability trigger, destinations nearest empty tiles first
+## (B98,97,96,A90 distinct), capacity exactly 1 item/tile,
+## forbidden/rejected/on-pile items not hauled, excess stays.
+## OSDF periodic pass every 10 ticks is an approximation of the
+## genuine trigger; destination now nearest-first, capacity 1.
+## Links-only loose exclusion, retry timing, worker/labour rule
+## and visual parity unproven: PARTIAL, FULL 0.
+const STOCKPILE_HAUL_EVERY_TICKS := 10
 const STOCKPILE_HAUL_MAX_PER_PASS := 8
 const STOCKPILE_HAUL_KINDS: Array[String] = ["food", "prepared_meal",
 	"meal", "meat", "log", "wood", "stone", "blocks", "ore"]
@@ -11148,7 +11156,7 @@ func _step_stockpile_hauling() -> void:
 				var sp: int = world.stockpile[ti]
 				if sp == SimWorld.S_NONE or not world.is_revealed_idx(ti):
 					continue
-				if world.get_items_at(x, y, z).size() >= 2:
+				if world.get_items_at(x, y, z).size() >= 1:
 					continue
 				if dest_busy.has(Vector3i(x, y, z)):
 					continue
@@ -11184,6 +11192,7 @@ func _step_stockpile_hauling() -> void:
 		var src_pile: int = _pile_id_at(ix, iy, iz)
 		var options: Array = dests.get(int(kind_pile[kind]), [])
 		var chosen: Array = []
+		var chosen_d2 := 1 << 30
 		for opt in options:
 			if int(opt[0]) == ix and int(opt[1]) == iy and int(opt[2]) == iz:
 				continue
@@ -11193,8 +11202,13 @@ func _step_stockpile_hauling() -> void:
 			if dest_pile > 0 and not world.pile_source_allowed(dest_pile,
 					src_pile):
 				continue
-			chosen = opt
-			break
+			var ddx: int = int(opt[0]) - ix
+			var ddy: int = int(opt[1]) - iy
+			var ddz: int = int(opt[2]) - iz
+			var d2: int = ddx * ddx + ddy * ddy + ddz * ddz * 4
+			if d2 < chosen_d2:
+				chosen_d2 = d2
+				chosen = opt
 		if chosen.is_empty():
 			continue
 		options.erase(chosen)
