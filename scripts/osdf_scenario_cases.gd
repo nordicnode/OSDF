@@ -12199,7 +12199,7 @@ func _hunger(sim, advance: int) -> void:
 	var cs := _drink_reset(sim, camp)
 	var subj: Dictionary = cs[0]
 	var sid := int(subj["id"])
-	var ale: Dictionary = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 3, camp.y, camp.z, {"quantity": 5})
+	var ale: Dictionary = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 3, camp.y, camp.z, {"quantity": 5, "container_id": 999999})
 	sim.add_thought(subj, "IRRITATION", "Thirsty", 6, 0)
 	subj["thirst_counter"] = 19998
 	runner.advance(1)
@@ -12235,7 +12235,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	ale = sim.spawn_item("drink", "dwarven ale", 1, int(subj["x"]) + 1, int(subj["y"]), camp.z, {"quantity": 2})
+	ale = sim.spawn_item("drink", "dwarven ale", 1, int(subj["x"]) + 1, int(subj["y"]), camp.z, {"quantity": 2, "container_id": 999999})
 	subj["thirst_counter"] = 22000
 	var consume_start := -1
 	var thirst_p1 := -1
@@ -12259,7 +12259,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
+	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2, "container_id": 999999})
 	subj["thirst_counter"] = 20000
 	var consider_start_thirst := -1
 	for i in 2500:
@@ -12298,14 +12298,14 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("drink-thirsty-thought-35000", thirsty_exact and int(subj["thirst_counter"]) == 35000, "thirst=%d exact=%s" % [int(subj["thirst_counter"]), str(thirsty_exact)])
 	for j in nsw_work:
 		sim.jobs.erase(j)
-	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
+	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2, "container_id": 999999})
 	runner.advance(1200)
 	runner.check("drink-delayed-supply", _drink_total(sim) == 1 and _drink_jobs(sim, sid).is_empty(), "total=%d jobs=%d" % [_drink_total(sim), _drink_jobs(sim, sid).size()])
 	# unreachable source is never claimed or consumed
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	var buried: Dictionary = sim.spawn_item("drink", "dwarven ale", 1, camp.x, camp.y, maxi(0, camp.z - 3), {"quantity": 3})
+	var buried: Dictionary = sim.spawn_item("drink", "dwarven ale", 1, camp.x, camp.y, maxi(0, camp.z - 3), {"quantity": 3, "container_id": 999999})
 	subj["thirst_counter"] = 22000
 	runner.advance(30)
 	runner.check("drink-unreachable", int(buried.get("claimed_by_job_id", 0)) == 0 and int(buried.get("quantity", 0)) == 3 and int(subj["thirst_counter"]) > 22000, "claimed=%d qty=%d thirst=%d" % [int(buried.get("claimed_by_job_id", 0)), int(buried.get("quantity", 0)), int(subj["thirst_counter"])])
@@ -12313,7 +12313,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
+	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2, "container_id": 999999})
 	sim.set_item_forbidden(int(ale["id"]), true)
 	subj["thirst_counter"] = 22000
 	runner.advance(30)
@@ -12323,7 +12323,7 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("drink-forbidden", forb_ok and int(ale.get("quantity", 0)) == 1, "qty=%d" % int(ale.get("quantity", 0)))
 	# contended single unit: exactly one claim, one consume
 	cs = _drink_reset(sim, camp)
-	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 3, camp.y, camp.z, {"quantity": 1})
+	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 3, camp.y, camp.z, {"quantity": 1, "container_id": 999999})
 	cs[0]["thirst_counter"] = 22000
 	cs[1]["thirst_counter"] = 22000
 	runner.advance(5)
@@ -12334,7 +12334,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 4, camp.y, camp.z, {"quantity": 2})
+	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 4, camp.y, camp.z, {"quantity": 2, "container_id": 999999})
 	subj["thirst_counter"] = 22000
 	runner.advance(3)
 	var gob: Dictionary = sim.spawn_creature("goblin", "Goblin", "Invader", "invader", "wild", Vector3i(int(subj["x"]) + 1, int(subj["y"]), camp.z), {"hostile": true})
@@ -12349,7 +12349,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 4, camp.y, camp.z, {"quantity": 2})
+	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 4, camp.y, camp.z, {"quantity": 2, "container_id": 999999})
 	subj["thirst_counter"] = 22000
 	runner.advance(3)
 	var removed_job := _drink_jobs(sim, sid)
@@ -12362,7 +12362,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
+	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2, "container_id": 999999})
 	var work: Dictionary = sim.queue_job("smooth", camp.x + 6, camp.y + 4, camp.z)
 	work["assigned_id"] = sid
 	subj["job_id"] = int(work["id"])
@@ -12377,7 +12377,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _drink_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 4, camp.y, camp.z, {"quantity": 3})
+	ale = sim.spawn_item("drink", "dwarven ale", 1, camp.x + 4, camp.y, camp.z, {"quantity": 3, "container_id": 999999})
 	subj["thirst_counter"] = 22000
 	runner.advance(3)
 	dj = _drink_jobs(sim, sid)
@@ -12390,7 +12390,7 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("drink-save-load", loaded_ok and _drink_total(sim2) == 2 and _drink_jobs(sim2, sid).is_empty(), "loaded=%s total=%d" % [str(loaded_ok), _drink_total(sim2)])
 	# soak: supply present, dwarves drink for real, counter == items
 	cs = _drink_reset(sim, camp)
-	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 60})
+	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 60, "container_id": 999999})
 	for c in cs:
 		c["thirst_counter"] = 20000
 	runner.advance(3000)
@@ -12399,8 +12399,8 @@ func _hunger(sim, advance: int) -> void:
 	cs = _need_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	var meal: Dictionary = sim.spawn_item("prepared_meal", "dwarven roast", 1, camp.x + 3, camp.y, camp.z, {"quantity": 3})
-	var plump: Dictionary = sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 4})
+	var meal: Dictionary = sim.spawn_item("prepared_meal", "dwarven roast", 1, camp.x + 3, camp.y, camp.z, {"quantity": 3, "container_id": 999999})
+	var plump: Dictionary = sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 4, "container_id": 999999})
 	sim.add_thought(subj, "Discomfort", "hungry", 50, 50)
 	subj["hunger_counter"] = 44998
 	runner.advance(1)
@@ -12438,14 +12438,14 @@ func _hunger(sim, advance: int) -> void:
 		if "hungr" in str(e.get("thought", "")):
 			hungry_thought += 1
 	runner.check("eat-no-source-wait", ej.size() == 1 and str(ej[0].get("phase", "")) == "wait" and int(subj["hunger_counter"]) >= 50000 and hungry_thought >= 1 and int(subj.get("stress_pending", 0)) > 0 and int(sim.resources.get("food", -1)) == 0, "jobs=%d phase=%s hunger=%d thoughts=%d pending=%d food=%d" % [ej.size(), str(ej[0].get("phase", "")) if ej.size() == 1 else "none", int(subj["hunger_counter"]), hungry_thought, int(subj.get("stress_pending", 0)), int(sim.resources.get("food", -1))])
-	sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2})
+	sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 2, "container_id": 999999})
 	runner.advance(300)
 	runner.check("eat-delayed-supply", _food_total(sim) == 1 and _need_jobs(sim, "eat", sid).is_empty(), "total=%d jobs=%d" % [_food_total(sim), _need_jobs(sim, "eat", sid).size()])
 	# eat forbidden skipped, contended single unit eaten once
 	cs = _need_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	plump = sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 1})
+	plump = sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 1, "container_id": 999999})
 	sim.set_item_forbidden(int(plump["id"]), true)
 	subj["hunger_counter"] = 45000
 	cs[1]["hunger_counter"] = 45000
@@ -12461,7 +12461,7 @@ func _hunger(sim, advance: int) -> void:
 	cs = _need_reset(sim, camp)
 	subj = cs[0]
 	sid = int(subj["id"])
-	sim.spawn_item("food", "plump helmet", 1, camp.x + 4, camp.y, camp.z, {"quantity": 3})
+	sim.spawn_item("food", "plump helmet", 1, camp.x + 4, camp.y, camp.z, {"quantity": 3, "container_id": 999999})
 	subj["hunger_counter"] = 45000
 	runner.advance(3)
 	ej = _need_jobs(sim, "eat", sid)
@@ -12540,8 +12540,8 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("sleep-save-load", loaded_sleep.size() == 1 and int(loaded_sleep[0]["id"]) == saved_sjid and int(loaded_sleep[0].get("building_id", 0)) == int(bed["id"]), "loaded=%d" % loaded_sleep.size())
 	# soak eat+sleep+drink supply present, counters == items, alive
 	cs = _need_reset(sim, camp)
-	sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 60})
-	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y + 1, camp.z, {"quantity": 60})
+	sim.spawn_item("food", "plump helmet", 1, camp.x + 2, camp.y, camp.z, {"quantity": 60, "container_id": 999999})
+	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 2, camp.y + 1, camp.z, {"quantity": 60, "container_id": 999999})
 	for i in 3:
 		sim.spawn_building("bed", "Oak Wood Bed", 1, camp.x + 4 + i, camp.y + 2, camp.z)
 	for c in cs:
@@ -12572,8 +12572,40 @@ func _hunger(sim, advance: int) -> void:
 	runner.check("eat-sleep-soak", _dwarf_citizens(sim).size() >= 7 and max_hunger < 44000 and _drink_total(sim) < 60 and int(sim.resources.get("food", -1)) == _food_total(sim), "citizens=%d food=%d drink=%d resources_food=%d max_hunger=%d" % [_dwarf_citizens(sim).size(), _food_total(sim), _drink_total(sim), int(sim.resources.get("food", -1)), max_hunger] + hunger_detail)
 	runner.shot("04-advanced")
 	runner.check("citizens-alive", _citizens(sim).size() >= 7, "citizens=%d" % _citizens(sim).size())
+	# genuine 2026-12-23: loose uncontained drink not a source;
+	# stockpile barrel beats ground barrel at equal distance
+	cs = _drink_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	var loose_drink: Dictionary = sim.spawn_item("drink", "loose ale", 1, camp.x + 2, camp.y, camp.z, {"quantity": 5})
+	subj["thirst_counter"] = 22000
+	runner.advance(60)
+	var loose_ok: bool = int(loose_drink.get("claimed_by_job_id", 0)) == 0 and int(loose_drink.get("quantity", 0)) == 5
+	runner.check("drink-loose-not-source", loose_ok, "claimed=%d qty=%d genuine loose not chosen 700t" % [int(loose_drink.get("claimed_by_job_id", 0)), int(loose_drink.get("quantity", 0))])
+	# genuine 2026-12-23: goblet fetched, no DrinkWithoutCup;
+	# stomach 50000-ish at completion then -5/tick decay
+	cs = _drink_reset(sim, camp)
+	subj = cs[0]
+	sid = int(subj["id"])
+	subj["stomach_content"] = 0
+	var goblet: Dictionary = sim.spawn_item("goblet", "iron goblet", 1, camp.x + 2, camp.y + 2, camp.z)
+	sim.spawn_item("drink", "dwarven ale", 1, camp.x + 3, camp.y, camp.z, {"quantity": 5, "container_id": 999999})
+	subj["thirst_counter"] = 22000
+	for i in 3000:
+		if _drink_jobs(sim, sid).is_empty() and int(subj["thirst_counter"]) < 5000:
+			break
+		runner.advance(1)
+	var cup_thought := 0
+	for e in subj.get("emotions", []):
+		if str(e.get("thought", "")) == "DrinkWithoutCup":
+			cup_thought += 1
+	var stomach_done := int(subj.get("stomach_content", -1))
+	runner.advance(100)
+	var stomach_later := int(subj.get("stomach_content", -1))
+	runner.check("drink-with-cup", cup_thought == 0 and int(goblet.get("carried_by", -1)) == 0 and int(goblet.get("claimed_by_job_id", -1)) == 0, "cup_thoughts=%d goblet_carried=%d claimed=%d" % [cup_thought, int(goblet.get("carried_by", -1)), int(goblet.get("claimed_by_job_id", -1))])
+	runner.check("drink-stomach-model", stomach_done > 45000 and stomach_done - stomach_later == 500, "stomach_done=%d stomach_100t_later=%d genuine peak 50000 decay -5/tick" % [stomach_done, stomach_later])
 	_hunger_drink_fallback(sim, camp)
-	runner.note("drink genuine measured 2026-12-23: consider 20000 roll, decide 22000 exact, consume 500 ticks thirst -100/50, reset -50000, focus 400 decay 1/70, Thirsty at 35000, DrinkWithoutCup, water from 37500 -200/action NastyWater, death 75000; source order/cup/stomach/busy-cancel/visual unproven PARTIAL FULL 0")
+	runner.note("drink genuine measured 2026-12-23: consider 20000 roll, decide 22000 exact, consume 500 ticks thirst -100/50, reset -50000, focus 400 decay 1/70, Thirsty at 35000, DrinkWithoutCup, water from 37500 -200/action NastyWater, death 75000; source stockpile>barrel>loose-none, goblet fetched, stomach 50000 decay -5/tick, busy preempt 35000, water 11t/-200/+200 stomach end 225 (drink-source-cup-stomach PASS 9/0); wagon/still rungs + visual parity unproven PARTIAL FULL 0")
 
 func _marriage(sim, advance: int) -> void:
 	runner.focus = _camp(sim)

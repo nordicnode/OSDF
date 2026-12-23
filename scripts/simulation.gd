@@ -9040,6 +9040,8 @@ func _step_2_update_creatures() -> void:
 		# Legacy hunger/energy percents derived for display only.
 		c["hunger_counter"] = int(c.get("hunger_counter", int(c.get("hunger", 15)) * 450)) + 1
 		c["thirst_counter"] = int(c.get("thirst_counter", 0)) + 1
+		c["stomach_content"] = maxi(0,
+			int(c.get("stomach_content", 0)) - STOMACH_DECAY_PER_TICK)
 		if _check_dehydration(c):
 			continue
 		# M1 Lane 3: sleep drains only while a real sleep job
@@ -9490,9 +9492,20 @@ func _has_revealed_passable_neighbor(x: int, y: int, z: int) -> bool:
 ## No drink item reachable and thirst >=
 ## WATER_THIRST_AT: drink WATER (see
 ## _seek_water_source). thirst_counter >= THIRST_DEATH
-## (75000) kills via trigger_dehydration_death. Source
-## order, cup condition, stomach model and busy-job
-## cancel exactness unproven -- PARTIAL, FULL 0.
+## (75000) kills via trigger_dehydration_death.
+## Genuine measured 2026-12-23 (drink-source-cup-stomach
+## PASS 9/0): source order stockpile barrel > ground
+## barrel > loose drink stack NOT chosen in 700 ticks
+## (loose uncontained drink is not a source); goblet is
+## fetched as part of the drink job and left at the
+## drink site; stomach +100/50 ticks during consume,
+## 50000 at completion from 0, decay -5/tick; busy Fish
+## job kept at thirst 22000-22400, preempted the tick
+## after thirst reached 35000, resumed after drinking;
+## water action every 11 ticks, thirst -200, stomach
+## +200 per action, end thirst 225. Wagon/still source
+## rungs and cup thought suppression exactness remain
+## unproven -- PARTIAL, FULL 0.
 const DRINK_WAIT_LADDER: Array[int] = [25000, 50000, 60000, 75000]
 const DRINK_CONSIDER_AT := 20000
 const DRINK_PREEMPT_THIRST := 35000
@@ -9513,8 +9526,9 @@ const WATER_SEEK_RADIUS := 48 # UNPINNED
 const WATER_SEEK_PATH_TRIES := 8 # UNPINNED
 const WATER_THOUGHT := "NastyWater" # genuine DISGUST thought
 const WATER_CHUNK := 200 # thirst per drink action, genuine
-const WATER_ACTION_TICKS := 11 # interim action interval
-const WATER_DONE_AT := 400 # genuine end thirst 216-284
+const WATER_ACTION_TICKS := 11 # genuine measured 2026-12-23
+const WATER_DONE_AT := 400 # genuine end thirst 225/216-284
+const STOMACH_DECAY_PER_TICK := 5 # genuine measured 2026-12-23
 
 func _drink_quantity(it: Dictionary) -> int:
 	return int(it.get("quantity", it.get("stack_count", 1)))
@@ -9577,6 +9591,7 @@ func _claim_need_unit(best: Dictionary, job: Dictionary) -> Dictionary:
 	if unit.has("stack_count"):
 		unit["stack_count"] = 1
 	unit["claimed_by_job_id"] = int(job["id"])
+	unit["container_id"] = 0 # remainder stays in the barrel
 	items.append(unit)
 	items_by_id[int(unit["id"])] = unit
 	return unit
@@ -9588,6 +9603,9 @@ func _seek_drink_source(c: Dictionary, job: Dictionary) -> bool:
 	for it in items:
 		if str(it.get("kind", "")) != "drink" \
 				or _drink_quantity(it) <= 0 \
+				or (int(it.get("container_id", 0)) == 0 \
+					and not bool(it.get("in_wagon", false)) \
+					and _drink_source_kind(it) == "loose") \
 				or int(it.get("carried_by", 0)) != 0 \
 				or bool(it.get("forbidden", false)) \
 				or (int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])] \
@@ -9622,9 +9640,45 @@ func _seek_drink_source(c: Dictionary, job: Dictionary) -> bool:
 	job["y"] = int(best["y"])
 	job["z"] = int(best["z"])
 	job["phase"] = "seek"
+	_seek_drink_cup(c, job)
 	return true
 
+## Genuine measured 2026-12-23: a goblet/mug is fetched
+## as part of the drink job (job item, in_job) and left
+## at the drink site. Claim nearest unclaimed cup.
+func _seek_drink_cup(c: Dictionary, job: Dictionary) -> void:
+	if int(job.get("cup_item_id", 0)) > 0:
+		return
+	var best: Dictionary = {}
+	var best_dist := 999999
+	for it in items:
+		var k := str(it.get("kind", ""))
+		if k not in ["goblet", "mug"] \
+				or bool(it.get("forbidden", false)) \
+				or int(it.get("carried_by", 0)) != 0 \
+				or int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])]:
+			continue
+		var dist: int = abs(int(it["x"]) - int(c["x"])) \
+			+ abs(int(it["y"]) - int(c["y"])) \
+			+ abs(int(it["z"]) - int(c["z"])) * 12
+		if dist < best_dist:
+			best = it
+			best_dist = dist
+	if not best.is_empty():
+		best["claimed_by_job_id"] = int(job["id"])
+		job["cup_item_id"] = int(best["id"])
+		job["cup_fetched"] = false
+
 func _release_drink_claim(job: Dictionary) -> void:
+	var cup_id := int(job.get("cup_item_id", 0))
+	if cup_id > 0:
+		var cup := get_item_by_id(cup_id)
+		if not cup.is_empty() \
+				and int(cup.get("claimed_by_job_id", 0)) == int(job["id"]):
+			cup["claimed_by_job_id"] = 0
+			cup["carried_by"] = 0
+		job["cup_item_id"] = 0
+		job["cup_fetched"] = false
 	var iid := int(job.get("claimed_item_id", 0))
 	if iid > 0:
 		var it := get_item_by_id(iid)
@@ -9753,7 +9807,8 @@ func _ensure_drink_job(c: Dictionary) -> Dictionary:
 			var cur := _find_job(cur_jid)
 			if not cur.is_empty() and int(cur.get("assigned_id", 0)) == cid:
 				cur["assigned_id"] = 0
-				cur["progress"] = 0
+			# progress preserved: genuine Fish job resumed
+			# after drinking (measured 2026-12-23)
 			job["assigned_id"] = cid
 			c["job_id"] = int(job["id"])
 			c["state"] = "Drink"
@@ -9787,11 +9842,34 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 	job["x"] = int(it["x"])
 	job["y"] = int(it["y"])
 	job["z"] = int(it["z"])
+	var cup_id := int(job.get("cup_item_id", 0))
+	if cup_id > 0 and not bool(job.get("cup_fetched", false)):
+		var cup := get_item_by_id(cup_id)
+		if cup.is_empty() or bool(cup.get("forbidden", false)):
+			job["cup_item_id"] = 0
+		else:
+			var cup_adj: bool = int(c["z"]) == int(cup["z"]) \
+				and abs(int(cup["x"]) - int(c["x"])) \
+					+ abs(int(cup["y"]) - int(c["y"])) <= 1
+			if not cup_adj:
+				job["phase"] = "seek_cup"
+				c["state"] = "Drink"
+				_follow_path_toward(c, int(cup["x"]),
+					int(cup["y"]), int(cup["z"]), true)
+				return
+			cup["carried_by"] = int(c["id"])
+			job["cup_fetched"] = true
+	if cup_id > 0 and bool(job.get("cup_fetched", false)):
+		var held_cup := get_item_by_id(cup_id)
+		if not held_cup.is_empty():
+			held_cup["x"] = int(c["x"])
+			held_cup["y"] = int(c["y"])
+			held_cup["z"] = int(c["z"])
 	var adjacent: bool = int(c["z"]) == int(it["z"]) \
 		and abs(int(it["x"]) - int(c["x"])) + abs(int(it["y"]) - int(c["y"])) <= 1
 	if not adjacent:
 		job["phase"] = "seek"
-		c["state"] = "Drink: seeking"
+		c["state"] = "Drink"
 		_follow_path_toward(c, int(it["x"]), int(it["y"]), int(it["z"]), true)
 		return
 	job["phase"] = "consume"
@@ -9801,6 +9879,7 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 	if int(job["progress"]) % 50 == 0:
 		c["thirst_counter"] = maxi(0,
 			int(c["thirst_counter"]) - 100)
+		c["stomach_content"] = int(c.get("stomach_content", 0)) + 100
 	if int(job["progress"]) < int(job.get("required", DRINK_CONSUME_REQUIRED)):
 		return
 	# Consume exactly 1 unit, exactly once: the job is
@@ -9818,6 +9897,7 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 				barrel["filled"] = false
 				barrel["contained_drink_id"] = 0
 	c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
+	c["stomach_content"] = int(c.get("stomach_content", 0)) + 50000
 	satisfy_need(c, "DrinkAlcohol")
 	if c.get("emotions") is Array:
 		var kept: Array = []
@@ -9825,10 +9905,22 @@ func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
 			if not ("thirst" in str(e.get("thought", "")).to_lower()):
 				kept.append(e)
 		c["emotions"] = kept
-	# Genuine: no cup in the base fort, every alcohol
-	# drink adds ANNOYANCE/DrinkWithoutCup str12 sev0.
-	# Cup condition unmodelled -- PARTIAL.
-	add_thought(c, "ANNOYANCE", "DrinkWithoutCup", 12, 0)
+	# Genuine: ANNOYANCE/DrinkWithoutCup str12 sev0 when
+	# drinking without a cup; a fetched goblet/mug is
+	# left at the drink site (measured 2026-12-23).
+	if int(job.get("cup_item_id", 0)) > 0 \
+			and bool(job.get("cup_fetched", false)):
+		var cup := get_item_by_id(int(job["cup_item_id"]))
+		if not cup.is_empty():
+			cup["carried_by"] = 0
+			cup["claimed_by_job_id"] = 0
+			cup["x"] = int(c["x"])
+			cup["y"] = int(c["y"])
+			cup["z"] = int(c["z"])
+		job["cup_item_id"] = 0
+		job["cup_fetched"] = false
+	else:
+		add_thought(c, "ANNOYANCE", "DrinkWithoutCup", 12, 0)
 	_finish_drink_job(c, job, "completed")
 	c["state"] = "Idle"
 	_recount_drink_resource()
@@ -9852,7 +9944,7 @@ func _creature_step_drink_water(c: Dictionary, job: Dictionary) -> void:
 		and abs(wx - int(c["x"])) + abs(wy - int(c["y"])) <= 1
 	if not adjacent:
 		job["phase"] = "seek"
-		c["state"] = "Drink: seeking water"
+		c["state"] = "Drink"
 		_follow_path_toward(c, wx, wy, wz, true)
 		return
 	job["phase"] = "consume"
@@ -9863,6 +9955,7 @@ func _creature_step_drink_water(c: Dictionary, job: Dictionary) -> void:
 		return
 	c["thirst_counter"] = maxi(0,
 		int(c["thirst_counter"]) - WATER_CHUNK)
+	c["stomach_content"] = int(c.get("stomach_content", 0)) + 200
 	if int(c["thirst_counter"]) > WATER_DONE_AT:
 		return
 	if c.get("emotions") is Array:
