@@ -8590,10 +8590,12 @@ func _step_2_update_creatures() -> void:
 			resources["food"] = int(resources["food"]) - 1
 			c["hunger_counter"] = maxi(0, int(c["hunger_counter"]) - R7Owner.NEED_RESET)
 			satisfy_need(c, "EatGoodMeal")
-		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE and int(resources.get("drink", 0)) > 0:
-			resources["drink"] = int(resources["drink"]) - 1
-			c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
-			satisfy_need(c, "DrinkAlcohol")
+		# M1 Lane 3: thirst is satisfied only by a real drink
+		# job claiming a real drink item (see _ensure_drink_job).
+		# The abstract resources["drink"] counter is a derived
+		# total of real drink items, never decremented here.
+		if int(c["thirst_counter"]) >= R7Owner.THIRST_DECIDE:
+			_ensure_drink_job(c)
 		c["hunger"] = mini(100, int(c["hunger_counter"]) * 100 / R7Owner.HUNGER_FAT_BURN)
 		c["energy"] = clampi(100 - int(c["drowsiness_counter"]) * 100 / 65000, 0, 100)
 
@@ -8771,7 +8773,8 @@ func _step_edge_visitor_ai(c: Dictionary) -> void:
 		if abs(cx - target_pos.x) + abs(cy - target_pos.y) <= 6:
 			# Distinct depot_arrival moment: merchants (or pack animals if wagons bypassed) reach depot & unload
 			resources["food"] = int(resources["food"]) + 8
-			resources["drink"] = int(resources["drink"]) + 8
+			spawn_item("drink", "caravan ale", SimWorld.M_WOOD, cx, cy, cz, {"quantity": 8})
+			_recount_drink_resource()
 			resources["wood"] = int(resources["wood"]) + 6
 			c["unloaded"] = true
 			c["trade_stay_ticks"] = rng_creatures.next_int(R20Owner.CARAVAN_STAY_TICKS[0], R20Owner.CARAVAN_STAY_TICKS[1]) # genuine stay 30-40k ticks (R20)
@@ -8925,6 +8928,231 @@ func _has_revealed_passable_neighbor(x: int, y: int, z: int) -> bool:
 	return false
 
 
+## M1 Lane 3 drink real job (PARTIAL, FULL 0). DUE at
+## thirst_counter >= THIRST_DECIDE (22000): ensure exactly
+## 1 personal drink job per dwarf (dedupe by
+## need_creature_id), stamped via queue_job/JobIdentity.
+## SEEK a real drink item, stockpile then wagon then still
+## then loose, nearest reachable first; WAIT ladder rungs
+## 25000/50000/60000/75000 stamp urgency + thirst thought
+## while no source is claimable. CLAIM is atomic via
+## item claimed_by_job_id. PATH via find_path adjacent.
+## CONSUME over DRINK_CONSUME_REQUIRED progress steps:
+## quantity-1 exactly once, thirst clamp -NEED_RESET,
+## DrinkAlcohol focus SET 400, thirst thoughts cleared,
+## job tombstoned. Priority: a busy dwarf keeps its job
+## below 35000; at 35000 drink preempts (work released
+## back to the pool, not cancelled). Genuine duration,
+## source order and thought exactness unproven.
+const DRINK_WAIT_LADDER: Array[int] = [25000, 50000, 60000, 75000]
+const DRINK_PREEMPT_THIRST := 35000
+const DRINK_CONSUME_REQUIRED := 10
+const DRINK_SEEK_RETRY_TICKS := 50
+
+func _drink_quantity(it: Dictionary) -> int:
+	return int(it.get("quantity", it.get("stack_count", 1)))
+
+func _recount_drink_resource() -> void:
+	var total := 0
+	for it in items:
+		if str(it.get("kind", "")) == "drink":
+			total += _drink_quantity(it)
+	resources["drink"] = total
+
+func _find_drink_job(cid: int) -> Dictionary:
+	for j in jobs:
+		if str(j.get("type", "")) == "drink" \
+				and int(j.get("need_creature_id", 0)) == cid \
+				and not bool(j.get("done", false)):
+			return j
+	return {}
+
+func _drink_source_kind(it: Dictionary) -> String:
+	var ix := int(it["x"])
+	var iy := int(it["y"])
+	var iz := int(it["z"])
+	if _pile_id_at(ix, iy, iz) > 0 or (world.in_bounds(ix, iy, iz) \
+			and world.stockpile[world.idx(ix, iy, iz)] == SimWorld.S_FOOD):
+		return "stockpile"
+	if bool(it.get("in_wagon", false)):
+		return "wagon"
+	for b in buildings:
+		var bx := int(b.get("x", -999))
+		var by := int(b.get("y", -999))
+		if int(b.get("z", -999)) != iz \
+				or ix < bx or ix > bx + 2 or iy < by or iy > by + 2:
+			continue
+		if str(b.get("kind", "")) == "embark_wagon":
+			return "wagon"
+		if str(b.get("workshop_type", "")) == "still":
+			return "still"
+	return "loose"
+
+func _seek_drink_source(c: Dictionary, job: Dictionary) -> bool:
+	var rank := {"stockpile": 0, "wagon": 1, "still": 2, "loose": 3}
+	var best: Dictionary = {}
+	var best_key := 999999999
+	for it in items:
+		if str(it.get("kind", "")) != "drink" \
+				or _drink_quantity(it) <= 0 \
+				or int(it.get("carried_by", 0)) != 0 \
+				or bool(it.get("forbidden", false)) \
+				or int(it.get("claimed_by_job_id", 0)) not in [0, int(job["id"])]:
+			continue
+		var ix := int(it["x"])
+		var iy := int(it["y"])
+		var iz := int(it["z"])
+		if not world.is_revealed(ix, iy, iz) or is_forbidden_area(ix, iy, iz):
+			continue
+		var dist: int = abs(ix - int(c["x"])) + abs(iy - int(c["y"])) \
+			+ abs(iz - int(c["z"])) * 12
+		var key: int = int(rank[_drink_source_kind(it)]) * 1000000 + dist
+		if key >= best_key:
+			continue
+		if dist > 1 and find_path(int(c["x"]), int(c["y"]), int(c["z"]), \
+				ix, iy, iz, true).is_empty():
+			continue
+		best = it
+		best_key = key
+	if best.is_empty():
+		return false
+	best["claimed_by_job_id"] = int(job["id"])
+	job["item_id"] = int(best["id"])
+	job["claimed_item_id"] = int(best["id"])
+	job["item_name"] = str(best.get("name", "drink"))
+	job["source_kind"] = _drink_source_kind(best)
+	job["x"] = int(best["x"])
+	job["y"] = int(best["y"])
+	job["z"] = int(best["z"])
+	job["phase"] = "seek"
+	return true
+
+func _release_drink_claim(job: Dictionary) -> void:
+	var iid := int(job.get("claimed_item_id", 0))
+	if iid > 0:
+		var it := get_item_by_id(iid)
+		if not it.is_empty() and int(it.get("claimed_by_job_id", 0)) == int(job["id"]):
+			it["claimed_by_job_id"] = 0
+	job["claimed_item_id"] = 0
+	job["item_id"] = 0
+	job["progress"] = 0
+
+func _finish_drink_job(c: Dictionary, job: Dictionary, outcome: String) -> void:
+	_release_drink_claim(job)
+	job["done"] = true
+	job_tombstones = JobIdentityOwner.tombstone(job_tombstones, job, outcome)
+	jobs.erase(job)
+	if int(c.get("job_id", 0)) == int(job["id"]):
+		c["job_id"] = 0
+	c["path"] = []
+
+func _ensure_drink_job(c: Dictionary) -> Dictionary:
+	var cid := int(c["id"])
+	if not _find_nearby_hostile(c, 10).is_empty():
+		return {}
+	var job := _find_drink_job(cid)
+	if job.is_empty():
+		job = queue_job("drink", int(c["x"]), int(c["y"]), int(c["z"]), {
+			"need_creature_id": cid,
+			"phase": "wait",
+			"priority": 1,
+			"required": DRINK_CONSUME_REQUIRED,
+			"source": "need",
+		})
+		if job.is_empty():
+			return {}
+		_recount_drink_resource()
+	# Assign to the thirsty dwarf: immediately when free,
+	# preempting current work only at DRINK_PREEMPT_THIRST.
+	if int(job.get("assigned_id", 0)) != cid:
+		var cur_jid := int(c.get("job_id", 0))
+		if cur_jid == 0 or cur_jid == int(job["id"]):
+			job["assigned_id"] = cid
+			c["job_id"] = int(job["id"])
+			c["state"] = "Drink"
+			c["path"] = []
+		elif int(c["thirst_counter"]) >= DRINK_PREEMPT_THIRST:
+			var cur := _find_job(cur_jid)
+			if not cur.is_empty() and int(cur.get("assigned_id", 0)) == cid:
+				cur["assigned_id"] = 0
+				cur["progress"] = 0
+			job["assigned_id"] = cid
+			c["job_id"] = int(job["id"])
+			c["state"] = "Drink"
+			c["path"] = []
+	if int(job.get("claimed_item_id", 0)) == 0 \
+			and tick >= int(job.get("retry_after_tick", 0)):
+		if not _seek_drink_source(c, job):
+			job["phase"] = "wait"
+			job["retry_after_tick"] = tick + DRINK_SEEK_RETRY_TICKS
+			var rung := 0
+			for r in DRINK_WAIT_LADDER:
+				if int(c["thirst_counter"]) >= r:
+					rung = r
+			if rung > int(job.get("wait_rung", 0)):
+				job["wait_rung"] = rung
+				add_thought(c, "Discomfort", "thirsty", 50, 50)
+	return job
+
+func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
+	c["move_cd"] = 2
+	if not _find_nearby_hostile(c, 10).is_empty():
+		_finish_drink_job(c, job, "interrupted")
+		c["state"] = "Fleeing"
+		c["move_cd"] = 1
+		return
+	var iid := int(job.get("claimed_item_id", 0))
+	if iid == 0:
+		if tick >= int(job.get("retry_after_tick", 0)):
+			_ensure_drink_job(c)
+		c["state"] = "Drink: waiting"
+		return
+	var it := get_item_by_id(iid)
+	if it.is_empty() or _drink_quantity(it) <= 0 \
+			or bool(it.get("forbidden", false)) \
+			or int(it.get("claimed_by_job_id", 0)) != int(job["id"]):
+		_release_drink_claim(job)
+		job["phase"] = "wait"
+		job["retry_after_tick"] = tick + DRINK_SEEK_RETRY_TICKS
+		c["state"] = "Drink: waiting"
+		_recount_drink_resource()
+		return
+	job["x"] = int(it["x"])
+	job["y"] = int(it["y"])
+	job["z"] = int(it["z"])
+	var adjacent: bool = int(c["z"]) == int(it["z"]) \
+		and abs(int(it["x"]) - int(c["x"])) + abs(int(it["y"]) - int(c["y"])) <= 1
+	if not adjacent:
+		job["phase"] = "seek"
+		c["state"] = "Drink: seeking"
+		_follow_path_toward(c, int(it["x"]), int(it["y"]), int(it["z"]), true)
+		return
+	job["phase"] = "consume"
+	c["state"] = "Drink"
+	job["progress"] = int(job.get("progress", 0)) + 1
+	if int(job["progress"]) < int(job.get("required", DRINK_CONSUME_REQUIRED)):
+		return
+	# Consume exactly 1 unit, exactly once: the job is
+	# tombstoned and removed below, so it cannot refire.
+	var qty := _drink_quantity(it) - 1
+	it["quantity"] = qty
+	if it.has("stack_count"):
+		it["stack_count"] = qty
+	if qty <= 0:
+		destroy_item(iid)
+	c["thirst_counter"] = maxi(0, int(c["thirst_counter"]) - R7Owner.NEED_RESET)
+	satisfy_need(c, "DrinkAlcohol")
+	if c.get("emotions") is Array:
+		var kept: Array = []
+		for e in c["emotions"]:
+			if not ("thirst" in str(e.get("thought", ""))):
+				kept.append(e)
+		c["emotions"] = kept
+	_finish_drink_job(c, job, "completed")
+	c["state"] = "Idle"
+	_recount_drink_resource()
+
+
 func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 	var best: Dictionary = {}
 	var best_score: int = 999999
@@ -8952,6 +9180,8 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 		var jy: int = int(j["y"])
 		var jz: int = int(j["z"])
 		var jtype: String = str(j["type"])
+		if jtype == "drink":
+			continue # personal need job, assigned in _ensure_drink_job
 		# Creature vision / hidden-state enforcement:
 		# Creatures only claim jobs on revealed tiles (or mine targets with a revealed passable neighbor).
 		if jtype == "mine":
@@ -8981,6 +9211,9 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 
 
 func _creature_step_job(c: Dictionary, job: Dictionary) -> void:
+	if str(job.get("type", "")) == "drink":
+		_creature_step_drink(c, job)
+		return
 	# Honest 25-reason blocker evaluation before stepping or completing the job
 	var blocker_res: Dictionary = _evaluate_job_blockers(c, job)
 	if not blocker_res.is_empty():
@@ -11425,8 +11658,13 @@ func trigger_site_present(site_name: String = "Uristton", loc: Variant = null) -
 
 
 func trigger_curious_guzzler(creature_name: String = "kea", loc: Variant = null) -> Dictionary:
-	if int(resources.get("drink", 0)) > 0:
-		resources["drink"] = int(resources["drink"]) - 1
+	for it in items:
+		if str(it.get("kind", "")) == "drink" and _drink_quantity(it) > 0:
+			it["quantity"] = _drink_quantity(it) - 1
+			if int(it["quantity"]) <= 0:
+				destroy_item(int(it["id"]))
+			break
+	_recount_drink_resource()
 	var eff_loc: Variant = loc if loc != null else Vector3i(world.camp_x, world.camp_y, world.surface_z)
 	return emit_catalogue_announcement("CURIOUS_GUZZLER", {"creature": creature_name}, eff_loc)
 
