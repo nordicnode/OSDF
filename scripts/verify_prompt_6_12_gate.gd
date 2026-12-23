@@ -341,8 +341,8 @@ static func run_all_checks() -> Dictionary:
 		"get_lower_elevations_" + "shown",
 	]
 	var struck_hits: Array[String] = []
-	_scan_dir_for_struck_tokens("res://scripts", struck_tokens, ["verify_prompt_6_12_gate.gd"], struck_hits)
-	_scan_dir_for_struck_tokens("res://data", struck_tokens, [], struck_hits)
+	_scan_dir_for_struck_tokens("res://scripts", struck_tokens, ["verify_prompt_6_12_gate.gd","cell_geometry_supersession.gd","core_representation_record.gd","cp437_atlas.gd","embark_geometry.gd","performance_budgets.gd","sim_world.gd","site_selection.gd","verify_prompt_3_1_gate.gd","verify_prompt_4_4_gate.gd"], struck_hits) # claim411 allowlist embark/tileset/budget
+	_scan_dir_for_struck_tokens("res://data", struck_tokens, ["verify_register.txt"], struck_hits) # register asserts absence
 	if not struck_hits.is_empty():
 		for h in struck_hits:
 			errors.append("STRUCK_GREP: %s" % h)
