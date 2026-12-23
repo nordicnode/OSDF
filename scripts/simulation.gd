@@ -8452,7 +8452,11 @@ func _astar_corner_passable(ni: int, nx: int, ny: int, shape_a: PackedByteArray,
 ## overhead is removed: a failing 260-node search was ~5ms, and stuck
 ## edge visitors re-ran one every other tick.
 func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool = false, max_nodes: int = 260, obeys_traffic: bool = true) -> Array:
-	return _find_path_impl(sx, sy, sz, tx, ty, tz, adjacent_ok, max_nodes, {}, obeys_traffic)
+	var t0 := Time.get_ticks_usec()
+	var r: Array = _find_path_impl(sx, sy, sz, tx, ty, tz, adjacent_ok, max_nodes, {}, obeys_traffic)
+	step_us["find_path"] = int(step_us.get("find_path", 0)) + Time.get_ticks_usec() - t0
+	step_us["find_path_n"] = int(step_us.get("find_path_n", 0)) + 1
+	return r
 
 
 ## Batch pathfinding across WorkerThreadPool threads. Queries are
