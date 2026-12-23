@@ -11003,7 +11003,7 @@ func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: 
 			need_repath = true
 
 	if need_repath:
-		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 8192 if force_path else 260, R6Owner.traffic_obeys(str(c.get("faction", "")), str(c.get("species", ""))))
+		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 8192 if force_path else 1024, R6Owner.traffic_obeys(str(c.get("faction", "")), str(c.get("species", ""))))
 		c["path"] = path
 		c["path_rev"] = world.path_revision
 		repath_count += 1
@@ -11666,6 +11666,10 @@ func _step_falling_items() -> void:
 		var x: int = int(it.get("x", 0))
 		var y: int = int(it.get("y", 0))
 		var z: int = int(it.get("z", 0))
+		# Perf fast path: resting item on a non-open tile is supported.
+		if not bool(it.get("falling", false)) and world.in_bounds(x, y, z) \
+				and world.shape[world.idx(x, y, z)] != SimWorld.SHAPE_OPEN_SPACE:
+			continue
 		if _item_supported(x, y, z):
 			if bool(it.get("falling", false)):
 				_land_falling_item(it, x, y, z)
