@@ -597,6 +597,7 @@ func _m1_soak(sim, advance: int) -> void:
 	var max_drowsy := 0
 	var need_seen := {"eat": 0, "drink": 0, "sleep": 0}
 	var job_seen := {}
+	var designated := {}
 	var twin_done := false
 	var twin_equal := false
 	var twin_detail := "not-run"
@@ -647,7 +648,9 @@ func _m1_soak(sim, advance: int) -> void:
 				if sim.world.in_bounds(stair.x, stair.y, lz):
 					var si: int = sim.world.idx(stair.x, stair.y, lz)
 					if sim.world.shape[si] == SimWorld.SHAPE_FLOOR \
-							and sim.world.is_revealed(stair.x, stair.y, lz):
+							and sim.world.is_revealed(stair.x, stair.y, lz) \
+							and not designated.has(Vector3i(stair.x, stair.y, lz)):
+						designated[Vector3i(stair.x, stair.y, lz)] = true
 						sim.queue_input({"type": "designate_down_stair",
 							"x": stair.x, "y": stair.y, "z": lz,
 							"priority": 4})
@@ -661,7 +664,9 @@ func _m1_soak(sim, advance: int) -> void:
 							continue
 						var mi: int = sim.world.idx(mx, my, lz)
 						if sim.world.shape[mi] == SimWorld.SHAPE_WALL \
-								and sim.world.is_revealed(mx, my, lz):
+								and sim.world.is_revealed(mx, my, lz) \
+								and not designated.has(Vector3i(mx, my, lz)):
+							designated[Vector3i(mx, my, lz)] = true
 							sim.queue_input({"type": "designate_mine",
 								"x": mx, "y": my, "z": lz, "priority": 4})
 							mined += 1
@@ -750,7 +755,7 @@ func _m1_soak(sim, advance: int) -> void:
 			_soak_kind_count(sim, "log"), _soak_kind_count(sim, "stone")])
 	runner.check("soak-hauled-to-stockpile", hauled >= 1,
 		"items_on_stockpile=%d" % hauled)
-	if target >= 33600:
+	if target >= SOAK_SEASON_TICKS:
 		runner.check("soak-needs-observed", int(need_seen["eat"]) > 0
 			and int(need_seen["drink"]) > 0 and int(need_seen["sleep"]) > 0,
 			"eat_samples=%d drink_samples=%d sleep_samples=%d max_hunger=%d max_thirst=%d max_drowsy=%d" % [
@@ -765,7 +770,7 @@ func _m1_soak(sim, advance: int) -> void:
 	if target >= SOAK_TWIN_TICKS * 2:
 		runner.check("soak-save-load-twin-deterministic", twin_done and twin_equal,
 			twin_detail)
-	runner.note("SOAK jobs_seen=%s stair_shape=%d" % [str(job_seen), sim.world.shape[sim.world.idx(stair.x, stair.y, camp.z)] if stair.x >= 0 else -1])
+	runner.note("SOAK jobs_seen=%s jobs_total=%d items=%d stair_shape=%d" % [str(job_seen), sim.jobs.size(), sim.items.size(), sim.world.shape[sim.world.idx(stair.x, stair.y, camp.z)] if stair.x >= 0 else -1])
 	runner.note("M1 soak PARTIAL: player-surrogate management every 600 ticks, interim daily food supply/caravan/siege schedules and production rates unproven vs genuine 0.47.05; PASS is not parity, FULL 0")
 
 

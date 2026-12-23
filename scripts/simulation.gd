@@ -11046,9 +11046,41 @@ func _step_stockpile_hauling() -> void:
 	if tick <= 0 or tick % STOCKPILE_HAUL_EVERY_TICKS != 0:
 		return
 	var targeted: Dictionary = {}
+	var dest_busy: Dictionary = {}
 	for j in jobs:
 		if str(j.get("type", "")) == "haul" and not bool(j.get("done", false)):
 			targeted[int(j.get("item_id", 0))] = true
+			dest_busy[Vector3i(int(j.get("x", 0)), int(j.get("y", 0)),
+				int(j.get("z", 0)))] = true
+	# Destination tiles collected once per pass (camp radius, as in
+	# _find_stockpile_tile_for_kind); per-item full scans made a
+	# full pile cost O(items x tiles) every pass in the soak.
+	var dests: Dictionary = {}
+	var r: int = 16
+	for z in range(world.surface_z, maxi(-1, world.z_stone_max - 1), -1):
+		for y in range(maxi(1, world.camp_y - r),
+				mini(world.height - 1, world.camp_y + r + 1)):
+			for x in range(maxi(1, world.camp_x - r),
+					mini(world.width - 1, world.camp_x + r + 1)):
+				var ti: int = world.idx(x, y, z)
+				var sp: int = world.stockpile[ti]
+				if sp == SimWorld.S_NONE or not world.is_revealed_idx(ti):
+					continue
+				if world.get_items_at(x, y, z).size() >= 2:
+					continue
+				if dest_busy.has(Vector3i(x, y, z)):
+					continue
+				if not dests.has(sp):
+					dests[sp] = []
+				(dests[sp] as Array).append([x, y, z,
+					int(world.tile_pile.get(ti, -1))])
+	if dests.is_empty():
+		return
+	var kind_pile := {"food": SimWorld.S_FOOD,
+		"prepared_meal": SimWorld.S_FOOD, "meal": SimWorld.S_FOOD,
+		"meat": SimWorld.S_FOOD, "log": SimWorld.S_WOOD,
+		"wood": SimWorld.S_WOOD, "stone": SimWorld.S_STONE,
+		"blocks": SimWorld.S_STONE, "ore": SimWorld.S_ORE}
 	var made := 0
 	for it in items:
 		if made >= STOCKPILE_HAUL_MAX_PER_PASS:
@@ -11068,12 +11100,23 @@ func _step_stockpile_hauling() -> void:
 				or not world.is_revealed(ix, iy, iz):
 			continue
 		var src_pile: int = _pile_id_at(ix, iy, iz)
-		var dest: Vector3i = _find_stockpile_tile_for_kind(kind, src_pile)
-		if dest.x < 0:
+		var options: Array = dests.get(int(kind_pile[kind]), [])
+		var chosen: Array = []
+		for opt in options:
+			if int(opt[0]) == ix and int(opt[1]) == iy and int(opt[2]) == iz:
+				continue
+			var dest_pile: int = int(opt[3])
+			if dest_pile == src_pile and src_pile > 0:
+				continue
+			if dest_pile > 0 and not world.pile_source_allowed(dest_pile,
+					src_pile):
+				continue
+			chosen = opt
+			break
+		if chosen.is_empty():
 			continue
-		if dest.x == ix and dest.y == iy and dest.z == iz:
-			continue
-		_ensure_job("haul", dest.x, dest.y, dest.z,
+		options.erase(chosen)
+		_ensure_job("haul", int(chosen[0]), int(chosen[1]), int(chosen[2]),
 			{"item_id": int(it.get("id", 0))})
 		targeted[int(it.get("id", 0))] = true
 		made += 1
