@@ -1,6 +1,10 @@
 class_name BiomeTable
 extends RefCounted
 
+# Explicit preloads: no global class cache in fresh archive.
+const CP437 = preload("res://scripts/cp437.gd")
+const GlyphTable = preload("res://scripts/glyph_table.gd")
+
 ## Authoritative Classic Dwarf Fortress 0.47.05 Biome, Ground Texture, and Surface Density Table.
 ## Single source of truth shared by World Generation (SimWorld), Embark Preview (F9),
 ## Local Map Renderer (FortressRenderer), and Plant Growth (Simulation).

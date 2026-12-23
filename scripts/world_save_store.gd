@@ -13,6 +13,13 @@ extends RefCounted
 ##   - Invalid/locked modes report their exact reason and cannot be launched.
 
 const DfStreamRng = preload("res://scripts/df_stream_rng.gd")
+# Explicit preloads: fresh archive staging has no global
+# class cache, so class_name globals do not resolve there
+# (Prompt 20.12 gate NO VERDICT, audit 28).
+const NameGenerator = preload("res://scripts/name_generator.gd")
+const TextEntry = preload("res://scripts/text_entry.gd")
+const BiomeTable = preload("res://scripts/biome_table.gd")
+const SeededRng = preload("res://scripts/seeded_rng.gd")
 const SAVE_ROOT := "user://save"
 const WORLD_FILE := "world.json"
 const SCHEMA_VERSION := 1

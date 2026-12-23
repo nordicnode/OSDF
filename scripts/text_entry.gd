@@ -1,6 +1,9 @@
 class_name TextEntry
 extends RefCounted
 
+# Explicit preload: no global class cache in fresh archive.
+const CP437 = preload("res://scripts/cp437.gd")
+
 ## Single Shared Classic Dwarf Fortress 0.47.05 Text Entry Component.
 ##
 ## Guarantees:

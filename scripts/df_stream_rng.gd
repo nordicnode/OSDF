@@ -1,5 +1,5 @@
 class_name DfStreamRng
-extends SeededRng
+extends "res://scripts/seeded_rng.gd"
 
 ## Live-simulation stream backed by the exact classic generator
 ## (DfRandom, Prompt 1.1), exposing the SeededRng call-site API so
@@ -15,6 +15,8 @@ extends SeededRng
 ## evidence pins call order on a single stream.
 
 const DfRandomScript := preload("res://scripts/df_random.gd")
+# Explicit preload: no global class cache in fresh archive.
+const SeededRng = preload("res://scripts/seeded_rng.gd")
 
 var df: RefCounted
 var stream_seed: int = 0

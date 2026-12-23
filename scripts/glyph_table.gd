@@ -1,6 +1,10 @@
 class_name GlyphTable
 extends RefCounted
 
+# Explicit preloads: no global class cache in fresh archive.
+const CP437 = preload("res://scripts/cp437.gd")
+const WorkshopFootprints = preload("res://scripts/workshop_footprints.gd")
+
 ## Authoritative Classic Dwarf Fortress 0.47.05 First Glyph Assignment Table:
 ## Terrain, Stone, Ore, Gems, Flora, Fluids, Vapors, Designations, and Constructions.
 ##

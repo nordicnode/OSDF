@@ -102,8 +102,10 @@ func serialize() -> Dictionary:
 	}
 
 
-static func deserialize(data: Dictionary) -> SeededRng:
-	var rng := SeededRng.new(1, 0)
+# No return type / self load: own class_name does not
+# resolve in fresh archive staging (no global class cache).
+static func deserialize(data: Dictionary):
+	var rng = load("res://scripts/seeded_rng.gd").new(1, 0)
 	rng.s0 = int(data.get("s0", 1)) & MASK32
 	rng.s1 = int(data.get("s1", 2)) & MASK32
 	rng.s2 = int(data.get("s2", 3)) & MASK32

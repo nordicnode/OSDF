@@ -1,6 +1,10 @@
 class_name NameGenerator
 extends RefCounted
 
+# Explicit preloads: no global class cache in fresh archive.
+const TextEntry = preload("res://scripts/text_entry.gd")
+const SeededRng = preload("res://scripts/seeded_rng.gd")
+
 ## Deterministic Seeded Dwarf Fortress 0.47.05-style Language & Naming Generator.
 ##
 ## Guarantees:
