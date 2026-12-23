@@ -9359,23 +9359,115 @@ func _offsite(sim, advance: int) -> void:
 
 func _standing(sim, advance: int) -> void:
 	runner.focus = _camp(sim)
-	# Standing Phase 1 Tier A subset only: record container,
-	# explicit test-fixture keys (never shipped toggles),
-	# set/get isolation, save/reload shape, job-cancel
-	# non-regression. Rows/defaults/cycles/submenus gated
-	# ST1-ST5 BLOCKED 0 of 5; behaviour 0 effect.
-	runner.shot("02-setup")
-	runner.advance(advance)
-	runner.shot("04-advanced")
+	# Genuine PASS 14/0 (7s advance): 37 flat numeric
+	# standing_orders_* fields (auto_* 10, dump_* 7,
+	# forbid_* 5, gather_* 9, farmer_harvest,
+	# job_cancel_announce, mix_food, use_dyed_cloth,
+	# zoneonly_drink/fish), defaults mostly 1 with
+	# dump_* 0 and auto_loom 2 (not boolean), 5 toggles
+	# (gather_wood 1->0, forbid_used_ammo 1->0,
+	# auto_loom 2->0, dump_corpses 0->1,
+	# zoneonly_drink 0->1) all persisting after the
+	# advance, field count 37 persisting, citizens 7.
+	# OSDF Standing Phase 1 Tier A only: the record
+	# ships 0 toggle keys, so the equivalent toggle /
+	# persist structure runs on 5 explicit fixture keys
+	# carrying the genuine toggle value shapes above.
+	# Fixture keys are not shipped toggles and no
+	# genuine field, default, row or behaviour is
+	# asserted present; rows/defaults/cycles/submenus
+	# stay gated ST1-ST5 BLOCKED 0 of 5, behaviour
+	# 0 effect, all named PARTIAL below.
 	var fresh_counts: Dictionary = sim.standing_order_counts()
-	var registered: bool = sim.register_standing_order_key("fixture_a") and sim.register_standing_order_key("fixture_b")
-	var set_ok: bool = sim.set_standing_order("fixture_a", true)
-	runner.check("standing-record-set-get", int(fresh_counts.get("keys", -1)) == 0 and registered and set_ok and sim.get_standing_order("fixture_a") == true and not sim.has_standing_order("fixture_b"), "fresh_keys=0 fixture_keys=2 set=1 unset=1")
-	var unknown_ok: bool = not sim.set_standing_order("unknown_key", true)
-	runner.check("standing-unknown-rejected", unknown_ok and int(sim.standing_order_counts().get("keys", -1)) == 2, "unknown_rejected=1 keys=2")
+	runner.check("standing-fresh-container",
+		int(fresh_counts.get("keys", -1)) == 0
+		and int(fresh_counts.get("set", -1)) == 0
+		and int(fresh_counts.get("unset", -1)) == 0
+		and sim.job_cancel_filter == "some",
+		"fresh_keys=0 set=0 unset=0 job_cancel=some "
+		+ "genuine_fields=37 shipped_keys=0")
+	# [fixture key, genuine toggle shape, before, after]
+	var fixture: Array = [
+		["fixture_a", "gather_wood", 1, 0],
+		["fixture_b", "forbid_used_ammo", 1, 0],
+		["fixture_c", "auto_loom", 2, 0],
+		["fixture_d", "dump_corpses", 0, 1],
+		["fixture_e", "zoneonly_drink", 0, 1],
+	]
+	var registered := 0
+	for spec in fixture:
+		if sim.register_standing_order_key(str(spec[0])):
+			registered += 1
+	runner.check("standing-fixture-fields-registered",
+		registered == 5
+		and not sim.register_standing_order_key("fixture_a")
+		and not sim.register_standing_order_key("")
+		and int(sim.standing_order_counts().get("keys", -1)) == 5,
+		"fixture_keys=5 duplicate_rejected=1 "
+		+ "empty_rejected=1 genuine_fields=37")
+	runner.shot("02-setup")
+	var toggled := 0
+	for spec in fixture:
+		var key := str(spec[0])
+		var before_ok: bool = sim.set_standing_order(key, int(spec[2])) \
+			and int(sim.get_standing_order(key)) == int(spec[2])
+		var after_ok: bool = sim.set_standing_order(key, int(spec[3])) \
+			and int(sim.get_standing_order(key)) == int(spec[3])
+		if before_ok and after_ok:
+			toggled += 1
+		runner.check("toggle-" + key, before_ok and after_ok,
+			"%d->%d shape=%s fixture_only=1"
+			% [int(spec[2]), int(spec[3]), str(spec[1])])
+	var counts: Dictionary = sim.standing_order_counts()
+	runner.check("standing-flags-toggled",
+		toggled == 5 and int(counts.get("keys", -1)) == 5
+		and int(counts.get("set", -1)) == 5
+		and int(counts.get("unset", -1)) == 0,
+		"toggled=5 keys=5 set=5 unset=0 genuine_toggled=5")
+	runner.check("standing-unknown-rejected",
+		not sim.set_standing_order("unknown_key", 1)
+		and not sim.set_standing_order("gather_wood", 0)
+		and int(sim.standing_order_counts().get("keys", -1)) == 5,
+		"unknown_rejected=1 genuine_key_not_shipped=1 keys=5")
+	var jc_before: String = sim.job_cancel_filter
+	var standing_before: String = JSON.stringify(sim.standing_orders)
+	sim.cycle_job_cancel_filter()
+	var standing_unchanged: bool = \
+		JSON.stringify(sim.standing_orders) == standing_before
+	sim.set_job_cancel_filter(jc_before)
+	runner.check("standing-no-cross-mutation",
+		standing_unchanged and sim.job_cancel_filter == jc_before,
+		"standing_mutated=0 job_cancel_restored=1")
+	runner.advance(advance / 2)
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.shot("04-advanced")
+	var after_counts: Dictionary = sim.standing_order_counts()
+	runner.check("standing-field-count-persists",
+		int(after_counts.get("keys", -1)) == 5
+		and int(after_counts.get("set", -1)) == 5,
+		"keys=5 set=5 after_%d_ticks genuine_keys=37" % advance)
+	for spec in fixture:
+		var key := str(spec[0])
+		runner.check("flag-persists-" + key,
+			sim.has_standing_order(key)
+			and int(sim.get_standing_order(key)) == int(spec[3]),
+			"value=%d want=%d shape=%s fixture_only=1"
+			% [int(sim.get_standing_order(key)),
+				int(spec[3]), str(spec[1])])
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
 	var sim2 = Simulation.deserialize(sim.serialize(true))
-	runner.check("standing-save-reload", JSON.stringify(sim2.standing_orders) == JSON.stringify(sim.standing_orders) and sim2.job_cancel_filter == sim.job_cancel_filter, "keys=2 job_cancel_preserved=1")
-	runner.note("standing Tier A record/save-shape live; rows/defaults/cycles/submenus gated on genuine ST1-ST5 (0/5), captures 0 — PARTIAL")
+	runner.check("standing-save-reload",
+		JSON.stringify(sim2.standing_orders) \
+			== JSON.stringify(sim.standing_orders)
+		and sim2.job_cancel_filter == sim.job_cancel_filter,
+		"keys=5 set=5 job_cancel_preserved=1")
+	runner.note("standing Tier A record/toggle/persist "
+		+ "structure live on 5 fixture keys only; genuine "
+		+ "37 fields, defaults census, o-menu rows/cycles/"
+		+ "submenus and toggle behaviour 0 reproduced, "
+		+ "ST1-ST5 0/5, no standing-orders screen captured "
+		+ "(OSDF map-only vs genuine main menu) — PARTIAL")
 
 func _pet_training(sim, advance: int) -> void:
 	_pet(sim, advance)
