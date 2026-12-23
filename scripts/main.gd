@@ -1997,7 +1997,7 @@ func _handle_key(ev: InputEventKey) -> void:
 			audio.play_sfx("select")
 			_refresh_screen()
 			return
-		if hk == "a" and bool(ui_state.get("desig_tool_selected", false)):
+		if hk == "a" and bool(ui_state.get("desig_tool_selected", false)) and str(ui_state.get("sub_tool", "")) in ["mine", "up_stair", "down_stair", "ud_stair", "up_ramp"]: # genuine: a-line mine/stair/ramp only, absent channel
 			ui_state["desig_automining"] = not bool(ui_state.get("desig_automining", false))
 			audio.play_sfx("select")
 			_refresh_screen()
@@ -3323,23 +3323,37 @@ func _set_cursor_world_pos(wx: int, wy: int, refresh: bool = true) -> bool:
 func _build_tool_command(sid: String, tool: String, wx: int, wy: int, wz: int) -> Dictionary:
 	if sid == "designate":
 		var prio: int = int(ui_state.get("desig_priority", 4))
+		var marker_only: bool = bool(ui_state.get("desig_marker_only", false))
+		var automining: bool = bool(ui_state.get("desig_automining", false))
 		match tool:
 			"mine":
-				return {"type": "designate_mine", "x": wx, "y": wy, "z": wz, "priority": prio}
+				return {"type": "designate_mine", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
 			"channel":
-				return {"type": "designate_channel", "x": wx, "y": wy, "z": wz, "priority": prio}
+				return {"type": "designate_channel", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
+			"up_stair":
+				return {"type": "designate_up_stair", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
+			"down_stair":
+				return {"type": "designate_down_stair", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
+			"ud_stair":
+				return {"type": "designate_ud_stair", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
+			"up_ramp":
+				return {"type": "designate_up_ramp", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
+			"remove_stairs":
+				return {"type": "designate_remove_stairs", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
 			"remove_construction":
-				return {"type": "designate_remove_construction", "x": wx, "y": wy, "z": wz, "priority": prio}
+				return {"type": "designate_remove_construction", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
 			"chop":
-				return {"type": "designate_chop", "x": wx, "y": wy, "z": wz, "priority": prio}
+				return {"type": "designate_chop", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
 			"smooth":
-				return {"type": "designate_smooth", "x": wx, "y": wy, "z": wz}
+				return {"type": "designate_smooth", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
 			"engrave":
-				return {"type": "designate_engrave", "x": wx, "y": wy, "z": wz}
+				return {"type": "designate_engrave", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
 			"fortify":
-				return {"type": "designate_fortify", "x": wx, "y": wy, "z": wz}
+				return {"type": "designate_fortify", "x": wx, "y": wy, "z": wz, "priority": prio, "marker_only": marker_only, "automining": automining}
 			"clear":
 				return {"type": "designate_clear", "x": wx, "y": wy, "z": wz}
+			"toggle_marking":
+				return {"type": "designate_toggle_marking", "x": wx, "y": wy, "z": wz}
 	elif sid == "build_place":
 		if tool == "build_workshop":
 			return {

@@ -51,6 +51,76 @@ func _init() -> void:
 		for i in w.temperature.size():
 			if w2.temperature[i] != w.temperature[i] or w2.traffic_cost[i] != w.traffic_cost[i]:
 				fails.append("save/load diff at %d" % i); break
+	# M1 Lane2 VRF-2.2-diagonal-multiplier live A*: diagonal edges, no
+	# corner cut (both orthogonals, VRF-12.21-diagonal-corner interim),
+	# entered-tile cost x1.0, vertical surcharge +0 (owner constants).
+	var pfails := 0
+	CP437.init_palette(); InitConfig.init_config()
+	var sim = Simulation.new(2202)
+	var gz: int = sim.world.surface_z
+	var psetup := func(cx: int, cy: int) -> void:
+		for zz in [gz, gz + 1]:
+			for dx in range(-2, 7):
+				for dy in range(-2, 7):
+					sim.world.set_shape(cx + dx, cy + dy, zz, SimWorld.SHAPE_FLOOR)
+					sim.world.set_material(cx + dx, cy + dy, zz, SimWorld.M_GRANITE)
+					sim.world.set_fluid(cx + dx, cy + dy, zz, SimWorld.F_NONE, 0)
+					sim.world.set_flora(cx + dx, cy + dy, zz, SimWorld.FLORA_NONE)
+					sim.world.set_revealed(cx + dx, cy + dy, zz, true)
+					sim.world.paint_traffic(cx + dx, cy + dy, zz, "normal")
+	# diagonal open: 3 diagonal steps, not 6 cardinal
+	psetup.call(40, 40)
+	var dpath: Array = sim.find_path(40, 40, gz, 43, 43, gz)
+	if dpath.size() != 3: pfails += 1; print("FAIL pathcost diagonal size ", dpath.size(), " ", dpath)
+	else:
+		var px := 40; var py := 40
+		for st in dpath:
+			if abs(int(st[0]) - px) != 1 or abs(int(st[1]) - py) != 1: pfails += 1; print("FAIL pathcost diagonal step ", st)
+			px = int(st[0]); py = int(st[1])
+	# corner cut, one orthogonal wall: direct diagonal unlawful (both rule)
+	psetup.call(50, 50)
+	sim.world.set_shape(51, 50, gz, SimWorld.SHAPE_WALL)
+	var cpath: Array = sim.find_path(50, 50, gz, 51, 51, gz)
+	if cpath.size() < 2: pfails += 1; print("FAIL pathcost corner one-wall direct ", cpath)
+	# corner cut, both orthogonal walls: no direct diagonal either
+	psetup.call(55, 55)
+	sim.world.set_shape(56, 55, gz, SimWorld.SHAPE_WALL)
+	sim.world.set_shape(55, 56, gz, SimWorld.SHAPE_WALL)
+	var cpath2: Array = sim.find_path(55, 55, gz, 56, 56, gz)
+	if cpath2.size() < 2: pfails += 1; print("FAIL pathcost corner both-wall direct ", cpath2)
+	# diagonal entered cost: restricted diagonal tile avoided for cardinal
+	psetup.call(60, 60)
+	sim.world.paint_traffic(61, 61, gz, "restricted")
+	var tpath: Array = sim.find_path(60, 60, gz, 62, 62, gz)
+	for st in tpath:
+		if int(st[0]) == 61 and int(st[1]) == 61: pfails += 1; print("FAIL pathcost restricted diagonal taken ", tpath)
+	if tpath.is_empty(): pfails += 1; print("FAIL pathcost restricted no path")
+	# vertical surcharge +0: upper shortcut entered 6 (2 z-steps) beats
+	# same-level detour entered 8; any surcharge >=1/step would flip it.
+	for zz in [gz, gz + 1]:
+		for xx in range(39, 46):
+			for yy in range(70, 76):
+				sim.world.set_shape(xx, yy, zz, SimWorld.SHAPE_WALL)
+				sim.world.set_material(xx, yy, zz, SimWorld.M_GRANITE)
+				sim.world.set_fluid(xx, yy, zz, SimWorld.F_NONE, 0)
+				sim.world.set_flora(xx, yy, zz, SimWorld.FLORA_NONE)
+				sim.world.set_revealed(xx, yy, zz, true)
+				sim.world.paint_traffic(xx, yy, zz, "high")
+	for xx in range(40, 45):
+		sim.world.set_shape(xx, 72, gz + 1, SimWorld.SHAPE_FLOOR)
+	for tile in [[40, 72], [40, 73], [40, 74], [41, 74], [42, 74], [43, 74], [44, 74], [44, 73], [44, 72]]:
+		sim.world.set_shape(int(tile[0]), int(tile[1]), gz, SimWorld.SHAPE_FLOOR)
+	sim.world.set_shape(40, 72, gz, SimWorld.SHAPE_STAIRS_UP)
+	sim.world.set_shape(40, 72, gz + 1, SimWorld.SHAPE_STAIRS_DOWN)
+	sim.world.set_shape(44, 72, gz + 1, SimWorld.SHAPE_STAIRS_DOWN)
+	sim.world.set_shape(44, 72, gz, SimWorld.SHAPE_STAIRS_UP)
+	var vpath: Array = sim.find_path(40, 72, gz, 44, 72, gz)
+	var via_upper := false
+	for st in vpath:
+		if int(st[2]) == gz + 1: via_upper = true
+	if not via_upper: pfails += 1; print("FAIL pathcost vertical surcharge route ", vpath)
+	print("PATHCOST_CHAIN ", "PASS" if pfails == 0 else "FAIL", " PARTIAL pathcost_fails=", pfails, " cases=5")
+	if pfails: fails.append("pathcost chain %d" % pfails)
 	var reg := FileAccess.get_file_as_string("res://data/init/verify_register.txt")
 	for id in P.IDS:
 		if reg.count("\n" + id + "\n") + (1 if reg.begins_with(id + "\n") else 0) != 1: fails.append("register once " + id)

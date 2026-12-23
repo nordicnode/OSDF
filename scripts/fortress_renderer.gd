@@ -701,6 +701,14 @@ func resolve_map_tile_visual(
 					ov_glyph = CP437.G_UNDERSCORE
 					ov_fg = CP437.YELLOW
 					ov_bg = CP437.BROWN
+				elif (desig & SimWorld.DF_REMOVE_STAIRS) != 0: # 4.5 table H
+					ov_glyph = CP437.G_H_UPPER
+					ov_fg = CP437.YELLOW
+					ov_bg = CP437.BROWN
+				elif (desig & (SimWorld.DF_UP_STAIR | SimWorld.DF_DOWN_STAIR | SimWorld.DF_UD_STAIR | SimWorld.DF_UP_RAMP)) != 0: # glyph GAP 4.5 generic shade never invented
+					ov_glyph = CP437.G_SHADE_MED
+					ov_fg = CP437.YELLOW
+					ov_bg = CP437.BROWN
 				elif (desig & SimWorld.DF_DIG) != 0:
 					ov_glyph = CP437.G_PLUS
 					ov_fg = CP437.YELLOW
@@ -714,6 +722,12 @@ func resolve_map_tile_visual(
 					ov_fg = CP437.LIGHT_CYAN
 					ov_bg = CP437.BLUE
 
+				if (desig & SimWorld.DF_MARKER) != 0: # marker cyan
+					ov_fg = CP437.LCYAN
+					ov_bg = CP437.CYAN
+				elif (desig & SimWorld.DF_AUTOMINE) != 0: # automining green
+					ov_fg = CP437.LIGHT_GREEN
+					ov_bg = CP437.GREEN
 				if show_desig_priority:
 					var prio: int = w.get_designation_priority(wx, wy, wz)
 					glyph = CP437.digit_code(prio)
@@ -972,6 +986,14 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 							ov_glyph = CP437.G_UNDERSCORE
 							ov_fg = CP437.YELLOW
 							ov_bg = CP437.BROWN
+						elif (desig & SimWorld.DF_REMOVE_STAIRS) != 0: # 4.5 table H
+							ov_glyph = CP437.G_H_UPPER
+							ov_fg = CP437.YELLOW
+							ov_bg = CP437.BROWN
+						elif (desig & (SimWorld.DF_UP_STAIR | SimWorld.DF_DOWN_STAIR | SimWorld.DF_UD_STAIR | SimWorld.DF_UP_RAMP)) != 0: # glyph GAP 4.5 generic shade never invented
+							ov_glyph = CP437.G_SHADE_MED
+							ov_fg = CP437.YELLOW
+							ov_bg = CP437.BROWN
 						elif (desig & SimWorld.DF_DIG) != 0:
 							ov_glyph = CP437.G_PLUS
 							ov_fg = CP437.YELLOW
@@ -985,7 +1007,13 @@ func _render_map(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 							ov_fg = CP437.LIGHT_CYAN
 							ov_bg = CP437.BLUE
 
-						if show_desig_priority:
+						if (desig & SimWorld.DF_MARKER) != 0: # marker cyan
+						ov_fg = CP437.LCYAN
+						ov_bg = CP437.CYAN
+					elif (desig & SimWorld.DF_AUTOMINE) != 0: # automining green
+						ov_fg = CP437.LIGHT_GREEN
+						ov_bg = CP437.GREEN
+					if show_desig_priority:
 							var prio: int = w.get_designation_priority(wx, wy, cur_z)
 							glyph = CP437.digit_code(prio)
 							fg = CP437.WHITE
@@ -2623,7 +2651,7 @@ func _render_menu(grid: TerminalGrid, sim: Simulation, ui: Dictionary) -> void:
 		# designation tool is selected (initial menu footer is priority /
 		# marker / Enter only); a toggles Designating All <-> Automining
 		# Ore/Gems for the mine tool. Audit #2 drew it unconditionally.
-		if bool(ui.get("desig_tool_selected", false)) and mark_y + 1 < max_y:
+		if bool(ui.get("desig_tool_selected", false)) and sub_tool in ["mine", "up_stair", "down_stair", "ud_stair", "up_ramp"] and mark_y + 1 < max_y: # genuine: a-line mine/stair/ramp, absent channel
 			var a_label: String = "Automining Ore/Gems" if bool(ui.get("desig_automining", false)) else "Designating All"
 			_put_key_label(grid, rx, mark_y + 1, right_lim, "a", a_label, CP437.CYAN)
 		var ent_y: int = mini(mark_y + 3, max_y - 2)

@@ -133,6 +133,14 @@ const DF_ENGRAVE := 1 << 3
 const DF_CHOP := 1 << 4
 const DF_FORTIFY := 1 << 5
 const DF_REMOVE_CONSTRUCTION := 1 << 6
+const DF_UP_STAIR := 1 << 7
+const DF_DOWN_STAIR := 1 << 8
+const DF_UD_STAIR := 1 << 9
+const DF_UP_RAMP := 1 << 10
+const DF_REMOVE_STAIRS := 1 << 11
+const DF_MARKER := 1 << 12 # marker-only: designated, not worked (cyan)
+const DF_AUTOMINE := 1 << 13 # automining ore/gems (green)
+const DF_ALL_MASK := 0x3FFF
 
 # Tile flags (bitmask)
 const FLAG_REVEALED := 1 << 0
@@ -241,7 +249,7 @@ var river_outflow_tiles: Array[Vector3i] = []
 var shape: PackedByteArray
 var material: PackedByteArray
 var flora: PackedByteArray
-var designation: PackedByteArray
+var designation: PackedInt32Array # widened M1: stair/ramp bits 7-11
 var fluid_type: PackedByteArray
 var fluid_depth: PackedByteArray
 var temperature: PackedInt32Array
@@ -292,7 +300,7 @@ func _init(params: Dictionary = {}) -> void:
 	shape = PackedByteArray()
 	material = PackedByteArray()
 	flora = PackedByteArray()
-	designation = PackedByteArray()
+	designation = PackedInt32Array()
 	fluid_type = PackedByteArray()
 	fluid_depth = PackedByteArray()
 	temperature = PackedInt32Array()
@@ -843,7 +851,7 @@ func set_designation_flag(x: int, y: int, z: int, flag: int) -> void:
 		return
 	var i: int = idx(x, y, z)
 	var old_d: int = designation[i]
-	var new_d: int = (old_d | flag) & 0xFF
+	var new_d: int = (old_d | flag) & DF_ALL_MASK
 	if old_d == new_d:
 		return
 	if old_d == DF_NONE and new_d != DF_NONE:
@@ -857,7 +865,7 @@ func clear_designation_flag(x: int, y: int, z: int, flag: int) -> void:
 		return
 	var i: int = idx(x, y, z)
 	var old_d: int = designation[i]
-	var new_d: int = (old_d & ~flag) & 0xFF
+	var new_d: int = (old_d & ~flag) & DF_ALL_MASK
 	if old_d == new_d:
 		return
 	if old_d != DF_NONE and new_d == DF_NONE:
@@ -1356,6 +1364,20 @@ static func format_designations(flags: int) -> String:
 		parts.append("Fortify")
 	if (flags & DF_REMOVE_CONSTRUCTION) != 0:
 		parts.append("Remove Construction")
+	if (flags & DF_UP_STAIR) != 0:
+		parts.append("Up Stair")
+	if (flags & DF_DOWN_STAIR) != 0:
+		parts.append("Down Stair")
+	if (flags & DF_UD_STAIR) != 0:
+		parts.append("U/D Stair")
+	if (flags & DF_UP_RAMP) != 0:
+		parts.append("Up Ramp")
+	if (flags & DF_REMOVE_STAIRS) != 0:
+		parts.append("Remove Up Stairs/Ramps")
+	if (flags & DF_MARKER) != 0:
+		parts.append("Marker")
+	if (flags & DF_AUTOMINE) != 0:
+		parts.append("Automining")
 	return ",".join(parts)
 
 
@@ -1449,6 +1471,36 @@ func can_move_between_z(x: int, y: int, from_z: int, to_z: int, buildings_by_id:
 		if sh_to == SHAPE_RAMP and sh_from == SHAPE_FLOOR:
 			return true
 		return from_ok and to_ok
+
+
+
+## M1 Lane2 VRF-8.4-channel-ramp-stair-carving: a ramp connects to a
+## cardinally adjacent tile on the level above (channel-created ramps
+## included), provided the tile directly above the ramp is open headroom
+## (open space / down / up-down stair). Diagonal ramp exits are
+## unknown/unevidenced and not implemented (PARTIAL).
+func ramp_headroom_open(x: int, y: int, z: int) -> bool:
+	if not in_bounds(x, y, z) or shape[idx(x, y, z)] != SHAPE_RAMP:
+		return false
+	if z + 1 >= depth:
+		return true
+	var above: int = shape[idx(x, y, z + 1)]
+	return above == SHAPE_OPEN_SPACE or above == SHAPE_STAIRS_DOWN or above == SHAPE_STAIRS_UPDOWN
+
+
+func can_move_ramp_edge(x: int, y: int, z: int, nx: int, ny: int, nz: int, buildings_by_id: Dictionary = {}, require_revealed: bool = true) -> bool:
+	if abs(nx - x) + abs(ny - y) != 1 or abs(nz - z) != 1:
+		return false
+	if not in_bounds(x, y, z) or not in_bounds(nx, ny, nz):
+		return false
+	var rx: int = x if nz == z + 1 else nx
+	var ry: int = y if nz == z + 1 else ny
+	var rz: int = z if nz == z + 1 else nz
+	if not ramp_headroom_open(rx, ry, rz):
+		return false
+	if require_revealed and (not is_revealed(x, y, z) or not is_revealed(nx, ny, nz)):
+		return false
+	return is_passable(x, y, z, buildings_by_id, require_revealed) and is_passable(nx, ny, nz, buildings_by_id, require_revealed)
 
 
 # --- Fast Deterministic Spatial Hash (for large 3D strata without per-tile RNG stalls) ---
@@ -1559,8 +1611,13 @@ func generate(rng: SeededRng) -> Dictionary:
 		# boundary, flagged so digging/fluids can honour them.
 		var aquifer_n: int = int(local_map.get("aquifer", 0))
 		var aquifer_top: int = z_soil_max if soil_levels > 0 else z_stone_max
+		# M1 Lane2 VRF-5.3: aquifer only in genuine aquifer materials
+		# present in OSDF strata (soil excl. clay family, sandstone);
+		# never clay/granite/slate/limestone. Heavy count may drop
+		# below 2 when boundary layer is clay (PARTIAL, flagged).
 		var is_aquifer: bool = aquifer_n > 0 and z <= aquifer_top \
-			and z > aquifer_top - aquifer_n and z >= z_stone_min
+			and z > aquifer_top - aquifer_n and z >= z_stone_min \
+			and base_mat in [M_SOIL, M_SANDSTONE]
 		var z_off: int = z * wh
 		for k in range(wh):
 			var i: int = z_off + k
@@ -2446,6 +2503,12 @@ func generate(rng: SeededRng) -> Dictionary:
 			if material[i] == M_CLAY:
 				material[i] = M_SOIL
 
+	# M1 Lane2 VRF-5.3: later vein/structure overwrites must not leave
+	# FLAG_AQUIFER on non-aquifer materials.
+	for i in range(total_tiles):
+		if (tile_flags[i] & FLAG_AQUIFER) != 0 and material[i] not in [M_SOIL, M_SANDSTONE]:
+			tile_flags[i] = tile_flags[i] & ~FLAG_AQUIFER
+
 	rebuild_plant_state()
 	# Clear startup dirty sets so initial state is clean
 	dirty_render_tiles.clear()
@@ -2526,6 +2589,9 @@ func check_warm_damp_stone(x: int, y: int, z: int) -> Dictionary:
 		if not in_bounds(nx, ny, nz):
 			continue
 		var ni: int = idx(nx, ny, nz)
+		# M1 Lane2 VRF-5.3 interim: adjacent aquifer = damp stone.
+		if (tile_flags[ni] & FLAG_AQUIFER) != 0:
+			has_damp = true
 		var ft: int = fluid_type[ni]
 		var fd: int = fluid_depth[ni]
 		if fd <= 0:
@@ -2648,7 +2714,6 @@ func compute_hash() -> int:
 			shape[i]
 			| (material[i] << 4)
 			| (flora[i] << 8)
-			| (designation[i] << 11)
 			| (fluid_type[i] << 18)
 			| (fluid_depth[i] << 20)
 			| (tile_flags[i] << 24)
@@ -2661,6 +2726,7 @@ func compute_hash() -> int:
 			| (stockpile[i] << 20)
 		)
 		h = ((h ^ (v1 & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+		h = ((h ^ (designation[i] & 0x3FFF)) * 16777619) & 0xFFFFFFFF # widened 14-bit, hashed separately to avoid fluid overlap
 		h = ((h ^ (v2 & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
 		h = ((h ^ (temperature[i] & 0xFFFF)) * 16777619) & 0xFFFFFFFF
 
@@ -2911,7 +2977,7 @@ func serialize() -> Dictionary:
 		"sh": _rle_encode_bytes(shape),
 		"mt": _rle_encode_bytes(material),
 		"fl": _rle_encode_bytes(flora),
-		"dg": _rle_encode_bytes(designation),
+		"dg": _rle_encode_ints(designation),
 		"ft": _rle_encode_bytes(fluid_type),
 		"fd": _rle_encode_bytes(fluid_depth),
 		"tp": _rle_encode_ints(temperature),
@@ -3029,7 +3095,7 @@ func serialize_delta(p_seed: int) -> Dictionary:
 		"sh_d": _diff_bytes(shape, base.shape),
 		"mt_d": _diff_bytes(material, base.material),
 		"fl_d": _diff_bytes(flora, base.flora),
-		"dg_d": _diff_bytes(designation, base.designation),
+		"dg_d": _diff_ints(designation, base.designation),
 		"ft_d": _diff_bytes(fluid_type, base.fluid_type),
 		"fd_d": _diff_bytes(fluid_depth, base.fluid_depth),
 		"tp_d": _diff_ints(temperature, base.temperature),
@@ -3076,7 +3142,7 @@ static func deserialize(data: Dictionary) -> SimWorld:
 		_apply_byte_diff(w.shape, data.get("sh_d"))
 		_apply_byte_diff(w.material, data.get("mt_d"))
 		_apply_byte_diff(w.flora, data.get("fl_d"))
-		_apply_byte_diff(w.designation, data.get("dg_d"))
+		_apply_int_diff(w.designation, data.get("dg_d"))
 		_apply_byte_diff(w.fluid_type, data.get("ft_d"))
 		_apply_byte_diff(w.fluid_depth, data.get("fd_d"))
 		_apply_int_diff(w.temperature, data.get("tp_d"))
@@ -3185,7 +3251,7 @@ static func deserialize(data: Dictionary) -> SimWorld:
 	if data.get("fl") is Array:
 		w.flora = _rle_decode_bytes(data["fl"], n)
 	if data.get("dg") is Array:
-		w.designation = _rle_decode_bytes(data["dg"], n)
+		w.designation = _rle_decode_ints(data["dg"], n)
 	if data.get("ft") is Array:
 		w.fluid_type = _rle_decode_bytes(data["ft"], n)
 	if data.get("fd") is Array:

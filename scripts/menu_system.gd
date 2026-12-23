@@ -433,6 +433,11 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 		"designate":
 			entries.append(_entry("d", "Mine", "tool_mine", true, "", "", sub_tool == "mine"))
 			entries.append(_entry("h", "Channel", "tool_channel", true, "", "", sub_tool == "channel"))
+			entries.append(_entry("u", "Up Stair", "tool_up_stair", true, "", "", sub_tool == "up_stair"))
+			entries.append(_entry("j", "Down Stair", "tool_down_stair", true, "", "", sub_tool == "down_stair"))
+			entries.append(_entry("i", "U/D Stair", "tool_ud_stair", true, "", "", sub_tool == "ud_stair"))
+			entries.append(_entry("r", "Up Ramp", "tool_up_ramp", true, "", "", sub_tool == "up_ramp"))
+			entries.append(_entry("z", "Remove Up Stairs/Ramps", "tool_remove_stairs", true, "", "", sub_tool == "remove_stairs"))
 			entries.append(_entry("n", "Remove Construction", "tool_remove_construction", true, "", "", sub_tool == "remove_construction"))
 			entries.append(_entry("t", "Chop Down Trees", "tool_chop", true, "", "", sub_tool == "chop"))
 			entries.append(_entry("s", "Smooth Stone", "tool_smooth", true, "", "", sub_tool == "smooth"))
@@ -440,6 +445,7 @@ static func get_screen_entries(screen_id: String, sim: Simulation, ui: Dictionar
 			entries.append(_entry("F", "Carve Fortifications", "tool_fortify", true, "", "", sub_tool == "fortify"))
 			entries.append(_entry("x", "Remove Designation", "tool_clear", true, "", "", sub_tool == "clear"))
 			entries.append(_entry("b", "Set Building/Item Property", "push_designate_properties"))
+			entries.append(_entry("M", "Toggle Standard/Marking", "tool_toggle_marking", true, "", "", sub_tool == "toggle_marking"))
 			entries.append(_entry("m", "Standard/Marker Only", "toggle_desig_marker"))
 			entries.append(_entry("p", "Gather Plants", "tool_gather_plants", true, "", "", sub_tool == "gather_plants")) # DESIGNATE_PLANTS p; priority is -/+
 			entries.append(_entry(back_key, "Done", "menu_back"))

@@ -53,7 +53,7 @@ static func catalogue() -> Array[Dictionary]:
 
 static func kind_of(t: String) -> String:
 	if t.begins_with("haul") or t.begins_with("store"): return "hauling"
-	if t in ["mine", "dig", "dig_up_stair", "channel", "chop",
+	if t in ["mine", "dig", "dig_up_stair", "dig_down_stair", "dig_ud_stair", "dig_up_ramp", "remove_stairs", "channel", "chop",
 			"gather_plants", "smooth", "engrave", "fortify",
 			"remove_construction", "plant_seeds", "fish"]:
 		return "designation"

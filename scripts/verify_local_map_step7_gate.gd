@@ -111,7 +111,15 @@ func _init() -> void:
 			for x in range(wd.width):
 				if wd.tile_flags[wd.idx(x, y, z)] & SimWorld.FLAG_AQUIFER:
 					fails.append("aquifer when none reported")
-	if aq_layers.size() != 2: fails.append("heavy aquifer 2 layers")
+	# M1 Lane2 VRF-5.3: aquifer only genuine materials (soil/sandstone);
+	# wet profile boundary second layer is clay, so heavy may be 1 layer.
+	if aq_layers.is_empty() or aq_layers.size() > 2: fails.append("heavy aquifer 1-2 genuine layers")
+	for z in range(ww.depth):
+		for y in range(ww.height):
+			for x in range(ww.width):
+				var ai: int = ww.idx(x, y, z)
+				if (ww.tile_flags[ai] & SimWorld.FLAG_AQUIFER) and ww.material[ai] not in [SimWorld.M_SOIL, SimWorld.M_SANDSTONE]:
+					fails.append("aquifer on non-aquifer material")
 	# Flux limestone + clay only when reported.
 	if _count(ww, SimWorld.M_LIMESTONE, ww.z_stone_min, ww.z_stone_max) == 0:
 		fails.append("flux limestone present")

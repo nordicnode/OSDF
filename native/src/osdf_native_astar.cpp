@@ -72,7 +72,7 @@ void run_query(const World &wd, const int32_t *q, QueryScratch &sc, PackedInt32A
     const bool adjacent_ok = q[6] != 0;
     const int max_nodes = q[7];
     if (sx == tx && sy == ty && sz == tz) return;
-    if (adjacent_ok && sz == tz && (std::abs(sx - tx) + std::abs(sy - ty)) <= 1) return;
+    if (adjacent_ok && sz == tz && std::max(std::abs(sx - tx), std::abs(sy - ty)) <= 1) return;
     const int start_idx = (sz * wd.h + sy) * wd.w + sx;
     const int goal_idx = (tz * wd.h + ty) * wd.w + tx;
     if (start_idx < 0 || start_idx >= wd.n) return;
@@ -80,7 +80,9 @@ void run_query(const World &wd, const int32_t *q, QueryScratch &sc, PackedInt32A
     auto &g = *sc.g; auto &f = *sc.f; auto &came = *sc.came; auto &stamp = *sc.stamp;
     const int32_t gen = sc.gen;
     g[start_idx] = 0;
-    f[start_idx] = (std::abs(tx - sx) + std::abs(ty - sy) + std::abs(tz - sz) * 6) * 2;
+    // VRF-2.2-diagonal-multiplier mirror: diagonal x1.0, vertical +0
+    // (owner path_cost_temperature.gd); heuristic Chebyshev/max-z x1.
+    f[start_idx] = std::max(std::max(std::abs(tx - sx), std::abs(ty - sy)), std::abs(tz - sz));
     came[start_idx] = -1;
     stamp[start_idx] = gen;
 
@@ -100,28 +102,32 @@ void run_query(const World &wd, const int32_t *q, QueryScratch &sc, PackedInt32A
         const int rem = cur % wd.wh;
         const int cy = rem / wd.w;
         const int cx = rem % wd.w;
-        if (cur == goal_idx || (adjacent_ok && cz == tz && (std::abs(cx - tx) + std::abs(cy - ty)) <= 1)) {
+        if (cur == goal_idx || (adjacent_ok && cz == tz && std::max(std::abs(cx - tx), std::abs(cy - ty)) <= 1)) {
             best_reached = cur;
             break;
         }
         if (cz >= wd.depth) continue;
         const int32_t cur_g = g[cur];
 
-        static const int DX[4] = {1, -1, 0, 0};
-        static const int DY[4] = {0, 0, 1, -1};
-        for (int dir = 0; dir < 4; ++dir) {
+        static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+        static const int DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+        for (int dir = 0; dir < 8; ++dir) {
             const int nx = cx + DX[dir];
             const int ny = cy + DY[dir];
             if (nx < 0 || nx >= wd.w || ny < 0 || ny >= wd.h) continue;
             const int ni = cur + DX[dir] + DY[dir] * wd.w;
             if (stamp[ni] == -gen) continue;
             if (!dest_passable(wd, ni)) continue;
-            const int32_t tent_g = cur_g + dest_cost(wd, ni);
+            // No corner cut: both orthogonal neighbours passable
+            // (interim both, VRF-12.21-diagonal-corner).
+            if (DX[dir] != 0 && DY[dir] != 0 &&
+                !(dest_passable(wd, cur + DX[dir]) && dest_passable(wd, cur + DY[dir] * wd.w))) continue;
+            const int32_t tent_g = cur_g + dest_cost(wd, ni); // diagonal x1.0 owner
             if (stamp[ni] != gen || tent_g < g[ni]) {
                 came[ni] = cur;
                 g[ni] = tent_g;
                 stamp[ni] = gen;
-                const int32_t nf = tent_g + (std::abs(tx - nx) + std::abs(ty - ny) + std::abs(tz - cz) * 6) * 2;
+                const int32_t nf = tent_g + std::max(std::max(std::abs(tx - nx), std::abs(ty - ny)), std::abs(tz - cz));
                 f[ni] = nf;
                 heap.push((static_cast<int64_t>(nf) << 32) | static_cast<uint32_t>(ni));
             }
@@ -146,14 +152,48 @@ void run_query(const World &wd, const int32_t *q, QueryScratch &sc, PackedInt32A
                     if (!(from_ok && to_ok)) continue;
                 }
             }
-            const int32_t tent_g = cur_g + dest_cost(wd, ni) + 2;
+            const int32_t tent_g = cur_g + dest_cost(wd, ni) + 0 /* VERTICAL_SURCHARGE owner */;
             if (stamp[ni] != gen || tent_g < g[ni]) {
                 came[ni] = cur;
                 g[ni] = tent_g;
                 stamp[ni] = gen;
-                const int32_t nf = tent_g + (std::abs(tx - cx) + std::abs(ty - cy) + std::abs(tz - nz) * 6) * 2;
+                const int32_t nf = tent_g + std::max(std::max(std::abs(tx - cx), std::abs(ty - cy)), std::abs(tz - nz));
                 f[ni] = nf;
                 heap.push((static_cast<int64_t>(nf) << 32) | static_cast<uint32_t>(ni));
+            }
+        }
+        // M1 Lane2 VRF-8.4 ramp edge mirror: cardinal adjacent upper
+        // tile <-> ramp below it, headroom above ramp open/down/ud.
+        if ((wd.tile_flags[cur] & FLAG_REVEALED) != 0) {
+            for (int dir = 0; dir < 4; ++dir) {
+                const int nx = cx + DX[dir];
+                const int ny = cy + DY[dir];
+                if (nx < 0 || nx >= wd.w || ny < 0 || ny >= wd.h) continue;
+                for (int dz : {-1, 1}) {
+                    const int nz = cz + dz;
+                    if (nz < 0 || nz >= wd.depth) continue;
+                    const int ni = (nz * wd.h + ny) * wd.w + nx;
+                    if (stamp[ni] == -gen) continue;
+                    if (dz > 0) {
+                        if (wd.shape[cur] != SHAPE_RAMP) continue;
+                        const uint8_t head = wd.shape[cur + wd.wh];
+                        if (head != SHAPE_OPEN_SPACE && head != SHAPE_STAIRS_DOWN && head != SHAPE_STAIRS_UPDOWN) continue;
+                    } else {
+                        if (wd.shape[ni] != SHAPE_RAMP) continue;
+                        const uint8_t head = wd.shape[ni + wd.wh];
+                        if (head != SHAPE_OPEN_SPACE && head != SHAPE_STAIRS_DOWN && head != SHAPE_STAIRS_UPDOWN) continue;
+                    }
+                    if (!dest_passable(wd, ni)) continue;
+                    const int32_t tent_g = cur_g + dest_cost(wd, ni) + 0 /* VERTICAL_SURCHARGE owner */;
+                    if (stamp[ni] != gen || tent_g < g[ni]) {
+                        came[ni] = cur;
+                        g[ni] = tent_g;
+                        stamp[ni] = gen;
+                        const int32_t nf = tent_g + std::max(std::max(std::abs(tx - nx), std::abs(ty - ny)), std::abs(tz - nz));
+                        f[ni] = nf;
+                        heap.push((static_cast<int64_t>(nf) << 32) | static_cast<uint32_t>(ni));
+                    }
+                }
             }
         }
     }

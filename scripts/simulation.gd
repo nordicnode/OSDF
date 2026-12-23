@@ -165,6 +165,13 @@ const ARTIFACT_NOUNS: Array[String] = [
 const DIRS_4: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 ]
+# M1 Lane2 VRF-2.2-diagonal-multiplier: 8-way movement, cardinal first
+# then diagonals; diagonal corner rule is DischargeProtocols.diagonal_lawful
+# (both orthogonal neighbours passable, interim VRF-12.21-diagonal-corner).
+const DIRS_8: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
+]
 
 var world_seed: int = 1337
 var world_seed_str: String = "1337"
@@ -6669,6 +6676,63 @@ func _step_1_drain_inputs() -> void:
 		_apply_input_command(cmd)
 
 
+
+## M1 Lane2 marker/automining (VRF-10.2): marker designations are
+## placed but create no job until M Toggle Standard/Marking converts
+## them; automining only on revealed ore/gem, neighbours of same
+## material marked for mining after the tile is processed.
+func _is_ore_gem_idx(i: int) -> bool:
+	var cat: String = GlyphTable.get_material_category(world.material[i])
+	return cat == GlyphTable.CAT_ORE or cat == GlyphTable.CAT_GEM
+
+func _cancel_designation_jobs_at(x: int, y: int, z: int) -> void:
+	for j in jobs:
+		if not bool(j["done"]) and int(j["x"]) == x and int(j["y"]) == y and int(j["z"]) == z and str(j["type"]) in DESIGNATION_JOB_TYPES:
+			j["done"] = true
+			var cid: int = int(j["assigned_id"])
+			if cid > 0:
+				var c: Dictionary = get_creature_by_id(cid)
+				if not c.is_empty() and int(c.get("job_id", 0)) == int(j["id"]):
+					c["job_id"] = 0
+					c["state"] = "Idle"
+					c["path"] = []
+
+func _set_marker_mode(x: int, y: int, z: int, marker: bool) -> void:
+	if marker:
+		world.set_designation_flag(x, y, z, SimWorld.DF_MARKER)
+		_cancel_designation_jobs_at(x, y, z)
+	else:
+		world.clear_designation_flag(x, y, z, SimWorld.DF_MARKER)
+
+func _ensure_desig_job(jtype: String, x: int, y: int, z: int, marker: bool) -> void:
+	if marker:
+		_cancel_designation_jobs_at(x, y, z)
+	else:
+		_ensure_job(jtype, x, y, z)
+
+func _automine_expand(x: int, y: int, z: int, mat: int) -> int:
+	var added: int = 0
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var nx: int = x + dx
+			var ny: int = y + dy
+			if not world.in_bounds(nx, ny, z) or world.is_edge_tile(nx, ny):
+				continue
+			var ni: int = world.idx(nx, ny, z)
+			if not world.is_revealed_idx(ni):
+				continue
+			if world.shape[ni] != SimWorld.SHAPE_WALL or world.material[ni] != mat:
+				continue
+			if (world.designation[ni] & SimWorld.DF_DIG) != 0:
+				continue
+			world.set_designation_flag(nx, ny, z, SimWorld.DF_DIG | SimWorld.DF_AUTOMINE)
+			world.set_designation_priority(nx, ny, z, world.get_designation_priority(x, y, z))
+			_ensure_job("mine", nx, ny, z)
+			added += 1
+	return added
+
 func _apply_input_command(cmd: Dictionary) -> void:
 	var ctype: String = str(cmd.get("type", ""))
 	var x: int = int(cmd.get("x", 0))
@@ -6679,7 +6743,9 @@ func _apply_input_command(cmd: Dictionary) -> void:
 
 	# Map edge rule: edge tiles block digging, construction, and shape mutation
 	var is_edge_blocked_cmd: bool = ctype in [
-		"designate_mine", "designate_channel", "designate_chop", "designate_smooth",
+		"designate_mine", "designate_channel", "designate_up_stair", "designate_down_stair",
+		"designate_ud_stair", "designate_up_ramp", "designate_remove_stairs",
+		"designate_chop", "designate_smooth", "designate_toggle_marking",
 		"designate_engrave", "designate_fortify",
 		"build_wall", "build_floor", "build_door", "build_workshop", "build_farm_plot",
 		"build_trade_depot", "build_furniture", "build_floodgate", "build_hatch",
@@ -6693,6 +6759,8 @@ func _apply_input_command(cmd: Dictionary) -> void:
 	var i: int = world.idx(x, y, z)
 	var sh: int = world.shape[i]
 	var is_rev: bool = world.is_revealed_idx(i)
+	var marker_only: bool = bool(cmd.get("marker_only", false))
+	var automining: bool = bool(cmd.get("automining", false))
 
 	# Hidden-state enforcement: only blind mining designation and clearing are permitted on unrevealed tiles.
 	# All other designations, builds, stockpiles, and Look-mode edits require the tile to be revealed.
@@ -6703,48 +6771,101 @@ func _apply_input_command(cmd: Dictionary) -> void:
 		"designate_mine":
 			# On unrevealed tiles, accept dig designation without revealing/leaking shape;
 			# miners verify wall shape once they dig adjacent and reveal the tile.
-			if not is_rev or sh == SimWorld.SHAPE_WALL:
-				world.set_designation_flag(x, y, z, SimWorld.DF_DIG)
+			# Automining: revealed ore/gem only, never blind/non-ore.
+			if automining and not (is_rev and sh == SimWorld.SHAPE_WALL and _is_ore_gem_idx(i)):
+				pass
+			elif not is_rev or sh == SimWorld.SHAPE_WALL:
+				world.set_designation_flag(x, y, z, SimWorld.DF_DIG | (SimWorld.DF_AUTOMINE if automining else 0))
+				if not automining:
+					world.clear_designation_flag(x, y, z, SimWorld.DF_AUTOMINE)
 				if cmd.has("priority"):
 					world.set_designation_priority(x, y, z, int(cmd["priority"]))
-				_ensure_job("mine", x, y, z)
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job("mine", x, y, z, marker_only)
 				add_announcement("Designated mining at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
 		"designate_channel":
 			if sh == SimWorld.SHAPE_FLOOR:
 				world.set_designation_flag(x, y, z, SimWorld.DF_CHANNEL)
 				if cmd.has("priority"):
 					world.set_designation_priority(x, y, z, int(cmd["priority"]))
-				_ensure_job("channel", x, y, z)
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job("channel", x, y, z, marker_only)
 				add_announcement("Designated channel at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
+		"designate_up_stair", "designate_down_stair", "designate_ud_stair", "designate_up_ramp", "designate_remove_stairs":
+			# M1 Lane2: u/j/i/r/z genuine tools. Validity PARTIAL: floor/wall
+			# carve shapes from capture-b surface placement; ramp wall-only,
+			# remove only existing up/ud stair or ramp. Revealed-only here
+			# (blind stair designation unevidenced, unlike blind mine).
+			var stair_spec: Array = {
+				"designate_up_stair": [SimWorld.DF_UP_STAIR, "dig_up_stair", [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_WALL, SimWorld.SHAPE_STAIRS_DOWN], "up stair"],
+				"designate_down_stair": [SimWorld.DF_DOWN_STAIR, "dig_down_stair", [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_STAIRS_UP], "down stair"],
+				"designate_ud_stair": [SimWorld.DF_UD_STAIR, "dig_ud_stair", [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_WALL], "up/down stair"],
+				"designate_up_ramp": [SimWorld.DF_UP_RAMP, "dig_up_ramp", [SimWorld.SHAPE_WALL], "up ramp"],
+				"designate_remove_stairs": [SimWorld.DF_REMOVE_STAIRS, "remove_stairs", [SimWorld.SHAPE_STAIRS_UP, SimWorld.SHAPE_STAIRS_UPDOWN, SimWorld.SHAPE_RAMP], "remove up stairs/ramps"],
+			}[ctype]
+			var stair_automine: bool = automining and ctype != "designate_remove_stairs"
+			if stair_automine and not (is_rev and _is_ore_gem_idx(i)):
+				pass
+			elif sh in stair_spec[2]:
+				world.set_designation_flag(x, y, z, int(stair_spec[0]) | (SimWorld.DF_AUTOMINE if stair_automine else 0))
+				if not stair_automine:
+					world.clear_designation_flag(x, y, z, SimWorld.DF_AUTOMINE)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job(str(stair_spec[1]), x, y, z, marker_only)
+				add_announcement("Designated %s at (%d,%d,Z%d)." % [str(stair_spec[3]), x, y, z], CP437.YELLOW)
 		"designate_chop":
 			if GlyphTable.is_flora_tree(world.flora[i]):
 				world.set_designation_flag(x, y, z, SimWorld.DF_CHOP)
 				if cmd.has("priority"):
 					world.set_designation_priority(x, y, z, int(cmd["priority"]))
-				_ensure_job("chop", x, y, z)
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job("chop", x, y, z, marker_only)
 				add_announcement("Designated tree felling at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_GREEN)
 		"designate_smooth":
 			if (sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_WALL) and world.smoothing[i] == SimWorld.SMOOTH_ROUGH:
 				world.set_designation_flag(x, y, z, SimWorld.DF_SMOOTH)
-				_ensure_job("smooth", x, y, z)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job("smooth", x, y, z, marker_only)
 				add_announcement("Designated smoothing at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
 		"designate_engrave":
 			if (sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_WALL) and world.smoothing[i] >= SimWorld.SMOOTH_SMOOTHED:
 				world.set_designation_flag(x, y, z, SimWorld.DF_ENGRAVE)
-				_ensure_job("engrave", x, y, z)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job("engrave", x, y, z, marker_only)
 				add_announcement("Designated engraving at (%d,%d,Z%d)." % [x, y, z], CP437.YELLOW)
 		"designate_fortify":
 			if sh == SimWorld.SHAPE_WALL:
 				world.set_designation_flag(x, y, z, SimWorld.DF_FORTIFY)
-				_ensure_job("fortify", x, y, z)
+				if cmd.has("priority"):
+					world.set_designation_priority(x, y, z, int(cmd["priority"]))
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job("fortify", x, y, z, marker_only)
 				add_announcement("Designated fortification carving at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_CYAN)
 		"designate_remove_construction":
 			if world.is_constructed_idx(i) or sh == SimWorld.SHAPE_WALL or sh == SimWorld.SHAPE_FORTIFICATION:
 				world.set_designation_flag(x, y, z, SimWorld.DF_REMOVE_CONSTRUCTION)
 				if cmd.has("priority"):
 					world.set_designation_priority(x, y, z, int(cmd["priority"]))
-				_ensure_job("mine", x, y, z)
+				_set_marker_mode(x, y, z, marker_only)
+				_ensure_desig_job("mine", x, y, z, marker_only)
 				add_announcement("Designated construction removal at (%d,%d,Z%d)." % [x, y, z], CP437.LIGHT_RED)
+		"designate_toggle_marking":
+			var work_mask: int = SimWorld.DF_ALL_MASK & ~(SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
+			if (world.designation[i] & work_mask) != 0:
+				if (world.designation[i] & SimWorld.DF_MARKER) != 0:
+					world.clear_designation_flag(x, y, z, SimWorld.DF_MARKER)
+					var flag_jobs: Array = [[SimWorld.DF_DIG, "mine"], [SimWorld.DF_REMOVE_CONSTRUCTION, "mine"], [SimWorld.DF_CHANNEL, "channel"], [SimWorld.DF_UP_STAIR, "dig_up_stair"], [SimWorld.DF_DOWN_STAIR, "dig_down_stair"], [SimWorld.DF_UD_STAIR, "dig_ud_stair"], [SimWorld.DF_UP_RAMP, "dig_up_ramp"], [SimWorld.DF_REMOVE_STAIRS, "remove_stairs"], [SimWorld.DF_CHOP, "chop"], [SimWorld.DF_SMOOTH, "smooth"], [SimWorld.DF_ENGRAVE, "engrave"], [SimWorld.DF_FORTIFY, "fortify"]]
+					for fj in flag_jobs:
+						if (world.designation[i] & int(fj[0])) != 0:
+							_ensure_job(str(fj[1]), x, y, z)
+				else:
+					_set_marker_mode(x, y, z, true)
 		"designate_clear":
 			world.clear_all_designations(x, y, z)
 			_cancel_jobs_at(x, y, z)
@@ -6974,9 +7095,14 @@ func _sync_job_flag(j: Dictionary, flag_name: String, value: bool) -> void:
 		j["suspended"] = value
 
 
+const DESIGNATION_JOB_TYPES := ["mine", "channel", "dig_up_stair", "dig_down_stair", "dig_ud_stair", "dig_up_ramp", "remove_stairs", "chop", "smooth", "engrave", "fortify"]
+
 func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) -> void:
 	for j in jobs:
 		if not bool(j["done"]) and int(j["x"]) == x and int(j["y"]) == y and int(j["z"]) == z and str(j["type"]) == jtype:
+			# Re-designation updates priority in place (VRF-8.4).
+			if jtype in DESIGNATION_JOB_TYPES:
+				j["priority"] = clampi(int(extra.get("priority", world.get_designation_priority(x, y, z))), 1, 7)
 			return
 	var j: Dictionary = {
 		"id": next_job_id,
@@ -6990,12 +7116,13 @@ func _ensure_job(jtype: String, x: int, y: int, z: int, extra: Dictionary = {}) 
 		"done": false,
 		"repeat": false,
 		"suspended": false,
-		"priority": 4,
+		"priority": clampi(int(extra.get("priority", world.get_designation_priority(x, y, z) if jtype in DESIGNATION_JOB_TYPES else 4)), 1, 7),
 		"source": "",
 		"cancel_reason": "",
 	}
 	for k in extra.keys():
 		j[k] = extra[k]
+	j["priority"] = clampi(int(j.get("priority", 4)), 1, 7)
 	if not _stamp_job_flags(j, extra.get("flags", {})):
 		return
 	JobIdentityOwner.stamp(j)
@@ -7077,7 +7204,7 @@ func cancel_job_by_id(jid: int, reason: String = "") -> bool:
 					c["job_id"] = 0
 					c["state"] = "Idle"
 					c["path"] = []
-			if jtype in ["mine", "channel", "chop", "smooth", "engrave", "fortify", "remove_construction"]:
+			if jtype in ["mine", "channel", "dig_up_stair", "dig_down_stair", "dig_ud_stair", "dig_up_ramp", "remove_stairs", "chop", "smooth", "engrave", "fortify", "remove_construction"]:
 				world.clear_all_designations(jx, jy, jz)
 			var claimed_iid: int = int(j.get("claimed_item_id", 0))
 			if claimed_iid > 0:
@@ -7807,14 +7934,22 @@ func _evaluate_job_blockers(c: Dictionary, job: Dictionary) -> Dictionary:
 		return {"reason_id": "INAPPROPRIATE_BUILDING", "ctx": {}, "remove_job": false}
 
 	# 9) INAPPROPRIATE_DIG_SQUARE (distinct from damp/warm stone designation cancels)
-	if jtype in ["mine", "channel", "dig_up_stair", "fortify"]:
+	if jtype in ["mine", "channel", "dig_up_stair", "dig_down_stair", "dig_ud_stair", "dig_up_ramp", "remove_stairs", "fortify"]:
 		if world.is_edge_tile(jx, jy):
 			return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
 		if world.is_revealed(jx, jy, jz):
 			var jsh: int = world.shape[world.idx(jx, jy, jz)]
-			if (jtype == "mine" or jtype == "fortify" or jtype == "dig_up_stair") and jsh != SimWorld.SHAPE_WALL:
+			if (jtype == "mine" or jtype == "fortify" or jtype == "dig_up_ramp") and jsh != SimWorld.SHAPE_WALL:
 				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
 			if jtype == "channel" and jsh != SimWorld.SHAPE_FLOOR:
+				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
+			if jtype == "dig_up_stair" and jsh not in [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_WALL, SimWorld.SHAPE_STAIRS_DOWN]:
+				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
+			if jtype == "dig_down_stair" and jsh not in [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_STAIRS_UP]:
+				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
+			if jtype == "dig_ud_stair" and jsh not in [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_WALL]:
+				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
+			if jtype == "remove_stairs" and jsh not in [SimWorld.SHAPE_STAIRS_UP, SimWorld.SHAPE_STAIRS_UPDOWN, SimWorld.SHAPE_RAMP]:
 				return {"reason_id": "INAPPROPRIATE_DIG_SQUARE", "ctx": {}, "remove_job": true}
 
 	# 10) SITE_SUBMERGED & 11) ITEM_BLOCKING_SITE / CREATURE_OCCUPYING_SITE (constructions / buildings)
@@ -8104,13 +8239,64 @@ static var _astar_stamp: PackedInt32Array = PackedInt32Array()
 static var _astar_gen: int = 0
 
 
+## Destination passability mirroring the _find_path_impl inline block,
+## for diagonal corner orthogonal checks (VRF-12.21-diagonal-corner).
+func _astar_dest_passable(ni: int, nx: int, ny: int, shape_a: PackedByteArray, flora_a: PackedByteArray, fluid_type_a: PackedByteArray, fluid_depth_a: PackedByteArray, tile_flags_a: PackedByteArray, tile_buildings_d: Dictionary, buildings_d: Dictionary, has_buildings: bool, flora_memo: Dictionary) -> bool:
+	if (tile_flags_a[ni] & SimWorld.FLAG_REVEALED) == 0:
+		return false
+	var has_bridge: bool = false
+	if has_buildings:
+		var bids: Array = tile_buildings_d.get(ni, [])
+		for bid in bids:
+			var b: Variant = buildings_d.get(int(bid))
+			if b is Dictionary:
+				if str(b["kind"]) == "bridge":
+					has_bridge = true
+				if not GlyphTable.is_building_tile_passable(b, nx - int(b.get("x", nx)), ny - int(b.get("y", ny))):
+					return false
+	var sh: int = shape_a[ni]
+	if sh == SimWorld.SHAPE_WALL or sh == SimWorld.SHAPE_FORTIFICATION:
+		return false
+	if sh == SimWorld.SHAPE_OPEN_SPACE and not has_bridge:
+		return false
+	var flora_id: int = flora_a[ni]
+	var flora_ok: Variant = flora_memo.get(flora_id)
+	if flora_ok == null:
+		flora_ok = GlyphTable.is_flora_passable(flora_id)
+		flora_memo[flora_id] = flora_ok
+	if not flora_ok:
+		return false
+	var ft: int = fluid_type_a[ni]
+	var fd: int = fluid_depth_a[ni]
+	if ft == SimWorld.F_MAGMA and fd >= 1 and not has_bridge:
+		return false
+	if ft == SimWorld.F_WATER and fd > R6Owner.WATER_PATH_MAX and not has_bridge:
+		return false
+	return true
+
+
+## Corner orthogonal check with fast path for plain revealed floor.
+func _astar_corner_passable(ni: int, nx: int, ny: int, shape_a: PackedByteArray, flora_a: PackedByteArray, fluid_type_a: PackedByteArray, fluid_depth_a: PackedByteArray, tile_flags_a: PackedByteArray, tile_buildings_d: Dictionary, buildings_d: Dictionary, has_buildings: bool, flora_memo: Dictionary) -> bool:
+	if (tile_flags_a[ni] & SimWorld.FLAG_REVEALED) != 0 and fluid_type_a[ni] == SimWorld.F_NONE and flora_a[ni] == SimWorld.FLORA_NONE and (not has_buildings or not tile_buildings_d.has(ni)):
+		var sh: int = shape_a[ni]
+		if sh == SimWorld.SHAPE_FLOOR or sh == SimWorld.SHAPE_RAMP or sh == SimWorld.SHAPE_STAIRS_UP or sh == SimWorld.SHAPE_STAIRS_DOWN or sh == SimWorld.SHAPE_STAIRS_UPDOWN:
+			return true
+	return _astar_dest_passable(ni, nx, ny, shape_a, flora_a, fluid_type_a, fluid_depth_a, tile_flags_a, tile_buildings_d, buildings_d, has_buildings, flora_memo)
+
+
 ## A* with binary-heap open list and inlined passability/move-cost.
 ## Semantics are exactly SimWorld.is_passable / get_move_cost /
 ## can_move_between_z (require_revealed=true) and the old linear-scan
 ## selection order (lowest f, tie lowest idx); neighbour generation
-## order is DIRS_4 then dz -1/+1. Only the per-neighbour GDScript
-## function-call overhead is removed: a failing 260-node search was
-## ~5ms, and stuck edge visitors re-ran one every other tick.
+## order is DIRS_8 (cardinal then diagonal, no corner cut) then
+## dz -1/+1 then ramp edges. Diagonal step cost is entered-tile cost
+## x PathCostTemperature.DIAGONAL_MULTIPLIER and vertical steps add
+## PathCostTemperature.VERTICAL_SURCHARGE (VRF-2.2-diagonal-multiplier
+## interim 1.0 / +0, owner path_cost_temperature.gd). Heuristic is
+## Chebyshev/max-z x minimum possible entered cost, admissible under
+## diagonal movement. Only the per-neighbour GDScript function-call
+## overhead is removed: a failing 260-node search was ~5ms, and stuck
+## edge visitors re-ran one every other tick.
 func find_path(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool = false, max_nodes: int = 260, obeys_traffic: bool = true) -> Array:
 	return _find_path_impl(sx, sy, sz, tx, ty, tz, adjacent_ok, max_nodes, {}, obeys_traffic)
 
@@ -8266,7 +8452,7 @@ func _run_path_query(q: Dictionary, scratch: Dictionary) -> Array:
 func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjacent_ok: bool, max_nodes: int, scratch: Dictionary, obeys_traffic: bool = true) -> Array:
 	if sx == tx and sy == ty and sz == tz:
 		return []
-	if adjacent_ok and sz == tz and (abs(sx - tx) + abs(sy - ty)) <= 1:
+	if adjacent_ok and sz == tz and maxi(abs(sx - tx), abs(sy - ty)) <= 1:
 		return []
 
 	var w: int = world.width
@@ -8336,8 +8522,9 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 		scratch["gen"] = gen
 	if start_idx < 0 or start_idx >= n_tiles:
 		return []
+	var min_step: int = maxi(1, int(world.path_costs.min())) if obeys_traffic else R6Owner.TRAFFIC_COSTS[1]
 	g_a[start_idx] = 0
-	f_a[start_idx] = (abs(tx - sx) + abs(ty - sy) + abs(tz - sz) * 6) * 2
+	f_a[start_idx] = maxi(maxi(abs(tx - sx), abs(ty - sy)), abs(tz - sz)) * min_step
 	came_a[start_idx] = -1
 	stamp_a[start_idx] = gen
 	var heap: Array[int] = []
@@ -8358,7 +8545,7 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 		var rem: int = cur % wh
 		var cy: int = rem / w
 		var cx: int = rem % w
-		if cur == goal_idx or (adjacent_ok and cz == tz and (abs(cx - tx) + abs(cy - ty)) <= 1):
+		if cur == goal_idx or (adjacent_ok and cz == tz and maxi(abs(cx - tx), abs(cy - ty)) <= 1):
 			best_reached = cur
 			break
 		if cz >= depth:
@@ -8366,18 +8553,11 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 
 		var cur_g: int = g_a[cur]
 
-		# DIRS_4 order: (1,0), (-1,0), (0,1), (0,-1)
-		for dir_i in range(4):
-			var nx: int = cx
-			var ny: int = cy
-			if dir_i == 0:
-				nx += 1
-			elif dir_i == 1:
-				nx -= 1
-			elif dir_i == 2:
-				ny += 1
-			else:
-				ny -= 1
+		# DIRS_8 order: cardinal then diagonal (no corner cut below)
+		for dir_i in range(8):
+			var dxy: Vector2i = DIRS_8[dir_i]
+			var nx: int = cx + dxy.x
+			var ny: int = cy + dxy.y
 			if nx < 0 or nx >= w or ny < 0 or ny >= h:
 				continue
 			var ni: int = cur + (nx - cx) + (ny - cy) * w
@@ -8417,6 +8597,13 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 				continue
 			if ft == SimWorld.F_WATER and fd > R6Owner.WATER_PATH_MAX and not has_bridge:
 				continue
+			if dxy.x != 0 and dxy.y != 0:
+				# No corner cut: both orthogonal neighbours passable
+				# (DischargeProtocols.diagonal_lawful, interim both).
+				var orth_a: bool = _astar_corner_passable(cur + dxy.x, nx, cy, shape_a, flora_a, fluid_type_a, fluid_depth_a, tile_flags_a, tile_buildings_d, buildings_d, has_buildings, flora_memo)
+				var orth_b: bool = _astar_corner_passable(cur + dxy.y * w, cx, ny, shape_a, flora_a, fluid_type_a, fluid_depth_a, tile_flags_a, tile_buildings_d, buildings_d, has_buildings, flora_memo)
+				if not DischargeProtocols.diagonal_lawful(orth_a, orth_b, true):
+					continue
 			# Inline get_move_cost(nx, ny, cz)
 			var step_cost: int = traffic_a[ni] if obeys_traffic else R6Owner.TRAFFIC_COSTS[1]
 			if step_cost < 1:
@@ -8426,12 +8613,14 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 			if tile_contaminants_d.has(ni):
 				for cont in tile_contaminants_d[ni]:
 					step_cost += 2 if str(cont["type"]) == "mud" else 1
+			if dxy.x != 0 and dxy.y != 0:
+				step_cost = int(round(float(step_cost) * PathCostTemperature.DIAGONAL_MULTIPLIER))
 			var tent_g: int = cur_g + step_cost
 			if stamp_a[ni] != gen or tent_g < g_a[ni]:
 				came_a[ni] = cur
 				g_a[ni] = tent_g
 				stamp_a[ni] = gen
-				var nf: int = tent_g + (abs(tx - nx) + abs(ty - ny) + abs(tz - cz) * 6) * 2
+				var nf: int = tent_g + maxi(maxi(abs(tx - nx), abs(ty - ny)), abs(tz - cz)) * min_step
 				f_a[ni] = nf
 				_astar_heap_push(heap, (nf << 32) | ni)
 
@@ -8488,7 +8677,7 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 					var to_ok: bool = (sh_to == SimWorld.SHAPE_STAIRS_UP or sh_to == SimWorld.SHAPE_STAIRS_UPDOWN or sh_to == SimWorld.SHAPE_RAMP)
 					if not (from_ok and to_ok):
 						continue
-			# Inline get_move_cost(cx, cy, nz) + 2
+			# Inline get_move_cost(cx, cy, nz) + vertical surcharge (owner)
 			var step_cost: int = traffic_a[ni] if obeys_traffic else R6Owner.TRAFFIC_COSTS[1]
 			if step_cost < 1:
 				step_cost = 1
@@ -8497,15 +8686,96 @@ func _find_path_impl(sx: int, sy: int, sz: int, tx: int, ty: int, tz: int, adjac
 			if tile_contaminants_d.has(ni):
 				for cont in tile_contaminants_d[ni]:
 					step_cost += 2 if str(cont["type"]) == "mud" else 1
-			step_cost += 2
+			step_cost += PathCostTemperature.VERTICAL_SURCHARGE # VRF-2.2 interim +0
 			var tent_g: int = cur_g + step_cost
 			if stamp_a[ni] != gen or tent_g < g_a[ni]:
 				came_a[ni] = cur
 				g_a[ni] = tent_g
 				stamp_a[ni] = gen
-				var nf: int = tent_g + (abs(tx - cx) + abs(ty - cy) + abs(tz - nz) * 6) * 2
+				var nf: int = tent_g + maxi(maxi(abs(tx - cx), abs(ty - cy)), abs(tz - nz)) * min_step
 				f_a[ni] = nf
 				_astar_heap_push(heap, (nf << 32) | ni)
+
+		# M1 Lane2 VRF-8.4 ramp edge: cardinal adjacent upper tile <-> ramp
+		# below it (channel ramps included), headroom above ramp must be
+		# open/down/ud. Mirrors SimWorld.can_move_ramp_edge; diagonal ramp
+		# exits unknown/unevidenced, not implemented (PARTIAL).
+		if (tile_flags_a[cur] & SimWorld.FLAG_REVEALED) != 0:
+			for dir_i in range(4):
+				var rnx: int = cx + (1 if dir_i == 0 else (-1 if dir_i == 1 else 0))
+				var rny: int = cy + (1 if dir_i == 2 else (-1 if dir_i == 3 else 0))
+				if rnx < 0 or rnx >= w or rny < 0 or rny >= h:
+					continue
+				for dz in [-1, 1]:
+					var rnz: int = cz + dz
+					if rnz < 0 or rnz >= depth:
+						continue
+					var rni: int = (rnz * h + rny) * w + rnx
+					if stamp_a[rni] == -gen:
+						continue
+					if dz > 0:
+						if shape_a[cur] != SimWorld.SHAPE_RAMP:
+							continue
+						var head_up: int = shape_a[cur + wh]
+						if head_up != SimWorld.SHAPE_OPEN_SPACE and head_up != SimWorld.SHAPE_STAIRS_DOWN and head_up != SimWorld.SHAPE_STAIRS_UPDOWN:
+							continue
+					else:
+						if shape_a[rni] != SimWorld.SHAPE_RAMP:
+							continue
+						var head_dn: int = shape_a[rni + wh]
+						if head_dn != SimWorld.SHAPE_OPEN_SPACE and head_dn != SimWorld.SHAPE_STAIRS_DOWN and head_dn != SimWorld.SHAPE_STAIRS_UPDOWN:
+							continue
+					# Inline is_passable(rnx, rny, rnz, buildings_by_id, true)
+					if (tile_flags_a[rni] & SimWorld.FLAG_REVEALED) == 0:
+						continue
+					var r_has_bridge: bool = false
+					if has_buildings:
+						var rbids: Array = tile_buildings_d.get(rni, [])
+						var r_blocked: bool = false
+						for rbid in rbids:
+							var rb: Variant = buildings_d.get(int(rbid))
+							if rb is Dictionary:
+								if str(rb["kind"]) == "bridge":
+									r_has_bridge = true
+								if not GlyphTable.is_building_tile_passable(rb, rnx - int(rb.get("x", rnx)), rny - int(rb.get("y", rny))):
+									r_blocked = true
+						if r_blocked:
+							continue
+					var rsh: int = shape_a[rni]
+					if rsh == SimWorld.SHAPE_WALL or rsh == SimWorld.SHAPE_FORTIFICATION:
+						continue
+					if rsh == SimWorld.SHAPE_OPEN_SPACE and not r_has_bridge:
+						continue
+					var rflora_id: int = flora_a[rni]
+					var rflora_ok: Variant = flora_memo.get(rflora_id)
+					if rflora_ok == null:
+						rflora_ok = GlyphTable.is_flora_passable(rflora_id)
+						flora_memo[rflora_id] = rflora_ok
+					if not rflora_ok:
+						continue
+					var rft: int = fluid_type_a[rni]
+					var rfd: int = fluid_depth_a[rni]
+					if rft == SimWorld.F_MAGMA and rfd >= 1 and not r_has_bridge:
+						continue
+					if rft == SimWorld.F_WATER and rfd > R6Owner.WATER_PATH_MAX and not r_has_bridge:
+						continue
+					var rstep_cost: int = traffic_a[rni] if obeys_traffic else R6Owner.TRAFFIC_COSTS[1]
+					if rstep_cost < 1:
+						rstep_cost = 1
+					if rft == SimWorld.F_WATER and rfd > 0:
+						rstep_cost += rfd
+					if tile_contaminants_d.has(rni):
+						for rc in tile_contaminants_d[rni]:
+							rstep_cost += 2 if str(rc["type"]) == "mud" else 1
+					rstep_cost += PathCostTemperature.VERTICAL_SURCHARGE # VRF-2.2 interim +0
+					var rtent_g: int = cur_g + rstep_cost
+					if stamp_a[rni] != gen or rtent_g < g_a[rni]:
+						came_a[rni] = cur
+						g_a[rni] = rtent_g
+						stamp_a[rni] = gen
+						var rnf: int = rtent_g + maxi(maxi(abs(tx - rnx), abs(ty - rny)), abs(tz - rnz)) * min_step
+						f_a[rni] = rnf
+						_astar_heap_push(heap, (rnf << 32) | rni)
 
 	if best_reached == -1:
 		return []
@@ -8531,12 +8801,14 @@ func _greedy_step_toward(c: Dictionary, tx: int, ty: int, tz: int) -> void:
 	var best_nx: int = cx
 	var best_ny: int = cy
 	var best_score: int = 999999
-	for d in DIRS_4:
+	for d in DIRS_8:
 		var nx: int = cx + d.x
 		var ny: int = cy + d.y
 		if not world.is_passable(nx, ny, cz, buildings_by_id):
 			continue
-		var dist: int = abs(tx - nx) + abs(ty - ny)
+		if d.x != 0 and d.y != 0 and not DischargeProtocols.diagonal_lawful(world.is_passable(nx, cy, cz, buildings_by_id), world.is_passable(cx, ny, cz, buildings_by_id), true):
+			continue
+		var dist: int = maxi(abs(tx - nx), abs(ty - ny))
 		var score: int = dist * 4 + world.get_move_cost(nx, ny, cz)
 		if score < best_score:
 			best_score = score
@@ -9379,6 +9651,7 @@ func _step_farm_crops() -> void:
 func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 	var best: Dictionary = {}
 	var best_score: int = 999999
+	var best_prio: int = 99
 	var cx: int = int(c["x"])
 	var cy: int = int(c["y"])
 	var cz: int = int(c["z"])
@@ -9421,7 +9694,7 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 			if not world.is_revealed(jx, jy, jz):
 				continue
 		var dist: int = abs(jx - cx) + abs(jy - cy) + abs(jz - cz) * 12
-		if (jtype == "mine" or jtype == "channel") and prof == "Miner":
+		if jtype in ["mine", "channel", "dig_up_stair", "dig_down_stair", "dig_ud_stair", "dig_up_ramp", "remove_stairs"] and prof == "Miner":
 			dist -= 8
 		elif jtype == "chop" and prof == "Woodcutter":
 			dist -= 8
@@ -9429,7 +9702,12 @@ func _pick_job_for_creature(c: Dictionary) -> Dictionary:
 			dist -= 8
 		elif (jtype.begins_with("build_") or jtype in ["smooth", "engrave", "fortify"]) and (prof == "Mason" or prof == "Carpenter"):
 			dist -= 6
-		if dist < best_score:
+		# VRF-8.4 strict designation priority: tier 1..7 dominates
+		# distance/profession; nearest wins only within a tier.
+		# Non-designation jobs sit at default tier 4 unless stamped.
+		var prio: int = clampi(int(j.get("priority", world.get_designation_priority(jx, jy, jz) if jtype in DESIGNATION_JOB_TYPES else 4)), 1, 7)
+		if designation_priority_wins(prio, best_prio) or (prio == best_prio and dist < best_score):
+			best_prio = prio
 			best_score = dist
 			best = j
 	return best
@@ -9538,6 +9816,8 @@ func _follow_path_toward(c: Dictionary, tx: int, ty: int, tz: int, adjacent_ok: 
 		var nz0: int = int(next_step[2])
 		if not world.is_passable(nx0, ny0, nz0, buildings_by_id):
 			need_repath = true
+		elif nz0 == cz and abs(nx0 - cx) == 1 and abs(ny0 - cy) == 1 and not DischargeProtocols.diagonal_lawful(world.is_passable(nx0, cy, cz, buildings_by_id), world.is_passable(cx, ny0, cz, buildings_by_id), true):
+			need_repath = true
 
 	if need_repath:
 		path = find_path(cx, cy, cz, tx, ty, tz, adjacent_ok, 260, R6Owner.traffic_obeys(str(c.get("faction", "")), str(c.get("species", ""))))
@@ -9593,6 +9873,92 @@ func _find_stockpile_tile_for_kind(kind: String, source_pile_id: int = -1) -> Ve
 	return Vector3i(-1, -1, -1)
 
 
+## M1 Lane2 VRF-8.4 paired-tile conversion: completing a down/UD stair
+## creates the up leg below, up/UD creates the down leg above, so the
+## carved link is traversable (can_move_between_z pair rule). Wall/floor
+## convert, opposite stair upgrades to UD, existing leg kept; open/ramp/
+## fortification paired tiles are left untouched (genuine validity for
+## those cases unevidenced, PARTIAL). Paired stair designations/jobs are
+## cleared so they cannot thrash on the converted tile.
+func _convert_paired_stair(x: int, y: int, z: int, want_up: bool) -> void:
+	if not world.in_bounds(x, y, z):
+		return
+	var i: int = world.idx(x, y, z)
+	var sh: int = world.shape[i]
+	var target: int = sh
+	if want_up:
+		match sh:
+			SimWorld.SHAPE_WALL, SimWorld.SHAPE_FLOOR:
+				target = SimWorld.SHAPE_STAIRS_UP
+			SimWorld.SHAPE_STAIRS_DOWN:
+				target = SimWorld.SHAPE_STAIRS_UPDOWN
+			SimWorld.SHAPE_STAIRS_UP, SimWorld.SHAPE_STAIRS_UPDOWN:
+				target = sh
+			_:
+				return
+	else:
+		match sh:
+			SimWorld.SHAPE_WALL, SimWorld.SHAPE_FLOOR:
+				target = SimWorld.SHAPE_STAIRS_DOWN
+			SimWorld.SHAPE_STAIRS_UP:
+				target = SimWorld.SHAPE_STAIRS_UPDOWN
+			SimWorld.SHAPE_STAIRS_DOWN, SimWorld.SHAPE_STAIRS_UPDOWN:
+				target = sh
+			_:
+				return
+	if target != sh:
+		world.set_shape(x, y, z, target)
+		if world.material[i] == SimWorld.M_AIR:
+			world.set_material(x, y, z, SimWorld.M_GRANITE)
+	world.set_revealed(x, y, z, true)
+	world.clear_designation_flag(x, y, z, SimWorld.DF_UP_STAIR | SimWorld.DF_DOWN_STAIR | SimWorld.DF_UD_STAIR)
+	for j in jobs:
+		if not bool(j.get("done", false)) and int(j.get("x", -1)) == x and int(j.get("y", -1)) == y and int(j.get("z", -1)) == z and str(j.get("type", "")) in ["dig_up_stair", "dig_down_stair", "dig_ud_stair"]:
+			j["done"] = true
+
+
+## M1 Lane2 stair/ramp carve execution. Hazard cells per DigHazardMatrix
+## owner (12.28 interim): up-stair + remove silent, down/ud/ramp warn+cancel
+## area on damp/warm. Completion creates/converts the paired stair tile
+## (VRF-8.4 valid floor continuity); ramp links via can_move_ramp_edge.
+func _complete_stair_carve(c: Dictionary, job: Dictionary, flag: int, target_shape: int, valid_shapes: Array, silent_hazard: bool) -> void:
+	var x: int = int(job["x"]); var y: int = int(job["y"]); var z: int = int(job["z"])
+	var i: int = world.idx(x, y, z)
+	var jtype: String = str(job["type"])
+	if not silent_hazard:
+		var hazard: Dictionary = world.check_warm_damp_stone(x, y, z)
+		if bool(hazard["warm"]) or bool(hazard["damp"]):
+			var lbl: String = str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_WARM_STONE["label_id"]) if bool(hazard["warm"]) else str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_DAMP_STONE["label_id"])
+			_cancel_dig_designation_area(x, y, z, flag, jtype)
+			emit_catalogue_announcement(lbl, {}, Vector3i(x, y, z), [_make_entity_ref(int(c["id"]), str(c["name"]), "creature"), _make_entity_ref(int(job["id"]), "%s job #%d" % [jtype, int(job["id"])], "job")])
+			return
+	if world.shape[i] not in valid_shapes:
+		world.clear_designation_flag(x, y, z, flag | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
+		return
+	var was_automine: bool = (world.designation[i] & SimWorld.DF_AUTOMINE) != 0
+	var carve_mat: int = world.material[i]
+	var final_shape: int = target_shape
+	if jtype == "remove_stairs" and world.shape[i] == SimWorld.SHAPE_STAIRS_UPDOWN:
+		final_shape = SimWorld.SHAPE_STAIRS_DOWN # removing up leg leaves down stair
+	world.set_shape(x, y, z, final_shape)
+	match jtype:
+		"dig_down_stair":
+			_convert_paired_stair(x, y, z - 1, true)
+		"dig_up_stair":
+			_convert_paired_stair(x, y, z + 1, false)
+		"dig_ud_stair":
+			_convert_paired_stair(x, y, z - 1, true)
+			_convert_paired_stair(x, y, z + 1, false)
+	if final_shape == SimWorld.SHAPE_FLOOR and world.material[i] == SimWorld.M_AIR:
+		world.set_material(x, y, z, SimWorld.M_GRANITE)
+	world.clear_designation_flag(x, y, z, flag | SimWorld.DF_DIG | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
+	_reveal_from_action(x, y, z, jtype in ["dig_down_stair", "dig_ud_stair"], jtype in ["dig_up_stair", "dig_ud_stair", "dig_up_ramp"], c)
+	if was_automine:
+		_automine_expand(x, y, z, carve_mat)
+	_wake_neighbors_fluid_temp(x, y, z)
+	_check_structural_cave_in(x, y, z, c)
+
+
 func _complete_job(c: Dictionary, job: Dictionary) -> void:
 	var x: int = int(job["x"])
 	var y: int = int(job["y"])
@@ -9615,7 +9981,7 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 	match jtype:
 		"mine":
 			if world.shape[i] != SimWorld.SHAPE_WALL:
-				world.clear_designation_flag(x, y, z, SimWorld.DF_DIG | SimWorld.DF_REMOVE_CONSTRUCTION)
+				world.clear_designation_flag(x, y, z, SimWorld.DF_DIG | SimWorld.DF_REMOVE_CONSTRUCTION | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 				_reveal_from_action(x, y, z, false, false, c)
 			else:
 				var hazard_m: Dictionary = world.check_warm_damp_stone(x, y, z)
@@ -9626,9 +9992,12 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 					emit_catalogue_announcement(h_lbl, {}, loc_v, cancel_ents)
 				else:
 					var mat: int = world.material[i]
+					var was_automine_m: bool = (world.designation[i] & SimWorld.DF_AUTOMINE) != 0
 					world.set_shape(x, y, z, SimWorld.SHAPE_FLOOR)
-					world.clear_designation_flag(x, y, z, SimWorld.DF_DIG | SimWorld.DF_REMOVE_CONSTRUCTION)
+					world.clear_designation_flag(x, y, z, SimWorld.DF_DIG | SimWorld.DF_REMOVE_CONSTRUCTION | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 					_reveal_from_action(x, y, z, false, false, c)
+					if was_automine_m:
+						_automine_expand(x, y, z, mat)
 					var mat_name: String = GlyphTable.get_material_name(mat)
 					var spawned: Dictionary = {}
 					if mat == SimWorld.M_RAW_ADAMANTINE:
@@ -9657,10 +10026,19 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 					elif mat in [SimWorld.M_RUBY, SimWorld.M_EMERALD, SimWorld.M_SAPPHIRE, SimWorld.M_DIAMOND]:
 						spawned = spawn_item("gem", mat_name, mat, x, y, z)
 						emit_catalogue_announcement("STRUCK_GEM", {"material": mat_name.to_lower()}, loc_v, actor_ents)
+					elif mat in [SimWorld.M_SOIL, SimWorld.M_CLAY, SimWorld.M_YELLOW_SAND, SimWorld.M_RED_SAND, SimWorld.M_WHITE_SAND, SimWorld.M_CAVE_MOSS]:
+						# M1 Lane2 VRF-8.5: soil/clay/sand digging yields no
+						# boulder/item, no resources, no haul, no announcement
+						# (genuine census; sand only via sand-collection zone).
+						pass
 					else:
-						resources["stone"] = int(resources["stone"]) + 1
-						spawned = spawn_item("stone", "%s Boulder" % mat_name, mat, x, y, z)
-						add_announcement("%s dug out %s at (%d,%d,Z%d)." % [cname, mat_name, x, y, z], "dig", "DIG", loc_v, actor_ents)
+						# M1 Lane2 VRF-8.5-stone-boulder-drop-rate UNPINNED
+						# interim 25% layer-stone boulder via seeded stream;
+						# resources/haul only on spawn. Ore/gem/coal/economic
+						# branches above unchanged pending vein-rate evidence.
+						if rng_events.next_chance(25):
+							resources["stone"] = int(resources["stone"]) + 1
+							spawned = spawn_item("stone", "%s Boulder" % mat_name, mat, x, y, z)
 					if not spawned.is_empty():
 						var sp_pos: Vector3i = _find_stockpile_tile_for_kind(str(spawned["kind"]), _pile_id_at(x, y, z))
 						if sp_pos.x >= 0:
@@ -9668,17 +10046,18 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 					_wake_neighbors_fluid_temp(x, y, z)
 					_check_structural_cave_in(x, y, z, c)
 		"dig_up_stair":
-			# Explicit Prompt 12.4 rule (VRF_12_4_DAMP_STONE): an up-stair designation into damp stone gives NO warning.
-			# Warm stone (VRF_12_4_WARM_STONE) still cancels the designation area.
-			var hazard_u: Dictionary = world.check_warm_damp_stone(x, y, z)
-			if bool(hazard_u["warm"]):
-				_cancel_dig_designation_area(x, y, z, SimWorld.DF_DIG, "dig_up_stair")
-				emit_catalogue_announcement(str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_WARM_STONE["label_id"]), {}, loc_v, cancel_ents)
-			else:
-				world.set_shape(x, y, z, SimWorld.SHAPE_STAIRS_UP)
-				world.clear_designation_flag(x, y, z, SimWorld.DF_DIG)
-				_reveal_from_action(x, y, z, false, false, c)
-				_wake_neighbors_fluid_temp(x, y, z)
+			# 12.4/12.28: up-stair hazard-silent (damp no warning; warm interim silent per matrix owner).
+			var up_target: int = SimWorld.SHAPE_STAIRS_UPDOWN if world.shape[i] == SimWorld.SHAPE_STAIRS_DOWN else SimWorld.SHAPE_STAIRS_UP
+			_complete_stair_carve(c, job, SimWorld.DF_UP_STAIR, up_target, [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_WALL, SimWorld.SHAPE_STAIRS_DOWN], true)
+		"dig_down_stair":
+			var down_target: int = SimWorld.SHAPE_STAIRS_UPDOWN if world.shape[i] == SimWorld.SHAPE_STAIRS_UP else SimWorld.SHAPE_STAIRS_DOWN
+			_complete_stair_carve(c, job, SimWorld.DF_DOWN_STAIR, down_target, [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_STAIRS_UP], false)
+		"dig_ud_stair":
+			_complete_stair_carve(c, job, SimWorld.DF_UD_STAIR, SimWorld.SHAPE_STAIRS_UPDOWN, [SimWorld.SHAPE_FLOOR, SimWorld.SHAPE_WALL], false)
+		"dig_up_ramp":
+			_complete_stair_carve(c, job, SimWorld.DF_UP_RAMP, SimWorld.SHAPE_RAMP, [SimWorld.SHAPE_WALL], false)
+		"remove_stairs":
+			_complete_stair_carve(c, job, SimWorld.DF_REMOVE_STAIRS, SimWorld.SHAPE_FLOOR, [SimWorld.SHAPE_STAIRS_UP, SimWorld.SHAPE_STAIRS_UPDOWN, SimWorld.SHAPE_RAMP], true)
 		"channel":
 			var hazard_c: Dictionary = world.check_warm_damp_stone(x, y, z)
 			if bool(hazard_c["warm"]) or bool(hazard_c["damp"]):
@@ -9689,11 +10068,12 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 			else:
 				world.set_shape(x, y, z, SimWorld.SHAPE_OPEN_SPACE)
 				world.set_material(x, y, z, SimWorld.M_AIR)
-				world.clear_designation_flag(x, y, z, SimWorld.DF_CHANNEL)
+				world.clear_designation_flag(x, y, z, SimWorld.DF_CHANNEL | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 				if z > 0:
 					var below_i: int = world.idx(x, y, z - 1)
 					if world.shape[below_i] == SimWorld.SHAPE_WALL:
 						world.set_shape(x, y, z - 1, SimWorld.SHAPE_RAMP)
+						world.set_revealed(x, y, z - 1, true)
 				_reveal_from_action(x, y, z, true, false, c)
 				_wake_neighbors_fluid_temp(x, y, z)
 				add_announcement("%s channeled down at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_CYAN, "DIG", loc_v, actor_ents)
@@ -9703,7 +10083,7 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 			world.set_cleared(x, y, z, true)
 			if world.material[i] == SimWorld.M_AIR:
 				world.set_material(x, y, z, SimWorld.M_SOIL)
-			world.clear_designation_flag(x, y, z, SimWorld.DF_CHOP)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_CHOP | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 			resources["wood"] = int(resources["wood"]) + 3
 			var log_item: Dictionary = spawn_item("log", "Oak Log", SimWorld.M_WOOD, x, y, z)
 			var sp_pos: Vector3i = _find_stockpile_tile_for_kind("wood", _pile_id_at(x, y, z))
@@ -9715,17 +10095,17 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 				emit_catalogue_announcement(str(AnnouncementCatalogue.SAFE_DEFAULT_VRF_12_4_TREE_FALL["label_id"]), {}, loc_v, actor_ents)
 		"smooth":
 			world.set_smoothing(x, y, z, SimWorld.SMOOTH_SMOOTHED)
-			world.clear_designation_flag(x, y, z, SimWorld.DF_SMOOTH)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_SMOOTH | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 			add_announcement("%s smoothed %s at (%d,%d,Z%d)." % [cname, GlyphTable.get_material_name(world.material[i]), x, y, z], CP437.WHITE)
 		"engrave":
 			var qual: int = rng_creatures.next_int(2, 5)
 			var subj: String = str(rng_creatures.pick(ENGRAVING_SUBJECTS))
 			world.set_smoothing(x, y, z, SimWorld.SMOOTH_ENGRAVED, qual, subj)
-			world.clear_designation_flag(x, y, z, SimWorld.DF_ENGRAVE)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_ENGRAVE | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 			add_announcement("%s engraved a %s relief at (%d,%d,Z%d)." % [cname, SimWorld.QUALITY_NAMES[qual], x, y, z], CP437.YELLOW)
 		"fortify":
 			world.set_shape(x, y, z, SimWorld.SHAPE_FORTIFICATION)
-			world.clear_designation_flag(x, y, z, SimWorld.DF_FORTIFY)
+			world.clear_designation_flag(x, y, z, SimWorld.DF_FORTIFY | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 			_reveal_from_action(x, y, z, false, false)
 			add_announcement("%s carved a fortification at (%d,%d,Z%d)." % [cname, x, y, z], CP437.LIGHT_CYAN)
 		"build_wall":
@@ -9810,6 +10190,8 @@ func _complete_job(c: Dictionary, job: Dictionary) -> void:
 			add_announcement("%s built a bridge at (%d,%d,Z%d)." % [cname, x, y, z], CP437.BROWN)
 		"build_stairs":
 			world.set_shape(x, y, z, SimWorld.SHAPE_STAIRS_UPDOWN)
+			_convert_paired_stair(x, y, z - 1, true)
+			_convert_paired_stair(x, y, z + 1, false)
 			world.set_material(x, y, z, SimWorld.M_GRANITE)
 			world.set_constructed(x, y, z, true)
 			_reveal_from_action(x, y, z, true, true)
@@ -12108,7 +12490,7 @@ func _cancel_dig_designation_area(sx: int, sy: int, sz: int, desig_flag: int, jo
 		var ti: int = world.idx(p.x, p.y, sz)
 		if (world.designation[ti] & desig_flag) == 0 and (p.x != sx or p.y != sy):
 			continue
-		world.clear_designation_flag(p.x, p.y, sz, desig_flag)
+		world.clear_designation_flag(p.x, p.y, sz, desig_flag | SimWorld.DF_MARKER | SimWorld.DF_AUTOMINE)
 		cancelled_tiles += 1
 		for j in jobs:
 			if not bool(j.get("done", false)) and str(j.get("type", "")) == job_type and int(j.get("x", -1)) == p.x and int(j.get("y", -1)) == p.y and int(j.get("z", -1)) == sz:
