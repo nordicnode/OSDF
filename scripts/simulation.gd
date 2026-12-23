@@ -3758,6 +3758,65 @@ func add_thought(c: Dictionary, emotion_type: String,
 	return emo
 
 
+## M1 need-based stress thoughts (PARTIAL, FULL 0).
+## Batch 244 pins only: hunger/thirst/drowsiness
+## thoughts occur, unmet needs add a little stress,
+## meeting needs reduces it; STRESS_VULNERABILITY
+## 0:45:100 shipped. Exact genuine thresholds/values
+## unproven, so episode trigger reuses the live DECIDE
+## counters and interim 50 pending / 50 relief (the
+## existing WAIT-ladder magnitude), marked interim --
+## no invented genuine constants. One thought per
+## unmet episode per need (need_stress_active flags,
+## serialized with the creature); crossing back below
+## DECIDE clears the thought and relieves stress.
+const NEED_STRESS_PENDING := 50 # interim, unproven
+const NEED_STRESS_RELIEF := 50 # interim, unproven
+
+
+func _step_need_stress_thoughts(c: Dictionary) -> void:
+	if not is_citizen_hint(c) or not bool(c.get("alive", true)):
+		return
+	if not (c.get("need_stress_active") is Dictionary):
+		c["need_stress_active"] = {}
+	var active: Dictionary = c["need_stress_active"]
+	var specs := [
+		["hunger", "hunger_counter", R7Owner.HUNGER_DECIDE, "hungry"],
+		["thirst", "thirst_counter", R7Owner.THIRST_DECIDE, "thirsty"],
+		["drowsiness", "drowsiness_counter",
+			R7Owner.DROWSINESS_DECIDE, "drowsy"],
+	]
+	for spec in specs:
+		var key: String = spec[0]
+		var counter: int = int(c.get(spec[1], 0))
+		if counter >= int(spec[2]):
+			# Thought presence is authoritative: a thought
+			# cleared elsewhere (consume) while the counter
+			# is still due refires instead of going stale.
+			var has_thought := false
+			for e in c.get("emotions", []):
+				if str(e.get("thought", "")) == spec[3]:
+					has_thought = true
+			if not has_thought:
+				add_thought(c, "Discomfort", spec[3], 50, 50)
+			if not has_thought or not bool(active.get(key, false)):
+				active[key] = true
+				c["stress_pending"] = int(
+					c.get("stress_pending", 0)) + NEED_STRESS_PENDING
+		elif bool(active.get(key, false)):
+			active[key] = false
+			c["stress_pending"] = maxi(0, int(
+				c.get("stress_pending", 0)) - NEED_STRESS_PENDING)
+			c["stress"] = clamp_stress(int(c.get("stress", 0))
+				- NEED_STRESS_RELIEF)
+			if c.get("emotions") is Array:
+				var kept: Array = []
+				for e in c["emotions"]:
+					if str(e.get("thought", "")) != spec[3]:
+						kept.append(e)
+				c["emotions"] = kept
+
+
 ## One tick of needs/thoughts: focus decays 1 per 50
 ## ticks toward the -1207-per-need_level floor read
 ## exact in the genuine census (interim rate, the
@@ -8937,6 +8996,7 @@ func _step_2_update_creatures() -> void:
 			c["hunger_counter"] = int(c.get("hunger_counter", int(c.get("hunger", 15)) * 450)) + 1
 			c["thirst_counter"] = int(c.get("thirst_counter", 0)) + 1
 			c["drowsiness_counter"] = int(c.get("drowsiness_counter", 0)) + 1
+			_step_need_stress_thoughts(c)
 			c["job_id"] = 0
 			c["path"] = []
 			continue
@@ -8985,6 +9045,7 @@ func _step_2_update_creatures() -> void:
 				c["job_id"] = int(orphan_sleep["id"])
 				c["state"] = "Resting" if str(orphan_sleep.get("phase", "")) in ["rest", "ground"] else "Sleep: seeking"
 				c["path"] = []
+		_step_need_stress_thoughts(c)
 		c["hunger"] = mini(100, int(c["hunger_counter"]) * 100 / R7Owner.HUNGER_FAT_BURN)
 		c["energy"] = clampi(100 - int(c["drowsiness_counter"]) * 100 / 65000, 0, 100)
 
@@ -9539,7 +9600,8 @@ func _ensure_drink_job(c: Dictionary) -> Dictionary:
 					rung = r
 			if rung > int(job.get("wait_rung", 0)):
 				job["wait_rung"] = rung
-				add_thought(c, "Discomfort", "thirsty", 50, 50)
+				# Thought/stress: _step_need_stress_thoughts
+				# episode, once per unmet need.
 	return job
 
 func _creature_step_drink(c: Dictionary, job: Dictionary) -> void:
@@ -10004,8 +10066,8 @@ func _ensure_eat_job(c: Dictionary) -> Dictionary:
 					rung = r
 			if rung > int(job.get("wait_rung", 0)):
 				job["wait_rung"] = rung
-				add_thought(c, "Discomfort", "hungry", 50, 50)
-				c["stress_pending"] = int(c.get("stress_pending", 0)) + 50
+				# Thought/stress: _step_need_stress_thoughts
+				# episode, once per unmet need.
 	return job
 
 func _creature_step_eat(c: Dictionary, job: Dictionary) -> void:
@@ -10182,7 +10244,7 @@ func _creature_step_sleep(c: Dictionary, job: Dictionary) -> void:
 # job stays queued with retry backoff and the worker is released.
 # Interim/PARTIAL: recipe set, work durations (required=5), labour
 # restriction (profession preference only, any dwarf may work),
-# output quantities beyond blocks stack 4 / drink quantity 5, meal
+# output quantities beyond blocks 4 items stack 1 / drink quantity 5, meal
 # size, and genuine fetch/labour field shapes are unproven vs
 # 0.47.05. make_barrel exists so brewing has a live empty-barrel
 # source (embark loadout carries no barrel items).
@@ -10548,9 +10610,13 @@ func _complete_workshop_job(c: Dictionary, job: Dictionary) -> bool:
 			product = spawn_item("barrel", "%s Barrel" % mat_name, input_mat,
 				center.x, center.y, center.z, {"filled": false})
 		"make_blocks":
-			product = spawn_item("blocks", "%s Blocks" % mat_name, input_mat,
-				center.x, center.y, center.z,
-				{"quantity": 4, "stack_count": 4})
+			# Genuine claim 693: 1 boulder -> 4 separate
+			# BLOCKS items, stack 1 each (not 1 stack of 4).
+			for _bi in 4:
+				product = spawn_item("blocks",
+					"%s Blocks" % mat_name, input_mat,
+					center.x, center.y, center.z,
+					{"quantity": 1, "stack_count": 1})
 		"brew_drink":
 			product = spawn_item("drink", "Dwarven Wine", SimWorld.M_WOOD,
 				center.x, center.y, center.z,

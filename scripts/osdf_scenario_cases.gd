@@ -10315,6 +10315,82 @@ func _needs_thoughts_stress(sim, advance: int) -> void:
 			as Dictionary)["age_ticks"]) == advance,
 		"held needs/emotions/stress/focus/age kept "
 		+ "across save/load")
+	# M1 need-based stress thoughts (PARTIAL): crossing
+	# each DECIDE threshold live adds exactly 1 thought
+	# per need + interim stress_pending, no duplicates
+	# while unmet, relief + thought clear when met,
+	# state survives save/load, second episode refires.
+	# Genuine thresholds/values unproven (batch 244 pins
+	# only: thoughts occur, unmet adds little stress,
+	# meeting needs reduces it).
+	var subj: Dictionary = cs[4]
+	subj["emotions"] = []
+	subj["stress"] = 1000
+	subj["stress_pending"] = 0
+	subj["hunger_counter"] = 44998
+	subj["thirst_counter"] = 21998
+	subj["drowsiness_counter"] = 53998
+	runner.advance(1)
+	runner.check("need-stress-below-boundary",
+		(subj["emotions"] as Array).is_empty()
+		and int(subj.get("stress_pending", 0)) == 0,
+		"counters 44999/21999/53999 thoughts=%d pending=%d" % [
+			(subj["emotions"] as Array).size(),
+			int(subj.get("stress_pending", 0))])
+	runner.advance(1)
+	var thought_names := {}
+	for e in subj["emotions"]:
+		thought_names[str(e.get("thought", ""))] = \
+			int(thought_names.get(str(e.get("thought", "")), 0)) + 1
+	runner.check("need-stress-thoughts-due",
+		int(thought_names.get("hungry", 0)) == 1
+		and int(thought_names.get("thirsty", 0)) == 1
+		and int(thought_names.get("drowsy", 0)) == 1
+		and int(subj.get("stress_pending", 0)) == 150,
+		"thoughts=%s pending=%d" % [str(thought_names),
+			int(subj.get("stress_pending", 0))])
+	var loaded2 = Simulation.deserialize(sim.serialize(true))
+	var lsubj: Dictionary = loaded2.get_creature_by_id(
+		int(subj["id"]))
+	var lthoughts := 0
+	for e in lsubj.get("emotions", []):
+		if str(e.get("thought", "")) in ["hungry", "thirsty", "drowsy"]:
+			lthoughts += 1
+	runner.check("need-stress-save-load", lthoughts == 3
+		and int(lsubj.get("stress_pending", 0)) == 150
+		and int(lsubj.get("stress", 0)) == 1000,
+		"loaded thoughts=%d pending=%d stress=%d" % [lthoughts,
+			int(lsubj.get("stress_pending", 0)),
+			int(lsubj.get("stress", 0))])
+	lsubj["hunger_counter"] = 0
+	lsubj["thirst_counter"] = 0
+	lsubj["drowsiness_counter"] = 0
+	for i in 3:
+		loaded2.step_tick()
+	var left_thoughts := 0
+	for e in lsubj.get("emotions", []):
+		if str(e.get("thought", "")) in ["hungry", "thirsty", "drowsy"]:
+			left_thoughts += 1
+	runner.check("need-stress-relief-when-met",
+		left_thoughts == 0
+		and int(lsubj.get("stress_pending", 0)) == 0
+		and int(lsubj.get("stress", 0)) <= 850
+		and int(lsubj.get("stress", 0)) >= 840,
+		"thoughts left=%d pending=%d stress 1000->%d" % [
+			left_thoughts, int(lsubj.get("stress_pending", 0)),
+			int(lsubj.get("stress", 0))])
+	lsubj["hunger_counter"] = 44999
+	lsubj["thirst_counter"] = 21999
+	lsubj["drowsiness_counter"] = 53999
+	loaded2.step_tick()
+	var refire := 0
+	for e in lsubj.get("emotions", []):
+		if str(e.get("thought", "")) in ["hungry", "thirsty", "drowsy"]:
+			refire += 1
+	runner.check("need-stress-second-episode", refire == 3
+		and int(lsubj.get("stress_pending", 0)) == 150,
+		"refired thoughts=%d pending=%d" % [refire,
+			int(lsubj.get("stress_pending", 0))])
 	runner.note("facet/value-driven need selection, "
 		+ "initial focus distribution, thought "
 		+ "generation from events, emotion expiry, "
@@ -12075,7 +12151,8 @@ func _workshops(sim, advance: int) -> void:
 		and sim.get_item_by_id(int(log_c["id"])).is_empty(),
 		"barrels=%d empty=%s" % [_prod_count(sim, "barrel"),
 			str(not bool(barrel.get("filled", true)))])
-	# --- make_blocks: boulder -> blocks stack 4, control held.
+	# --- make_blocks: boulder -> 4 separate BLOCKS items
+	# stack 1 each (genuine claim 693), control held.
 	var stone_a: Dictionary = sim.spawn_item("stone", "Granite Boulder", 2,
 		sites[1].x - 1, sites[1].y + 1, camp.z)
 	var stone_ctrl: Dictionary = sim.spawn_item("stone", "Granite Boulder", 2,
@@ -12084,17 +12161,23 @@ func _workshops(sim, advance: int) -> void:
 		centers[1].z)
 	for step in 200:
 		runner.advance(10)
-		if _prod_count(sim, "blocks") >= 1:
+		if _prod_count(sim, "blocks") >= 4:
 			break
-	var blocks: Dictionary = {}
+	var block_ids := {}
+	var blocks_stack1 := true
 	for it in sim.items:
 		if str(it.get("kind", "")) == "blocks":
-			blocks = it
-	runner.check("blocks-io", _prod_count(sim, "blocks") == 1
-		and int(blocks.get("quantity", 0)) == 4
+			block_ids[int(it["id"])] = true
+			if int(it.get("quantity", 0)) != 1 \
+					or int(it.get("stack_count", 0)) != 1:
+				blocks_stack1 = false
+	runner.check("blocks-io", _prod_count(sim, "blocks") == 4
+		and block_ids.size() == 4 and blocks_stack1
 		and sim.get_item_by_id(int(stone_a["id"])).is_empty()
 		and not sim.get_item_by_id(int(stone_ctrl["id"])).is_empty(),
-		"blocks qty=%d" % int(blocks.get("quantity", 0)))
+		"blocks items=%d distinct=%d stack1=%s" % [
+			_prod_count(sim, "blocks"), block_ids.size(),
+			str(blocks_stack1)])
 	# --- Suspend/resume: suspended job produces nothing.
 	var stone_b: Dictionary = sim.spawn_item("stone", "Granite Boulder", 2,
 		sites[1].x - 1, sites[1].y + 1, camp.z)
@@ -12104,7 +12187,7 @@ func _workshops(sim, advance: int) -> void:
 		"job_id": int(susp_job["id"]), "x": centers[1].x,
 		"y": centers[1].y, "z": centers[1].z})
 	runner.advance(120)
-	runner.check("suspend-holds", _prod_count(sim, "blocks") == 1
+	runner.check("suspend-holds", _prod_count(sim, "blocks") == 4
 		and bool(_prod_job(sim, int(susp_job["id"])).get("suspended", false))
 		and not sim.get_item_by_id(int(stone_b["id"])).is_empty(),
 		"blocks=%d suspended, input held" % _prod_count(sim, "blocks"))
@@ -12113,9 +12196,9 @@ func _workshops(sim, advance: int) -> void:
 		"y": centers[1].y, "z": centers[1].z})
 	for step in 200:
 		runner.advance(10)
-		if _prod_count(sim, "blocks") >= 2:
+		if _prod_count(sim, "blocks") >= 8:
 			break
-	runner.check("resume-produces", _prod_count(sim, "blocks") == 2
+	runner.check("resume-produces", _prod_count(sim, "blocks") == 8
 		and sim.get_item_by_id(int(stone_b["id"])).is_empty(),
 		"blocks=%d after resume" % _prod_count(sim, "blocks"))
 	runner.shot("03-mid-advance")
@@ -12230,7 +12313,7 @@ func _workshops(sim, advance: int) -> void:
 		"meals=%d ingredient consumed once" % _prod_count(loaded,
 			"prepared_meal"))
 	runner.shot("04-advanced")
-	runner.note("live queue/fetch/consume-once bed/barrel/blocks4/drink5+seeds/meal, repeat/suspend/insufficient/cancel/save-load; genuine recipe set, labour restriction, durations and meal size unproven — PARTIAL")
+	runner.note("live queue/fetch/consume-once bed/barrel/blocks4x1/drink5+seeds/meal, repeat/suspend/insufficient/cancel/save-load; genuine recipe set, labour restriction, durations and meal size unproven — PARTIAL")
 
 func _legends(sim, advance: int) -> void:
 	runner.focus = _camp(sim)
