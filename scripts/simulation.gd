@@ -71,6 +71,7 @@ const AgreementTypesOwner = preload("res://scripts/agreement_types.gd") # agreem
 const ArmorClothingTypesOwner = preload("res://scripts/armor_clothing_types.gd") # armor-clothing-types census, genuine staged 2026-12-20
 const BuildingTypesOwner = preload("res://scripts/building_types.gd") # building-types census, genuine staged 2026-12-21
 const MagmaSeaHellOwner = preload("res://scripts/magma_sea_hell.gd") # magma-sea-hell census, genuine staged 2026-12-21
+const CavernsUndergroundOwner = preload("res://scripts/caverns_underground.gd") # caverns-underground census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -3083,6 +3084,49 @@ func magma_sea_hell_census() -> Dictionary:
 		MagmaSeaHellOwner.GENUINE_CENSUS["map_depth"])
 	held["genuine_surface_z"] = int(
 		MagmaSeaHellOwner.GENUINE_CENSUS["surface_z"])
+	return held
+
+
+## Live caverns / underground census
+## (caverns_underground.gd): held cavern tiles and fungi
+## flora per cavern z-level, whole-map flora/water totals,
+## held creatures currently in the cavern band (counted,
+## never staged), plus the recorded genuine feature/plant/
+## sampled totals labelled recorded. OSDF holds no
+## map-feature records and no magma-material tiles, and
+## its cavern stack is compressed against genuine 197
+## levels -- PARTIAL, named in the owner; nothing is
+## staged by this surface.
+func caverns_underground_census() -> Dictionary:
+	var held := CavernsUndergroundOwner.held_census(world)
+	var in_cavern := 0
+	for c in creatures:
+		if bool(c.get("alive", true)) \
+				and int(c.get("z", -1)) >= world.z_cavern_min \
+				and int(c.get("z", -1)) <= world.z_cavern_max:
+			in_cavern += 1
+	held["creatures_in_cavern"] = in_cavern
+	held["genuine_features_total"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS[
+			"features_total"])
+	held["genuine_features_subterranean"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS[
+			"features_subterranean"])
+	held["genuine_plants_total"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS["plants_total"])
+	held["genuine_plants_underground"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS[
+			"plants_underground"])
+	held["genuine_water_sampled"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS[
+			"water_sampled"])
+	held["genuine_magma_material_sampled"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS[
+			"magma_material_sampled"])
+	held["genuine_map_depth"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS["map_depth"])
+	held["genuine_surface_z"] = int(
+		CavernsUndergroundOwner.GENUINE_CENSUS["surface_z"])
 	return held
 
 

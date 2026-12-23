@@ -34,6 +34,7 @@ const AgreementTypes = preload("res://scripts/agreement_types.gd")
 const ArmorClothingTypes = preload("res://scripts/armor_clothing_types.gd")
 const BuildingTypes = preload("res://scripts/building_types.gd")
 const MagmaSeaHell = preload("res://scripts/magma_sea_hell.gd")
+const CavernsUnderground = preload("res://scripts/caverns_underground.gd")
 
 func run(id: String, advance: int) -> bool:
 	run_case(id, runner.sim, advance)
@@ -78,6 +79,7 @@ func run_case(id: String, sim, advance: int) -> void:
 		"armor-clothing-types-census": _armor_clothing_types(sim, advance)
 		"building-types-census": _building_types(sim, advance)
 		"magma-sea-hell-census": _magma_sea_hell(sim, advance)
+		"caverns-underground": _caverns_underground(sim, advance)
 		"trade-export-agreements": _trade_export_agreements(sim, advance)
 		"world-sites-structures": _world_sites_structures(sim, advance)
 		"region-biomes-geography": _region_biomes_geography(sim, advance)
@@ -275,7 +277,6 @@ const BLOCKED := {
 	"reaction-list-census": "no reaction table (449 genuine) in OSDF yet",
 	"adamantine-spire-demon-census": "no adamantine spire/demon worldgen in OSDF yet",
 	"adventure-fixture-gap": "adventure fixture gap not reproducible as a staged OSDF scene yet",
-	"caverns-underground": "no cavern layer generation in OSDF local map yet",
 	"deities-religions": "no deity/religion entity store in OSDF yet",
 	"divine-metal-vault-census": "no vault/divine-metal worldgen in OSDF yet (strength pinned R20)",
 	"init-options-census": "init token census partial in OSDF (d_init 198 pinned, not all live)",
@@ -8229,6 +8230,287 @@ func _magma_sea_hell(sim, advance: int) -> void:
 		+ "genuine 197-level depth reproduced; held "
 		+ "magma/underworld tile census exact for seed "
 		+ "1337 -- PARTIAL")
+
+
+func _caverns_underground(sim, advance: int) -> void:
+	# Genuine PASS 10/10 (paused, no advance): citizen at
+	# surface z=175, map 192x192x197, features 13 none
+	# discovered (subterranean 7, layer 5, magma/water
+	# feature flags 0), sampled water 73232 underground
+	# 73152, magma-material sampled 188736 deepest z=5,
+	# cavern z=4 open 35632 floor 1104 wall 0, plants 5412
+	# underground 2393 min-z 19 (23 species summing exact),
+	# cavern flora z=23 with 218 plants, screen 80x25
+	# 2000 cells 88 distinct glyphs. OSDF generates caverns
+	# z=4..6 with water and fungi flora and censuses only
+	# tiles/flora it actually holds; genuine feature/plant/
+	# sampled counts stay labelled recorded. No map-feature
+	# records, magma-material tiles, staged cavern
+	# population or breach/discovery proof -- PARTIAL.
+	var cs := _dwarf_citizens(sim)
+	var camp := _camp(sim)
+	runner.focus = camp
+	runner.ge("citizen-present", cs.size(), 1)
+	runner.eq("citizens-base-exact", cs.size(), 7)
+	var census: Dictionary = sim.caverns_underground_census()
+	var by_z: Dictionary = census["by_z"]
+	var totals: Dictionary = census["totals"]
+	runner.eq("map-width", int(census["width"]), 192)
+	runner.eq("map-height", int(census["height"]), 192)
+	runner.check("depth-compressed-named",
+		int(census["depth"]) == 29
+		and int(census["genuine_map_depth"]) == 197
+		and int(census["surface_z"]) == 13
+		and int(census["genuine_surface_z"]) == 175,
+		"held 192x192x29 surface z=13; recorded genuine "
+		+ "192x192x197 surface z=175 -- PARTIAL")
+	runner.check("cavern-stratum-exact",
+		int(census["cavern_levels"]) == 3
+		and int(census["z_cavern_min"]) == 4
+		and int(census["z_cavern_max"]) == 6
+		and int(census["z_cavern_max"])
+			< int(census["surface_z"]),
+		"held cavern z=4..6 below surface z=13; recorded "
+		+ "genuine cavern z=4 flora z=23 surface z=175")
+	runner.check("genuine-census-recorded-valid",
+		CavernsUnderground.validate().is_empty()
+		and CavernsUnderground.GENUINE_FEATURES.size() == 13
+		and CavernsUnderground \
+			.GENUINE_UNDERGROUND_SPECIES.size() == 24,
+		"recorded features=13 underground species=24 "
+		+ "internally consistent; recorded only -- PARTIAL")
+	runner.ge("map-features-recorded",
+		int(census["genuine_features_total"]), 1)
+	runner.eq("map-features-recorded-exact",
+		int(census["genuine_features_total"]), 13)
+	runner.ge("subterranean-features-recorded",
+		int(census["genuine_features_subterranean"]), 1)
+	runner.eq("subterranean-features-recorded-exact",
+		int(census["genuine_features_subterranean"]), 7)
+	runner.check("feature-types-recorded-exact",
+		CavernsUnderground.genuine_feature_count(
+			"subterranean_from_layer") == 3
+		and CavernsUnderground.genuine_feature_count(
+			"magma_core_from_layer") == 1
+		and CavernsUnderground.genuine_feature_count(
+			"underworld_from_layer") == 1
+		and CavernsUnderground.genuine_feature_count(
+			"deep_special_tube") == 6
+		and CavernsUnderground.genuine_feature_count(
+			"cave") == 1
+		and CavernsUnderground.genuine_feature_count(
+			"pit") == 1,
+		"recorded subterranean=3 magma_core=1 "
+		+ "underworld=1 deep_tube=6 cave=1 pit=1")
+	runner.eq("map-feature-records-held-gap",
+		int(census["map_feature_records"]), 0)
+	runner.note("held map-feature records=0; recorded "
+		+ "genuine features=13 subterranean=7 layer=5 "
+		+ "discovered=0 stay recorded, no feature entity "
+		+ "store in OSDF -- PARTIAL")
+	runner.ge("magma-material-recorded",
+		int(census["genuine_magma_material_sampled"]), 1)
+	runner.eq("magma-material-recorded-exact",
+		int(census["genuine_magma_material_sampled"]), 188736)
+	runner.eq("magma-material-held-gap",
+		int(census["magma_material_tiles"]), 0)
+	runner.eq("magma-in-cavern-held", int(census["magma_cavern"]), 0)
+	runner.check("cavern-z-found-held",
+		int(census["open_floor_densest_z"]) == 4
+		and int(census["open_floor_densest_n"]) == 19136,
+		"held densest cavern z=4 open+floor=19136; "
+		+ "recorded genuine cavern z=4 open+floor=36736")
+	runner.eq("cavern-tiles-exact", int(totals["tiles"]), 110592)
+	runner.eq("cavern-open-exact", int(totals["open"]), 13168)
+	runner.eq("cavern-floor-exact", int(totals["floor"]), 37426)
+	runner.eq("cavern-wall-exact", int(totals["wall"]), 59998)
+	runner.eq("cavern-open-floor-exact",
+		int(census["cavern_open_floor"]), 50594)
+	runner.check("cavern-shapes-consistent",
+		bool(census["consistent"])
+		and int(totals["other_shape"]) == 0,
+		"open+floor+wall=110592 tiles exact, other=0")
+	runner.check("cavern-z4-exact",
+		int(by_z[4]["open"]) == 0
+		and int(by_z[4]["floor"]) == 19136
+		and int(by_z[4]["wall"]) == 17728
+		and int(by_z[4]["water"]) == 5409,
+		"held z=4 open=0 floor=19136 wall=17728 water=5409")
+	runner.check("cavern-z5-exact",
+		int(by_z[5]["open"]) == 7675
+		and int(by_z[5]["floor"]) == 9476
+		and int(by_z[5]["wall"]) == 19713
+		and int(by_z[5]["water"]) == 0,
+		"held z=5 open=7675 floor=9476 wall=19713 water=0")
+	runner.check("cavern-z6-exact",
+		int(by_z[6]["open"]) == 5493
+		and int(by_z[6]["floor"]) == 8814
+		and int(by_z[6]["wall"]) == 22557
+		and int(by_z[6]["water"]) == 0,
+		"held z=6 open=5493 floor=8814 wall=22557 water=0")
+	runner.eq("cavern-biome-tiles-exact",
+		int(totals["biome_cavern"]), 110592)
+	runner.eq("cave-moss-tiles-exact", int(totals["cave_moss"]), 20484)
+	runner.check("cavern-materials-exact",
+		int(totals["slate"]) == 31385
+		and int(totals["limestone"]) == 7491
+		and int(totals["granite"]) == 19210
+		and int(totals["kimberlite"]) == 17260
+		and int(totals["air"]) == 13168,
+		"held slate=31385 limestone=7491 granite=19210 "
+		+ "kimberlite=17260 air=13168")
+	runner.check("cavern-temperature-exact",
+		int(totals["temp_min"]) == 10015
+		and int(totals["temp_max"]) == 10015,
+		"held cavern temperature=10015 U on every cavern tile")
+	runner.eq("cavern-revealed-tiles",
+		int(census["revealed_cavern"]), 0)
+	runner.ge("cavern-water-held", int(census["water_cavern"]), 1)
+	runner.eq("cavern-water-held-exact",
+		int(census["water_cavern"]), 5409)
+	runner.eq("cavern-water-depth-exact",
+		int(census["water_depth_cavern"]), 20701)
+	runner.check("water-confined-lowest-cavern",
+		int(by_z[4]["water"]) == 5409
+		and int(by_z[5]["water"]) == 0
+		and int(by_z[6]["water"]) == 0,
+		"held cavern water only at z=4; recorded genuine "
+		+ "sampled water=73232 underground=73152")
+	runner.eq("water-underground-held-exact",
+		int(census["water_underground"]), 5417)
+	runner.eq("water-total-held-exact",
+		int(census["water_total"]), 7071)
+	runner.ge("plants-held", int(census["flora_total"]), 1)
+	runner.eq("plants-held-exact", int(census["flora_total"]), 7259)
+	runner.eq("plants-underground-held-exact",
+		int(census["flora_underground"]), 6508)
+	runner.eq("plants-min-z-held-exact",
+		int(census["flora_min_z"]), 4)
+	runner.note("held plants=7259 underground=6508 min-z=4; "
+		+ "recorded genuine plants=5412 underground=2393 "
+		+ "min-z=19 -- compressed stack, PARTIAL")
+	runner.ge("cavern-flora-held", int(census["flora_cavern"]), 1)
+	runner.eq("cavern-flora-held-exact",
+		int(census["flora_cavern"]), 6508)
+	runner.eq("cavern-fungi-held-exact",
+		int(census["fungi_cavern"]), 5266)
+	runner.check("cavern-flora-z-found-held",
+		int(census["flora_densest_z"]) == 4
+		and int(census["flora_densest_n"]) == 2795,
+		"held densest flora z=4 n=2795; recorded genuine "
+		+ "cavern flora z=23 n=218")
+	runner.check("cavern-flora-by-z-exact",
+		int(by_z[4]["flora"]) == 2795
+		and int(by_z[5]["flora"]) == 1941
+		and int(by_z[6]["flora"]) == 1772
+		and int(by_z[4]["fungi"]) == 2248
+		and int(by_z[5]["fungi"]) == 1583
+		and int(by_z[6]["fungi"]) == 1435,
+		"held flora z4=2795 z5=1941 z6=1772; fungi "
+		+ "z4=2248 z5=1583 z6=1435")
+	runner.eq("cavern-flora-species-distinct",
+		int(census["flora_species_distinct"]), 11)
+	var species: Dictionary = census["flora_by_species"]
+	runner.check("cavern-flora-species-exact",
+		int(species.get("Tower-Cap", 0)) == 296
+		and int(species.get("Fungiwood", 0)) == 278
+		and int(species.get("Spore Tree", 0)) == 273
+		and int(species.get("Nether-Cap", 0)) == 278
+		and int(species.get("Blood Thorn", 0)) == 272
+		and int(species.get("Goblin-Cap", 0)) == 273
+		and int(species.get("Glumprong", 0)) == 280
+		and int(species.get("Tunnel Tube", 0)) == 290,
+		"held fungi trees tower-cap=296 fungiwood=278 "
+		+ "spore=273 nether-cap=278 blood-thorn=272 "
+		+ "goblin-cap=273 glumprong=280 tunnel-tube=290")
+	runner.check("cavern-shrub-species-exact",
+		int(species.get("Cave Wheat Shrub", 0)) == 1647
+		and int(species.get("Dimple Cup Shrub", 0)) == 1659
+		and int(species.get("Plump Helmet", 0)) == 962,
+		"held cave-wheat=1647 dimple-cup=1659 "
+		+ "plump-helmet=962; recorded genuine cave wheat "
+		+ "155 dimple cup 182 plump helmet 142")
+	runner.eq("creatures-in-cavern-held",
+		int(census["creatures_in_cavern"]), 0)
+	runner.note("held creatures in cavern band=0 counted, "
+		+ "none staged; genuine caverns undiscovered so "
+		+ "cavern creatures were not observed either -- "
+		+ "no population claimed, PARTIAL")
+	runner.check("screen-recorded-exact",
+		int(CavernsUnderground.GENUINE_CENSUS[
+			"screen_width"]) == 80
+		and int(CavernsUnderground.GENUINE_CENSUS[
+			"screen_height"]) == 25
+		and int(CavernsUnderground.GENUINE_CENSUS[
+			"screen_cells"]) == 2000
+		and int(CavernsUnderground.GENUINE_CENSUS[
+			"screen_distinct_glyphs"]) == 88,
+		"recorded genuine screen 80x25 cells=2000 "
+		+ "distinct-glyphs=88; OSDF stage shots paired "
+		+ "by tag, glyph census not reproduced -- PARTIAL")
+	runner.note(("OSDF baseline held cavern tiles=%d "
+		+ "open=%d floor=%d wall=%d water=%d flora=%d "
+		+ "fungi=%d species=%s; recorded genuine sampled "
+		+ "water=73232 plants=5412 underground=2393 -- "
+		+ "compressed stack, census shape equivalent, "
+		+ "PARTIAL") % [int(totals["tiles"]),
+		int(totals["open"]), int(totals["floor"]),
+		int(totals["wall"]), int(census["water_cavern"]),
+		int(census["flora_cavern"]),
+		int(census["fungi_cavern"]), str(species)])
+	# Stage shots at the held densest flora z, then the
+	# top cavern level, as genuine shot cavern flora z
+	# and surface. Focus only; nothing is revealed.
+	runner.focus = Vector3i(camp.x, camp.y,
+		int(census["flora_densest_z"]))
+	runner.shot("02-setup")
+	runner.advance(advance / 2)
+	runner.focus = Vector3i(camp.x, camp.y,
+		int(census["z_cavern_max"]))
+	runner.shot("03-mid-advance")
+	runner.advance(advance - advance / 2)
+	runner.focus = Vector3i(camp.x, camp.y,
+		int(census["flora_densest_z"]))
+	runner.shot("04-advanced")
+	runner.check("tick-advanced", sim.tick >= advance,
+		"tick=%d" % sim.tick)
+	var recount: Dictionary = sim.caverns_underground_census()
+	runner.eq("cavern-flora-stable-across-advance",
+		int(recount["flora_cavern"]),
+		int(census["flora_cavern"]))
+	runner.eq("cavern-water-stable-across-advance",
+		int(recount["water_cavern"]),
+		int(census["water_cavern"]))
+	runner.eq("cavern-open-floor-stable-across-advance",
+		int(recount["cavern_open_floor"]),
+		int(census["cavern_open_floor"]))
+	runner.eq("cavern-still-unrevealed",
+		int(recount["revealed_cavern"]), 0)
+	runner.ge("citizens-after", _dwarf_citizens(sim).size(), 6)
+	runner.ge("citizens-after-no-loss",
+		_dwarf_citizens(sim).size(), 7)
+	# Save/load keeps the held cavern census and strata.
+	var loaded = Simulation.deserialize(sim.serialize())
+	var loaded_census: Dictionary = \
+		loaded.caverns_underground_census()
+	runner.check("caverns-survive-save-load",
+		int(loaded_census["depth"]) == 29
+		and int(loaded_census["surface_z"]) == 13
+		and int(loaded_census["flora_cavern"])
+			== int(recount["flora_cavern"])
+		and int(loaded_census["water_cavern"])
+			== int(recount["water_cavern"])
+		and int(loaded_census["cavern_open_floor"])
+			== int(recount["cavern_open_floor"])
+		and int(loaded_census["z_cavern_min"]) == 4
+		and int(loaded_census["z_cavern_max"]) == 6,
+		"depth=29 surface=13 cavern flora/water/open+floor "
+		+ "kept, strata kept")
+	runner.note("no map-feature records, magma-material "
+		+ "tiles, cavern creature population, breach/"
+		+ "discovery behaviour or genuine 197-level depth "
+		+ "reproduced; held cavern tile/flora census exact "
+		+ "for seed 1337 -- PARTIAL")
 
 
 func _trade_export_agreements(sim, advance: int) -> void:
