@@ -15,8 +15,11 @@ extends RefCounted
 ## military alert, profession or legendary
 ## flashing: every rank/period/cap row candidate
 ## interim project-chosen non-classic behind
-## VERIFY-35.17-precedence. No live consumer
-## rewired; consumers cite this owner. PARTIAL.
+## VERIFY-35.17-precedence. Live consumer:
+## CreatureTable.resolve_creature_visual cites
+## distress_entitled and the pinned ch=25 colour
+## below (2026-12-22 live wiring); rank, period
+## and cap stay interim. PARTIAL.
 ## Measured genuine distress evidence (2026-12-22,
 ## sequential-48 v15 and v22 held crossings, v18
 ## onset, v14/v19/v20/v21 absence, threshold
@@ -66,6 +69,24 @@ const HAZARDS := [
 const DISTRESS_STRESS_THRESHOLD := 10000
 const DISTRESS_GLYPH := 25
 const IDENTITY_GLYPH := 1
+## Pinned genuine ch=25 cell colour, recorded by
+## the DFHack sampler readTile(13,13) in the
+## corrected stressed, threshold-10000 and held
+## runs: foreground 4, background 0, bold true
+## in every ch=25 sample (1855 of 1855 in the
+## threshold-10000 run, 299 of 2001 held).
+## Bold brightens slot 4 to its bright pair, so
+## the displayed colour is slot 12 LRED
+## (255,0,0) on slot 0 BLACK; OSDF cells carry
+## no bold bit, so the live renderer uses the
+## display slot directly. Not slot 4 dark red
+## (128,0,0): that shade in genuine captures is
+## other status/minimap cells, unattributed.
+const DISTRESS_FG := 4
+const DISTRESS_BG := 0
+const DISTRESS_BOLD := true
+const DISTRESS_DISPLAY_FG := 12
+const DISTRESS_DISPLAY_BG := 0
 ## Crossing point varied by trajectory across the
 ## 2 held runs; ranges, never a single death.
 const CROSSING_SUPPLIED_RANGE := [31, 38]
@@ -182,6 +203,10 @@ static func distress_claimant(stress: int) -> Dictionary:
 		"entitled": distress_entitled(stress),
 		"glyph": DISTRESS_GLYPH,
 		"identity_glyph": IDENTITY_GLYPH,
+		"fg": DISTRESS_FG, "bg": DISTRESS_BG,
+		"bold": DISTRESS_BOLD,
+		"display_fg": DISTRESS_DISPLAY_FG,
+		"display_bg": DISTRESS_DISPLAY_BG,
 		"threshold": DISTRESS_STRESS_THRESHOLD,
 		"verify": VERIFY_ROW,
 		"label": "measured genuine threshold; "

@@ -782,6 +782,29 @@ static func resolve_creature_visual(c: Dictionary) -> Dictionary:
 		flash_mode = TerminalGrid.FLASH_BOTH
 		alt_glyph = CP437.G_AT
 		alt_fg = CP437.LIGHT_RED
+	elif FlashingStatePrecedence.distress_entitled(
+			int(c.get("stress", 0))):
+		# VERIFY-35.17 measured distress: at/above
+		# stress 10000 identity alternates with
+		# ch=25, genuine cell fg 4 bg 0 bold true,
+		# displayed slot 12 LRED on slot 0 (owner
+		# FlashingStatePrecedence). Below 10000
+		# distress never shows; identity is the
+		# base phase, never permanently replaced.
+		# Precedence order, explicit and interim
+		# where unmeasured (mood -1, rating 2,
+		# legendary false in both held runs; owner
+		# rank mood 50, distress 40, legendary 20,
+		# profession 10; period 20, cap 200
+		# interim): on_fire, berserk, distress,
+		# legendary, notable, undead. Fire and
+		# berserk (mood-failure outcome) outrank
+		# distress; distress outranks legendary,
+		# notable and undead identity flashes.
+		flash_mode = TerminalGrid.FLASH_BOTH
+		alt_glyph = FlashingStatePrecedence.DISTRESS_GLYPH
+		alt_fg = FlashingStatePrecedence.DISTRESS_DISPLAY_FG
+		alt_bg = FlashingStatePrecedence.DISTRESS_DISPLAY_BG
 	elif bool(c.get("legendary", false)):
 		flash_mode = TerminalGrid.FLASH_COLOR
 		alt_glyph = glyph

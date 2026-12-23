@@ -35,6 +35,38 @@ func _init() -> void:
   var r2 := ProfessionColours.resolve(fl,t)
   if r2.flash_shown: f.append("flash creature phase "+str(t))
  if not ProfessionColours.resolve(fl,10).flash_shown: f.append("flash period wrap")
+ # live distress wiring (VERIFY-35.17): miner identity 1/7/0,
+ # below 10000 never ch25, at/above alternates ch25 fg12 bg0
+ # (genuine cell fg4 bg0 bold true), both phases, precedence
+ # on_fire > berserk > distress > legendary > notable > undead
+ for stress in [286,9999,10000,10031,11936]:
+  var vis = CreatureTable.resolve_creature_visual({"species":"dwarf","profession":"Miner","stress":stress})
+  if vis.glyph != 1 or vis.fg != 7 or vis.bg != 0: f.append("live identity "+str(stress))
+  var grid = TerminalGrid.new()
+  grid.size = Vector2(80*TerminalGrid.BASE_CELL_W,25*TerminalGrid.BASE_CELL_H)
+  grid._rebuild_grid_size()
+  grid.set_flashing_cell(12,12,vis.glyph,vis.fg,vis.bg,vis.flash_mode,vis.alt_glyph,vis.alt_fg,vis.alt_bg)
+  grid.set_flash_phase(false)
+  var ph0 = grid.get_resolved_cell(12,12)
+  grid.set_flash_phase(true)
+  var ph1 = grid.get_resolved_cell(12,12)
+  if ph0.glyph != 1 or ph0.fg != 7 or ph0.bg != 0: f.append("live phase0 "+str(stress))
+  if stress < 10000:
+   if vis.flash_mode != TerminalGrid.FLASH_NONE or vis.alt_glyph != 1: f.append("live below distress "+str(stress))
+   if ph1.glyph != 1 or ph1.fg != 7: f.append("live phase1 below "+str(stress))
+  else:
+   if vis.flash_mode != TerminalGrid.FLASH_BOTH or vis.alt_glyph != 25 or vis.alt_fg != 12 or vis.alt_bg != 0: f.append("live distress "+str(stress)+" "+str(vis))
+   if ph1.glyph != 25 or ph1.fg != 12 or ph1.bg != 0: f.append("live phase1 ch25 "+str(stress))
+ var calm = {"species":"dwarf","profession":"Miner","stress":286}
+ var hot = {"species":"dwarf","profession":"Miner","stress":11936}
+ if CreatureTable.resolve_creature_visual(hot.merged({"on_fire":true,"berserk":true,"legendary":true},true)).alt_glyph != 1: f.append("precedence on_fire")
+ if CreatureTable.resolve_creature_visual(hot.merged({"berserk":true,"legendary":true},true)).alt_glyph != CP437.G_AT: f.append("precedence berserk")
+ var vd = CreatureTable.resolve_creature_visual(hot.merged({"legendary":true,"notable":true,"undead":true},true))
+ if vd.alt_glyph != 25 or vd.alt_fg != 12 or vd.alt_bg != 0: f.append("precedence distress")
+ if CreatureTable.resolve_creature_visual(calm.merged({"legendary":true,"notable":true,"undead":true},true)).alt_glyph != 1: f.append("precedence legendary calm")
+ if CreatureTable.resolve_creature_visual(calm.merged({"notable":true,"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence notable calm")
+ if CreatureTable.resolve_creature_visual(calm.merged({"undead":true},true)).flash_mode != TerminalGrid.FLASH_COLOR: f.append("precedence undead calm")
+ if FlashingStatePrecedence.DISTRESS_FG != 4 or FlashingStatePrecedence.DISTRESS_BG != 0 or not FlashingStatePrecedence.DISTRESS_BOLD or FlashingStatePrecedence.DISTRESS_DISPLAY_FG != 12: f.append("pinned ch25 colour")
  var reg := FileAccess.get_file_as_string("res://data/init/verify_register.txt")
  var ids := 0; var discharged := 0
  for line in reg.split("\n"):

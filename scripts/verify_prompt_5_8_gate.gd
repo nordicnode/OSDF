@@ -305,6 +305,129 @@ func _init() -> void:
 		["profession"], 10031, 0, 0)
 		["distress_entitled"] == true,
 		"above 10000 entitled resolve")
+	# Pinned genuine ch=25 colour: sampler cell
+	# fg 4 bg 0 bold true, displayed slot 12/0.
+	check(Owner.DISTRESS_FG == 4
+		and Owner.DISTRESS_BG == 0
+		and Owner.DISTRESS_BOLD == true
+		and Owner.DISTRESS_DISPLAY_FG == 12
+		and Owner.DISTRESS_DISPLAY_BG == 0,
+		"pinned ch25 fg4 bg0 bold display 12/0")
+	check(dc["fg"] == 4 and dc["bg"] == 0
+		and dc["bold"] == true
+		and dc["display_fg"] == 12
+		and dc["display_bg"] == 0,
+		"distress claimant colour row")
+	# Live wiring: CreatureTable decision at the
+	# 5 pinned stress values, both flash phases
+	# through TerminalGrid resolution. Miner
+	# identity glyph 1 fg 7 bg 0.
+	for stress in [286, 9999, 10000, 10031, 11936]:
+		var c := {"species": "dwarf",
+			"profession": "Miner", "stress": stress}
+		var vis: Dictionary = \
+			CreatureTable.resolve_creature_visual(c)
+		check(vis["glyph"] == 1 and vis["fg"] == 7
+			and vis["bg"] == 0,
+			"live identity stress " + str(stress))
+		var grid = TerminalGrid.new()
+		grid.size = Vector2(
+			80 * TerminalGrid.BASE_CELL_W,
+			25 * TerminalGrid.BASE_CELL_H)
+		grid._rebuild_grid_size()
+		grid.set_flashing_cell(12, 12, vis["glyph"],
+			vis["fg"], vis["bg"], vis["flash_mode"],
+			vis["alt_glyph"], vis["alt_fg"],
+			vis["alt_bg"])
+		grid.set_flash_phase(false)
+		var ph0: Dictionary = grid.get_resolved_cell(12, 12)
+		grid.set_flash_phase(true)
+		var ph1: Dictionary = grid.get_resolved_cell(12, 12)
+		check(ph0["glyph"] == 1 and ph0["fg"] == 7
+			and ph0["bg"] == 0,
+			"live phase0 identity " + str(stress))
+		if stress < 10000:
+			check(vis["flash_mode"]
+				== TerminalGrid.FLASH_NONE
+				and vis["alt_glyph"] == 1,
+				"live below 10000 no distress "
+				+ str(stress))
+			check(ph1["glyph"] == 1
+				and ph1["fg"] == 7,
+				"live phase1 below " + str(stress))
+		else:
+			check(vis["flash_mode"]
+				== TerminalGrid.FLASH_BOTH
+				and vis["alt_glyph"] == 25
+				and vis["alt_fg"] == 12
+				and vis["alt_bg"] == 0,
+				"live at/above distress "
+				+ str(stress))
+			check(ph1["glyph"] == 25
+				and ph1["fg"] == 12
+				and ph1["bg"] == 0,
+				"live phase1 ch25 12/0 "
+				+ str(stress))
+	# No stress key: default 0, never distress.
+	var vis_none: Dictionary = \
+		CreatureTable.resolve_creature_visual(
+			{"species": "dwarf", "profession": "Miner"})
+	check(vis_none["flash_mode"]
+		== TerminalGrid.FLASH_NONE
+		and vis_none["alt_glyph"] == 1,
+		"live no stress key no distress")
+	# Precedence, explicit interim order:
+	# on_fire, berserk, distress, legendary,
+	# notable, undead. All at stress 11936.
+	var base := {"species": "dwarf",
+		"profession": "Miner", "stress": 11936}
+	var v_fire: Dictionary = CreatureTable\
+		.resolve_creature_visual(base.merged(
+			{"on_fire": true, "berserk": true,
+				"legendary": true}, true))
+	check(v_fire["flash_mode"]
+		== TerminalGrid.FLASH_COLOR
+		and v_fire["alt_glyph"] == 1
+		and v_fire["alt_fg"] == 12,
+		"precedence on_fire first")
+	var v_ber: Dictionary = CreatureTable\
+		.resolve_creature_visual(base.merged(
+			{"berserk": true, "legendary": true}, true))
+	check(v_ber["alt_glyph"] == CP437.G_AT
+		and v_ber["alt_fg"] == 12,
+		"precedence berserk over distress")
+	var v_dis: Dictionary = CreatureTable\
+		.resolve_creature_visual(base.merged(
+			{"legendary": true, "notable": true,
+				"undead": true}, true))
+	check(v_dis["alt_glyph"] == 25
+		and v_dis["alt_fg"] == 12
+		and v_dis["alt_bg"] == 0,
+		"precedence distress over legendary notable undead")
+	var calm := {"species": "dwarf",
+		"profession": "Miner", "stress": 286}
+	var v_leg: Dictionary = CreatureTable\
+		.resolve_creature_visual(calm.merged(
+			{"legendary": true, "notable": true,
+				"undead": true}, true))
+	check(v_leg["flash_mode"]
+		== TerminalGrid.FLASH_COLOR
+		and v_leg["alt_glyph"] == 1,
+		"precedence legendary when calm")
+	var v_not: Dictionary = CreatureTable\
+		.resolve_creature_visual(calm.merged(
+			{"notable": true, "undead": true}, true))
+	check(v_not["flash_mode"]
+		== TerminalGrid.FLASH_COLOR
+		and v_not["alt_glyph"] == 1,
+		"precedence notable over undead calm")
+	var v_und: Dictionary = CreatureTable\
+		.resolve_creature_visual(calm.merged(
+			{"undead": true}, true))
+	check(v_und["flash_mode"]
+		== TerminalGrid.FLASH_COLOR
+		and v_und["alt_glyph"] == 1,
+		"precedence undead last calm")
 	if fails == 0:
 		print("verify_prompt_5_8_gate PASS PARTIAL ",
 			Owner.VERIFY_ROW, " pairs=", rows.size(),

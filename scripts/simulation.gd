@@ -666,6 +666,11 @@ func reset(p_seed: int, p_worldgen_params: Dictionary = {}) -> void:
 			"hunger": rng_creatures.next_int(5, 20),
 			"energy": rng_creatures.next_int(75, 100),
 			"mood": rng_creatures.next_int(65, 95),
+			# Stress field (VERIFY-35.17): genuine founder
+			# baseline stresses 0 to 296, witness 286;
+			# default 0, below distress threshold 10000.
+			# Accumulation mechanics PARTIAL/unproven.
+			"stress": 0,
 			"state": "Idle",
 			"ai_mode": "worker",
 			"stay_ticks": 0,
@@ -3752,6 +3757,7 @@ func spawn_creature(species_id: String, cname: String, prof: String, faction: St
 		"hunger": 15,
 		"energy": 95,
 		"mood": 75,
+		"stress": 0,
 		"state": "Idle",
 		"ai_mode": ai_mode,
 		"stay_ticks": 0,
@@ -11827,6 +11833,8 @@ static func deserialize(data: Dictionary) -> Simulation:
 					cd["nickname"] = ""
 				if not cd.has("custom_profession"):
 					cd["custom_profession"] = ""
+				if not cd.has("stress"):
+					cd["stress"] = 0
 				cd["color"] = CP437.clamp_slot(int(cd.get("color", CP437.LIGHT_GREY)))
 				sim.creatures.append(cd)
 				sim.creatures_by_id[int(cd["id"])] = cd
