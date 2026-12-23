@@ -63,6 +63,7 @@ const TrapComponentTypesOwner = preload("res://scripts/trap_component_types.gd")
 const UnitFlagsOwner = preload("res://scripts/unit_flags.gd") # unit-flags census, genuine staged 2026-12-21
 const FlowTypesOwner = preload("res://scripts/flow_types.gd") # flow-types census, genuine staged 2026-12-21
 const CrimeTypesOwner = preload("res://scripts/crime_types.gd") # crime-types census, genuine staged 2026-12-21
+const BiomeTypesOwner = preload("res://scripts/biome_types.gd") # biome-types census, genuine staged 2026-12-21
 const SkillTableOwner = preload("res://scripts/skill_table.gd") # Skill Phase 1 Tier A table
 ## Holdings Phase 1 Tier A: interim link kinds from the existing
 ## world_history/territory model, named interim. Genuine field
@@ -2033,6 +2034,33 @@ func spawn_flow(type_name: String, x: int, y: int, z: int,
 ## presented as this count -- PARTIAL.
 func flow_census() -> Dictionary:
 	return FlowTypesOwner.census(flows)
+
+
+## Live local biome census in the genuine readback shape
+## (biome_types.gd census_local()): tiles scanned at one
+## z-level (default the surface), distinct local SimWorld
+## biome indices, by-index counts, and the same tiles
+## grouped by mapped genuine biome_type with unmapped
+## strata counted separately. The recorded genuine base
+## 36864 tiles / 9 indices / citizen index 7 stays
+## labelled in the owner and is never presented as this
+## count. World-tile biome_type census lives on the
+## generated world record (WorldGeneration) -- PARTIAL.
+func biome_census(z: int = -1) -> Dictionary:
+	var level := world.surface_z if z < 0 else clampi(
+		z, 0, world.depth - 1)
+	var local_ids := PackedByteArray()
+	local_ids.resize(world.width * world.height)
+	for y in world.height:
+		for x in world.width:
+			local_ids[y * world.width + x] = \
+				world.biome_id[world.idx(x, y, level)]
+	var out: Dictionary = BiomeTypesOwner.census_local(local_ids)
+	out["z"] = level
+	out["biome_type_keys"] = BiomeTypesOwner.biome_type_count()
+	out["world_region_type_keys"] = \
+		BiomeTypesOwner.world_region_type_count()
+	return out
 
 
 ## Attach one improvement record of a genuine improvement type

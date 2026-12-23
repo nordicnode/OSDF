@@ -49,6 +49,8 @@ const PRESETS: Array[Dictionary] = [
 	{"title":"POCKET REGION","dim":17,"island":false,"civs":5,"sites":18,"mega":1,"semi":2,"titan":1,"peak_min":1,"ocean_edge":0,"volcano_min":1,"elev_var":52},
 ]
 
+const BiomeTypesOwner = preload("res://scripts/biome_types.gd") # biome-types census, genuine staged 2026-12-21
+
 const BIOME_KEYS: Array[String] = [
 	"ocean", "glacier", "tundra", "desert", "badlands", "savanna",
 	"temperate_grassland", "dense_forest", "highland_ridge", "mountain",
@@ -304,6 +306,11 @@ static func generate_phase(state: Dictionary, phase: int) -> Dictionary:
 		state["evil"] = evil
 	elif phase == 4:
 		var biome := PackedByteArray(); biome.resize(n)
+		# Genuine biome_type value per tile (51-key table,
+		# biome_types.gd) stamped alongside the interim
+		# 12-key biome field existing consumers read; the
+		# classification thresholds stay interim (header).
+		var biome_type := PackedByteArray(); biome_type.resize(n)
 		var elev: PackedByteArray = state["elevation"]
 		var temp: PackedByteArray = state["temperature"]
 		var rain: PackedByteArray = state["rainfall"]
@@ -311,7 +318,10 @@ static func generate_phase(state: Dictionary, phase: int) -> Dictionary:
 		for i in range(n):
 			var ei: int = elev[i * 2] | (elev[i * 2 + 1] << 8)
 			biome[i] = classify_biome(ei, temp[i], rain[i], drain[i])
+			biome_type[i] = BiomeTypesOwner.classify_biome_type(
+				ei, temp[i], rain[i], drain[i])
 		state["biome"] = biome
+		state["biome_type"] = biome_type
 	elif phase == 5:
 		state["rejection"] = check_rejection(state)
 	return state
@@ -516,6 +526,15 @@ static func record_section(state: Dictionary) -> Dictionary:
 	for f in ["elevation", "temperature", "rainfall", "drainage",
 			"savagery", "volcanism", "evil", "biome"]:
 		out["fields_b64"][f] = Marshalls.raw_to_base64(state[f])
+	# Genuine biome_type field persists with the record when
+	# generation stamped it; older states without it keep
+	# the exact previous record shape.
+	if state.get("biome_type") is PackedByteArray:
+		out["fields_b64"]["biome_type"] = Marshalls.raw_to_base64(
+			state["biome_type"])
+		out["biome_type_census"] = BiomeTypesOwner.census_field(
+			state["biome_type"],
+			state.get("evil", PackedByteArray()))
 	return out
 
 static func decode_field(section: Dictionary, field: String) -> PackedByteArray:
@@ -532,6 +551,18 @@ static func biome_at(section: Dictionary, x: int, y: int) -> String:
 	var biome := decode_field(section, "biome")
 	if biome.size() != dim_x * dim_y: return ""
 	return BIOME_KEYS[biome[y * dim_x + x]]
+
+## Genuine biome_type value at region tile, or -1 out of
+## range / record generated before the biome_type field.
+static func biome_type_at(section: Dictionary, x: int,
+		y: int) -> int:
+	var params: Dictionary = section.get("params", {})
+	var dim_x: int = int(params.get("dim_x", 0))
+	var dim_y: int = int(params.get("dim_y", 0))
+	if x < 0 or y < 0 or x >= dim_x or y >= dim_y: return -1
+	var biome_type := decode_field(section, "biome_type")
+	if biome_type.size() != dim_x * dim_y: return -1
+	return int(biome_type[y * dim_x + x])
 
 ## Most common land biome (world primary_biome, from fields).
 static func primary_biome(section: Dictionary) -> String:
